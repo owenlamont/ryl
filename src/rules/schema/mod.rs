@@ -235,7 +235,9 @@ fn validate_document(
         }
         .unwrap_or_else(|| projected.span(&pointer));
         let message = match error.kind() {
-            ValidationErrorKind::Contains => {
+            ValidationErrorKind::Contains
+            | ValidationErrorKind::MinContains { .. }
+            | ValidationErrorKind::MaxContains { .. } => {
                 "array items do not satisfy the `contains` constraints".to_owned()
             }
             ValidationErrorKind::MinItems { limit } => format!(
@@ -250,8 +252,7 @@ fn validate_document(
                     "properties"
                 }
             ),
-            ValidationErrorKind::RegexEngineFailure { .. }
-            | ValidationErrorKind::BacktrackLimitExceeded { .. } => {
+            ValidationErrorKind::BacktrackLimitExceeded { .. } => {
                 format!("cannot validate: {}", error.masked())
             }
             _ => error.masked().to_string(),
