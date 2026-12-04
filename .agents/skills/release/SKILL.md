@@ -45,7 +45,9 @@ description: >-
     leave an empty `## Unreleased` section above it. Verify the entry with
     `uv run --script scripts/changelog.py extract vX.Y.Z` before tagging. A missing
     or empty version section stops `release.yml` before it creates the draft release.
+
   - Update README/AGENTS for behavior changes.
+
   - **Review the dev skills** in `.agents/skills/` for any procedure that changed
     in this release (a moved command, renamed test, new wiring step), and update
     the affected `SKILL.md`. If any `.agents/skills/` file changed, refresh the
@@ -62,19 +64,23 @@ description: >-
     ```
 
     Use `gh skill update` for later refreshes.
+
   - Review the downstream agent skill `skills/ryl/SKILL.md` and the
     `docs/using-ryl-with-ai-agents.md` page for any behaviour, flag, format, or
     rule changes in this release. The `agent_skill_drift_guard` test catches a
     removed/renamed flag, but new flags or behaviour need a manual update. Run
     `uv run scripts/gen_llms_txt.py` after docs edits; the `gen-llms-txt` prek hook
     checks `docs/llms.txt` and `docs/llms-full.txt`.
+
   - Summarize notable changes in the PR description; the changelog is the release
     notes source.
 - Release-candidate gates, **after the version bump and before tagging**:
   - Build the release candidate with `cargo build --release`. The full corpus runs
     are not a release gate.
+
   - Run the scaling check (property-tests skill, *Scaling Check*); fix any flagged
     series before tagging.
+
   - Run the downstream report on at least two of **the maintainer's downstream repos**:
 
     ```sh
@@ -91,12 +97,14 @@ description: >-
     the report intentionally checks the whole repo. Raw stdout/stderr retains every
     warning, notice and formatter filename alongside new/removed diagnostics. Exit 1
     means changes or errors need review; an exit 0 does not replace the guidance trial.
+
   - Read the downstream report, then upgrade at least two downstream repos using **only
     ryl's printed warnings, `--help` and published docs** as guidance. Exercise the
     upgraded hooks too, so hidden warnings or an incomplete migration appear. Record
     each repo's starting pin, warnings followed, commands, hook result and guidance
     defects in the release PR body. Any misleading or missing guidance blocks the tag:
     fix the guidance, rebuild the candidate, and repeat the affected upgrade trial.
+
   - Soak the property suites, the last code-quality step, so a fix for anything it
     finds lands before the timing runs below and they run once:
 
@@ -110,6 +118,7 @@ description: >-
     crate's). A failure blocks the tag: fix it with a named deterministic regression
     test (property-tests skill), then re-run the soak; re-run it only after such a fix.
     Paste the per-suite table it prints into the release PR.
+
   - Run the performance gate against the newest published stable `v*` release:
 
     ```sh
@@ -145,6 +154,7 @@ description: >-
     Every failing case needs a separate top-level bullet with a nonempty reason;
     quoted, nested or historical markers cannot waive a regression. Re-run the gate
     after recording acceptance.
+
   - **Refresh the benchmark image** when the release changes timed code: any minor or
     major bump, or a patch that touches performance-relevant paths. Skip it for a
     docs/packaging/bugfix patch with no perf delta, leaving the committed

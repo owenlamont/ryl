@@ -160,14 +160,14 @@ hooks = [
 
 [[repos]]
 repo = "https://github.com/rvben/rumdl-pre-commit"
-rev = "v0.3.5"
+rev = "bee5361e50c9567f79945d8f6f5743b4c77a8bd9" # frozen: v0.3.7
 hooks = [
   { id = "rumdl" }
 ]
 
 [[repos]]
 repo = "https://github.com/charliermarsh/ruff-pre-commit"
-rev = "v0.17.6"
+rev = "9026c9127e153371d7a78dfcb0c45ae2046a3d10" # frozen: v0.17.6
 hooks = [
   {
     id = "ruff-check",
@@ -194,7 +194,7 @@ hooks = [
 
 [[repos]]
 repo = "https://github.com/owenlamont/ryl-pre-commit"
-rev = "v0.30.0"
+rev = "912c178098b5f856c8e81ec2a5b6e3fdcf240a27" # frozen: v0.30.0
 hooks = [
   { id = "ryl-check", args = ["--fix"] },
   { id = "ryl-check-markdown", args = ["--fix"] },
@@ -214,7 +214,7 @@ hooks = [
 
 [[repos]]
 repo = "https://github.com/woodruffw/zizmor-pre-commit"
-rev = "v1.32.0"
+rev = "c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8" # frozen: v1.33.1
 hooks = [
   {
     id = "zizmor",
