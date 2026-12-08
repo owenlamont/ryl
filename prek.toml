@@ -160,7 +160,7 @@ hooks = [
 
 [[repos]]
 repo = "https://github.com/rvben/rumdl-pre-commit"
-rev = "bee5361e50c9567f79945d8f6f5743b4c77a8bd9" # frozen: v0.3.7
+rev = "00decccf03213899f244ba4c8ca3b840016a20d2" # frozen: v0.3.9
 hooks = [
   { id = "rumdl" }
 ]
