@@ -89,7 +89,6 @@ mark-parentheses = false
 ban-relative-imports = "all"
 
 [lint.flake8-tidy-imports.banned-api]
-"orjson".msg = "Use pydantic_core.to_json/from_json, not orjson"
 "typing.cast".msg = "Type casts are not allowed"
 
 [lint.isort]

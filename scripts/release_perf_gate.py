@@ -327,7 +327,6 @@ def main(
                         "results": [asdict(row) for row in results],
                     },
                     indent=2,
-                    inf_nan_mode="null",
                 )
                 + b"\n"
             )
