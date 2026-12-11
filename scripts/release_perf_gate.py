@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = [
 #   "typer", "packaging", "py-yaml12", "pyyaml", "platformdirs", "markdown-it-py",
-#   "matplotlib>=3.9,<4", "orjson>=3.11,<4",
+#   "matplotlib>=3.9,<4", "pydantic-core>=2.50,<3",
 # ]
 # ///
 
@@ -33,7 +33,7 @@ from benchmark_yaml_tools import (
 from changelog import release_notes
 from downstream_check import published_binary
 from markdown_it import MarkdownIt
-import orjson
+from pydantic_core import to_json
 import typer
 
 
@@ -312,7 +312,7 @@ def main(
             )
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_bytes(
-                orjson.dumps(
+                to_json(
                     {
                         "versions": versions,
                         "runs": runs,
@@ -326,7 +326,8 @@ def main(
                         },
                         "results": [asdict(row) for row in results],
                     },
-                    option=orjson.OPT_INDENT_2,
+                    indent=2,
+                    inf_nan_mode="null",
                 )
                 + b"\n"
             )

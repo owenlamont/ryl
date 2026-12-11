@@ -3,7 +3,7 @@
 # dependencies = [
 #   "pytest", "pytest-mock", "typer", "packaging", "py-yaml12", "pyyaml",
 #   "platformdirs",
-#   "markdown-it-py", "matplotlib>=3.9,<4", "orjson>=3.11,<4",
+#   "markdown-it-py", "matplotlib>=3.9,<4", "pydantic-core>=2.50,<3",
 # ]
 # ///
 
