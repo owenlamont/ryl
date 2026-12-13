@@ -26,7 +26,7 @@ _PROPERTY_FILTER: Final = "test(/^property_/)"
 _NEXTEST: Final = ("cargo", "nextest")
 _NEXTEST_ARGS: Final = ("--workspace", "--cargo-quiet")
 _STATUS_LINE: Final = re.compile(
-    r"^ *(?:TRY \d+ )?(?P<status>[A-Z]+(?:-[A-Z]+)?)"
+    r"^ *(?:TRY \d+ )?(?P<status>[A-Z]+(?:-[A-Z]+)?(?: SIG \d+)?)"
     r" \[ *[\d.]+s\] \([^)]*\) \S+ (?P<test>\S+)$",
     re.MULTILINE,
 )

@@ -142,6 +142,7 @@ def test_failed_tests_reads_each_failing_status_line_once() -> None:
         "        FAIL [   0.077s] (3/5) ryl::integration property_format::flips\n"
         "    FAIL this is captured test stdout\n"
         "     SIGKILL [   0.008s] (4/5) ryl::integration property_format::killed\n"
+        "ABORT SIG 10 [   0.008s] (4/5) ryl::integration property_format::aborted\n"
         "     TIMEOUT [ 900.000s] (5/5) ryl::integration property_format::hangs\n"
         "     Summary [ 900.100s] 5 tests run: 2 passed, 3 failed\n"
         "        FAIL [   0.077s] (3/5) ryl::integration property_format::flips\n"
@@ -149,6 +150,7 @@ def test_failed_tests_reads_each_failing_status_line_once() -> None:
     assert failed_tests(output) == (
         "property_format::flips",
         "property_format::killed",
+        "property_format::aborted",
         "property_format::hangs",
     )
 
