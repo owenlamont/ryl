@@ -24,6 +24,7 @@ REGRESSION_DIRS: Final = (
 _PROPERTY_FILTER: Final = "test(/^property_/)"
 _NEXTEST: Final = ("cargo", "nextest")
 _NEXTEST_ARGS: Final = ("--workspace", "--cargo-quiet")
+_FAILED_STATUSES: Final = frozenset({"FAIL", "TIMEOUT", "SIGABRT", "SIGSEGV"})
 app = typer.Typer(
     add_completion=False, context_settings={"help_option_names": ["-h", "--help"]}
 )
@@ -168,10 +169,24 @@ def regression_report(root: Path) -> str:
     )
 
 
+def failed_tests(output: str) -> tuple[str, ...]:
+    """Return each test nextest's status lines in `output` report failing, once."""
+    return tuple(
+        dict.fromkeys(
+            fields[-1]
+            for line in output.splitlines()
+            if (fields := line.split()) and fields[0] in _FAILED_STATUSES
+        )
+    )
+
+
 def _report_failure(run: Run) -> None:
     typer.echo(run.output)
     typer.echo(f"{run.suite.module} failed; seeds now in the regression files:")
     typer.echo(regression_report(ROOT))
+    if github_output := os.environ.get("GITHUB_OUTPUT"):
+        with Path(github_output).open("a") as outputs:
+            outputs.write(f"failed-tests={' '.join(failed_tests(run.output))}\n")
 
 
 @app.command()

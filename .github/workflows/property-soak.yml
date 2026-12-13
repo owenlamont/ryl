@@ -11,6 +11,8 @@ jobs:
   soak:
     runs-on: ubuntu-latest
     timeout-minutes: 100
+    outputs:
+      failed-tests: ${{ steps.soak.outputs.failed-tests }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -41,6 +43,7 @@ jobs:
         run: git submodule update --init crates/ryl-yaml-parser/tests/yaml-test-suite tests/yaml-reference-parser
 
       - name: Soak the property suites
+        id: soak
         run: uv run --script scripts/property_soak.py --minutes 60
 
       - name: Upload the failing seed
@@ -52,3 +55,34 @@ jobs:
             target/proptest-regressions/
             crates/ryl-yaml-parser/target/proptest-regressions/
           if-no-files-found: ignore
+
+  report:
+    needs: soak
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update an issue per failing test
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FAILED_TESTS: ${{ needs.soak.outputs.failed-tests }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        shell: bash
+        run: |-
+          read -ra tests <<< "$FAILED_TESTS"
+          for test in "${tests[@]:-no test reported}"; do
+            title="Property soak failure: $test"
+            body="Soak run $RUN_URL failed at $SHA."
+            number=$(gh issue list --state open --search "\"$title\" in:title" \
+              --json number,title |
+              jq -r --arg title "$title" 'map(select(.title == $title))[0].number // empty')
+            if [[ -n $number ]]; then
+              gh issue comment "$number" --body "$body"
+            else
+              gh issue create --title "$title" --body "$body"
+            fi
+          done
