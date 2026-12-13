@@ -549,15 +549,13 @@ pub(crate) fn reference_terminal_block_value(
             .all(|line| line.trim_matches([' ', '\r', '\n']).is_empty())
             && let Some(colon) = prefix.find(':')
             && prefix[..colon].trim().is_empty()
+            && prefix[colon + 1..].starts_with(' ')
             && prefix[colon + 1..].contains(':')
         {
-            let key = colon
-                + 1
-                + prefix[colon + 1..]
-                    .bytes()
-                    .take_while(|byte| *byte == b' ')
-                    .count();
-            (key + usize::from(explicit - b'0'), false)
+            (
+                block_parent_column(prefix) + usize::from(explicit - b'0'),
+                false,
+            )
         } else if body
             .iter()
             .all(|line| line.trim_matches([' ', '\r', '\n']).is_empty())

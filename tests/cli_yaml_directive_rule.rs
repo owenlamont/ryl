@@ -139,7 +139,7 @@ fn fix_migrates_each_yaml_1_1_scalar_to_a_1_2_spelling_of_its_value() {
         "%YAML 1.1 # keep\n---\nyes: on\nb: 0777\nc: 22:22\nd: 1:30.5\ne: 1_000\n\
          f: 0b1010\ng: !!bool yes\nh: -0777\n\
          i: [~, .inf, .NaN, <<, 0x1F, -0x1_f, 0x1_f, 6_0:00:00.5, 1.5e+3, 1_0.5_, &x 1:0:0]\n\
-         m: [-1:30.5, No]\n\
+         m: [-1:30.5, No, 07, -01]\n\
          j: [\"yes\", ! word, !!str off, ._5]\nk: !!int 0_777\nl: !!float 1_0.5\n",
         &["check", "--fix"],
     );
@@ -149,7 +149,7 @@ fn fix_migrates_each_yaml_1_1_scalar_to_a_1_2_spelling_of_its_value() {
         "%YAML 1.2 # keep\n---\ntrue: true\nb: 0o777\nc: 1342\nd: 90.5\ne: 1000\n\
          f: 10\ng: !!bool true\nh: -511\n\
          i: [~, .inf, .NaN, <<, 0x1F, -31, 0x1f, 216000.5, 1.5e+3, 10.5, &x 3600]\n\
-         m: [-90.5, false]\n\
+         m: [-90.5, false, 07, -01]\n\
          j: [\"yes\", ! word, !!str off, ._5]\nk: !!int 0o777\nl: !!float 10.5\n"
     );
 }

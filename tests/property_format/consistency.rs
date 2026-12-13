@@ -1,5 +1,5 @@
 use super::representation::{
-    BLOCK_HEADER, first_content_line, scalar_tokens, yaml_lines,
+    BLOCK_HEADER, first_content_line, representation, scalar_tokens, yaml_lines,
 };
 use ryl::config::YamlLintConfig;
 use ryl::config_schema::{
@@ -859,7 +859,7 @@ pub fn content_whitespace(
                 _ => false,
             }
         }
-        _ => false,
+        _ => representation(output) != representation(&repaired),
     }
 }
 

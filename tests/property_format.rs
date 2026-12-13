@@ -951,6 +951,38 @@ fn collection_properties_keep_nested_flow_widths_stable() {
     }
 }
 
+#[test]
+fn parent_properties_do_not_narrow_a_next_line_flow_value() {
+    for properties in ["&a", "!t"] {
+        let input = format!(
+            "parent: {properties}\n    item:\n        [{}]\n",
+            "b".repeat(29)
+        );
+        let output = check_pass(named_pass("format/flow-expand-auto"), &input).unwrap();
+        assert_eq!(output, input);
+    }
+}
+
+#[test]
+fn split_explicit_key_keeps_its_question_mark_as_the_mapping_column() {
+    let cfg = crate::common::format_config::load(
+        "line-length=7\n[format]\nsequence-style='flow'\nmapping-style='block'\nsequence-expand='auto'\nmapping-expand='auto'\n",
+    );
+    let format =
+        |text: &str| ryl::format::format_str(text, &cfg, synthetic_path(), &[]);
+    check_invariants(&format, "?\n  k\n: 0\nabc: {v: [x]}\n").unwrap();
+}
+
+#[test]
+fn colon_prefixed_plain_key_keeps_its_blank_block_scalar_value() {
+    check_pass(named_pass("format/default"), "':foo': |1\n  \nnext: 1\n").unwrap();
+}
+
+#[test]
+fn explicit_value_compact_sequence_keeps_its_blank_block_scalar_value() {
+    check_reindent("? q\n: -  k: |1+\n     \n", 4).unwrap();
+}
+
 proptest! {
     #![proptest_config(ProptestConfig {
         failure_persistence: crate::property::failure_persistence!("property_format"),
@@ -2681,6 +2713,7 @@ fn g11_content_whitespace_exempts_only_whitespace_repairs_inside_content() {
         ("a: |\n  café \n", "trailing-spaces", 2, 7),
         ("a: |2\r\n    \r\n\r\n # after\r\n", "trailing-spaces", 2, 1),
         ("a: |2\r\n    \r\n # after\r\n", "trailing-spaces", 2, 1),
+        ("- >3\n\n     \n   x\u{feff}y\n", "trailing-spaces", 3, 1),
         (
             "---\na: |\n  a \n...\n\u{feff}---\n\na: 1\n...\n",
             "trailing-spaces",
