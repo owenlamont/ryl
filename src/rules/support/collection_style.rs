@@ -712,13 +712,10 @@ fn placement(
         Some(parent) if nodes[parent].kind() == Kind::Mapping => {
             let first = nodes[parent].children()[0];
             let line = initial.line_content(initial.start_of(first));
-            let key = initial.properties_start(first).max(line);
-            let mapping = initial.start_of(parent);
-            if mapping < line {
-                key
-            } else {
-                key.min(mapping)
-            }
+            initial
+                .properties_start(first)
+                .max(line)
+                .min(initial.start_of(parent))
         }
         _ => initial.line_content(before),
     };

@@ -964,6 +964,16 @@ fn parent_properties_do_not_narrow_a_next_line_flow_value() {
 }
 
 #[test]
+fn split_explicit_key_keeps_its_question_mark_as_the_mapping_column() {
+    let cfg = crate::common::format_config::load(
+        "line-length=7\n[format]\nsequence-style='flow'\nmapping-style='block'\nsequence-expand='auto'\nmapping-expand='auto'\n",
+    );
+    let format =
+        |text: &str| ryl::format::format_str(text, &cfg, synthetic_path(), &[]);
+    check_invariants(&format, "?\n  k\n: 0\nabc: {v: [x]}\n").unwrap();
+}
+
+#[test]
 fn colon_prefixed_plain_key_keeps_its_blank_block_scalar_value() {
     check_pass(named_pass("format/default"), "':foo': |1\n  \nnext: 1\n").unwrap();
 }
