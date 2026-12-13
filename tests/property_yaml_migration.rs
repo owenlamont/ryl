@@ -87,7 +87,9 @@ fn arb_int() -> impl Strategy<Value = Scalar> {
                     n.to_string()
                 };
                 let keep = !body.contains('_')
-                    && (radix == 10 || radix == 16 && sign.is_empty());
+                    && (radix == 10
+                        || radix == 8 && n < 8
+                        || radix == 16 && sign.is_empty());
                 let outcome = match radix {
                     _ if keep => Outcome::Keep,
                     8 if sign != "-" => Outcome::Respell(format!("0o{n:o}")),

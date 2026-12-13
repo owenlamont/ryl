@@ -951,6 +951,28 @@ fn collection_properties_keep_nested_flow_widths_stable() {
     }
 }
 
+#[test]
+fn parent_properties_do_not_narrow_a_next_line_flow_value() {
+    for properties in ["&a", "!t"] {
+        let input = format!(
+            "parent: {properties}\n    item:\n        [{}]\n",
+            "b".repeat(29)
+        );
+        let output = check_pass(named_pass("format/flow-expand-auto"), &input).unwrap();
+        assert_eq!(output, input);
+    }
+}
+
+#[test]
+fn colon_prefixed_plain_key_keeps_its_blank_block_scalar_value() {
+    check_pass(named_pass("format/default"), "':foo': |1\n  \nnext: 1\n").unwrap();
+}
+
+#[test]
+fn explicit_value_compact_sequence_keeps_its_blank_block_scalar_value() {
+    check_reindent("? q\n: -  k: |1+\n     \n", 4).unwrap();
+}
+
 proptest! {
     #![proptest_config(ProptestConfig {
         failure_persistence: crate::property::failure_persistence!("property_format"),

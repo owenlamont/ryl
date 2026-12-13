@@ -707,10 +707,19 @@ fn placement(
     );
     let base = match nodes[index].parent() {
         _ if before == initial.properties_start(index) => before,
-        // A mapping's column: its `?` or its first key's properties.
-        Some(parent) if nodes[parent].kind() == Kind::Mapping => initial
-            .properties_start(nodes[parent].children()[0])
-            .min(initial.start_of(parent)),
+        // A mapping's column: its `?` or its first key's properties, never properties
+        // the mapping carries on the line above.
+        Some(parent) if nodes[parent].kind() == Kind::Mapping => {
+            let first = nodes[parent].children()[0];
+            let line = initial.line_content(initial.start_of(first));
+            let key = initial.properties_start(first).max(line);
+            let mapping = initial.start_of(parent);
+            if mapping < line {
+                key
+            } else {
+                key.min(mapping)
+            }
+        }
         _ => initial.line_content(before),
     };
     let line = column(initial.line_content(before));
