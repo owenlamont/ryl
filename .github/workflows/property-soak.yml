@@ -58,7 +58,9 @@ jobs:
 
   report:
     needs: soak
-    if: failure()
+    # A job past its timeout ends cancelled, not failed.
+    if: always() && needs.soak.result != 'success'
+    concurrency: property-soak-report
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -77,8 +79,7 @@ jobs:
           for test in "${tests[@]:-no test reported}"; do
             title="Property soak failure: $test"
             body="Soak run $RUN_URL failed at $SHA."
-            number=$(gh issue list --state open --search "\"$title\" in:title" \
-              --json number,title |
+            number=$(gh issue list --state open --limit 1000 --json number,title |
               jq -r --arg title "$title" 'map(select(.title == $title))[0].number // empty')
             if [[ -n $number ]]; then
               gh issue comment "$number" --body "$body"

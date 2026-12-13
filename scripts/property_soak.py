@@ -9,6 +9,7 @@ import itertools
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import time
 from typing import Annotated, Any, Final
@@ -24,7 +25,12 @@ REGRESSION_DIRS: Final = (
 _PROPERTY_FILTER: Final = "test(/^property_/)"
 _NEXTEST: Final = ("cargo", "nextest")
 _NEXTEST_ARGS: Final = ("--workspace", "--cargo-quiet")
-_FAILED_STATUSES: Final = frozenset({"FAIL", "TIMEOUT", "SIGABRT", "SIGSEGV"})
+_STATUS_LINE: Final = re.compile(
+    r"^ *(?:TRY \d+ )?(?P<status>[A-Z]+(?:-[A-Z]+)?)"
+    r" \[ *[\d.]+s\] \([^)]*\) \S+ (?P<test>\S+)$",
+    re.MULTILINE,
+)
+_PASSING_STATUSES: Final = frozenset({"PASS", "LEAK"})
 app = typer.Typer(
     add_completion=False, context_settings={"help_option_names": ["-h", "--help"]}
 )
@@ -173,9 +179,9 @@ def failed_tests(output: str) -> tuple[str, ...]:
     """Return each test nextest's status lines in `output` report failing, once."""
     return tuple(
         dict.fromkeys(
-            fields[-1]
-            for line in output.splitlines()
-            if (fields := line.split()) and fields[0] in _FAILED_STATUSES
+            line["test"]
+            for line in _STATUS_LINE.finditer(output)
+            if line["status"] not in _PASSING_STATUSES
         )
     )
 

@@ -137,13 +137,20 @@ def test_regression_report_without_failures(tmp_path: Path) -> None:
 
 def test_failed_tests_reads_each_failing_status_line_once() -> None:
     output = (
-        "        PASS [   0.010s] (1/3) ryl::integration property_format::kept\n"
-        "        FAIL [   0.077s] (2/3) ryl::integration property_format::flips\n"
-        "     TIMEOUT [ 900.000s] (3/3) ryl::integration property_format::hangs\n"
-        "     Summary [ 900.100s] 3 tests run: 1 passed, 2 failed\n"
-        "        FAIL [   0.077s] (2/3) ryl::integration property_format::flips\n"
+        "        PASS [   0.010s] (1/5) ryl::integration property_format::kept\n"
+        "        LEAK [   0.109s] (2/5) ryl::integration property_format::leaks\n"
+        "        FAIL [   0.077s] (3/5) ryl::integration property_format::flips\n"
+        "    FAIL this is captured test stdout\n"
+        "     SIGKILL [   0.008s] (4/5) ryl::integration property_format::killed\n"
+        "     TIMEOUT [ 900.000s] (5/5) ryl::integration property_format::hangs\n"
+        "     Summary [ 900.100s] 5 tests run: 2 passed, 3 failed\n"
+        "        FAIL [   0.077s] (3/5) ryl::integration property_format::flips\n"
     )
-    assert failed_tests(output) == ("property_format::flips", "property_format::hangs")
+    assert failed_tests(output) == (
+        "property_format::flips",
+        "property_format::killed",
+        "property_format::hangs",
+    )
 
 
 if __name__ == "__main__":
