@@ -16,7 +16,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 from property_soak import (
     child_env,
-    failed_tests,
     regression_report,
     Run,
     soak,
@@ -133,26 +132,6 @@ def test_regression_report_includes_both_packages(tmp_path: Path) -> None:
 
 def test_regression_report_without_failures(tmp_path: Path) -> None:
     assert regression_report(tmp_path) == ""
-
-
-def test_failed_tests_reads_each_failing_status_line_once() -> None:
-    output = (
-        "        PASS [   0.010s] (1/5) ryl::integration property_format::kept\n"
-        "        LEAK [   0.109s] (2/5) ryl::integration property_format::leaks\n"
-        "        FAIL [   0.077s] (3/5) ryl::integration property_format::flips\n"
-        "    FAIL this is captured test stdout\n"
-        "     SIGKILL [   0.008s] (4/5) ryl::integration property_format::killed\n"
-        "ABORT SIG 10 [   0.008s] (4/5) ryl::integration property_format::aborted\n"
-        "     TIMEOUT [ 900.000s] (5/5) ryl::integration property_format::hangs\n"
-        "     Summary [ 900.100s] 5 tests run: 2 passed, 3 failed\n"
-        "        FAIL [   0.077s] (3/5) ryl::integration property_format::flips\n"
-    )
-    assert failed_tests(output) == (
-        "property_format::flips",
-        "property_format::killed",
-        "property_format::aborted",
-        "property_format::hangs",
-    )
 
 
 if __name__ == "__main__":

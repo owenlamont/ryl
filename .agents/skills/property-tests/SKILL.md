@@ -54,8 +54,8 @@ of runs, cases and cases per second shows a suite that got slower. `property-soa
 it nightly for 60 minutes and uploads the seed on failure; a release runs it last before
 the timing gates (release skill).
 
-A failed nightly soak opens an issue titled `Property soak failure: <test>` per
-failing test, or comments on the open one; an open issue is one not yet triaged. To
+A failed nightly soak opens an issue titled `Property soak failure: <suite>`, or
+comments on the open one; an open issue is one not yet triaged. To
 triage, download the `proptest-regressions` artifact, check out the soak's
 SHA, and restore each seed file under the corresponding package's
 `target/proptest-regressions/`. Run the failing suite at that SHA with

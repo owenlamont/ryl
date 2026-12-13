@@ -9,7 +9,6 @@ import itertools
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import time
 from typing import Annotated, Any, Final
@@ -25,12 +24,6 @@ REGRESSION_DIRS: Final = (
 _PROPERTY_FILTER: Final = "test(/^property_/)"
 _NEXTEST: Final = ("cargo", "nextest")
 _NEXTEST_ARGS: Final = ("--workspace", "--cargo-quiet")
-_STATUS_LINE: Final = re.compile(
-    r"^ *(?:TRY \d+ )?(?P<status>[A-Z]+(?:-[A-Z]+)?(?: SIG \d+)?)"
-    r" \[ *[\d.]+s\] \([^)]*\) \S+ (?P<test>\S+)$",
-    re.MULTILINE,
-)
-_PASSING_STATUSES: Final = frozenset({"PASS", "LEAK"})
 app = typer.Typer(
     add_completion=False, context_settings={"help_option_names": ["-h", "--help"]}
 )
@@ -175,24 +168,13 @@ def regression_report(root: Path) -> str:
     )
 
 
-def failed_tests(output: str) -> tuple[str, ...]:
-    """Return each test nextest's status lines in `output` report failing, once."""
-    return tuple(
-        dict.fromkeys(
-            line["test"]
-            for line in _STATUS_LINE.finditer(output)
-            if line["status"] not in _PASSING_STATUSES
-        )
-    )
-
-
 def _report_failure(run: Run) -> None:
     typer.echo(run.output)
     typer.echo(f"{run.suite.module} failed; seeds now in the regression files:")
     typer.echo(regression_report(ROOT))
     if github_output := os.environ.get("GITHUB_OUTPUT"):
         with Path(github_output).open("a") as outputs:
-            outputs.write(f"failed-tests={' '.join(failed_tests(run.output))}\n")
+            outputs.write(f"failed-suite={run.suite.module}\n")
 
 
 @app.command()

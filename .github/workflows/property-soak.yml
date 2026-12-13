@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 100
     outputs:
-      failed-tests: ${{ steps.soak.outputs.failed-tests }}
+      failed-suite: ${{ steps.soak.outputs.failed-suite }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -66,24 +66,21 @@ jobs:
     permissions:
       issues: write
     steps:
-      - name: Open or update an issue per failing test
+      - name: Open or update the failing suite's issue
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          FAILED_TESTS: ${{ needs.soak.outputs.failed-tests }}
+          FAILED_SUITE: ${{ needs.soak.outputs.failed-suite }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHA: ${{ github.sha }}
         shell: bash
         run: |-
-          read -ra tests <<< "$FAILED_TESTS"
-          for test in "${tests[@]:-no test reported}"; do
-            title="Property soak failure: $test"
-            body="Soak run $RUN_URL failed at $SHA."
-            number=$(gh issue list --state open --limit 1000 --json number,title |
-              jq -r --arg title "$title" 'map(select(.title == $title))[0].number // empty')
-            if [[ -n $number ]]; then
-              gh issue comment "$number" --body "$body"
-            else
-              gh issue create --title "$title" --body "$body"
-            fi
-          done
+          title="Property soak failure: ${FAILED_SUITE:-no suite reported}"
+          body="Soak run $RUN_URL failed at $SHA."
+          number=$(gh issue list --state open --limit 1000 --json number,title |
+            jq -r --arg title "$title" 'map(select(.title == $title))[0].number // empty')
+          if [[ -n $number ]]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
