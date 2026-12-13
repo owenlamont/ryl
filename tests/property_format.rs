@@ -2703,6 +2703,7 @@ fn g11_content_whitespace_exempts_only_whitespace_repairs_inside_content() {
         ("a: |\n  café \n", "trailing-spaces", 2, 7),
         ("a: |2\r\n    \r\n\r\n # after\r\n", "trailing-spaces", 2, 1),
         ("a: |2\r\n    \r\n # after\r\n", "trailing-spaces", 2, 1),
+        ("- >3\n\n     \n   x\u{feff}y\n", "trailing-spaces", 3, 1),
         (
             "---\na: |\n  a \n...\n\u{feff}---\n\na: 1\n...\n",
             "trailing-spaces",
