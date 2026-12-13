@@ -172,6 +172,9 @@ def _report_failure(run: Run) -> None:
     typer.echo(run.output)
     typer.echo(f"{run.suite.module} failed; seeds now in the regression files:")
     typer.echo(regression_report(ROOT))
+    if github_output := os.environ.get("GITHUB_OUTPUT"):
+        with Path(github_output).open("a") as outputs:
+            outputs.write(f"failed-suite={run.suite.module}\n")
 
 
 @app.command()
