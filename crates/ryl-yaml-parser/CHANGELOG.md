@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.4
+
 ### Changed
 
 - Raised the minimum supported Rust version to 1.100.1.

@@ -71,7 +71,7 @@ and Homebrew builds with its own Rust where it has no prebuilt bottle.
 In GitHub Actions, use [ryl-action](https://github.com/marketplace/actions/ryl-action):
 
 ```yaml
-- uses: owenlamont/ryl-action@v0.30.0
+- uses: owenlamont/ryl-action@v0.30.1
 ```
 
 ## Status and scope
@@ -175,22 +175,22 @@ Median of 10 runs; peak RSS is the median of 3 more:
 
 | Input | ryl | yamlfmt | dprint + pretty_yaml | Prettier |
 | --- | ---: | ---: | ---: | ---: |
-| 1 KiB file | 2.3 ms, 12 MiB | 2.4 ms, 5.6 MiB | 6.1 ms, 17 MiB | 102 ms, 62 MiB |
-| 16 KiB file | 3.3 ms, 12 MiB | 3.8 ms, 6.5 MiB | 9.2 ms, 17 MiB | 151 ms, 79 MiB |
-| 0.9 MiB file | 66 ms, 27 MiB | 131 ms, 72 MiB | 524 ms, 38 MiB | 1.24 s, 370 MiB |
-| 9.4 MiB file | 821 ms, 174 MiB | 1.21 s, 645 MiB | 4.82 s, 240 MiB | 9.68 s, 1.9 GiB |
-| 1,000 files | 32 ms, 20 MiB | 260 ms, 18 MiB | 130 ms, 24 MiB | 3.56 s, 272 MiB |
-| 10,000 files | 309 ms, 31 MiB | 2.31 s, 96 MiB | 1.27 s, 45 MiB | 29.7 s, 285 MiB |
+| 1 KiB file | 2.3 ms, 10 MiB | 2.5 ms, 5.6 MiB | 5.9 ms, 18 MiB | 101 ms, 63 MiB |
+| 16 KiB file | 3.2 ms, 11 MiB | 3.7 ms, 6.5 MiB | 8.8 ms, 18 MiB | 146 ms, 79 MiB |
+| 0.9 MiB file | 65 ms, 26 MiB | 128 ms, 75 MiB | 511 ms, 40 MiB | 1.18 s, 369 MiB |
+| 9.4 MiB file | 813 ms, 172 MiB | 1.18 s, 680 MiB | 4.88 s, 243 MiB | 9.88 s, 1.9 GiB |
+| 1,000 files | 25 ms, 17 MiB | 231 ms, 18 MiB | 80 ms, 23 MiB | 3.36 s, 246 MiB |
+| 10,000 files | 220 ms, 26 MiB | 2.05 s, 94 MiB | 742 ms, 29 MiB | 28.5 s, 287 MiB |
 
 | Lint, `extends: default` | 1 KiB | 9.4 MiB | 1,000 files | 10,000 files |
 | --- | ---: | ---: | ---: | ---: |
-| ryl | 2.3 ms | 0.513 s | 22 ms | 0.171 s |
-| yamllint | 67 ms | 30 s | 5.34 s | 49.6 s |
+| ryl | 2.3 ms | 0.525 s | 19 ms | 0.156 s |
+| yamllint | 68 ms | 29.8 s | 5.15 s | 49.7 s |
 
 ryl formats faster than the other three at every size and file count, under all
 three profiles (39 format comparisons). Under max common work, yamlfmt uses less
-memory through the 256 KiB size point and through 1,000 files; the 256 KiB result
-is close (14.4 MiB against ryl's 14.5 MiB).
+memory through the 64 KiB size point and through 100 files; at 1,000 files ryl
+leads narrowly (17.4 MiB against yamlfmt's 17.6 MiB).
 
 Profiles and what they cannot equalise:
 
@@ -206,10 +206,11 @@ Profiles and what they cannot equalise:
 - **Defaults**: each tool with no configuration, so each does different work.
 - **Lint**: yamllint reads `extends: default` and ryl reads the TOML that
   `ryl --migrate-configs` writes from the same file. On the benchmark inputs they
-  share 87,521 diagnostics. yamllint alone reports 255: 155 `trailing-spaces`,
-  56 `braces`, 28 `comments`, 9 `comments-indentation`, 4 `line-length`, and one
-  each for `empty-lines`, `indentation` and syntax. ryl alone reports 18:
-  17 `comments` and one syntax diagnostic with a repair hint. These are diagnostic
+  share 87,479 diagnostics. yamllint alone reports 233: 126 `trailing-spaces`,
+  72 `braces`, 18 `comments`, 11 `comments-indentation`, 2 `empty-lines`, and one
+  each for `commas`, `document-start`, `indentation` and syntax. ryl alone reports 8:
+  5 `comments`, and one each for `comments-indentation`, `document-start` and
+  `trailing-spaces`. These are diagnostic
   comparisons, so differently worded reports at the same location can count separately.
 
 Every run gets a fresh copy of its inputs and an empty cache directory, with
@@ -222,11 +223,11 @@ Each size point is a different file, so content varies along that axis.
 
 | Tool | Version |
 | --- | --- |
-| ryl | 0.30.0 |
+| ryl | 0.30.1 |
 | yamllint | 1.38.0 |
 | yamlfmt | 0.21.0 |
-| Prettier | 3.10.1 |
-| dprint + pretty_yaml | 0.64.3 + 0.6.0 |
+| Prettier | 3.10.2 |
+| dprint + pretty_yaml | 0.67.1 + 0.6.0 |
 
 The [benchmark script](scripts/benchmark_yaml_tools.py) reruns everything and draws
 the chart; `--tool-versions latest` uses the newest release of each tool instead of

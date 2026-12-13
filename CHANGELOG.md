@@ -5,6 +5,24 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ## Unreleased
 
+## v0.30.1
+
+### Changed
+
+- `ryl check` shares each resolved config across the files it governs instead of
+  copying it per file, lowering peak memory on large file sets (40,000 files at one
+  worker: 30.5 MiB to 25.5 MiB). ([#978](https://github.com/owenlamont/ryl/pull/978))
+- Building ryl from source, as `cargo install ryl` does, needs Rust 1.100.1.
+  ([#979](https://github.com/owenlamont/ryl/pull/979))
+
+### Fixed
+
+- `ryl format` settles in one run under `*-expand = 'auto'` when a mapping's anchor
+  or tag sits on the line above it. ([#987](https://github.com/owenlamont/ryl/pull/987))
+- Offline, the language server names the allowlist file to edit for an ungranted
+  schema origin, and says to restart it.
+  ([#976](https://github.com/owenlamont/ryl/pull/976))
+
 ## v0.30.0
 
 ### Added
