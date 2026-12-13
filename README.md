@@ -71,7 +71,7 @@ and Homebrew builds with its own Rust where it has no prebuilt bottle.
 In GitHub Actions, use [ryl-action](https://github.com/marketplace/actions/ryl-action):
 
 ```yaml
-- uses: owenlamont/ryl-action@v0.30.0
+- uses: owenlamont/ryl-action@v0.30.1
 ```
 
 ## Status and scope
