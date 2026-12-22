@@ -270,7 +270,8 @@ fn yamlfmt(paths: &[PathBuf]) -> Result<Option<Candidate>, String> {
 }
 
 fn dprint(paths: &[PathBuf]) -> Result<Option<Candidate>, String> {
-    let (path, values, sources) = match extended(Formatter::Dprint, DPRINT, paths)? {
+    let path = preferred(paths, DPRINT);
+    let (values, sources) = match extended(Formatter::Dprint, path)? {
         Ok(loaded) => loaded,
         Err(unsupported) => return Ok(Some(unsupported)),
     };
@@ -297,23 +298,30 @@ fn dprint(paths: &[PathBuf]) -> Result<Option<Candidate>, String> {
 }
 
 fn biome(paths: &[PathBuf], selected: bool) -> Result<Option<Candidate>, String> {
-    let (path, values, sources) = match extended(Formatter::Biome, BIOME, paths)? {
+    let path = preferred(paths, BIOME);
+    if !selected
+        && (super::super::is_symlink(path)
+            || !read::value(path, extends_syntax(Formatter::Biome, path))
+                .is_ok_and(|own| own.get("yaml").is_some_and(Value::is_object)))
+    {
+        return Ok(None);
+    }
+    let (values, sources) = match extended(Formatter::Biome, path)? {
         Ok(loaded) => loaded,
         Err(unsupported) => return Ok(Some(unsupported)),
     };
-    if !selected && !values.contains_key("yaml") {
-        return Ok(None);
-    }
     let values = Value::Object(values);
     let enabled = |pointer| values.pointer(pointer).and_then(Value::as_bool);
     if enabled("/yaml/formatter/enabled").or_else(|| enabled("/formatter/enabled"))
         == Some(false)
     {
-        return Ok(Some(Candidate::unsupported(
-            Formatter::Biome,
-            path,
-            "the YAML formatter is disabled; no formatter settings were imported",
-        )));
+        return Ok(selected.then(|| {
+            Candidate::unsupported(
+                Formatter::Biome,
+                path,
+                "the YAML formatter is disabled; no formatter settings were imported",
+            )
+        }));
     }
     let mut candidate = Candidate::new(
         Formatter::Biome,
@@ -324,17 +332,19 @@ fn biome(paths: &[PathBuf], selected: bool) -> Result<Option<Candidate>, String>
     Ok(Some(candidate))
 }
 
-type Extended<'a> = (&'a Path, Map<String, Value>, Vec<PathBuf>);
-
-fn extended<'a>(
-    tool: Formatter,
-    names: &[&str],
-    paths: &'a [PathBuf],
-) -> Result<Result<Extended<'a>, Candidate>, String> {
-    let path = paths
+fn preferred<'a>(paths: &'a [PathBuf], names: &[&str]) -> &'a Path {
+    paths
         .iter()
         .min_by_key(|path| rank(path, names))
-        .expect("there is at least one candidate");
+        .expect("there is at least one candidate")
+}
+
+type Extended = (Map<String, Value>, Vec<PathBuf>);
+
+fn extended(
+    tool: Formatter,
+    path: &Path,
+) -> Result<Result<Extended, Candidate>, String> {
     if super::super::is_symlink(path) {
         return Ok(Err(Candidate::unsupported(
             tool,
@@ -352,7 +362,7 @@ fn extended<'a>(
     let mut sources = Vec::new();
     Ok(
         match extended_values(tool, path, own, &mut Vec::new(), &mut sources) {
-            Ok(values) => Ok((path.as_path(), values, sources)),
+            Ok(values) => Ok((values, sources)),
             Err(error) => Err(Candidate::unsupported(
                 tool,
                 path,
@@ -402,6 +412,11 @@ fn extended_values(
     sources.push(absolute_source(path));
     let mut inherited = match own.remove("extends") {
         None => Vec::new(),
+        Some(Value::String(base)) if tool == Formatter::Biome => {
+            return Err(format!(
+                "biome extends {base} is not an array of local files"
+            ));
+        }
         Some(Value::String(path)) => vec![Value::String(path)],
         Some(Value::Array(paths)) if paths.iter().all(Value::is_string) => paths,
         Some(_) => return Err(invalid_extends(tool)),
@@ -419,7 +434,7 @@ fn extended_values(
             if base.contains("://") || base.starts_with("npm:") {
                 return Err(format!("remote dprint extends {base} is not fetched"));
             }
-        } else if base == "//" || !file.is_file() {
+        } else if !file.is_file() {
             return Err(format!("biome extends {base} is not a local file"));
         }
         let inherited =

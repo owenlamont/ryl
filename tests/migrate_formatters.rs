@@ -3371,8 +3371,8 @@ fn biome_shared_formatter_settings_apply_when_yaml_sets_none() {
 #[test]
 fn biome_settings_without_an_equivalent_are_each_reported() {
     let (_dir, result) = biome(
-        r#"{"$schema": "https://biomejs.dev/schemas/2.6.11/schema.json", "root": true, "vcs": {"enabled": true},
-            "formatter": {"bracketSpacing": true, "trailingNewline": false, "useEditorconfig": true, "lineEnding": "cr", "includes": ["src/**"], "unknownOption": 1},
+        r#"{"$schema": "https://biomejs.dev/schemas/2.6.11/schema.json", "root": false, "vcs": {"enabled": true},
+            "formatter": {"indentWidth": 0, "bracketSpacing": true, "trailingNewline": false, "useEditorconfig": true, "lineEnding": "cr", "includes": ["src/**"], "unknownOption": 1},
             "files": {"includes": ["**", "!dist/"], "maxSize": 10},
             "overrides": [{"includes": ["k8s/**"], "formatter": {"indentWidth": 4}}],
             "linter": {"enabled": true}, "yaml": {"linter": {"enabled": true}}}"#,
@@ -3389,6 +3389,9 @@ fn biome_settings_without_an_equivalent_are_each_reported() {
         "overrides = [{",
         "settings outside YAML formatting are not imported: linter, yaml.linter",
         "# biome-ignore format",
+        "root = false: imported alone",
+        "vcs: ryl always honours .gitignore",
+        "Biome formatter option indentWidth = 0: outside ryl's representable range",
     ] {
         assert!(
             result
@@ -3407,7 +3410,7 @@ fn biome_settings_without_an_equivalent_are_each_reported() {
 #[test]
 fn biome_negated_includes_become_root_anchored_exclusions() {
     let (dir, result) = biome(
-        r#"{"files": {"includes": ["**", "!dist", "!!**/gen", "!.cache/*.yaml"]}, "formatter": {"includes": ["**", "!vendor/**"]}, "overrides": null, "yaml": null}"#,
+        r#"{"files": {"includes": ["**", "!dist", "!!**/gen", "!.cache/*.yaml"]}, "formatter": {"includes": ["**", "!vendor/**"]}, "overrides": null, "yaml": null, "root": true, "vcs": {"enabled": true, "useIgnoreFile": true}}"#,
     );
     let result = result.unwrap();
     assert!(
@@ -3416,6 +3419,8 @@ fn biome_negated_includes_become_root_anchored_exclusions() {
             .iter()
             .any(|warning| warning.contains("includes")
                 || warning.contains("overrides")
+                || warning.contains("vcs")
+                || warning.contains("root")
                 || warning.contains("outside YAML formatting")),
         "{result:?}"
     );
@@ -3489,7 +3494,7 @@ fn biome_sources_that_cannot_be_read_statically_import_nothing() {
     for (body, reason) in [
         (
             r#"{"root":false,"extends":"//"}"#,
-            "flatten the biome configuration",
+            "biome extends // is not an array of local files; flatten",
         ),
         (
             r#"{"extends":["@org/shared"]}"#,
@@ -3582,8 +3587,17 @@ fn biome_yaml_formatter_options_reject_values_biome_rejects() {
         ("formatter", "lineWidth"),
         ("formatter", "lineEnding"),
         ("formatter", "quoteStyle"),
+        ("formatter", "indentWidth 25"),
+        ("formatter", "lineWidth 0"),
+        ("formatter", "lineWidth 321"),
     ] {
-        let invalid = serde_json::json!({section: {key: "invalid"}});
+        let (key, value) = match key.split_once(' ') {
+            Some((key, value)) => {
+                (key, serde_json::json!(value.parse::<i64>().unwrap()))
+            }
+            None => (key, serde_json::json!("invalid")),
+        };
+        let invalid = serde_json::json!({section: {key: value}});
         let body = if section == "yaml" {
             invalid
         } else {
@@ -3594,4 +3608,64 @@ fn biome_yaml_formatter_options_reject_values_biome_rejects() {
         assert!(error.contains(key), "{key}: {error}");
         assert!(!dir.path().join(".ryl.toml").exists());
     }
+}
+
+#[test]
+fn biome_without_a_flag_is_a_source_only_when_its_own_file_configures_enabled_yaml() {
+    for (biome, extension) in [
+        (r#"{"extends":["@org/shared"]}"#, "json"),
+        (r#"{"root":false,"extends":"//"}"#, "json"),
+        (r#"{"extends":["missing.json"]}"#, "json"),
+        (r#"{"extends":3}"#, "json"),
+        ("{/* comment */}", "json"),
+        ("{", "jsonc"),
+        (r#"{"yaml":1}"#, "json"),
+        (r#"{"yaml":{"formatter":{"enabled":false}}}"#, "json"),
+        (r#"{"formatter":{"enabled":false},"yaml":{}}"#, "json"),
+    ] {
+        for (other, body) in [(".prettierrc", "{}"), (".yamllint", "rules: {}\n")] {
+            let dir = tempdir().unwrap();
+            fs::write(dir.path().join(format!("biome.{extension}")), biome).unwrap();
+            fs::write(dir.path().join(other), body).unwrap();
+            let result = migrate_configs(&options(dir.path(), None)).unwrap();
+            assert_eq!(result.entries.len(), 1, "{biome} {other}: {result:?}");
+            assert!(
+                !result
+                    .warnings
+                    .iter()
+                    .any(|warning| warning.contains("biome")),
+                "{biome} {other}: {result:?}"
+            );
+        }
+    }
+    let dir = tempdir().unwrap();
+    fs::write(
+        dir.path().join("biome.json"),
+        r#"{"extends":["@org/shared"],"yaml":{}}"#,
+    )
+    .unwrap();
+    let result = migrate_configs(&options(dir.path(), None)).unwrap();
+    assert!(result.entries.is_empty(), "{result:?}");
+    assert!(
+        result
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("@org/shared is not a local file")),
+        "{result:?}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_biome_config_without_a_flag_does_not_block_another_source() {
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join("real.json"), r#"{"yaml":{}}"#).unwrap();
+    std::os::unix::fs::symlink(
+        dir.path().join("real.json"),
+        dir.path().join("biome.json"),
+    )
+    .unwrap();
+    fs::write(dir.path().join(".prettierrc"), "{}").unwrap();
+    let result = migrate_configs(&options(dir.path(), None)).unwrap();
+    assert_eq!(result.entries.len(), 1, "{result:?}");
 }

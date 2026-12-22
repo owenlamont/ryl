@@ -2158,8 +2158,9 @@ Follow [After migrating](https://ryl-docs.pages.dev/getting-started/migrating-fr
 formatting and update CI. Run `ryl format .` to write changes and
 `ryl format --check .` in CI; keep Biome for other file types.
 
-Without `--migrate-from biome`, a Biome configuration is imported only when it has a
-`yaml` section, since most Biome configurations exist for other languages.
+Without `--migrate-from biome`, a Biome configuration is imported only when the file
+itself has a `yaml` section and leaves YAML formatting enabled, since most Biome
+configurations exist for other languages.
 
 Everything below was checked against Biome 2.6.11.
 
@@ -2193,7 +2194,7 @@ A `yaml.formatter` setting overrides the same setting under `formatter`.
 
 | Biome option (default) | ryl equivalent |
 | --- | --- |
-| `indentWidth: 2` | top-level `indent-width`; `0` warns |
+| `indentWidth: 2` | top-level `indent-width`; `0` warns and keeps ryl's default |
 | `lineWidth: 80` | top-level `line-length` |
 | `lineEnding: "lf"` | `[format] line-ending`: `"lf"`, `"crlf"`, or `"native"` for `"auto"`; `"cr"` warns and uses LF |
 | `yaml.formatter.quoteStyle: "double"` | `[format] quote-style` |
@@ -2207,10 +2208,10 @@ A `yaml.formatter` setting overrides the same setting under `formatter`.
 
 | Biome setting | Import |
 | --- | --- |
-| `files.includes` or `formatter.includes` of `"**"` then negated paths | Top-level `exclude`, anchored to the configuration directory |
+| `files.includes` or `formatter.includes` of `"**"` then negated paths | Top-level `exclude`, anchored to the configuration directory; `ryl check` skips those files too |
 | Any other `includes` | Warns; nothing is excluded |
 | `overrides` | Warns; only root settings are imported |
-| `vcs.useIgnoreFile` | None needed: ryl always honours `.gitignore` |
+| `vcs` | ryl always honours `.gitignore`; warns unless `enabled` and `useIgnoreFile` are both `true`, since Biome then formats ignored files |
 | `linter` and other languages' sections | One warning naming the sections left out |
 
 A negated path with a leading `/` or `./`, a trailing `/`, or characters other than
@@ -2225,7 +2226,7 @@ only `.jsonc` files may hold comments and trailing commas.
 Local `extends` files are merged in order: a later entry overrides an earlier one, and
 the extending file overrides both. `"extends": "//"` and packages skip the source with
 a hint to flatten it. A nested configuration with `"root": false` and no `extends` is
-imported alone, as Biome applies it.
+imported alone, as Biome applies it, with a warning.
 
 ## Deliberate differences
 

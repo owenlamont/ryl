@@ -1,4 +1,5 @@
 use std::num::NonZeroU8;
+use std::ops::RangeInclusive;
 
 use serde_json::{Map, Value};
 
@@ -22,12 +23,8 @@ pub(super) fn convert(mut values: Map<String, Value>) -> Result<Converted, Strin
     let mut options =
         Options::new("Biome yaml.formatter", section(&mut yaml, "formatter")?)
             .with_null_defaults();
-    let global_indent = global.strict_integer("indentWidth", 2)?;
-    let global_width = global.strict_integer("lineWidth", 80)?;
-    let indent_value = options.strict_integer("indentWidth", global_indent)?;
-    let width_value = options.strict_integer("lineWidth", global_width)?;
-    let indent = options.dimension("indentWidth", indent_value);
-    let width = options.dimension("lineWidth", width_value);
+    let indent = dimension(&mut global, &mut options, "indentWidth", 2, 0..=24)?;
+    let width = dimension(&mut global, &mut options, "lineWidth", 80, 1..=320)?;
     let endings = ["lf", "crlf", "cr", "auto"];
     let global_ending = global.choice("lineEnding", "lf", &endings)?;
     let ending = options.choice("lineEnding", &global_ending, &endings)?;
@@ -72,6 +69,20 @@ pub(super) fn convert(mut values: Map<String, Value>) -> Result<Converted, Strin
     converted.warnings = warnings;
     converted.excludes = excludes;
     Ok(converted)
+}
+
+fn dimension<T: TryFrom<i64>>(
+    global: &mut Options,
+    options: &mut Options,
+    key: &str,
+    default: i64,
+    range: RangeInclusive<i64>,
+) -> Result<Option<T>, String> {
+    let shared = global.integer_within(key, range.clone())?;
+    Ok(match options.integer_within(key, range)? {
+        Some(value) => options.dimension(key, value),
+        None => global.dimension(key, shared.unwrap_or(default)),
+    })
 }
 
 fn flow_and_newline(
@@ -127,6 +138,16 @@ fn unmapped(
     }
     for key in ["experimentalScannerIgnores", "ignoreUnknown", "maxSize"] {
         files.take(key);
+    }
+    if values.get("root") == Some(&Value::Bool(false)) {
+        global.note("root = false: imported alone, as Biome applies a nested configuration without extends");
+    }
+    if values.get("vcs").is_some_and(|vcs| {
+        ["enabled", "useIgnoreFile"]
+            .iter()
+            .any(|key| vcs.get(key) != Some(&Value::Bool(true)))
+    }) {
+        global.note("vcs: ryl always honours .gitignore, so ignored files that Biome formats are skipped");
     }
     global.note("suppression comments (# biome-ignore format) are not rewritten; replace them with # ryl format-ignore by hand");
     if let Some(overrides) = values.remove("overrides").filter(|value| !value.is_null())
