@@ -989,9 +989,9 @@ impl Presentation {
             );
             targets.refused.clone_from(&refused);
             if !cfg.requires_consistency()
-                && refused.iter().all(|cause| {
-                    cause.is_none_or(|cause| cause == indentation::Cause::Disabled)
-                })
+                && refused
+                    .iter()
+                    .all(|cause| cause.is_none_or(|cause| !cause.reported()))
             {
                 break;
             }

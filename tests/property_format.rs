@@ -1251,7 +1251,8 @@ proptest! {
             &decoded, &cfg, synthetic_path(), synthetic_base_dir(),
             ryl::config::SourceKind::Yaml, ryl::fix::Rewrite::Format,
         );
-        prop_assert_eq!(outcome.changed, input != formatted);
+        let refused = outcome.skipped.iter().any(|skip| skip.rule.is_some());
+        prop_assert_eq!(outcome.changed, input != formatted || refused);
         prop_assert_eq!(decoded.encode(&formatted), encoding::encoded(&formatted, width, little, bom));
         if !decoded.is_plain_utf8() {
             prop_assert!(outcome.diff.is_none());

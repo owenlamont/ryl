@@ -795,6 +795,11 @@ pub fn diff_outcome(
             .problems
             .push(would_reformat(outcome.diff.as_deref()));
     }
+    if rewrite == Rewrite::Format {
+        let refused = outcome.skipped.iter().filter(|skip| skip.rule.is_some());
+        outcome.changed |= refused.clone().next().is_some();
+        outcome.problems.extend(refused.cloned());
+    }
     if path_unrepresentable_in_diff(path) {
         outcome.diff = None;
         outcome.changed &= rewrite == Rewrite::Format;
@@ -1679,7 +1684,7 @@ fn write_region(
             refusals.push(markdown_refusal(
                 region,
                 "would change Markdown fence boundaries; left unchanged",
-                false,
+                true,
             ));
         }
         return None;
@@ -2183,10 +2188,7 @@ impl ReindentEvidence {
             && self.settled
             && !self.quotes_refused
             && self.kept_dash_lines.is_empty()
-            && self
-                .refused
-                .iter()
-                .all(|refusal| matches!(refusal.cause, indentation::Cause::Disabled))
+            && self.refused.iter().all(|refusal| !refusal.cause.reported())
     }
 }
 

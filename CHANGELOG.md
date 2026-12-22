@@ -5,6 +5,20 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ## Unreleased
 
+### Changed
+
+- `ryl format --check` and `--diff` exit `1` when a refusal leaves a document or
+  Markdown region unformatted: a `not fixed` notice, or a Markdown fence-boundary
+  refusal. Both modes report the refusal as a finding. CI that passed with such a notice
+  on stderr now fails; rewrite the construct, or accept it with `# ryl format-ignore`.
+  Plain `ryl format` still exits `0`. ([#993](https://github.com/owenlamont/ryl/issues/993))
+
+### Fixed
+
+- `ryl format` and `ryl check --fix` no longer refuse a document for a tab when nothing
+  in the document needs re-indenting, so a tab in a block scalar of an already formatted
+  file draws no notice. ([#993](https://github.com/owenlamont/ryl/issues/993))
+
 ## v0.30.1
 
 ### Changed

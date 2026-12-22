@@ -1022,18 +1022,16 @@ fn ragged_markdown_region_keeps_format_check_red() {
 }
 
 #[test]
-fn markdown_fence_boundary_refusal_is_named_without_changing_preview_exit() {
+fn markdown_fence_boundary_refusal_is_named_and_fails_previews() {
     let input = "```yaml\nk:\n    v: a\n     ```\n    w:   1\n```\n";
     let dir = tempdir().unwrap();
     let file = dir.path().join("doc.md");
     fs::write(&file, input).unwrap();
-    for args in [
-        &["format", "--markdown", "-d", "indent-width = 2"][..],
-        &["format", "--markdown", "-d", "indent-width = 2", "--check"],
-        &["format", "--markdown", "-d", "indent-width = 2", "--diff"],
-    ] {
-        let (code, _, stderr) = run(ryl(dir.path()).args(args).arg(&file));
-        assert_eq!(code, 0, "{stderr}");
+    for (flag, expected) in [("--no-warnings", 0), ("--check", 1), ("--diff", 1)] {
+        let (code, _, stderr) = run(ryl(dir.path())
+            .args(["format", "--markdown", "-d", "indent-width = 2", flag])
+            .arg(&file));
+        assert_eq!(code, expected, "{flag}: {stderr}");
         assert!(
             stderr.contains("fenced YAML block would change Markdown fence boundaries"),
             "{stderr}"

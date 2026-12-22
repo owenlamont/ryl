@@ -192,8 +192,9 @@ When adding a document end marker, it removes only indentation spaces from a fin
 blank block-scalar line. A root explicit-indent scalar keeps value-bearing spaces;
 the marker is left unfixed if appending it would change the reference value.
 
-A document that a tab indents, or that re-indenting would parse differently, is left as
-it is and named on stderr.
+A document whose re-indenting would move a line a tab indents, or would parse
+differently, is left as it is and named on stderr; `--check` and `--diff` then
+[exit `1`](#exit-codes). A tab in a document that needs no re-indenting is not refused.
 
 ### Removing an optional document marker
 
@@ -845,9 +846,16 @@ relying on the check that ran before formatting.
 
 | Code | `ryl format` | `ryl format --check` / `--diff` |
 | :--- | :--- | :--- |
-| `0` | Files formatted, or nothing to do | No file would change; a symlinked input is refused on stderr but still exits `0` |
-| `1` | Not used | At least one file would change, a mixed-newline Markdown region needs formatting, or a ragged Markdown region retains layout findings |
+| `0` | Files formatted, or nothing to do, even when a refusal is named | No file would change and nothing is refused; a symlinked input is skipped on stderr but still exits `0` |
+| `1` | Not used | At least one file would change, a refusal leaves a document or Markdown region unformatted, or a ragged Markdown region retains layout findings |
 | `2` | A usage or config error, an unreadable or unwritable file, a file no `[files]` glob matches, or a [Jinja template](#jinja-templates) | A usage or config error, an unreadable file, a file no `[files]` glob matches, or a Jinja template |
 
 A failed write names the file on stderr; formatting continues with the remaining files.
 A file skipped for a syntax error does not change the exit code.
+
+A refusal is each `not fixed` notice (`indentation`, `hyphens`, `quoted-strings`,
+`brackets`, `braces`) and each Markdown region left alone for mixed line endings or a
+fence boundary. `--check` and `--diff` report a refusal as a finding and count the file as
+one that would be reformatted, though `ryl format` cannot change it. Rewrite the
+construct the notice names, or accept it with
+[`# ryl format-ignore`](directives.md#formatter-only-suppression).

@@ -291,6 +291,9 @@ mapped to output lines, as epoch-bound evidence, with whether a block scalar hea
 could make the output ambiguous and whether a flow collection stays where `block` is
 configured (`collection_style::Plan::settles`); only then do notices parse the output.
 A preview skips notices outright when that evidence is quiet (`FormatCache::quiet`).
+A format preview turns each rule-named notice into a finding and exits 1
+(`fix::diff_outcome`); a tab in a document nothing moves in is the quiet
+`indentation::Cause::Unmoved`.
 Markdown notices come from each region's own rewrite in `fix_markdown_cached`.
 BOM inputs keep a
 normalizer whose marker columns distinguish prefix BOMs from scalar content.

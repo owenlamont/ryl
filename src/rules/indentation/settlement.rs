@@ -52,13 +52,14 @@ impl<'a> Refusals<'a> {
         candidate: TabCandidate,
         trimmed: bool,
         protection: Option<&crate::rules::trailing_spaces::Protection>,
+        moves: bool,
     ) {
         let protected = self
             .permissions
             .is_disabled(crate::rules::trailing_spaces::ID, line + 1)
             || protection.is_some_and(|protection| protection.line(line + 1));
         if let Some(cause) = candidate.resolve(trimmed, protected) {
-            self.refuse(line, cause);
+            self.refuse(line, if moves { cause } else { Cause::Unmoved });
         }
     }
 

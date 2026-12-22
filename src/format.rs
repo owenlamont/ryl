@@ -527,7 +527,7 @@ pub(crate) fn unfixed(
     let inconsistent = if reindented
         .refused
         .iter()
-        .any(|refusal| !matches!(refusal.cause, indentation::Cause::Disabled))
+        .any(|refusal| refusal.cause.reported())
     {
         reindented.inconsistent.clone().unwrap_or_else(|| {
             indentation::check_with_analysis(input, &target.with_consistent_spaces())
@@ -556,7 +556,7 @@ pub(crate) fn unfixed(
     let mut problems: Vec<LintProblem> = reindented
         .refused
         .iter()
-        .filter(|refusal| !matches!(refusal.cause, indentation::Cause::Disabled))
+        .filter(|refusal| refusal.cause.reported())
         .flat_map(|refusal| {
             let sites: Vec<_> = inconsistent
                 .iter()
@@ -620,17 +620,13 @@ fn refused_spacing(
     cfg: &YamlLintConfig,
     refused: &[indentation::Refusal],
 ) -> Vec<LintProblem> {
-    if refused
-        .iter()
-        .all(|refusal| matches!(refusal.cause, indentation::Cause::Disabled))
-    {
+    if refused.iter().all(|refusal| !refusal.cause.reported()) {
         return Vec::new();
     }
     let refused_line = |line| {
-        refused.iter().any(|refusal| {
-            !matches!(refusal.cause, indentation::Cause::Disabled)
-                && refusal.lines.contains(&line)
-        })
+        refused
+            .iter()
+            .any(|refusal| refusal.cause.reported() && refusal.lines.contains(&line))
     };
     hyphens::check_with_analysis(input, &hyphens::Config::resolve(cfg))
         .into_iter()

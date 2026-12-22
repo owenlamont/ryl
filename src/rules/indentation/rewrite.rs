@@ -30,17 +30,27 @@ pub struct Refusal {
     pub cause: Cause,
 }
 
-/// Why a document is left as it was, in the order they are checked.
+/// Why a document is left as it was; a document keeps the first cause found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cause {
     /// An inline directive turns off `indentation`, or the rule owning a gap it would close.
     Disabled,
     Tab,
+    /// A tab indents a line of a document that no line moves in.
+    Unmoved,
     /// The analyzer cannot place a token or satisfy scalar indentation safely.
     Unfollowable,
     Inconsistent,
     /// The re-indented document parses to different events.
     Changed,
+}
+
+impl Cause {
+    /// Whether the document is named on stderr.
+    #[must_use]
+    pub const fn reported(self) -> bool {
+        !matches!(self, Self::Disabled | Self::Unmoved)
+    }
 }
 
 /// `buffer` with each line moved to where [`super::check`] under `cfg` expects it, one
@@ -1568,6 +1578,29 @@ impl<'a> Layout<'a> {
         for &gap in gaps {
             refused.gap(gap, self.lines[gap.line()].origin);
         }
+        for problem in diagnostics {
+            refused.unfollowable(self.lines[problem.line - 1].origin);
+        }
+        for &(line, body, content) in block_tails {
+            let Some(&delta) = deltas.get(line) else {
+                continue;
+            };
+            let virtual_line = &self.lines[line];
+            refused.block_tail(
+                virtual_line.origin,
+                crate::rules::comments_indentation::retained_line(virtual_line),
+                delta,
+                body,
+                content,
+            );
+        }
+        let document = |line: usize| self.starts.partition_point(|&at| at <= line);
+        let moves = |line: usize| {
+            self.shaped
+                || self.lines.iter().zip(deltas).any(|(moved, &delta)| {
+                    delta != 0 && document(moved.origin) == document(line)
+                })
+        };
         let source = self.input.text().as_ptr() as usize;
         // An empty tail is a literal outside the input.
         let emitted = |text: &str| {
@@ -1603,24 +1636,8 @@ impl<'a> Layout<'a> {
                     .needs_protection(line, candidate, self.trimmed)
                     .then(|| self.protection())
                     .flatten();
-                refused.tab(line, candidate, self.trimmed, protection);
+                refused.tab(line, candidate, self.trimmed, protection, moves(line));
             }
-        }
-        for problem in diagnostics {
-            refused.unfollowable(self.lines[problem.line - 1].origin);
-        }
-        for &(line, body, content) in block_tails {
-            let Some(&delta) = deltas.get(line) else {
-                continue;
-            };
-            let virtual_line = &self.lines[line];
-            refused.block_tail(
-                virtual_line.origin,
-                crate::rules::comments_indentation::retained_line(virtual_line),
-                delta,
-                body,
-                content,
-            );
         }
         refused.finish()
     }
