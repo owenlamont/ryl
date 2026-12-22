@@ -31,7 +31,17 @@ pub(crate) const MAX_SCHEMA_BYTES: usize = 16 * 1024 * 1024;
 pub(crate) const MAX_SCHEMA_RESOURCES: usize = 1024;
 
 #[cfg(debug_assertions)]
-thread_local! { static DIRECTIVE_SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+thread_local! {
+    static DIRECTIVE_SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static YAML_PROJECTIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+#[must_use]
+pub fn yaml_projection_count() -> usize {
+    YAML_PROJECTIONS.get()
+}
 
 #[cfg(debug_assertions)]
 #[doc(hidden)]

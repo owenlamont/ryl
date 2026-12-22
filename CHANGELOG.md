@@ -11,6 +11,12 @@ summarize user-visible changes from the tagged commits and published release rec
   including `$ref` between YAML and JSON files. Remote schemas must still be JSON.
   ([#997](https://github.com/owenlamont/ryl/pull/997))
 
+### Changed
+
+- A local `.yaml` or `.yml` schema containing JSON is now read as YAML, which refuses
+  duplicate keys, keys over 1,024 characters (quotes included) and integers beyond 64 bits.
+  ([#997](https://github.com/owenlamont/ryl/pull/997))
+
 ## v0.30.1
 
 ### Changed

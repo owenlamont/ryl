@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::fmt::Write;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -25,13 +26,8 @@ enum ReadError {
         #[source]
         source: serde_json::Error,
     },
-    #[error("{path}:{line}:{column}: {message}")]
-    Yaml {
-        path: PathBuf,
-        line: usize,
-        column: usize,
-        message: String,
-    },
+    #[error("{path}{detail}")]
+    Yaml { path: PathBuf, detail: String },
     #[error("schema path escapes config base directory")]
     Escape,
     #[error("{}", super::net::RESOURCE_LIMIT)]
@@ -50,17 +46,22 @@ enum ReadError {
     },
 }
 
+struct Source {
+    bytes: Vec<u8>,
+    yaml: Option<Result<(Value, usize), String>>,
+}
+
 #[derive(Default)]
 struct Files {
     bytes: usize,
-    contents: BTreeMap<String, Vec<u8>>,
+    contents: BTreeMap<String, Source>,
     resources: usize,
 }
 
 impl Files {
     fn digest(&self) -> blake3::Hash {
         let mut digest = blake3::Hasher::new();
-        for (name, bytes) in &self.contents {
+        for (name, Source { bytes, .. }) in &self.contents {
             digest.update(&(name.len() as u64).to_le_bytes());
             digest.update(name.as_bytes());
             digest.update(&(bytes.len() as u64).to_le_bytes());
@@ -81,35 +82,27 @@ struct LocalRetriever {
     dependencies: Option<Arc<Mutex<std::collections::BTreeSet<PathBuf>>>>,
 }
 
-/// The schema and the bytes it charges: YAML aliases can outgrow their source.
-fn parse(
-    bytes: &[u8],
-    requested: &Path,
-    path: &Path,
-) -> Result<(Value, usize), ReadError> {
-    let path = path.to_owned();
-    if !crate::discover::is_yaml_path(requested) {
-        return serde_json::from_slice(bytes)
-            .map(|value| (value, bytes.len()))
-            .map_err(|source| ReadError::Json { path, source });
+struct Length(usize);
+
+impl std::fmt::Write for Length {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        self.0 += text.len();
+        Ok(())
     }
-    let text = match crate::decoder::decode_bytes(bytes) {
-        Ok(text) => text,
-        Err(message) => {
-            return Err(ReadError::Io {
-                path,
-                source: std::io::Error::new(std::io::ErrorKind::InvalidData, message),
-            });
-        }
-    };
-    let value = super::yaml_value(&text).map_err(|error| ReadError::Yaml {
-        path,
-        line: error.line,
-        column: error.column,
-        message: error.message,
+}
+
+/// The schema and the bytes it charges: YAML aliases can outgrow their source.
+fn yaml(bytes: &[u8]) -> Result<(Value, usize), String> {
+    #[cfg(debug_assertions)]
+    super::YAML_PROJECTIONS.set(super::YAML_PROJECTIONS.get() + 1);
+    let text =
+        crate::decoder::decode_bytes(bytes).map_err(|error| format!(": {error}"))?;
+    let value = super::yaml_value(&text).map_err(|error| {
+        format!(":{}:{}: {}", error.line, error.column, error.message)
     })?;
-    let expanded = value.to_string().len();
-    Ok((value, bytes.len().max(expanded)))
+    let mut expanded = Length(0);
+    write!(expanded, "{value}").expect("counting bytes cannot fail");
+    Ok((value, bytes.len().max(expanded.0)))
 }
 
 fn local_path(path: &Path) -> PathBuf {
@@ -201,8 +194,8 @@ impl LocalRetriever {
             }
             dependencies.insert(display_path.clone());
         }
-        let bytes = if let Some(bytes) = files.contents.remove(&identity) {
-            bytes
+        let source = if let Some(source) = files.contents.remove(&identity) {
+            source
         } else {
             let mut bytes = Vec::new();
             std::fs::File::open(&path)
@@ -219,16 +212,33 @@ impl LocalRetriever {
                     path: display_path.clone(),
                     source,
                 })?;
-            bytes
+            Source { bytes, yaml: None }
         };
-        if bytes.len() > remaining {
+        if source.bytes.len() > remaining {
             return Err(ReadError::ByteLimit);
         }
-        let (value, size) = parse(&bytes, &candidate, &display_path)?;
+        let source = files.contents.entry(identity).or_insert(source);
+        let (value, size) = if crate::discover::is_yaml_path(&candidate) {
+            source
+                .yaml
+                .get_or_insert_with(|| yaml(&source.bytes))
+                .clone()
+                .map_err(|detail| ReadError::Yaml {
+                    path: candidate,
+                    detail,
+                })?
+        } else {
+            let value = serde_json::from_slice(&source.bytes).map_err(|source| {
+                ReadError::Json {
+                    path: candidate,
+                    source,
+                }
+            })?;
+            (value, source.bytes.len())
+        };
         if size > remaining {
             return Err(ReadError::ByteLimit);
         }
-        files.contents.insert(identity, bytes);
         files.bytes += size;
         files.resources += 1;
         Ok(value)
@@ -257,7 +267,9 @@ impl LocalRetriever {
         files.resources += 1;
         let mut identity = Url::parse(raw).expect("validated URL");
         identity.set_fragment(None);
-        files.contents.insert(identity.to_string(), bytes);
+        files
+            .contents
+            .insert(identity.to_string(), Source { bytes, yaml: None });
         Ok(value)
     }
 

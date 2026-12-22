@@ -236,3 +236,42 @@ fn an_alias_bomb_schema_is_refused_with_its_location() {
     assert!(error.contains("schema.yaml:"), "{error}");
     assert!(error.contains("resource limit exceeded"), "{error}");
 }
+
+#[cfg(debug_assertions)]
+#[test]
+fn uri_aliases_of_a_yaml_schema_project_it_once() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("child.yaml"), "type: integer\n").unwrap();
+    let schema = |aliases: usize| {
+        let refs = (0..aliases)
+            .map(|alias| format!("  - $ref: child.yaml?v={alias}\n"))
+            .collect::<String>();
+        fs::write(dir.path().join("schema.yaml"), format!("allOf:\n{refs}")).unwrap();
+    };
+    schema(3);
+    let before = ryl::rules::schema::yaml_projection_count();
+    config(dir.path(), &["schema.yaml", "schema.yaml"]).unwrap();
+    assert_eq!(ryl::rules::schema::yaml_projection_count(), before + 2);
+    schema(1024);
+    failure(dir.path(), "resource limit");
+    fs::write(dir.path().join("child.yaml"), "1: invalid\n").unwrap();
+    fs::write(
+        dir.path().join("schema.yaml"),
+        "allOf:\n  - {$id: a, $schema: 'child.yaml?v=0'}\n  - {$id: b, $schema: 'child.yaml?v=1'}\n",
+    )
+    .unwrap();
+    let before = ryl::rules::schema::yaml_projection_count();
+    config(dir.path(), &["schema.yaml"]).unwrap_err();
+    assert_eq!(ryl::rules::schema::yaml_projection_count(), before + 2);
+    failure(dir.path(), "child.yaml:1:1: cannot convert to JSON");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_json_named_link_to_a_yaml_schema_is_named_in_the_error() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("real.yaml"), "$comment: linked\n").unwrap();
+    std::os::unix::fs::symlink("real.yaml", dir.path().join("link.json")).unwrap();
+    config(dir.path(), &["link.json"]).unwrap_err();
+    failure(dir.path(), "link.json: expected value at line 1 column 1");
+}
