@@ -142,6 +142,9 @@ key: [
 ]
 ```
 
+Under-indented or tab-indented continuation lines of quoted scalars are accepted too;
+their leading whitespace is never content.
+
 Under-indented implicit mapping keys must keep the key and its `:` on the same line. Set
 [`strict_indentation: true`](https://docs.rs/ryl-yaml-parser/latest/ryl_yaml_parser/struct.Options.html#structfield.strict_indentation) to
 require YAML-compliant indentation of flow entries, delimiters and multiline scalar
@@ -221,9 +224,9 @@ cargo nextest run -p ryl-yaml-parser
 
 Strict mode runs every active upstream case without case-specific overrides. The runner
 reports cases disabled by upstream's own `skip: true` metadata separately (currently the
-four `ZYU8` directive variants). The relaxed-mode compatibility override for `9C9N` does
-not apply to strict mode. Missing or empty suite data fails the run; the suite data is not
-in the published crate.
+four `ZYU8` directive variants). The relaxed-mode compatibility overrides for `9C9N`,
+`QB6E` and `DK95-01` do not apply to strict mode. Missing or empty suite data fails the
+run; the suite data is not in the published crate.
 
 ## License
 

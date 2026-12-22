@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+- Relaxed parsing accepts an under-indented or tab-indented continuation line of a quoted
+  scalar, as PyYAML and ruamel.yaml do; `Parser::strict_indentation_error` reports it.
+  Strict parsing still rejects it.
+
 ## 0.1.4
 
 ### Changed

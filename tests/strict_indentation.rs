@@ -234,22 +234,110 @@ fn repair_refuses_disabled_indentation_or_unparsable_output() {
     }
 }
 
+fn rewrite(
+    input: &str,
+    kind: SourceKind,
+    rewrite: Rewrite,
+) -> (Option<String>, String) {
+    let cfg = YamlLintConfig::from_toml_str(
+        "[format]\nquote-style = 'preserve'\nprose-wrap = 'preserve'\n[lint.rules.anchors]\n",
+    )
+    .unwrap();
+    let (output, notices) = rewrite_str(
+        input,
+        &cfg,
+        Path::new("case"),
+        Path::new("."),
+        kind,
+        rewrite,
+    );
+    assert_eq!(notices.len(), 1, "{input:?}: {notices:?}");
+    (output, notices[0].message.clone())
+}
+
 #[test]
-fn an_under_indented_closing_quote_is_refused_without_changing_values() {
-    let input = "a: 'a\r\n'\r\n\r\n";
-    let cfg = YamlLintConfig::from_yaml_str("extends: default").unwrap();
-    for rewrite in [Rewrite::Fix, Rewrite::Format] {
-        let (output, notices) = rewrite_str(
+fn under_indented_quoted_continuations_are_repaired() {
+    for (input, expected) in [
+        ("a: \"one\nb\\tc\"\n", "a: \"one\n b\\tc\"\n"),
+        ("a: 'it''s\n\ntwo'\n", "a: 'it''s\n\n two'\n"),
+        ("a: 'one\n'\n", "a: 'one\n '\n"),
+        ("a: \"one\\\ntwo\"\n", "a: \"one\\\n two\"\n"),
+        (
+            "a: \"one\n   two\nthree\"\n",
+            "a: \"one\n    two\n three\"\n",
+        ),
+        ("a: \"one\n\ttwo\"\n", "a: \"one\n two\"\n"),
+        ("a:\n  b: 'one\n\t\ttwo'\n", "a:\n  b: 'one\n   two'\n"),
+        (
+            "- a: \"one\ntwo\"  # keep\n",
+            "- a: \"one\n   two\"  # keep\n",
+        ),
+        ("a:\n  - \"one\n  # two\"\n", "a:\n  - \"one\n   # two\"\n"),
+        ("a: [\"one\ntwo\"]\n", "a: [\"one\n two\"]\n"),
+        ("a: \"one\n---two\"\n", "a: \"one\n ---two\"\n"),
+    ] {
+        for mode in [Rewrite::Fix, Rewrite::Format] {
+            let (output, notice) = rewrite(input, SourceKind::Yaml, mode);
+            assert_eq!(output.as_deref(), Some(expected), "{input:?}");
+            assert!(notice.contains("repaired it"), "{input:?}: {notice}");
+        }
+    }
+}
+
+#[test]
+fn quoted_continuation_repair_reaches_markdown_fences() {
+    let (output, notice) = rewrite(
+        "- item\n\n  ```yaml\n  a: \"one\n  two\"\n  ```\n",
+        SourceKind::Markdown,
+        Rewrite::Format,
+    );
+    assert_eq!(
+        output.as_deref(),
+        Some("- item\n\n  ```yaml\n  a: \"one\n   two\"\n  ```\n")
+    );
+    assert!(notice.contains("repaired it"), "{notice}");
+}
+
+#[test]
+fn unsafe_quoted_continuation_repairs_are_refused() {
+    for input in [
+        "a: \"one\n---\ntwo\"\n",
+        "a: 'one\n...\ntwo'\n",
+        "a: \"one\nb: two\n",
+        "# ryl disable rule:indentation\na: \"one\n\ttwo\"\n",
+        "a: \"one\n\ttwo\" # ryl disable-line rule:indentation\n",
+    ] {
+        for mode in [Rewrite::Fix, Rewrite::Format] {
+            let (output, notice) = rewrite(input, SourceKind::Yaml, mode);
+            assert_eq!(output, None, "{input:?}");
+            assert!(notice.contains("syntax"), "{input:?}: {notice}");
+        }
+    }
+}
+
+#[test]
+fn check_reports_and_explains_repairable_quoted_continuations() {
+    let cfg = YamlLintConfig::from_toml_str("[lint.rules.anchors]").unwrap();
+    for (input, error) in [
+        (
+            "a: \"one\ntwo\"\n",
+            "invalid indentation in multiline quoted scalar",
+        ),
+        ("a: 'one\n\ttwo'\n", "tab cannot be used as indentation"),
+    ] {
+        let problems = ryl::lint::lint_str_with_repair_help(
             input,
-            &cfg,
             Path::new("case.yaml"),
+            &cfg,
             Path::new("."),
-            SourceKind::Yaml,
-            rewrite,
         );
-        assert!(output.is_none());
-        assert_eq!(notices.len(), 1);
-        assert!(notices[0].message.contains("syntax"));
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert_eq!(
+            problems[0].message,
+            format!(
+                "syntax error: {error} (syntax); help: ryl check --fix or ryl format can repair it"
+            )
+        );
     }
 }
 

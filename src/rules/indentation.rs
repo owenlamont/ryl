@@ -1093,21 +1093,14 @@ impl<'a> Analyzer<'a> {
         let delta = if fixed {
             0
         } else if !block {
-            // A continuation follows its token, but one deeper than its collection stays so.
-            (token.line + 1..=last_line(token))
-                .filter_map(|line| self.initial.continuation_indent(line))
-                .map(to_isize)
-                .fold(
-                    self.column(token) - to_isize(token.column),
-                    |delta, column| match self.block_parent() {
-                        Some(parent)
-                            if column > self.initial.block_column(parent.origin) =>
-                        {
-                            delta.max(parent.indent + 1 - column)
-                        }
-                        _ => delta,
-                    },
-                )
+            // A continuation follows its token, but stays deeper than its collection.
+            let carried = self.column(token) - to_isize(token.column);
+            self.block_parent().map_or(carried, |parent| {
+                (token.line + 1..=last_line(token))
+                    .filter_map(|line| self.initial.continuation_indent(line))
+                    .map(|column| parent.indent + 1 - to_isize(column))
+                    .fold(carried, isize::max)
+            })
         } else if let Some((_, indent)) = self.body_indents(token).next()
             && !self.initial.scalar(token).indentation_indicator()
         {

@@ -5,6 +5,13 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ## Unreleased
 
+### Added
+
+- `ryl format` and `ryl check --fix` repair a quoted scalar whose continuation line or
+  closing quote is under-indented or indented with a tab, keeping its value. `ryl check`
+  still reports the syntax error, and now names the repair.
+  ([#988](https://github.com/owenlamont/ryl/issues/988))
+
 ## v0.30.1
 
 ### Changed

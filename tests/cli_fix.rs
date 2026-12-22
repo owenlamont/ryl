@@ -867,7 +867,7 @@ fn fix_empty_lines_preserves_blanks_inside_multiline_plain_scalar() {
 fn fix_empty_lines_preserves_blanks_inside_flow_quoted_value_without_space() {
     let dir = tempdir().unwrap();
     let file = dir.path().join("input.yaml");
-    fs::write(&file, "flow: {\"a\":\"b\n\nc\"}\n").unwrap();
+    fs::write(&file, "flow: {\"a\":\"b\n\n c\"}\n").unwrap();
     fs::write(
         dir.path().join(".ryl.toml"),
         "[lint.rules]\ndocument-start = 'disable'\nempty-lines = { max = 0, max-start = 0, max-end = 0 }\n",
@@ -879,7 +879,7 @@ fn fix_empty_lines_preserves_blanks_inside_flow_quoted_value_without_space() {
 
     let fixed = fs::read_to_string(&file).unwrap();
     assert_eq!(
-        fixed, "flow: {\"a\":\"b\n\nc\"}\n",
+        fixed, "flow: {\"a\":\"b\n\n c\"}\n",
         "blank lines inside a quoted value immediately after a flow-context `:` must be preserved: {fixed:?}"
     );
 }
@@ -1083,7 +1083,7 @@ fn fix_preserves_block_scalar_body_with_chomp_and_indent_indicator() {
 fn fix_preserves_blank_lines_inside_multiline_double_quoted_scalar() {
     let dir = tempdir().unwrap();
     let file = dir.path().join("input.yaml");
-    fs::write(&file, "key: \"a\n\nb\"\n").unwrap();
+    fs::write(&file, "key: \"a\n\n b\"\n").unwrap();
     fs::write(
         dir.path().join(".ryl.toml"),
         "[lint.rules]\ndocument-start = 'disable'\nempty-lines = { max = 0, max-start = 0, max-end = 0 }\n",
@@ -1095,7 +1095,7 @@ fn fix_preserves_blank_lines_inside_multiline_double_quoted_scalar() {
 
     let fixed = fs::read_to_string(&file).unwrap();
     assert_eq!(
-        fixed, "key: \"a\n\nb\"\n",
+        fixed, "key: \"a\n\n b\"\n",
         "blank lines inside a multi-line double-quoted scalar must be preserved: {fixed:?}"
     );
 }
@@ -1125,7 +1125,7 @@ fn fix_trims_blanks_after_plain_scalar_containing_apostrophe() {
 fn fix_handles_doubled_quote_escape_in_multiline_single_quoted_scalar() {
     let dir = tempdir().unwrap();
     let file = dir.path().join("input.yaml");
-    fs::write(&file, "key: 'a''b\n\nc'\n").unwrap();
+    fs::write(&file, "key: 'a''b\n\n c'\n").unwrap();
     fs::write(
         dir.path().join(".ryl.toml"),
         "[lint.rules]\ndocument-start = 'disable'\nempty-lines = { max = 0, max-start = 0, max-end = 0 }\n",
@@ -1137,7 +1137,7 @@ fn fix_handles_doubled_quote_escape_in_multiline_single_quoted_scalar() {
 
     let fixed = fs::read_to_string(&file).unwrap();
     assert_eq!(
-        fixed, "key: 'a''b\n\nc'\n",
+        fixed, "key: 'a''b\n\n c'\n",
         "doubled '' escape inside a multi-line single-quoted scalar must not exit quote tracking: {fixed:?}"
     );
 }
@@ -1146,7 +1146,7 @@ fn fix_handles_doubled_quote_escape_in_multiline_single_quoted_scalar() {
 fn fix_preserves_blank_lines_inside_multiline_single_quoted_scalar() {
     let dir = tempdir().unwrap();
     let file = dir.path().join("input.yaml");
-    fs::write(&file, "key: 'a\n\nb'\n").unwrap();
+    fs::write(&file, "key: 'a\n\n b'\n").unwrap();
     fs::write(
         dir.path().join(".ryl.toml"),
         "[lint.rules]\ndocument-start = 'disable'\nempty-lines = { max = 0, max-start = 0, max-end = 0 }\n",
@@ -1158,7 +1158,7 @@ fn fix_preserves_blank_lines_inside_multiline_single_quoted_scalar() {
 
     let fixed = fs::read_to_string(&file).unwrap();
     assert_eq!(
-        fixed, "key: 'a\n\nb'\n",
+        fixed, "key: 'a\n\n b'\n",
         "blank lines inside a multi-line single-quoted scalar must be preserved: {fixed:?}"
     );
 }

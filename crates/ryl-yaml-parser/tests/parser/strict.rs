@@ -292,6 +292,46 @@ fn strict_rejects_under_indented_closing_quotes_after_folded_line_breaks() {
 }
 
 #[test]
+fn strict_rejects_under_indented_quoted_continuations() {
+    for quote in ['\'', '"'] {
+        for (prefix, indent, line) in
+            [("key: ", 0, 2), ("- ", 0, 2), ("outer:\n  key: ", 2, 3)]
+        {
+            let spaces = " ".repeat(indent);
+            let yaml = format!("{prefix}{quote}first\n{spaces}second{quote}\n");
+            let reference = format!("{prefix}{quote}first\n{spaces} second{quote}\n");
+            assert_relaxed_only_with_kind(
+                &yaml,
+                &reference,
+                line,
+                indent,
+                &ErrorKind::InvalidQuotedScalarIndent,
+            );
+        }
+    }
+}
+
+#[test]
+fn strict_rejects_tabs_used_instead_of_quoted_continuation_indentation() {
+    for (yaml, reference) in [
+        ("key: \"first\n\tsecond\"\n", "key: \"first\n second\"\n"),
+        ("key: 'first\n\t'\n", "key: 'first\n '\n"),
+        (
+            "key: \"first\\\n\tsecond\"\n",
+            "key: \"first\\\n second\"\n",
+        ),
+    ] {
+        assert_relaxed_only_with_kind(
+            yaml,
+            reference,
+            2,
+            0,
+            &ErrorKind::TabInIndentation,
+        );
+    }
+}
+
+#[test]
 fn strict_rejects_tabs_used_instead_of_flow_indentation() {
     // A preceding plain scalar removes the scanner's temporary indentation level.
     // Tabs still cannot replace the spaces required by the enclosing block.

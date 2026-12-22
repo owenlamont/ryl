@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use std::io::Write;
 use std::path::Path;
 
-use ryl_yaml_parser::Event;
+use ryl_yaml_parser::{Event, ScalarStyle};
 #[cfg(not(unix))]
 use same_file::Handle;
 use similar::TextDiff;
@@ -20,7 +20,7 @@ use crate::markdown_embed::{
 };
 use crate::rules::support::collection_style;
 use crate::rules::support::line_syntax::{buffer_newline, first_line_break};
-use crate::rules::support::span_utils::BytePos;
+use crate::rules::support::span_utils::{BytePos, marker_byte_offset};
 use crate::rules::support::yaml_version::Readers;
 use crate::rules::{
     braces, brackets, colons, commas, comments, comments_indentation, document_end,
@@ -2207,7 +2207,7 @@ pub(crate) fn repair(
     passes: &Passes,
 ) -> Option<TextVersion<'static>> {
     let target = passes.repair_indentation?;
-    let spaced = match separate_flow_keys(input, passes.directive_scope)? {
+    let spaced = match repair_spacing(input, passes.directive_scope)? {
         Cow::Borrowed(_) => None,
         Cow::Owned(text) => Some(TextVersion::observed(text)),
     };
@@ -2236,9 +2236,9 @@ pub(crate) fn repair(
     })
 }
 
-/// `input` with a space after each flow `?` that a flow indicator follows, which relaxed
-/// parsing reads as an empty explicit key.
-fn separate_flow_keys(
+/// `input` with [`space_quoted_tabs`] and a space after each flow `?` that a flow
+/// indicator follows, which relaxed parsing reads as an empty explicit key.
+fn repair_spacing(
     input: Analysis<'_>,
     scope: crate::directives::Scope,
 ) -> Option<Cow<'_, str>> {
@@ -2256,7 +2256,7 @@ fn separate_flow_keys(
         .strict_error()
         .filter(|e| flow_key(e))
         .cloned();
-    let mut spaced = Cow::Borrowed(input.text());
+    let mut spaced = space_quoted_tabs(input, &directives);
     while let Some(found) = error {
         if directives.is_disabled(indentation::ID, found.marker().line()) {
             return None;
@@ -2270,6 +2270,38 @@ fn separate_flow_keys(
         error = lint::scan(text, true).err().filter(flow_key);
     }
     Some(spaced)
+}
+
+/// `input` with a space for each tab leading a quoted scalar's continuation line, where
+/// neither is content.
+fn space_quoted_tabs<'a>(input: Analysis<'a>, directives: &Directives) -> Cow<'a, str> {
+    let mut spaced = Cow::Borrowed(input.text());
+    for (event, span) in input.event_iter() {
+        let Event::Scalar(_, ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted, ..) =
+            event
+        else {
+            continue;
+        };
+        if (span.start.line()..=span.end.line())
+            .any(|line| directives.is_disabled(indentation::ID, line))
+        {
+            continue;
+        }
+        let start = marker_byte_offset(span.start).get();
+        let end = marker_byte_offset(span.end).get();
+        let mut leading = false;
+        for (at, ch) in input.text()[start..end].char_indices() {
+            match ch {
+                '\n' | '\r' => leading = true,
+                '\t' if leading => {
+                    spaced.to_mut().replace_range(start + at..=start + at, " ");
+                }
+                ' ' => {}
+                _ => leading = false,
+            }
+        }
+    }
+    spaced
 }
 
 fn rule_enabled(
