@@ -934,7 +934,11 @@ fn mixed_newlines_in_markdown_regions_fail_preview_with_a_reason() {
                 .args(["format", "--markdown", flag])
                 .arg(&file));
             assert_eq!(code, 1, "{flag}: {stderr}");
-            assert!(stderr.contains("mixes CRLF and LF"), "{stderr}");
+            assert_eq!(
+                stderr.matches("mixes CRLF and LF").count(),
+                1,
+                "{flag} reports the refusal once: {stderr}"
+            );
             if flag == "--check" {
                 assert!(format!("{stdout}{stderr}").contains("error"));
             }

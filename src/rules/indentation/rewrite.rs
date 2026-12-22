@@ -1596,14 +1596,15 @@ impl<'a> Layout<'a> {
         }
         let document = |line: usize| self.starts.partition_point(|&at| at <= line);
         let still = OnceCell::new();
-        // A dash split adds a line to its document and a join takes one away.
+        // A dash split repeats its line; a join or a collapsed scalar skips one.
         let moves = |line: usize| {
             let still = still.get_or_init(|| {
                 let mut still = vec![Some(0); self.starts.len() + 1];
                 for (line, &delta) in self.lines.iter().zip(deltas) {
-                    let held = &mut still[document(line.origin)];
-                    *held = held
-                        .filter(|_| delta == 0 && line.tail.is_empty())
+                    let at = document(line.origin);
+                    let next = |lines: &usize| self.starts[at - 1] + lines;
+                    still[at] = still[at]
+                        .filter(|lines| delta == 0 && line.origin == next(lines))
                         .map(|lines| lines + 1);
                 }
                 still

@@ -174,6 +174,24 @@ fn a_dash_reshape_refuses_only_the_tab_document_it_is_in() {
     );
     assert_eq!(code, 1, "a moved line beside the split: {stderr}");
     assert!(stderr.contains(REINDENT), "{stderr}");
+    let (_, _, stderr, _) = ryl_on(
+        Some("[format]\ndash-on-own-line = true\nquote-style = 'double'\n"),
+        &format!("{sequence}k: 'one\n  two'\n{tab}"),
+        &["format", "--no-cache", "--check"],
+    );
+    assert!(
+        stderr.contains(REINDENT),
+        "a collapsed scalar beside the split: {stderr}"
+    );
+    let (_, _, stderr, _) = ryl_on(
+        Some("[format]\ndash-on-own-line = false\n"),
+        &format!("{tab}x:\n  -\n    a: 1\n"),
+        &["format", "--no-cache", "--check"],
+    );
+    assert!(
+        stderr.contains(REINDENT),
+        "a join taking the document's last line: {stderr}"
+    );
     let (code, _, stderr, formatted) = ryl_on(
         Some(config),
         &format!("{sequence}---\n{tab}"),
