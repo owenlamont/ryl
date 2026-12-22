@@ -111,7 +111,11 @@ fn refusal_checks_preserve_output_and_only_report_active_documents() {
 
 #[test]
 fn a_tab_in_a_document_nothing_moves_in_is_not_refused() {
-    for input in ["sql: |\n  SELECT\n  \tid\n", "-\ta: 1\n  b: 2\n"] {
+    for input in [
+        "sql: |\n  SELECT\n  \tid\n",
+        "-\ta: 1\n  b: 2\n",
+        "|\n\n  \ttext\n",
+    ] {
         for (args, summary) in [
             (&["format", "--no-cache"][..], ""),
             (
@@ -156,6 +160,11 @@ fn every_refusal_kind_fails_previews_but_not_the_write() {
         (
             "[format]\n",
             REFUSED,
+            "indentation not fixed: cannot re-indent",
+        ),
+        (
+            "[format]\n",
+            "|\n\n\ttext\n",
             "indentation not fixed: cannot re-indent",
         ),
         (
