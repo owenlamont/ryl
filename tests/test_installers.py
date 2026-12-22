@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 from threading import Thread
+import time
 from typing import Final
 from urllib.request import urlretrieve
 
@@ -45,13 +46,25 @@ class QuietHandler(SimpleHTTPRequestHandler):
     def log_message(self, *_args: object) -> None: ...
 
 
+def _download(url: str, destination: Path, *, attempts: int = 3) -> None:
+    for attempt in range(1, attempts + 1):
+        try:
+            urlretrieve(url, destination)
+        except OSError:
+            if attempt == attempts:
+                raise
+            time.sleep(5 * attempt)
+        else:
+            return
+
+
 @pytest.fixture(scope="session")
 def published(tmp_path_factory: pytest.TempPathFactory) -> Path:
     root = tmp_path_factory.mktemp("published")
     for tag in (OLD, NEW):
         (root / tag).mkdir()
         for name in (ARCHIVE, "SHA256SUMS"):
-            urlretrieve(f"{RELEASES}/{tag}/{name}", root / tag / name)
+            _download(f"{RELEASES}/{tag}/{name}", root / tag / name)
     return root
 
 
@@ -168,6 +181,18 @@ def test_binary_replaced_since_install_is_never_overwritten(sandbox: Sandbox) ->
     sandbox.binary.write_text("someone else's")
     assert sandbox.install(NEW).returncode == 1
     assert sandbox.binary.read_text() == "someone else's"
+
+
+def test_owned_binary_copied_elsewhere_is_never_overwritten(sandbox: Sandbox) -> None:
+    assert sandbox.install(OLD).returncode == 0
+    copy = sandbox.root / "elsewhere" / sandbox.binary.name
+    copy.parent.mkdir()
+    shutil.copy2(sandbox.binary, copy)
+    sandbox.env["RYL_INSTALL_DIR"] = str(copy.parent)
+    run = sandbox.install(NEW)
+    assert run.returncode == 1
+    assert "was not installed by this script" in _output(run)
+    assert _digest(copy) == _digest(sandbox.binary)
 
 
 @pytest.mark.skipif(WINDOWS, reason="uv tool installs symlinks only on Unix")
