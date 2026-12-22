@@ -664,7 +664,7 @@ fn cache_key(url: &Url) -> String {
     hash(url.as_str().as_bytes())
 }
 
-fn hash(bytes: &[u8]) -> String {
+pub(crate) fn hash(bytes: &[u8]) -> String {
     crate::report::hex_digest(&Sha256::digest(bytes))
 }
 

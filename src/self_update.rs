@@ -1,5 +1,3 @@
-//! `ryl self update`: replaces a binary installed by `install.sh` or `install.ps1`.
-
 use std::fs::{self, File};
 use std::io;
 use std::mem::DropGuard;
@@ -7,9 +5,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use sha2::{Digest, Sha256};
-
 use crate::atomic_write;
+use crate::rules::schema::net::hash as sha256;
 use crate::rules::schema::net::http::{AgentFactory, StandardAgent, base_config};
 
 const REPOSITORY: &str = "https://github.com/owenlamont/ryl";
@@ -140,7 +137,6 @@ impl Releases for GitHub {
     }
 }
 
-/// An executable and the directory where the install scripts keep its receipt.
 pub struct Install {
     pub exe: PathBuf,
     pub data_dir: PathBuf,
@@ -196,8 +192,6 @@ impl Install {
         self.data_dir.join("receipt")
     }
 
-    /// Runs [`Self::update`] and prints the outcome.
-    ///
     /// # Errors
     /// Returns the failure and its causes as one message.
     pub fn run(&self, current: &str, releases: &dyn Releases) -> Result<(), String> {
@@ -420,10 +414,6 @@ fn replace(new: &Path, exe: &Path) -> io::Result<()> {
     fs::rename(new, exe).inspect_err(|_| {
         let _ = fs::rename(&old, exe);
     })
-}
-
-fn sha256(bytes: &[u8]) -> String {
-    crate::report::hex_digest(&Sha256::digest(bytes))
 }
 
 fn parse_version(text: &str) -> Option<[u64; 3]> {

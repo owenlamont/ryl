@@ -193,8 +193,9 @@ description: >-
     re-runs the skipped downstream publish jobs); repeat if a different step flakes.
 - After a successful release, run the `install.sh` and `install.ps1` commands from
   `docs/getting-started/installation.md` with `RYL_INSTALL_DIR` and `XDG_DATA_HOME`
-  (`LOCALAPPDATA` on Windows) set to throwaway directories. CI cannot check them: the
-  URLs only resolve once the release is public.
+  (`LOCALAPPDATA` on Windows) set to throwaway directories. Then run the installed
+  binary's `self update` with the same variables, expecting `is up to date`. CI cannot
+  check them: the URLs only resolve once the release is public.
 - After a successful release, `.github/workflows/sync-schemastore.yml` projects
   `ryl.toml.schema.json` into SchemaStore's draft-07 format, updates the user's
   SchemaStore fork, and prints a manual upstream PR handoff for
