@@ -10,7 +10,7 @@
 # ]
 # ///
 
-"""Benchmark ryl against yamllint, yamlfmt, dprint + pretty_yaml and Prettier.
+"""Benchmark ryl against yamllint, yamlfmt, dprint + pretty_yaml, Prettier and Biome.
 
 Every run gets a fresh copy of its inputs and an empty cache directory, tools run in
 alternating order, and wall time, CPU time and peak RSS come from `wait4`, so the
@@ -61,7 +61,9 @@ class Sweep(StrEnum):
     COUNT = "count"
 
 
-FORMATTERS: Final = ("ryl", "yamlfmt", "dprint", "Prettier")
+FORMATTERS: Final = ("ryl", "yamlfmt", "dprint", "Prettier", "Biome")
+# Biome skips a file over 1 MiB unless told otherwise; the largest input is 9.4 MiB.
+BIOME_MAX_FILE_BYTES: Final = 64 * 1024 * 1024
 SIZES_KIB: Final = (1, 4, 16, 64, 256, 1024, 2048, 10240)
 COUNTS: Final = (1, 10, 100, 1000, 10000)
 GNU_TIME: Final = "/usr/bin/time"
@@ -83,18 +85,21 @@ _YAMLFMT_ALIGNED: Final = """formatter:
   pad_line_comments: 1
   trim_trailing_whitespace: true
 """
-PROFILE_CONFIGS: Final[Mapping[Profile, Mapping[str, str | dict[str, str | bool]]]] = {
+_Settings = dict[str, str | bool | int]
+PROFILE_CONFIGS: Final[Mapping[Profile, Mapping[str, str | _Settings]]] = {
     Profile.DEFAULTS: {
         "ryl": "[format]\n",
         "yamlfmt": "formatter:\n  type: basic\n",
         "dprint": {},
         "Prettier": {},
+        "Biome": {},
     },
     Profile.ALIGNED: {
         "ryl": _RYL_ALIGNED,
         "yamlfmt": _YAMLFMT_ALIGNED,
         "dprint": {},
         "Prettier": {},
+        "Biome": {},
     },
     Profile.MAX_WORK: {
         "ryl": _RYL_ALIGNED.replace('"double"', '"single"')
@@ -103,6 +108,7 @@ PROFILE_CONFIGS: Final[Mapping[Profile, Mapping[str, str | dict[str, str | bool]
         + "  max_line_length: 80\n",
         "dprint": {"quotes": "forceSingle", "proseWrap": "always"},
         "Prettier": {"singleQuote": True, "proseWrap": "always"},
+        "Biome": {"quoteStyle": "single", "lineWidth": 80},
     },
 }
 
@@ -157,6 +163,7 @@ def latest_versions() -> dict[str, str]:
             ("prettier", "prettier"),
             ("dprint", "dprint"),
             ("pretty_yaml", "dprint-plugin-yaml"),
+            ("biome", "@biomejs/biome"),
         )
     }
     yamlfmt = fetch_json("https://api.github.com/repos/google/yamlfmt/releases/latest")
@@ -194,6 +201,7 @@ def install_tools(versions: Mapping[str, str], tool_dir: Path) -> dict[str, Path
             "--dangerously-allow-all-scripts",
             f"prettier@{versions['prettier']}",
             f"dprint@{versions['dprint']}",
+            f"@biomejs/biome@{versions['biome']}",
         ]
     )
     archive = run_checked(
@@ -235,11 +243,14 @@ def install_tools(versions: Mapping[str, str], tool_dir: Path) -> dict[str, Path
     with tarfile.open(tool_dir / asset) as package:
         package.extract("yamlfmt", tool_dir, filter="data")
     modules = tool_dir / "node_modules"
+    # npm installs only the platform package that matches this machine.
+    (biome,) = (modules / "@biomejs").glob("cli-*/biome")
     return {
         "yamllint": venv / "bin" / "yamllint",
         "yamlfmt": native_executable(tool_dir / "yamlfmt"),
         "dprint": native_executable(modules / "dprint" / "dprint"),
         "prettier": modules / "prettier" / "bin" / "prettier.cjs",
+        "biome": native_executable(biome),
         "plugin": tool_dir / "package" / "plugin.wasm",
     }
 
@@ -299,6 +310,11 @@ def make_tools(
         dprint = {"plugins": [str(installed["plugin"])], "yaml": configs["dprint"]}
         (directory / "dprint.json").write_text(json.dumps(dprint))
         (directory / "prettier.json").write_text(json.dumps(configs["Prettier"]))
+        biome = {
+            "files": {"maxSize": BIOME_MAX_FILE_BYTES},
+            "yaml": {"formatter": configs["Biome"]},
+        }
+        (directory / "biome.json").write_text(json.dumps(biome))
         argvs = {
             "ryl": (
                 str(ryl),
@@ -331,6 +347,12 @@ def make_tools(
                 "--no-editorconfig",
                 "--config",
                 str(directory / "prettier.json"),
+            ),
+            "Biome": (
+                str(installed["biome"]),
+                "format",
+                "--write",
+                f"--config-path={directory / 'biome.json'}",
             ),
         }
         tools.extend(
@@ -633,10 +655,17 @@ COLORS: Final = {
     "dprint": "#1baf7a",
     "Prettier": "#eda100",
     "yamllint": "#e87ba4",
+    "Biome": "#7d3c98",
 }
 PANEL_TOOLS: Final = {
     "lint": {"ryl": "o", "yamllint": "v"},
-    Profile.MAX_WORK: {"ryl": "o", "yamlfmt": "s", "dprint": "^", "Prettier": "D"},
+    Profile.MAX_WORK: {
+        "ryl": "o",
+        "yamlfmt": "s",
+        "dprint": "^",
+        "Prettier": "D",
+        "Biome": "X",
+    },
 }
 LABELS: Final = {"dprint": "dprint + pretty_yaml"}
 PANEL_TITLES: Final = {
