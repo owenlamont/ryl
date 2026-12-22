@@ -492,6 +492,18 @@ jobs:
           pattern: release-binaries-*
           merge-multiple: true
           path: release-assets
+      - name: Stage the install scripts for this tag
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |-
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9A-Za-z.-]+$ ]]; then
+            echo "Unexpected release tag: $RELEASE_TAG" >&2
+            exit 1
+          fi
+          for script in install.sh install.ps1; do
+            sed "s/@RYL_TAG@/$RELEASE_TAG/" "scripts/$script" > "release-assets/$script"
+          done
       - name: Generate release asset attestation
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:

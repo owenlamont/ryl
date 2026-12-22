@@ -5,6 +5,12 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ## Unreleased
 
+### Added
+
+- Each release attaches `install.sh` and `install.ps1`, which download, verify and
+  install the standalone binary for your platform.
+  ([#983](https://github.com/owenlamont/ryl/issues/983))
+
 ## v0.30.1
 
 ### Changed

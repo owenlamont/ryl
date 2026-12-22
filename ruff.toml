@@ -67,6 +67,7 @@ preview = true
 ".agents/skills/**/test_*.py" = ["D103", "S101"]
 "scripts/benchmark_yaml_tools.py" = ["B008", "D102", "D103", "DOC201", "DOC501", "S404", "S603", "S607"]
 "tests/test_benchmark_yaml_tools.py" = ["S404", "S603", "S607"]
+"tests/test_installers.py" = ["S310", "S404", "S603"]
 # Shells out to `tokei` for the comment-to-code metrics: relax the subprocess checks.
 "scripts/source_size.py" = ["S404", "S603", "S607"]
 "scripts/changelog.py" = ["S404", "S603", "S607"]

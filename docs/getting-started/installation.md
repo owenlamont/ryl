@@ -3,6 +3,22 @@
 ryl ships as a single binary. Pick the install method that matches your
 toolchain.
 
+=== "Install script"
+
+    Linux and Apple Silicon macOS:
+
+    ```bash
+    curl -LsSf https://github.com/owenlamont/ryl/releases/latest/download/install.sh | sh
+    ```
+
+    Windows:
+
+    ```powershell
+    powershell -ExecutionPolicy Bypass -c "irm https://github.com/owenlamont/ryl/releases/latest/download/install.ps1 | iex"
+    ```
+
+    See [Install script](#install-script) for pinned versions and paths.
+
 === "Cargo"
 
     ```bash
@@ -61,6 +77,27 @@ Verify the install:
 ```bash
 ryl --version
 ```
+
+## Install script
+
+The scripts download the release binary for your platform, check it against the
+release's `SHA256SUMS`, and install it to `~/.local/bin`. Set `RYL_INSTALL_DIR` to
+choose another directory. If that directory is not on your `PATH`, the script prints
+what to add; it never edits your shell profile or registry.
+
+Each release's scripts install that release. To pin a version, use its tag in the URL:
+
+```bash
+curl -LsSf https://github.com/owenlamont/ryl/releases/download/vX.Y.Z/install.sh | sh
+```
+
+To upgrade, run the latest script again. The scripts only replace a binary they
+installed, so a copy from a package manager is left alone. An install receipt and
+the bundled licenses go in `~/.local/share/ryl/install` (or under `$XDG_DATA_HOME`),
+and in `%LOCALAPPDATA%\ryl\install` on Windows.
+
+On Windows, ryl needs the Visual C++ runtime. If the runtime is missing, the script
+prints the `winget` command that installs it.
 
 ## GitHub Actions
 
