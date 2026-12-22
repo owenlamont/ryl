@@ -37,7 +37,7 @@ jobs:
         run: uv tool install prek
 
       - name: Run prek autoupdate
-        run: prek autoupdate --cooldown-days 7
+        run: prek autoupdate --freeze --cooldown-days 7
 
       - name: Bump pinned wingetcreate version
         # Keep release.yml's reviewed wingetcreate pin (version + verified SHA256)
@@ -104,7 +104,7 @@ jobs:
           body: |-
             Automated dependency and linter refresh:
             - Ran `cargo update`
-            - Ran `prek autoupdate --cooldown-days 7`
+            - Ran `prek autoupdate --freeze --cooldown-days 7`
             - Checked the pinned `wingetcreate` version against the latest `winget-create` release
 
             If the `wingetcreate` pin changed, verify the version and SHA256 against
