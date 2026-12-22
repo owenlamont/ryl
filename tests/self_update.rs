@@ -379,12 +379,34 @@ fn binary_replaced_during_the_download_is_kept() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn failed_replacement_keeps_the_installed_binary() {
     let sandbox = Sandbox::new();
     fs::write(sandbox.install.data_dir.join("licenses"), "").unwrap();
     let releases = Published::new(pack("new"));
     sandbox.assert_unchanged_after(&releases, "cannot replace");
+}
+
+#[cfg(windows)]
+#[test]
+fn locked_binary_survives_and_updates_once_released() {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_READ: u32 = 1;
+    let sandbox = Sandbox::new();
+    let before = sandbox.digest();
+    let lock = fs::File::options()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(&sandbox.install.exe)
+        .unwrap();
+    let releases = Published::new(pack("new"));
+    let error = sandbox.install.update("0.0.1", &releases).unwrap_err();
+    assert!(matches!(error, Error::Replace { .. }), "{error}");
+    assert_eq!(sandbox.digest(), before);
+    drop(lock);
+    sandbox.install.update("0.0.1", &releases).unwrap();
+    assert_ne!(sandbox.digest(), before);
 }
 
 struct GitHubAgent(TlsAgent);
