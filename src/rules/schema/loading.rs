@@ -25,6 +25,13 @@ enum ReadError {
         #[source]
         source: serde_json::Error,
     },
+    #[error("{path}:{line}:{column}: {message}")]
+    Yaml {
+        path: PathBuf,
+        line: usize,
+        column: usize,
+        message: String,
+    },
     #[error("schema path escapes config base directory")]
     Escape,
     #[error("{}", super::net::RESOURCE_LIMIT)]
@@ -35,7 +42,7 @@ enum ReadError {
     Remote(String),
     #[error(transparent)]
     Network(#[from] super::net::Error),
-    #[error("{url}: invalid schema JSON")]
+    #[error("{url}: invalid schema JSON; remote schemas must be JSON")]
     RemoteJson {
         url: String,
         #[source]
@@ -72,6 +79,37 @@ struct LocalRetriever {
     failure: Arc<Mutex<Option<String>>>,
     allow_files: bool,
     dependencies: Option<Arc<Mutex<std::collections::BTreeSet<PathBuf>>>>,
+}
+
+/// The schema and the bytes it charges: YAML aliases can outgrow their source.
+fn parse(
+    bytes: &[u8],
+    requested: &Path,
+    path: &Path,
+) -> Result<(Value, usize), ReadError> {
+    let path = path.to_owned();
+    if !crate::discover::is_yaml_path(requested) {
+        return serde_json::from_slice(bytes)
+            .map(|value| (value, bytes.len()))
+            .map_err(|source| ReadError::Json { path, source });
+    }
+    let text = match crate::decoder::decode_bytes(bytes) {
+        Ok(text) => text,
+        Err(message) => {
+            return Err(ReadError::Io {
+                path,
+                source: std::io::Error::new(std::io::ErrorKind::InvalidData, message),
+            });
+        }
+    };
+    let value = super::yaml_value(&text).map_err(|error| ReadError::Yaml {
+        path,
+        line: error.line,
+        column: error.column,
+        message: error.message,
+    })?;
+    let expanded = value.to_string().len();
+    Ok((value, bytes.len().max(expanded)))
 }
 
 fn local_path(path: &Path) -> PathBuf {
@@ -163,40 +201,35 @@ impl LocalRetriever {
             }
             dependencies.insert(display_path.clone());
         }
-        if let Some(bytes) = files.contents.get(&identity) {
-            let size = bytes.len();
-            if size > remaining {
-                return Err(ReadError::ByteLimit);
-            }
-            let value = serde_json::from_slice(bytes)
-                .expect("cached schema bytes already parsed successfully");
-            files.bytes += size;
-            files.resources += 1;
-            return Ok(value);
-        }
-        let mut bytes = Vec::new();
-        std::fs::File::open(&path)
-            .and_then(|file| {
-                let capacity = file
-                    .metadata()
-                    .map_or(0, |metadata| metadata.len().min((remaining + 1) as u64));
-                bytes.reserve(usize::try_from(capacity).expect("bounded schema size"));
-                file.take((remaining + 1) as u64).read_to_end(&mut bytes)
-            })
-            .map_err(|source| ReadError::Io {
-                path: display_path.clone(),
-                source,
-            })?;
+        let bytes = if let Some(bytes) = files.contents.remove(&identity) {
+            bytes
+        } else {
+            let mut bytes = Vec::new();
+            std::fs::File::open(&path)
+                .and_then(|file| {
+                    let capacity = file.metadata().map_or(0, |metadata| {
+                        metadata.len().min((remaining + 1) as u64)
+                    });
+                    bytes.reserve(
+                        usize::try_from(capacity).expect("bounded schema size"),
+                    );
+                    file.take((remaining + 1) as u64).read_to_end(&mut bytes)
+                })
+                .map_err(|source| ReadError::Io {
+                    path: display_path.clone(),
+                    source,
+                })?;
+            bytes
+        };
         if bytes.len() > remaining {
             return Err(ReadError::ByteLimit);
         }
-        let value =
-            serde_json::from_slice(&bytes).map_err(|source| ReadError::Json {
-                path: display_path,
-                source,
-            })?;
-        files.bytes += bytes.len();
+        let (value, size) = parse(&bytes, &candidate, &display_path)?;
+        if size > remaining {
+            return Err(ReadError::ByteLimit);
+        }
         files.contents.insert(identity, bytes);
+        files.bytes += size;
         files.resources += 1;
         Ok(value)
     }

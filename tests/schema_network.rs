@@ -1123,7 +1123,10 @@ fn remote_resource_limits_invalid_json_and_invalid_uris_fail_preparation() {
         .unwrap()
         .insert(ROOT.to_owned(), b"{secret".to_vec());
     let error = h.prepare(CONFIG).unwrap_err();
-    assert!(error.contains("invalid schema JSON"), "{error}");
+    assert!(
+        error.contains("invalid schema JSON; remote schemas must be JSON"),
+        "{error}"
+    );
     assert!(!error.contains("secret"), "{error}");
     let uri = "https://schemas.example.org/root%GG";
     h.resource(uri, json!(true));

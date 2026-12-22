@@ -64,7 +64,9 @@ config root. Configured and directive roots share resource/byte accounting acros
 documents and Markdown regions. Validate candidates before recording watchers.
 Root and referenced files use the same canonical-path confinement and bounded reader:
 16 MiB total, 1,024 resources, no UNC paths. Distinct URI aliases
-count separately toward both limits. Regex uses the
+count separately toward both limits. Local
+`.yaml`/`.yml` schemas go through the bounded projection and charge the larger of source
+size and alias-expanded JSON size. Regex uses the
 bounded fancy-regex engine. Before compilation, expanded schema weight is capped at
 1,000,000, counting declarations and resolved references with stack back-edges worth one.
 Recursive components must descend through the instance and cannot have overlapping

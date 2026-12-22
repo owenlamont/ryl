@@ -5,6 +5,12 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ## Unreleased
 
+### Added
+
+- The `schema` rule reads local JSON Schemas written in YAML (`.yaml` or `.yml`),
+  including `$ref` between YAML and JSON files. Remote schemas must still be JSON.
+  ([#PRNUM](https://github.com/owenlamont/ryl/pull/PRNUM))
+
 ## v0.30.1
 
 ### Changed
