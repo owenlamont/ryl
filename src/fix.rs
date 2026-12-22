@@ -673,12 +673,12 @@ pub struct DiffStats {
 impl DiffStats {
     pub fn record(&mut self, path: &Path, outcome: &DiffOutcome, flag: &str) {
         self.changed_files += usize::from(outcome.changed);
-        self.refused_files +=
-            usize::from(!outcome.changed && !outcome.problems.is_empty());
-        self.unchanged += usize::from(!outcome.changed && outcome.skipped.is_empty());
+        let refused = !outcome.changed && !outcome.problems.is_empty();
+        self.refused_files += usize::from(refused);
+        self.unchanged +=
+            usize::from(!outcome.changed && !refused && outcome.skipped.is_empty());
         self.skipped |= !outcome.skipped.is_empty();
-        let noticed = |skip: &&LintProblem| !outcome.problems.contains(skip);
-        for problem in outcome.skipped.iter().filter(noticed) {
+        for problem in &outcome.skipped {
             self.notices
                 .extend_from_slice(skip_notice(path, problem, flag).as_bytes());
         }
@@ -801,8 +801,11 @@ pub fn diff_outcome(
             .push(would_reformat(outcome.diff.as_deref()));
     }
     if rewrite == Rewrite::Format {
-        let refused = outcome.skipped.iter().filter(|skip| skip.rule.is_some());
-        outcome.problems.extend(refused.cloned());
+        let (refused, skipped): (Vec<_>, _) = std::mem::take(&mut outcome.skipped)
+            .into_iter()
+            .partition(|skip| skip.rule.is_some());
+        outcome.problems.extend(refused);
+        outcome.skipped = skipped;
     }
     if path_unrepresentable_in_diff(path) {
         outcome.diff = None;
@@ -962,7 +965,14 @@ fn markdown_diff(
                 && problem.rule.is_none()
         })
     });
-    skipped.extend(refusals.iter().map(|refusal| refusal.problem.clone()));
+    let noticed =
+        |refusal: &&MarkdownRefusal| rewrite == Rewrite::Fix || !refusal.blocks_preview;
+    skipped.extend(
+        refusals
+            .iter()
+            .filter(noticed)
+            .map(|refusal| refusal.problem.clone()),
+    );
     // `key-ordering` notices describe the fixed text, so they come from it.
     if let Some(fixed) = fixed.as_ref().filter(|_| rewrite == Rewrite::Fix) {
         skipped.retain(|problem| problem.rule.is_none());

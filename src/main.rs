@@ -2162,7 +2162,8 @@ fn run_format(format: &FormatArgs) -> Result<ExitCode, String> {
             (&prefixes, &notice),
             &mut |path, outcome| out.push(path, outcome),
         )?;
-        if preview == Preview::Check && stats.changed_files == 0 && !stats.skipped {
+        let pending = stats.changed_files + stats.refused_files;
+        if preview == Preview::Check && pending == 0 && !stats.skipped {
             for entry in entries.into_iter().flatten() {
                 cache::mark_clean(&entry)?;
             }
