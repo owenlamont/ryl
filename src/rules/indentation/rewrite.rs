@@ -36,7 +36,7 @@ pub enum Cause {
     /// An inline directive turns off `indentation`, or the rule owning a gap it would close.
     Disabled,
     Tab,
-    /// A tab indents a line of a document that no line moves in.
+    /// A tab indents a line of a document that no line moves in and no dash reshapes.
     Unmoved,
     /// The analyzer cannot place a token or satisfy scalar indentation safely.
     Unfollowable,
@@ -46,7 +46,7 @@ pub enum Cause {
 }
 
 impl Cause {
-    /// Whether the document is named on stderr.
+    /// Whether the document is reported as refused.
     #[must_use]
     pub const fn reported(self) -> bool {
         !matches!(self, Self::Disabled | Self::Unmoved)
@@ -1595,11 +1595,23 @@ impl<'a> Layout<'a> {
             );
         }
         let document = |line: usize| self.starts.partition_point(|&at| at <= line);
+        let still = OnceCell::new();
+        // A dash split adds a line to its document and a join takes one away.
         let moves = |line: usize| {
-            self.shaped
-                || self.lines.iter().zip(deltas).any(|(moved, &delta)| {
-                    delta != 0 && document(moved.origin) == document(line)
-                })
+            let still = still.get_or_init(|| {
+                let mut still = vec![Some(0); self.starts.len() + 1];
+                for (line, &delta) in self.lines.iter().zip(deltas) {
+                    let held = &mut still[document(line.origin)];
+                    *held = held
+                        .filter(|_| delta == 0 && line.tail.is_empty())
+                        .map(|lines| lines + 1);
+                }
+                still
+            });
+            let at = document(line);
+            let end = self.starts.get(at).copied();
+            still[at]
+                != Some(end.unwrap_or(self.input.line_count()) - self.starts[at - 1])
         };
         let source = self.input.text().as_ptr() as usize;
         // An empty tail is a literal outside the input.

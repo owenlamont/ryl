@@ -742,7 +742,9 @@ fn check_and_write_mode_report_refusals_where_each_reads_them() {
     let (code, _, stderr) = run(ryl(dir.path()).args(["format", "--check"]).arg(&file));
     assert_eq!(code, 1, "{stderr}");
     assert!(
-        stderr.contains("4:4 brackets not fixed: cannot convert to block safely"),
+        stderr.contains("4:4")
+            && stderr.contains("brackets")
+            && stderr.contains("cannot convert to block safely"),
         "--check points at the input: {stderr}"
     );
 

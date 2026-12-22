@@ -1350,7 +1350,7 @@ fn a_check_reports_the_document_a_comment_would_carry_into_a_block_scalar() {
     assert_eq!(code, 1, "{diagnostics}");
     assert!(
         diagnostics.contains(
-            ":1:1 indentation not fixed: cannot re-indent this document safely"
+            ":1:1: [error] cannot re-indent this document safely (indentation)"
         ),
         "{diagnostics}"
     );

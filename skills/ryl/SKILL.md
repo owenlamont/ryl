@@ -88,9 +88,9 @@ alone do not fail strict mode.
   [formatter guarantees](https://ryl-docs.pages.dev/formatter/#guarantees).
 
 `ryl format` formats YAML in place without enabling lint rules. Use `ryl format --diff`
-to preview a patch without writing; it exits `1` if formatting would change a file,
-or if a `not fixed` refusal leaves a document unformatted.
-The formatter also has a check mode that reports pending changes without a patch.
+to preview a patch without writing, or the formatter's check mode to report pending
+changes without a patch. Both exit `1` if formatting would change a file, or if a
+refusal leaves a document unformatted; the refusal is reported as its rule's finding.
 It reads `[format]` in TOML and handles Markdown with `--markdown`.
 Formatter indentation defaults to 2; set top-level `indent-width` to keep another
 width. Lint indentation still defaults to `consistent`.

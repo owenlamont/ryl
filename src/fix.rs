@@ -661,6 +661,8 @@ pub struct DiffOutcome {
 #[derive(Debug, Default)]
 pub struct DiffStats {
     pub changed_files: usize,
+    /// Files a format preview would leave unchanged with a refusal among their findings.
+    pub refused_files: usize,
     /// Per-file stderr, including skip notices, in input order.
     pub notices: Vec<u8>,
     pub skipped: bool,
@@ -671,9 +673,12 @@ pub struct DiffStats {
 impl DiffStats {
     pub fn record(&mut self, path: &Path, outcome: &DiffOutcome, flag: &str) {
         self.changed_files += usize::from(outcome.changed);
+        self.refused_files +=
+            usize::from(!outcome.changed && !outcome.problems.is_empty());
         self.unchanged += usize::from(!outcome.changed && outcome.skipped.is_empty());
         self.skipped |= !outcome.skipped.is_empty();
-        for problem in &outcome.skipped {
+        let noticed = |skip: &&LintProblem| !outcome.problems.contains(skip);
+        for problem in outcome.skipped.iter().filter(noticed) {
             self.notices
                 .extend_from_slice(skip_notice(path, problem, flag).as_bytes());
         }
@@ -797,7 +802,6 @@ pub fn diff_outcome(
     }
     if rewrite == Rewrite::Format {
         let refused = outcome.skipped.iter().filter(|skip| skip.rule.is_some());
-        outcome.changed |= refused.clone().next().is_some();
         outcome.problems.extend(refused.cloned());
     }
     if path_unrepresentable_in_diff(path) {
@@ -964,8 +968,7 @@ fn markdown_diff(
         skipped.retain(|problem| problem.rule.is_none());
         skipped.extend(skips(fixed).into_iter().filter(|p| p.rule.is_some()));
     }
-    let changed =
-        fixed.is_some() || refusals.iter().any(|refusal| refusal.blocks_preview);
+    let changed = fixed.is_some();
     let diff = fixed.and_then(|fixed| render_unified_diff(content, &fixed, path));
     DiffOutcome {
         changed,

@@ -987,7 +987,10 @@ fn markdown_refusals_follow_earlier_in_place_expansion() {
             .args(["format", "--markdown", "--check", "-d", config])
             .arg(&file));
         assert_eq!(code, 1, "{stderr}");
-        assert!(stderr.contains("doc.md:6:1 skipped by --check"), "{stderr}");
+        assert!(
+            stderr.contains("6:1") && stderr.contains(reason),
+            "{stderr}"
+        );
         let (code, _, stderr) = run(ryl(dir.path())
             .args(["format", "--markdown", "-d", config])
             .arg(&file));

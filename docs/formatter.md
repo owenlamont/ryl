@@ -32,7 +32,8 @@ its first change, as ruff does. The `standard` and `colored` formats show the di
 the finding. It uses the same reporters as `ryl check`, so it honours `--output-format`
 and [`[output]`](output-formats.md) and picks the GitHub format in GitHub Actions.
 `--check` and `--diff` end with a summary on stderr, such as
-`1 file would be reformatted, 2 files already formatted`.
+`1 file would be reformatted, 2 files already formatted`. A file held back only by a
+[refusal](#exit-codes) is counted as `could not be formatted`.
 
 Already formatted files are skipped on later runs through the
 [content-hash cache](getting-started/quickstart.md#caching). `--check` can also
@@ -846,15 +847,16 @@ relying on the check that ran before formatting.
 
 | Code | `ryl format` | `ryl format --check` / `--diff` |
 | :--- | :--- | :--- |
-| `0` | Files formatted, or nothing to do, even when a refusal is named | No file would change and nothing is refused; a symlinked input is skipped on stderr but still exits `0` |
+| `0` | Files formatted, or nothing to do, even when a refusal is named | No file would change and nothing is refused; a symlinked input, or a Markdown file with a bare carriage return, is skipped on stderr but still exits `0` |
 | `1` | Not used | At least one file would change, a refusal leaves a document or Markdown region unformatted, or a ragged Markdown region retains layout findings |
 | `2` | A usage or config error, an unreadable or unwritable file, a file no `[files]` glob matches, or a [Jinja template](#jinja-templates) | A usage or config error, an unreadable file, a file no `[files]` glob matches, or a Jinja template |
 
 A failed write names the file on stderr; formatting continues with the remaining files.
 A file skipped for a syntax error does not change the exit code.
 
-A refusal is each `not fixed` notice and each Markdown region left alone for mixed line
-endings or a fence boundary. `--check` and `--diff` report a refusal as a finding and
-count the file as one that would be reformatted, though `ryl format` cannot change it.
-Rewrite the construct a `not fixed` notice names, or accept it with
-[`# ryl format-ignore`](directives.md#formatter-only-suppression).
+A refusal is each `not fixed` notice `ryl format` prints, and each Markdown region left
+alone for mixed line endings or a fence boundary. `--check` and `--diff` report a
+refusal once, as its rule's finding, and count a file with nothing else pending as
+`could not be formatted`. Rewrite the construct the finding names, or accept it with
+[`# ryl format-ignore`](directives.md#formatter-only-suppression) or a `disable`
+comment for the rule.

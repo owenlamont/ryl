@@ -1,7 +1,7 @@
 //! `ryl format` respaces `colons` and `hyphens` in place, closing the gap a compact
 //! collection's indentation hangs on by re-indenting it, and names each document it cannot
-//! re-indent on stderr, failing `--check` and `--diff` but not the run; `ryl check --fix`
-//! respaces to the lint tolerance.
+//! re-indent: a stderr notice on a write, a finding that fails `--check` and `--diff`.
+//! `ryl check --fix` respaces to the lint tolerance.
 
 use std::fs;
 
@@ -14,6 +14,7 @@ const DIRTY: &str = "---\na :  1\nlist:\n  -   x\n";
 const COMPACT: &str = "---\nseq:\n  -   a: 1\n      b: 2\n? k\n:   - x\n    - y\n";
 /// A tab indents the scalar's body and `c` is over-indented, so re-indenting is refused.
 const REFUSED: &str = "b: |\n  \tx\nc:\n    d: 1\n";
+const REINDENT: &str = "cannot re-indent this document safely";
 
 #[test]
 fn format_and_lint_fixes_preserve_ytt_directives() {
@@ -90,8 +91,8 @@ fn refusal_checks_preserve_output_and_only_report_active_documents() {
             "8:5 indentation not fixed: cannot re-indent this document safely\n",
         ),
         (
-            "a :  1\nlist:\n  -   x\n---\nb: |\n  \tx\n",
-            "a: 1\nlist:\n  - x\n---\nb: |\n  \tx\n",
+            "k:\n    a: 1\n---\nb: |\n  \tx\n",
+            "k:\n  a: 1\n---\nb: |\n  \tx\n",
             "",
         ),
     ] {
@@ -148,56 +149,121 @@ fn a_check_reports_a_change_and_a_refusal_in_one_file() {
         "{stderr}"
     );
     assert!(
-        stderr.contains("a.yaml:9:5 indentation not fixed"),
+        stderr.contains("9:5") && stderr.contains(REINDENT),
         "{stderr}"
     );
+    assert!(stderr.contains("1 file would be reformatted\n"), "{stderr}");
+}
+
+#[test]
+fn a_dash_reshape_refuses_only_the_tab_document_it_is_in() {
+    let config = "[format]\ndash-on-own-line = true\n";
+    let sequence = "a:\n  - b: 1\n    c: 2\n";
+    let tab = "sql: |\n  \tid\n";
+    let (code, _, stderr, _) = ryl_on(
+        Some(config),
+        &format!("{sequence}{tab}"),
+        &["format", "--no-cache", "--check"],
+    );
+    assert_eq!(code, 1, "{stderr}");
+    assert!(stderr.contains(REINDENT), "{stderr}");
+    let (code, _, stderr, _) = ryl_on(
+        Some(config),
+        &format!("{sequence}k: [1,\n  2]\n{tab}"),
+        &["format", "--no-cache", "--check"],
+    );
+    assert_eq!(code, 1, "a moved line beside the split: {stderr}");
+    assert!(stderr.contains(REINDENT), "{stderr}");
+    let (code, _, stderr, formatted) = ryl_on(
+        Some(config),
+        &format!("{sequence}---\n{tab}"),
+        &["format", "--no-cache"],
+    );
+    assert_eq!(
+        (code, stderr.as_str(), formatted),
+        (0, "", format!("a:\n  -\n    b: 1\n    c: 2\n---\n{tab}"))
+    );
+}
+
+#[test]
+fn a_disabled_hyphens_rule_silences_the_kept_dash_refusal() {
+    let config = "[format]\ndash-on-own-line = true\n";
+    for input in [
+        "- a: 1  # ryl disable-line rule:hyphens\n  b: 2\n",
+        "# ryl disable rule:hyphens\n- a: 1  # note\n  b: 2\n",
+        "# ryl disable\n- a: 1  # note\n  b: 2\n",
+    ] {
+        for (args, summary) in [
+            (&["format", "--no-cache"][..], ""),
+            (
+                &["format", "--no-cache", "--check"],
+                "1 file already formatted\n",
+            ),
+        ] {
+            let (code, _, stderr, after) = ryl_on(Some(config), input, args);
+            assert_eq!(
+                (code, stderr.as_str(), after.as_str()),
+                (0, summary, input),
+                "{args:?}"
+            );
+        }
+    }
 }
 
 #[test]
 fn every_refusal_kind_fails_previews_but_not_the_write() {
     let quoted_key = format!("{}: 1\n", "a".repeat(1023));
-    for (config, input, notice) in [
-        (
-            "[format]\n",
-            REFUSED,
-            "indentation not fixed: cannot re-indent",
-        ),
-        (
-            "[format]\n",
-            "|\n\n\ttext\n",
-            "indentation not fixed: cannot re-indent",
-        ),
+    for (config, input, rule, reason) in [
+        ("[format]\n", REFUSED, "indentation", REINDENT),
+        ("[format]\n", "|\n\n\ttext\n", "indentation", REINDENT),
         (
             "[format]\n",
             "-   b: |\n     \tx\n",
-            "hyphens not fixed: too many spaces after hyphen",
+            "hyphens",
+            "too many spaces after hyphen",
         ),
         (
             "[format]\ndash-on-own-line = true\n",
             "- k: v  # note\n  j: x\n",
-            "hyphens not fixed: cannot move this mapping below",
+            "hyphens",
+            "cannot move this mapping below",
         ),
         (
             "[format]\nsequence-style = 'block'\n",
             "a: [1, 2]\nsql: |\n  \tid\n",
-            "brackets not fixed: cannot convert to block safely",
+            "brackets",
+            "cannot convert to block safely",
         ),
         (
             "[format]\nquote-style = 'double'\n\
              [lint.rules.quoted-strings]\ncheck-keys = true\n",
             &quoted_key,
-            "quoted-strings not fixed: cannot add required quotes",
+            "quoted-strings",
+            "cannot add required quotes",
         ),
     ] {
-        for (flag, expected) in [("--check", 1), ("--diff", 1), ("--no-warnings", 0)] {
+        for (flag, expected, summary) in [
+            ("--check", 1, "1 file could not be formatted\n"),
+            ("--diff", 1, "1 file could not be formatted\n"),
+            ("--no-warnings", 0, ""),
+        ] {
             let (code, stdout, stderr, after) =
                 ryl_on(Some(config), input, &["format", "--no-cache", flag]);
             assert_eq!(
                 (code, stdout.as_str(), after.as_str()),
                 (expected, "", input),
-                "{notice} under {flag}: {stderr}"
+                "{rule} under {flag}: {stderr}"
             );
-            assert!(stderr.contains(notice), "{flag}: {stderr}");
+            assert!(
+                stderr.contains(rule) && stderr.contains(reason),
+                "{flag}: {stderr}"
+            );
+            assert!(stderr.ends_with(summary), "{flag}: {stderr}");
+            assert_eq!(
+                stderr.matches(reason).count(),
+                1,
+                "{flag} reports the refusal once: {stderr}"
+            );
         }
     }
 }
@@ -233,7 +299,7 @@ fn stdin_refusal_fails_previews_but_not_the_write() {
             REFUSED.as_bytes(),
         );
         assert_eq!((code, out.as_str()), (expected, stdout), "{flag}: {stderr}");
-        assert!(stderr.contains("1:1 indentation not fixed"), "{stderr}");
+        assert!(stderr.contains(REINDENT), "{flag}: {stderr}");
     }
 }
 
@@ -242,25 +308,38 @@ fn only_the_refused_file_fails_a_check_and_the_cache_never_hides_it() {
     let dir = tempdir().unwrap();
     fs::write(dir.path().join(".ryl.toml"), "[format]\n").unwrap();
     fs::write(dir.path().join("clean.yaml"), "a: 1\n").unwrap();
+    fs::write(dir.path().join("dirty.yaml"), DIRTY).unwrap();
     fs::write(dir.path().join("refused.yaml"), REFUSED).unwrap();
     let format = |flag: &str| {
         run(ryl(dir.path()).current_dir(dir.path()).args([
             "format",
             flag,
             "clean.yaml",
+            "dirty.yaml",
             "refused.yaml",
         ]))
     };
+    let (code, _, stderr) = format("--check");
+    assert_eq!(code, 1, "{stderr}");
+    assert!(
+        stderr.ends_with(
+            "1 file would be reformatted, 1 file could not be formatted, \
+             1 file already formatted\n"
+        ),
+        "{stderr}"
+    );
     let (code, _, stderr) = format("--no-warnings");
     assert_eq!(code, 0, "{stderr}");
     for run in ["first", "cached"] {
         let (code, stdout, stderr) = format("--check");
         assert_eq!((code, stdout.as_str()), (1, ""), "{run}: {stderr}");
         assert!(
-            stderr.contains("refused.yaml:1:1 indentation not fixed")
-                && !stderr.contains("clean.yaml:")
-                && stderr
-                    .contains("1 file would be reformatted, 1 file already formatted"),
+            stderr.contains("refused.yaml")
+                && stderr.contains(REINDENT)
+                && !stderr.contains("clean.yaml")
+                && stderr.ends_with(
+                    "1 file could not be formatted, 2 files already formatted\n"
+                ),
             "{run}: {stderr}"
         );
     }
@@ -354,7 +433,7 @@ fn notices_count_lines_in_the_file_each_mode_leaves() {
     let input = format!("k: 1\n...\n\n\n\n\n{REFUSED}");
     let (_, stderr, _) = run_on(&input, &["format", "--check"]);
     assert!(
-        stderr.contains("a.yaml:7:1 indentation not fixed"),
+        stderr.contains("7:1") && stderr.contains(REINDENT),
         "{stderr}"
     );
     let (_, stderr, formatted) = run_on(&input, &["format"]);
@@ -378,7 +457,7 @@ fn markdown_notices_count_lines_in_the_unchanged_host() {
     let (code, _, stderr) = run(ryl(dir.path()).args(["format", "--check"]).arg(&file));
     assert_eq!(code, 1, "{stderr}");
     assert!(
-        stderr.contains("doc.md:7:1 indentation not fixed"),
+        stderr.contains("7:1") && stderr.contains(REINDENT),
         "{stderr}"
     );
 }
@@ -409,8 +488,7 @@ fn a_dash_join_never_crosses_an_indentation_disable() {
 
 #[test]
 fn each_refused_document_is_named_in_line_order() {
-    let (_, stderr, _) =
-        run_on(&format!("{REFUSED}...\n{REFUSED}"), &["format", "--check"]);
+    let (_, stderr, _) = run_on(&format!("{REFUSED}...\n{REFUSED}"), &["format"]);
     let lines: Vec<&str> = stderr
         .lines()
         .filter_map(|line| line.split_once("a.yaml:").map(|(_, notice)| notice))
