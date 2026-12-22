@@ -5,6 +5,11 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ## Unreleased
 
+### Fixed
+
+- A top-level block scalar whose first line starts with a tab is no longer reported as a
+  syntax error.
+
 ## v0.30.1
 
 ### Changed

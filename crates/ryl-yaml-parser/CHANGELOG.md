@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- Root block scalar content may start with a tab, as in `|\n\ttext\n`, since YAML 1.2.2
+  allows it no indentation.
+
 ## 0.1.4
 
 ### Changed
