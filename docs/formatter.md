@@ -853,9 +853,8 @@ relying on the check that ran before formatting.
 A failed write names the file on stderr; formatting continues with the remaining files.
 A file skipped for a syntax error does not change the exit code.
 
-A refusal is each `not fixed` notice (`indentation`, `hyphens`, `quoted-strings`,
-`brackets`, `braces`) and each Markdown region left alone for mixed line endings or a
-fence boundary. `--check` and `--diff` report a refusal as a finding and count the file as
-one that would be reformatted, though `ryl format` cannot change it. Rewrite the
-construct the notice names, or accept it with
+A refusal is each `not fixed` notice and each Markdown region left alone for mixed line
+endings or a fence boundary. `--check` and `--diff` report a refusal as a finding and
+count the file as one that would be reformatted, though `ryl format` cannot change it.
+Rewrite the construct a `not fixed` notice names, or accept it with
 [`# ryl format-ignore`](directives.md#formatter-only-suppression).
