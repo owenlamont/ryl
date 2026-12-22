@@ -37,7 +37,7 @@ The explicit-file example writes `config/.ryl.toml`, discovered only for files u
 The `pretty-yaml` alias selects dprint. Selection affects project migration;
 user-global migration remains a yamllint conversion.
 
-The importer was checked against Prettier 3.9.10,
+The importer was checked against Prettier 3.10.3,
 yamlfmt 0.21.0, dprint 0.64.3 with pretty_yaml 0.6.0, and yamlfix 1.19.1.
 Older configurations may work, but defaults and option interpretation follow
 those releases. Review the preview before replacing a formatter.
