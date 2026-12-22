@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Raised the default `Options::max_buffered_comment_events` from 96 to 1024.
+
 ## 0.1.4
 
 ### Changed

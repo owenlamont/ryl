@@ -5,6 +5,11 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ## Unreleased
 
+### Fixed
+
+- A key or sequence entry followed by 97 to 1,024 consecutive comment lines is no longer
+  reported as a syntax error.
+
 ## v0.30.1
 
 ### Changed
