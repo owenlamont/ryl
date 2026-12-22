@@ -32,15 +32,19 @@ indent-width = 2
 
 [format]
 quote-style = "double"
+keep-quotes = true
 brace-spacing = true
+prose-wrap = "preserve"
 comment-spacing = 1
+comment-starting-space = "preserve"
 max-blank-lines = 1
 sequence-expand = "auto"
 mapping-expand = "auto"
 ```
 
 `brace-spacing = true` produces `{ a: 1 }` while leaving `{}` tight.
-`comment-spacing = 1` matches inline comments; `max-blank-lines = 1` matches
+`comment-spacing = 1` matches inline comments, and
+`comment-starting-space = "preserve"` leaves `#comment` as written; `max-blank-lines = 1` matches
 the tested collapse of a longer blank run. Both tools indent nested sequences
 by two spaces and write LF in the tested profile. Both keep the source order of a
 node's anchor and tag; Prettier before 3.10 wrote the tag first, which
@@ -60,10 +64,9 @@ node's anchor and tag; Prettier before 3.10 wrote the tag first, which
 
 ### Quotes
 
-Prettier keeps the quotes around `"hello"`; ryl removes them when the scalar
-can be plain, even with `quote-style = "double"`. The setting chooses double
-quotes only for strings that still need quoting. Use `quote-style = "preserve"`
-if retaining existing quotes matters more than normalizing their style.
+Prettier keeps the quotes around `"hello"` and rewrites `'hi'` as `"hi"`. With
+`keep-quotes = true` and `quote-style = "double"` ryl does the same. Without
+`keep-quotes`, ryl removes quotes from a scalar that can be plain.
 
 ### Long lines
 
@@ -85,3 +88,6 @@ Prettier reprints the document. ryl retains existing `---` and `...` markers,
 flow or block collection style, comments, and anchors unless a safe formatting
 pass changes them. Prettier also retains markers in the tested input, but the
 two formatters may choose different whitespace around the same YAML value.
+Prettier rewrites `? key` followed by `: value` as `key: value`, which ryl keeps
+explicit, and indents a block scalar under `- |` two columns past the dash where ryl
+uses four.
