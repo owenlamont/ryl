@@ -195,6 +195,37 @@ fn successive_updates_replace_binary_receipt_and_notices() {
 }
 
 #[test]
+fn receipt_path_may_spell_the_executable_differently() {
+    let sandbox = Sandbox::new();
+    let exe = &sandbox.install.exe;
+    #[cfg(unix)]
+    let recorded = {
+        let alias = exe.parent().unwrap().with_file_name("alias");
+        std::os::unix::fs::symlink(exe.parent().unwrap(), &alias).unwrap();
+        alias.join(EXE)
+    };
+    #[cfg(windows)]
+    let recorded = PathBuf::from(exe.to_str().unwrap().to_uppercase());
+    assert_ne!(&recorded, exe);
+    sandbox.write_receipt("1", &recorded, &sandbox.digest());
+    let releases = Published::new(pack("new"));
+    sandbox.install.update("0.0.1", &releases).unwrap();
+    let path = format!("path={}", recorded.display());
+    assert!(sandbox.receipt().lines().any(|line| line == path));
+}
+
+#[test]
+fn hard_link_to_the_recorded_binary_is_refused() {
+    let mut sandbox = Sandbox::new();
+    let link = sandbox.install.data_dir.join(EXE);
+    fs::hard_link(&sandbox.install.exe, &link).unwrap();
+    sandbox.install.exe = link;
+    let releases = Published::new(Vec::new());
+    let error = sandbox.install.update("0.0.1", &releases).unwrap_err();
+    assert!(matches!(error, Error::NotOwned { .. }), "{error}");
+}
+
+#[test]
 fn equal_or_newer_versions_are_current() {
     let sandbox = Sandbox::new();
     for current in [VERSION, "999.0.0"] {

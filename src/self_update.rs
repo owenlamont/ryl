@@ -158,7 +158,11 @@ impl Install {
         let field = |key| receipt.lines().find_map(|line| line.strip_prefix(key));
         let digest = sha256(&fs::read(&self.exe).unwrap_or_default());
         let path = field("path=").unwrap_or_default();
-        let same_path = same_file::is_same_file(path, &self.exe).unwrap_or(false);
+        let same_path = self.exe.canonicalize().is_ok_and(|exe| {
+            Path::new(path)
+                .canonicalize()
+                .is_ok_and(|recorded| recorded == exe)
+        });
         if same_path && has("version=1") && has(&format!("sha256={digest}")) {
             Ok(Owned {
                 path: path.to_owned(),

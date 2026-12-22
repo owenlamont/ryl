@@ -440,8 +440,8 @@ struct Cli {
 }
 
 /// Subcommands; none (bare `ryl <paths>`) lints, like `check`. A bare subcommand token
-/// (`check`/`format`/`init`/`self`/`server`) resolves to the subcommand, so lint a path of that name with
-/// `ryl check <name>`.
+/// (`check`/`format`/`init`/`self`/`server`) resolves to the subcommand, so lint a path of
+/// that name with `ryl check <name>`.
 #[derive(clap::Subcommand, Debug)]
 enum Commands {
     /// Lint YAML inputs (the explicit form of bare `ryl <paths>`)
