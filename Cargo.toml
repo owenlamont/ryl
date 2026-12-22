@@ -53,7 +53,7 @@ path = "tests/integration.rs"
 
 [features]
 default = ["lsp", "schema-network"]
-schema-network = ["dep:ureq"]
+schema-network = ["dep:ureq", "dep:rustls"]
 # The `ryl server` language server; build `--no-default-features` for a minimal
 # linter-only binary. crossbeam-channel is a direct dep because lsp-server exposes
 # its Sender/Receiver on the Connection.
@@ -78,7 +78,9 @@ json5 = "1.3.7"
 jsonc-parser = { version = "0.34.0", features = ["serde"] }
 jsonschema = { version = "=0.65.0", default-features = false }
 referencing = { version = "=0.65.0", default-features = false }
-ureq = { version = "=3.6.0", default-features = false, features = ["rustls"], optional = true }
+# ureq's own `rustls` feature pulls in aws-lc-rs, a C build, so ring is installed instead.
+rustls = { version = "=0.23.48", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+ureq = { version = "=3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"], optional = true }
 url = "2.5.8"
 similar = { version = "3.1.1", default-features = false, features = ["text"] }
 unicode-normalization = "0.1"
