@@ -4,7 +4,7 @@ use std::fs::{self, File};
 use std::io;
 use std::mem::DropGuard;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Command;
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
@@ -13,6 +13,8 @@ use crate::atomic_write;
 use crate::rules::schema::net::http::{AgentFactory, StandardAgent, base_config};
 
 const REPOSITORY: &str = "https://github.com/owenlamont/ryl";
+const CONTENTS: &str = "ryl.d";
+const BINARY: &str = if cfg!(windows) { "ryl.exe" } else { "ryl" };
 const ARCHIVE_EXTENSION: &str = if cfg!(windows) { "zip" } else { "tar.gz" };
 const MAX_ARCHIVE_BYTES: u64 = 128 * 1024 * 1024;
 
@@ -22,8 +24,11 @@ pub enum Error {
         "{exe} was not installed by ryl's install script, or has changed since; {hint}"
     )]
     NotOwned { exe: String, hint: &'static str },
-    #[error("cannot lock the install receipt; another update may be running")]
+    #[error("the install receipt {0} names no target; run the install script again")]
+    NoTarget(String),
+    #[error("cannot lock {path}; another update may be running")]
     Lock {
+        path: String,
         #[source]
         source: io::Error,
     },
@@ -39,7 +44,13 @@ pub enum Error {
     Latest(String),
     #[error("SHA256SUMS does not match the downloaded {0}")]
     Checksum(String),
-    #[error("cannot use the downloaded {archive}; the installed ryl is unchanged")]
+    #[error("cannot write to {path}")]
+    Write {
+        path: String,
+        #[source]
+        source: io::Error,
+    },
+    #[error("cannot unpack {archive}; the installed ryl is unchanged")]
     Unpack {
         archive: String,
         #[source]
@@ -63,19 +74,19 @@ pub trait Releases {
 }
 
 pub struct GitHub {
-    factory: Box<dyn AgentFactory>,
-    offline: bool,
+    pub factory: Box<dyn AgentFactory>,
+    pub offline: bool,
+    pub max_bytes: u64,
 }
 
 impl GitHub {
     #[must_use]
     pub fn new(offline: bool) -> Self {
-        Self::with_factory(Box::new(StandardAgent), offline)
-    }
-
-    #[must_use]
-    pub fn with_factory(factory: Box<dyn AgentFactory>, offline: bool) -> Self {
-        Self { factory, offline }
+        Self {
+            factory: Box::new(StandardAgent),
+            offline,
+            max_bytes: MAX_ARCHIVE_BYTES,
+        }
     }
 
     fn get(
@@ -123,7 +134,7 @@ impl Releases for GitHub {
         self.get(&url, 5)?
             .body_mut()
             .with_config()
-            .limit(MAX_ARCHIVE_BYTES)
+            .limit(self.max_bytes)
             .read_to_vec()
             .map_err(|source| download_error(&url, source))
     }
@@ -133,6 +144,7 @@ impl Releases for GitHub {
 pub struct Install {
     pub exe: PathBuf,
     pub data_dir: PathBuf,
+    pub tar: PathBuf,
 }
 
 struct Owned {
@@ -149,6 +161,7 @@ impl Install {
                 .and_then(|exe| exe.canonicalize())
                 .unwrap_or_default(),
             data_dir: data_home().unwrap_or_default().join("ryl/install"),
+            tar: tar_program(),
         }
     }
 
@@ -163,24 +176,20 @@ impl Install {
                 .canonicalize()
                 .is_ok_and(|recorded| recorded == exe)
         });
-        if same_path && has("version=1") && has(&format!("sha256={digest}")) {
-            Ok(Owned {
-                path: path.to_owned(),
-                target: field("target=").unwrap_or_default().to_owned(),
-                digest,
-            })
-        } else {
-            Err(Error::NotOwned {
-                exe: self.displayed_exe(),
+        if !(same_path && has("version=1") && has(&format!("sha256={digest}"))) {
+            return Err(Error::NotOwned {
+                exe: displayed(&self.exe),
                 hint: upgrade_hint(&self.exe),
-            })
+            });
         }
-    }
-
-    /// Drops the verbatim prefix Windows puts on a canonical path.
-    fn displayed_exe(&self) -> String {
-        let exe = self.exe.display().to_string();
-        exe.trim_start_matches(r"\\?\").to_owned()
+        let target = field("target=")
+            .filter(|target| !target.is_empty())
+            .ok_or_else(|| Error::NoTarget(displayed(&self.receipt())))?;
+        Ok(Owned {
+            path: path.to_owned(),
+            target: target.to_owned(),
+            digest,
+        })
     }
 
     fn receipt(&self) -> PathBuf {
@@ -219,15 +228,42 @@ impl Install {
         releases: &dyn Releases,
     ) -> Result<Option<String>, Error> {
         let Owned { path, target, .. } = self.owned()?;
-        let _lock = File::create(self.data_dir.join("lock"))
-            .and_then(|file| file.try_lock().map(|()| file).map_err(io::Error::from))
-            .map_err(|source| Error::Lock { source })?;
+        let lock_path = self.data_dir.join("lock");
+        let lock = File::create(&lock_path).map_err(|source| Error::Write {
+            path: displayed(&lock_path),
+            source,
+        })?;
+        lock.try_lock().map_err(|source| Error::Lock {
+            path: displayed(&lock_path),
+            source: source.into(),
+        })?;
+        // Closing the file is not enough: a child forked meanwhile still holds the lock.
+        let _lock = DropGuard::new(lock, |file| {
+            let _ = file.unlock();
+        });
 
         let tag = releases.latest_tag()?;
         let latest = tag.strip_prefix('v').unwrap_or_default();
         let parsed = parse_version(latest).ok_or_else(|| Error::Latest(tag.clone()))?;
         if parse_version(current) >= Some(parsed) {
             return Ok(None);
+        }
+
+        let stage = self.data_dir.join("update");
+        let binary_stage = self.exe.with_file_name(".ryl-update");
+        let clear = |stages: &[PathBuf; 2]| {
+            for stage in stages {
+                let _ = fs::remove_dir_all(stage);
+            }
+        };
+        let stages = [stage, binary_stage];
+        clear(&stages);
+        let stages = DropGuard::new(stages, |stages| clear(&stages));
+        for stage in &*stages {
+            fs::create_dir(stage).map_err(|source| Error::Write {
+                path: displayed(stage),
+                source,
+            })?;
         }
 
         let archive = format!("ryl-{target}.{ARCHIVE_EXTENSION}");
@@ -241,17 +277,17 @@ impl Install {
             return Err(Error::Checksum(archive));
         }
 
-        let stage = self.data_dir.join("update");
-        let binary = self
-            .exe
-            .with_file_name(format!(".ryl-update{}", std::env::consts::EXE_SUFFIX));
-        let _ = fs::remove_dir_all(&stage);
-        let paths = DropGuard::new((stage, binary), |(stage, binary)| {
-            let _ = fs::remove_dir_all(stage);
-            let _ = fs::remove_file(binary);
-        });
-        let (stage, binary) = &*paths;
-        let digest = unpack(&bytes, latest, stage, binary)
+        let [stage, binary_stage] = &*stages;
+        let notices = stage.join(CONTENTS);
+        let binary = binary_stage.join(CONTENTS).join(BINARY);
+        let digest = self
+            .extract(&bytes, stage, None)
+            .and_then(|()| fs::remove_file(notices.join(BINARY)))
+            .and_then(|()| self.extract(&bytes, binary_stage, Some(BINARY)))
+            .and_then(|()| self.settle(&binary))
+            .and_then(|()| check_version(&binary, latest))
+            .and_then(|()| fs::read(&binary))
+            .map(|bytes| sha256(&bytes))
             .map_err(|source| Error::Unpack { archive, source })?;
 
         // Listing both digests keeps the receipt valid on either side of the swap.
@@ -261,60 +297,82 @@ impl Install {
         );
         let licenses = self.data_dir.join("licenses");
         let _ = fs::remove_dir_all(&licenses);
-        fs::rename(stage.join("ryl.d"), licenses)
+        fs::rename(notices, licenses)
             .and_then(|()| {
                 atomic_write::write(&self.receipt(), receipt.as_bytes(), true)
             })
-            .and_then(|()| replace(binary, &self.exe))
+            .and_then(|()| replace(&binary, &self.exe))
             .map_err(|source| Error::Replace {
-                exe: self.displayed_exe(),
+                exe: displayed(&self.exe),
                 source,
             })?;
         Ok(Some(latest.to_owned()))
     }
-}
 
-/// Leaves a runnable `binary` beside the installed one and the notices in `stage/ryl.d`,
-/// returning the binary's digest.
-fn unpack(
-    archive: &[u8],
-    version: &str,
-    stage: &Path,
-    binary: &Path,
-) -> io::Result<String> {
-    let contents = stage.join("ryl.d");
-    let extracted = contents.join(format!("ryl{}", std::env::consts::EXE_SUFFIX));
-    fs::create_dir_all(&contents)
-        .and_then(|()| fs::write(stage.join("archive"), archive))
-        .and_then(|()| {
-            Command::new(tar_program())
-                .args(["-xzof", "../archive"])
-                .current_dir(&contents)
-                .output()
-        })
-        .and_then(|output| succeeded(&output, |_| true))
-        .and_then(|()| fs::copy(&extracted, binary))
-        .and_then(|_| fs::remove_file(&extracted))
-        .and_then(|()| File::options().write(true).open(binary))
-        .and_then(|file| file.sync_all())
-        .and_then(|()| Command::new(binary).arg("--version").output())
-        .and_then(|output| {
-            succeeded(&output, |stdout| stdout.trim() == format!("ryl {version}"))
-        })
-        .and_then(|()| fs::read(binary))
-        .map(|bytes| sha256(&bytes))
-}
-
-fn succeeded(output: &Output, expected: impl Fn(&str) -> bool) -> io::Result<()> {
-    if output.status.success() && expected(&String::from_utf8_lossy(&output.stdout)) {
-        Ok(())
-    } else {
-        Err(io::Error::other(format!(
-            "{}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        )))
+    /// Keeps the installed mode, whatever the umask, and flushes `binary` to disk.
+    fn settle(&self, binary: &Path) -> io::Result<()> {
+        fs::metadata(&self.exe)
+            .and_then(|installed| fs::set_permissions(binary, installed.permissions()))
+            .and_then(|()| File::options().read(true).write(cfg!(windows)).open(binary))
+            .and_then(|file| file.sync_all())
     }
+
+    /// Leaves the new binary for `tar` to write: a file this process held open for writing can
+    /// stay open in a child another thread forks, and Linux refuses to run it meanwhile.
+    fn extract(
+        &self,
+        archive: &[u8],
+        stage: &Path,
+        member: Option<&str>,
+    ) -> io::Result<()> {
+        let contents = stage.join(CONTENTS);
+        fs::write(stage.join("archive"), archive)
+            .and_then(|()| fs::create_dir(&contents))
+            .and_then(|()| {
+                Command::new(&self.tar)
+                    .args(["-xzof", "../archive"])
+                    .args(member)
+                    .current_dir(&contents)
+                    .output()
+                    .map_err(|error| {
+                        let tar = displayed(&self.tar);
+                        io::Error::new(
+                            error.kind(),
+                            format!("cannot run {tar}: {error}"),
+                        )
+                    })
+            })
+            .and_then(|output| {
+                let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+                output
+                    .status
+                    .success()
+                    .then_some(())
+                    .ok_or_else(|| io::Error::other(stderr))
+            })
+    }
+}
+
+fn check_version(binary: &Path, version: &str) -> io::Result<()> {
+    Command::new(binary)
+        .arg("--version")
+        .output()
+        .and_then(|output| {
+            let reported = String::from_utf8_lossy(&output.stdout);
+            (reported.trim() == format!("ryl {version}"))
+                .then_some(())
+                .ok_or_else(|| {
+                    io::Error::other(format!(
+                        "expected ryl {version}, but the binary reports {reported:?}"
+                    ))
+                })
+        })
+}
+
+/// Drops the verbatim prefix Windows puts on a canonical path.
+fn displayed(path: &Path) -> String {
+    let path = path.display().to_string();
+    path.trim_start_matches(r"\\?\").to_owned()
 }
 
 #[cfg(not(windows))]

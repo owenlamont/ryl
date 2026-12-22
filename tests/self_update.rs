@@ -32,11 +32,21 @@ fn sha256(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// A child another test forked during the write may briefly hold the file open for writing.
+fn wait_until_runnable(exe: &Path) {
+    let runnable = (0..500).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        Command::new(exe).arg("--version").output().is_ok()
+    });
+    assert!(runnable, "{} never became runnable", exe.display());
+}
+
 #[cfg(unix)]
 fn write_binary(path: &Path, salt: &str) {
     use std::os::unix::fs::PermissionsExt;
     fs::write(path, format!("#!/bin/sh\necho ryl {VERSION}\n# {salt}\n")).unwrap();
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    wait_until_runnable(path);
 }
 
 #[cfg(windows)]
@@ -119,6 +129,7 @@ impl Sandbox {
         let install = Install {
             exe: root.join("bin").join(EXE),
             data_dir: root.join("data"),
+            tar: Install::current().tar,
         };
         fs::create_dir(root.join("bin")).unwrap();
         fs::create_dir(&install.data_dir).unwrap();
@@ -323,6 +334,7 @@ fn refusals_name_the_package_manager() {
         let install = Install {
             exe: root.join(exe),
             data_dir: root.join("data"),
+            tar: Install::current().tar,
         };
         let error = install.update("0.0.1", &releases).unwrap_err().to_string();
         assert!(error.contains(expected), "{exe}: {error}");
@@ -333,7 +345,7 @@ fn refusals_name_the_package_manager() {
 #[test]
 fn unusable_downloads_keep_the_installed_binary() {
     let sandbox = Sandbox::new();
-    let mut unlisted = Published::new(pack("new"));
+    let mut unlisted = Published::new(b"not an archive".to_vec());
     unlisted.sums = format!("{}  {ARCHIVE}\n", "0".repeat(64));
     sandbox.assert_unchanged_after(&unlisted, "SHA256SUMS does not match");
 
@@ -355,6 +367,58 @@ fn unusable_downloads_keep_the_installed_binary() {
         malformed.tag = tag.to_owned();
         sandbox.assert_unchanged_after(&malformed, "cannot tell the latest");
     }
+}
+
+#[test]
+fn missing_tar_is_named() {
+    let mut sandbox = Sandbox::new();
+    sandbox.install.tar = "no-such-tar".into();
+    let releases = Published::new(pack("new"));
+    let error = sandbox.install.run("0.0.1", &releases).unwrap_err();
+    assert!(error.contains("cannot run no-such-tar"), "{error}");
+}
+
+#[test]
+fn receipt_without_a_target_is_refused_before_any_request() {
+    let sandbox = Sandbox::new();
+    let releases = Published::new(Vec::new());
+    let receipt = sandbox.receipt();
+    for target in ["", "target=\n"] {
+        let edited = receipt.replace(&format!("target={TARGET}\n"), target);
+        fs::write(sandbox.install.data_dir.join("receipt"), edited).unwrap();
+        sandbox.assert_unchanged_after(&releases, "names no target");
+    }
+    assert!(releases.requests.borrow().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn unwritable_directories_are_named_before_any_download() {
+    use std::os::unix::fs::PermissionsExt;
+    let sandbox = Sandbox::new();
+    let releases = Published::new(Vec::new());
+    let bin_dir = sandbox.install.exe.parent().unwrap();
+    for dir in [&sandbox.install.data_dir, bin_dir] {
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o555)).unwrap();
+        let error = sandbox.install.update("0.0.1", &releases).unwrap_err();
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o755)).unwrap();
+        let expected = format!("cannot write to {}", dir.display());
+        assert!(error.to_string().starts_with(&expected), "{error}");
+    }
+    assert_eq!(*releases.requests.borrow(), ["latest"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn installed_mode_survives_an_update() {
+    use std::os::unix::fs::PermissionsExt;
+    let sandbox = Sandbox::new();
+    let exe = &sandbox.install.exe;
+    fs::set_permissions(exe, fs::Permissions::from_mode(0o751)).unwrap();
+    let releases = Published::new(pack("new"));
+    sandbox.install.update("0.0.1", &releases).unwrap();
+    let mode = fs::metadata(exe).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o751);
 }
 
 #[test]
@@ -454,7 +518,11 @@ impl AgentFactory for GitHubAgent {
 }
 
 fn github(address: std::net::SocketAddr) -> GitHub {
-    GitHub::with_factory(Box::new(GitHubAgent(TlsAgent(address))), false)
+    GitHub {
+        factory: Box::new(GitHubAgent(TlsAgent(address))),
+        offline: false,
+        max_bytes: 4,
+    }
 }
 
 #[test]
@@ -489,10 +557,24 @@ fn downloads_follow_https_redirects_only() {
     );
     assert!(requests[1].contains("assets.example.org"));
 
+    let plain = redirect("http://assets.example.org/file");
+    let (refused, _) = serve_tls(&[plain.as_bytes()], |address| {
+        github(address).download("v1.2.3", "SHA256SUMS")
+    });
+    let Err(Error::Download { source, .. }) = refused else {
+        panic!("plain HTTP was followed");
+    };
+    assert!(
+        matches!(*source, ureq::Error::RequireHttpsOnly(_)),
+        "{source}"
+    );
+
+    let oversized =
+        b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\ndata!";
     let truncated =
         b"HTTP/1.1 200 OK\r\nContent-Length: 40\r\nConnection: close\r\n\r\ndata";
     for response in [
-        redirect("http://assets.example.org/file").as_bytes(),
+        oversized.as_slice(),
         truncated,
         b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
     ] {
@@ -506,6 +588,7 @@ fn downloads_follow_https_redirects_only() {
 fn copied_ryl(root: &Path) -> (PathBuf, Command) {
     let exe = root.join(EXE);
     fs::copy(env!("CARGO_BIN_EXE_ryl"), &exe).unwrap();
+    wait_until_runnable(&exe);
     let mut command = Command::new(&exe);
     command
         .args(["self", "update"])
