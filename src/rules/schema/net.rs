@@ -948,6 +948,12 @@ pub mod http {
             timeout: Duration,
             limit: usize,
         ) -> Result<Vec<u8>, Error> {
+            // Err means a provider is already installed, by an earlier request.
+            #[expect(
+                deprecated,
+                reason = "ring lacks post-quantum support; aws-lc-rs needs a C build"
+            )]
+            let _ = rustls::crypto::ring::default_provider().install_default();
             let config = ureq::Agent::config_builder()
                 .tls_config(self.factory.tls_config())
                 .proxy(None)
