@@ -91,8 +91,16 @@ Each release's scripts install that release. To pin a version, use its tag in th
 curl -LsSf https://github.com/owenlamont/ryl/releases/download/vX.Y.Z/install.sh | sh
 ```
 
-To upgrade, run the latest script again. The scripts only replace a binary they
-installed, so a copy from a package manager is left alone. An install receipt and
+To upgrade, run:
+
+```bash
+ryl self update
+```
+
+`ryl self update` and the scripts only replace a binary the scripts installed. For a
+copy from pip, uv, winget or Homebrew, `ryl self update` makes no network request and
+names the command to use instead. `ryl self update` does not use proxies; behind one,
+run the latest script again. An install receipt and
 the bundled licenses go in `~/.local/share/ryl/install` (or under `$XDG_DATA_HOME`),
 and in `%LOCALAPPDATA%\ryl\install` on Windows.
 

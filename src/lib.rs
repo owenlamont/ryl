@@ -23,6 +23,8 @@ pub mod markdown_embed;
 pub mod migrate;
 pub mod report;
 pub mod rules;
+#[cfg(feature = "schema-network")]
+pub mod self_update;
 #[doc(hidden)]
 pub mod text_version;
 pub mod yaml_dom;

@@ -234,6 +234,7 @@ mod rule_truthy;
 mod ryl_action_pins;
 mod schema_network;
 mod schema_network_cli;
+mod self_update;
 mod strict_indentation;
 mod test_layout;
 mod user_global_invalid_yaml;

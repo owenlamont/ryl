@@ -244,6 +244,10 @@ still lints but is deprecated and warns. `check` exits `0` with no errors, `1` f
 errors or invalid YAML, and `2` for usage/config errors or `--strict` warnings.
 Without `--enable`, a missing config or one enabling no rules exits `2`.
 
+`ryl self update` (behind `schema-network`) replaces a binary installed by
+`scripts/install.sh` or `scripts/install.ps1`. All three share the receipt format: keep
+them in step. Failures and refusals exit `2`.
+
 Each surface — inputs and `--fix`/`--diff`, config discovery, output formats, the
 language server — is documented in the matching dev skill above; user docs are in
 `/docs/`.

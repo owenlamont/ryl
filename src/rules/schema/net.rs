@@ -908,7 +908,7 @@ pub mod http {
         }
         fn build(&self, config: ureq::config::Config) -> ureq::Agent;
     }
-    struct StandardAgent;
+    pub(crate) struct StandardAgent;
     impl AgentFactory for StandardAgent {
         fn build(&self, config: ureq::config::Config) -> ureq::Agent {
             ureq::Agent::with_parts(
@@ -925,6 +925,27 @@ pub mod http {
                 ),
             )
         }
+    }
+    pub(crate) fn base_config(
+        factory: &dyn AgentFactory,
+        timeout: Duration,
+    ) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
+        // Err means a provider is already installed, by an earlier request.
+        #[expect(
+            deprecated,
+            reason = "ring lacks post-quantum support; aws-lc-rs needs a C build"
+        )]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        ureq::Agent::config_builder()
+            .tls_config(factory.tls_config())
+            .proxy(None)
+            .max_redirects_will_error(false)
+            .max_idle_connections(0)
+            .max_idle_connections_per_host(0)
+            .max_response_header_size(32 * 1024)
+            .timeout_global(Some(timeout))
+            .timeout_connect(Some(Duration::from_secs(5)))
+            .timeout_resolve(Some(Duration::from_secs(5)))
     }
     pub struct Http {
         factory: std::sync::Arc<dyn AgentFactory>,
@@ -948,24 +969,9 @@ pub mod http {
             timeout: Duration,
             limit: usize,
         ) -> Result<Vec<u8>, Error> {
-            // Err means a provider is already installed, by an earlier request.
-            #[expect(
-                deprecated,
-                reason = "ring lacks post-quantum support; aws-lc-rs needs a C build"
-            )]
-            let _ = rustls::crypto::ring::default_provider().install_default();
-            let config = ureq::Agent::config_builder()
-                .tls_config(self.factory.tls_config())
-                .proxy(None)
+            let config = base_config(self.factory.as_ref(), timeout)
                 .max_redirects(0)
-                .max_redirects_will_error(false)
                 .http_status_as_error(false)
-                .max_idle_connections(0)
-                .max_idle_connections_per_host(0)
-                .max_response_header_size(32 * 1024)
-                .timeout_global(Some(timeout))
-                .timeout_connect(Some(Duration::from_secs(5)))
-                .timeout_resolve(Some(Duration::from_secs(5)))
                 .build();
             let agent = self.factory.build(config);
             let mut response = agent
