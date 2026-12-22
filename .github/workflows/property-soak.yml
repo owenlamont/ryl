@@ -28,7 +28,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
 
       - name: Install cargo-nextest
-        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457
         with:
           tool: cargo-nextest
 
