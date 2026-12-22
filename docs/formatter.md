@@ -5,7 +5,8 @@ only the spans that are off-style rather than reprinting the document, so the fi
 on an existing project produces a small diff, and every later run on formatted files
 changes nothing.
 
-Biome does not format YAML, so there is no Biome YAML style to migrate.
+Biome formats YAML since 2.6.2; [`--migrate-from biome`](getting-started/migrating-from-biome.md)
+imports its settings.
 
 ## `ryl format`
 

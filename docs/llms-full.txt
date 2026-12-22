@@ -681,7 +681,7 @@ grants. `--offline` uses cached schemas only. In-file schema headers require
 ## Migrating existing tooling
 
 Use `ryl --migrate-configs` to preview yamllint or static formatter imports.
-`--migrate-from` selects Prettier, yamlfmt, dprint pretty_yaml or yamlfix;
+`--migrate-from` selects Prettier, yamlfmt, dprint pretty_yaml, Biome or yamlfix;
 `--migrate-directives` opts into suppression-comment conversion independently.
 Add `--migrate-write` after inspecting the preview and warnings. See
 [formatter migration](https://ryl-docs.pages.dev/getting-started/migrating-from-formatters/) for supported
@@ -774,7 +774,7 @@ ryl --migrate-configs --migrate-write --migrate-delete-old
 ryl --migrate-configs --migrate-write --migrate-rename-old .bak
 ```
 
-The bare command also imports Prettier, yamlfmt, dprint or yamlfix settings found
+The bare command also imports Prettier, yamlfmt, dprint, Biome or yamlfix settings found
 beside yamllint. Use `--migrate-from yamllint` to select only the linter;
 see [formatter imports](https://ryl-docs.pages.dev/getting-started/migrating-from-formatters/).
 
@@ -817,7 +817,7 @@ Useful flags:
 | `--migrate-configs` | Import project linter/formatter configs, move deprecated keys in ryl TOML configs to `[lint]` and `exclude`, and move TOML `yaml-files` to `[files].yaml` |
 | `--migrate-directives` | Preview opt-in source comment conversion; `--migrate-write` applies edits |
 | `--migrate-user-config` | Migrate the user-global yamllint config, and move deprecated keys in the ryl user-global TOML config to `[lint]` and `exclude` |
-| `--migrate-from <TOOL>` | Select `yamllint`, `prettier`, `yamlfmt`, `dprint`, or `yamlfix` for project imports or source comment conversion |
+| `--migrate-from <TOOL>` | Select `yamllint`, `prettier`, `yamlfmt`, `dprint`, `biome`, or `yamlfix` for project imports or source comment conversion |
 | `--migrate-root <PATH>` | Project search root (defaults to `.`), a config file, or an application file for comment conversion |
 | `--migrate-stdout` | Print generated TOML to stdout; also writes when combined with `--migrate-write` |
 | `--migrate-write` | Write files (otherwise preview only) |
@@ -1603,8 +1603,8 @@ Source: https://ryl-docs.pages.dev/getting-started/migrating-from-formatters/
 
 # Migrating from YAML formatters
 
-Import a Prettier, yamlfmt, dprint pretty_yaml, or yamlfix configuration stored as
-data, without executing configuration code:
+Import a Prettier, yamlfmt, dprint pretty_yaml, Biome, or yamlfix configuration stored
+as data, without executing configuration code:
 
 | Command | Result |
 | :--- | :--- |
@@ -1636,12 +1636,13 @@ The explicit-file example writes `config/.ryl.toml`, discovered only for files u
    other languages.
 4. Replace the old YAML formatter command in CI with `ryl format --check .`.
 
-`--migrate-from` accepts `yamllint`, `prettier`, `yamlfmt`, `dprint`, and `yamlfix`.
+`--migrate-from` accepts `yamllint`, `prettier`, `yamlfmt`, `dprint`, `biome`, and
+`yamlfix`.
 The `pretty-yaml` alias selects dprint. Selection affects project migration;
 user-global migration remains a yamllint conversion.
 
 The importer was checked against Prettier 3.10.3,
-yamlfmt 0.21.0, dprint 0.64.3 with pretty_yaml 0.6.0, and yamlfix 1.19.1.
+yamlfmt 0.21.0, dprint 0.64.3 with pretty_yaml 0.6.0, Biome 2.6.11, and yamlfix 1.19.1.
 Older configurations may work, but defaults and option interpretation follow
 those releases. Review the preview before replacing a formatter.
 
@@ -1652,6 +1653,7 @@ those releases. Review the preview before replacing a formatter.
 | Prettier | `package.json` or `package.yaml` with `prettier`, `.prettierrc`, JSON, YAML, JSON5, and TOML configurations |
 | yamlfmt | `.yamlfmt`, `yamlfmt.yaml`, `yamlfmt.yml`, `.yamlfmt.yaml`, `.yamlfmt.yml`; the basic formatter only |
 | dprint | `dprint.json`, `dprint.jsonc`, `.dprint.json`, `.dprint.jsonc`, in that order; a pretty_yaml plugin URL, `npm:dprint-plugin-yaml` reference, or `yaml` section identifies YAML settings |
+| Biome | `biome.json`, `biome.jsonc`, `.biome.json`, `.biome.jsonc`, in that order; see [Migrating from Biome](https://ryl-docs.pages.dev/getting-started/migrating-from-biome/) |
 | yamlfix | The nearest ancestor of each filename: `pyproject.toml` with `[tool.yamlfix]`, `yamlfix.toml`, `.yamlfix.toml`; later filenames override earlier settings |
 
 Prettier follows its configuration filename priority. JavaScript and TypeScript
@@ -1813,7 +1815,7 @@ application writes succeed.
 | Source | `--migrate-delete-old` / `--migrate-rename-old` |
 | :--- | :--- |
 | yamllint, recognized standalone yamlfmt or yamlfix | Eligible after successful import with understood settings |
-| Prettier, dprint, `package.json`, `package.yaml`, `pyproject.toml` | Always retained because they can configure other tools; remove obsolete YAML settings manually |
+| Prettier, dprint, Biome, `package.json`, `package.yaml`, `pyproject.toml` | Always retained because they can configure other tools; remove obsolete YAML settings manually |
 
 Custom filenames, sources with unknown settings, skipped sources, and inherited
 sources outside the migration root remain untouched, with a warning.
@@ -2137,6 +2139,123 @@ two formatters may choose different whitespace around the same YAML value.
 Prettier rewrites `? key` followed by `: value` as `key: value`, which ryl keeps
 explicit, and indents a block scalar under `- |` two columns past the dash where ryl
 uses four.
+
+---
+
+Source: https://ryl-docs.pages.dev/getting-started/migrating-from-biome/
+
+# Migrating from Biome
+
+Biome formats YAML since 2.6.2. Import its settings first (a successful import exits
+`0`; inspect warnings):
+
+```bash
+ryl --migrate-configs --migrate-from biome --migrate-stdout
+ryl --migrate-configs --migrate-from biome --migrate-write
+```
+
+Follow [After migrating](https://ryl-docs.pages.dev/getting-started/migrating-from-formatters/#after-migrating) to verify
+formatting and update CI. Run `ryl format .` to write changes and
+`ryl format --check .` in CI; keep Biome for other file types.
+
+Without `--migrate-from biome`, a Biome configuration is imported only when it has a
+`yaml` section, since most Biome configurations exist for other languages.
+
+Everything below was checked against Biome 2.6.11.
+
+## Manual configuration
+
+Biome's defaults for YAML:
+
+```toml
+# .ryl.toml
+indent-width = 2
+line-length = 80
+
+[format]
+quote-style = "double"
+keep-quotes = true
+brace-spacing = true
+comment-spacing = 1
+comment-starting-space = "preserve"
+max-blank-lines = 1
+sequence-expand = "auto"
+mapping-expand = "auto"
+property-order = "tag-first"
+```
+
+Biome writes a node's tag before its anchor (`!!str &a value`), as Prettier did
+before 3.10.
+
+## Option mapping
+
+A `yaml.formatter` setting overrides the same setting under `formatter`.
+
+| Biome option (default) | ryl equivalent |
+| --- | --- |
+| `indentWidth: 2` | top-level `indent-width`; `0` warns |
+| `lineWidth: 80` | top-level `line-length` |
+| `lineEnding: "lf"` | `[format] line-ending`: `"lf"`, `"crlf"`, or `"native"` for `"auto"`; `"cr"` warns and uses LF |
+| `yaml.formatter.quoteStyle: "double"` | `[format] quote-style` |
+| `bracketSpacing` unset or `false` | `[format] brace-spacing`; `true` warns, see [flow sequences](#flow-sequences) |
+| `enabled: false` | Nothing is imported |
+| `trailingNewline: false` | Warns: ryl always ends a file with a newline |
+| `useEditorconfig: true` | Warns: EditorConfig is not read |
+| `indentStyle`, `expand`, `delimiterSpacing` | Ignored: none changes Biome's YAML output |
+
+## File selection
+
+| Biome setting | Import |
+| --- | --- |
+| `files.includes` or `formatter.includes` of `"**"` then negated paths | Top-level `exclude`, anchored to the configuration directory |
+| Any other `includes` | Warns; nothing is excluded |
+| `overrides` | Warns; only root settings are imported |
+| `vcs.useIgnoreFile` | None needed: ryl always honours `.gitignore` |
+| `linter` and other languages' sections | One warning naming the sections left out |
+
+A negated path with a leading `/` or `./`, a trailing `/`, or characters other than
+letters, digits, `_`, `-`, `.`, `/` and `*` is not imported, because Biome and
+gitignore read it differently.
+
+## Configuration files
+
+`biome.json`, `biome.jsonc`, `.biome.json` and `.biome.jsonc` are read in that order;
+only `.jsonc` files may hold comments and trailing commas.
+
+Local `extends` files are merged in order: a later entry overrides an earlier one, and
+the extending file overrides both. `"extends": "//"` and packages skip the source with
+a hint to flatten it. A nested configuration with `"root": false` and no `extends` is
+imported alone, as Biome applies it.
+
+## Deliberate differences
+
+### Flow sequences
+
+`bracketSpacing: true` also pads flow sequences in Biome (`[ 1, 2 ]`). ryl writes
+`[1, 2]`.
+
+With `sequence-expand = "auto"`, a comment after a wrapped flow sequence stays on the
+`[` line, where Biome moves it after the `]`. A wrapped sequence in a sequence entry
+(`- [`) indents its entries two columns past the dash, where Biome indents them four.
+
+### Block scalars in sequences
+
+ryl indents a block scalar under `- |` four columns past the dash. Biome uses two.
+
+### Explicit keys
+
+Biome rewrites `? key` followed by `: value` as `key: value`. ryl keeps the explicit
+form.
+
+### Suppression comments
+
+`# biome-ignore format: <reason>` and `# biome-ignore-all format: <reason>` are not
+converted. Replace them with [`# ryl format-ignore`](https://ryl-docs.pages.dev/directives/) by hand.
+
+### Invalid YAML
+
+Biome refuses a file with a syntax error. `ryl format` repairs input whose intent is
+clear, such as a flow collection closed at a shallower indent.
 
 ---
 
@@ -2595,7 +2714,8 @@ only the spans that are off-style rather than reprinting the document, so the fi
 on an existing project produces a small diff, and every later run on formatted files
 changes nothing.
 
-Biome does not format YAML, so there is no Biome YAML style to migrate.
+Biome formats YAML since 2.6.2; [`--migrate-from biome`](https://ryl-docs.pages.dev/getting-started/migrating-from-biome/)
+imports its settings.
 
 ## `ryl format`
 

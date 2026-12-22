@@ -142,7 +142,7 @@ the check-mode command.
   `.toml` target errors (use `-c`/`-d` or project discovery for ryl TOML).
 
 Migrate yamllint or a static formatter setup with `ryl --migrate-configs`;
-select `--migrate-from prettier`, `yamlfmt`, `dprint` or `yamlfix` when needed.
+select `--migrate-from prettier`, `yamlfmt`, `dprint`, `biome` or `yamlfix` when needed.
 Representable source defaults are imported too; inspect warnings for parity gaps.
 Add `--migrate-directives` separately to convert source suppression comments,
 including when native config already exists. Preview first; `--migrate-write`

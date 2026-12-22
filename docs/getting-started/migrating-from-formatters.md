@@ -1,7 +1,7 @@
 # Migrating from YAML formatters
 
-Import a Prettier, yamlfmt, dprint pretty_yaml, or yamlfix configuration stored as
-data, without executing configuration code:
+Import a Prettier, yamlfmt, dprint pretty_yaml, Biome, or yamlfix configuration stored
+as data, without executing configuration code:
 
 | Command | Result |
 | :--- | :--- |
@@ -33,12 +33,13 @@ The explicit-file example writes `config/.ryl.toml`, discovered only for files u
    other languages.
 4. Replace the old YAML formatter command in CI with `ryl format --check .`.
 
-`--migrate-from` accepts `yamllint`, `prettier`, `yamlfmt`, `dprint`, and `yamlfix`.
+`--migrate-from` accepts `yamllint`, `prettier`, `yamlfmt`, `dprint`, `biome`, and
+`yamlfix`.
 The `pretty-yaml` alias selects dprint. Selection affects project migration;
 user-global migration remains a yamllint conversion.
 
 The importer was checked against Prettier 3.10.3,
-yamlfmt 0.21.0, dprint 0.64.3 with pretty_yaml 0.6.0, and yamlfix 1.19.1.
+yamlfmt 0.21.0, dprint 0.64.3 with pretty_yaml 0.6.0, Biome 2.6.11, and yamlfix 1.19.1.
 Older configurations may work, but defaults and option interpretation follow
 those releases. Review the preview before replacing a formatter.
 
@@ -49,6 +50,7 @@ those releases. Review the preview before replacing a formatter.
 | Prettier | `package.json` or `package.yaml` with `prettier`, `.prettierrc`, JSON, YAML, JSON5, and TOML configurations |
 | yamlfmt | `.yamlfmt`, `yamlfmt.yaml`, `yamlfmt.yml`, `.yamlfmt.yaml`, `.yamlfmt.yml`; the basic formatter only |
 | dprint | `dprint.json`, `dprint.jsonc`, `.dprint.json`, `.dprint.jsonc`, in that order; a pretty_yaml plugin URL, `npm:dprint-plugin-yaml` reference, or `yaml` section identifies YAML settings |
+| Biome | `biome.json`, `biome.jsonc`, `.biome.json`, `.biome.jsonc`, in that order; see [Migrating from Biome](migrating-from-biome.md) |
 | yamlfix | The nearest ancestor of each filename: `pyproject.toml` with `[tool.yamlfix]`, `yamlfix.toml`, `.yamlfix.toml`; later filenames override earlier settings |
 
 Prettier follows its configuration filename priority. JavaScript and TypeScript
@@ -210,7 +212,7 @@ application writes succeed.
 | Source | `--migrate-delete-old` / `--migrate-rename-old` |
 | :--- | :--- |
 | yamllint, recognized standalone yamlfmt or yamlfix | Eligible after successful import with understood settings |
-| Prettier, dprint, `package.json`, `package.yaml`, `pyproject.toml` | Always retained because they can configure other tools; remove obsolete YAML settings manually |
+| Prettier, dprint, Biome, `package.json`, `package.yaml`, `pyproject.toml` | Always retained because they can configure other tools; remove obsolete YAML settings manually |
 
 Custom filenames, sources with unknown settings, skipped sources, and inherited
 sources outside the migration root remain untouched, with a warning.

@@ -79,7 +79,7 @@ In GitHub Actions, use [ryl-action](https://github.com/marketplace/actions/ryl-a
 - Validate YAML with project-supplied [JSON Schemas](docs/rules/schema.md), using
   local files or HTTPS resources behind user origin grants. Optional schema headers
   select schemas per document; `--offline` uses cached resources only.
-- Import static Prettier, yamlfmt, dprint pretty_yaml or yamlfix settings with
+- Import static Prettier, yamlfmt, dprint pretty_yaml, Biome or yamlfix settings with
   `ryl --migrate-configs --migrate-from prettier`. Add `--migrate-write` to apply;
   opt into suppression-comment conversion separately with `--migrate-directives`.
   See [formatter migration](docs/getting-started/migrating-from-formatters.md).

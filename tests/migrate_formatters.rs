@@ -59,6 +59,12 @@ fn cleanup_warning_names_source_retention_reason() {
             "configuration is shared with other tools or file types",
         ),
         (
+            "biome.json",
+            "{}",
+            "biome",
+            "configuration is shared with other tools or file types",
+        ),
+        (
             "yamlfix.toml",
             "unknown = true\n",
             "yamlfix",
@@ -748,6 +754,21 @@ fn effective_source_defaults_are_written_as_native_format_targets() {
             LineEndingTarget::Lf,
         ),
         (
+            MigrationSource::Biome,
+            "biome.json",
+            "{}",
+            QuoteStyleTarget::Double,
+            true,
+            None,
+            None,
+            DocumentStartTarget::Preserve,
+            1,
+            1,
+            PropertyOrderTarget::TagFirst,
+            ExpandTarget::Auto,
+            LineEndingTarget::Lf,
+        ),
+        (
             MigrationSource::Yamlfix,
             ".yamlfix.toml",
             "",
@@ -1140,6 +1161,7 @@ fn unrelated_shared_sources_and_non_yaml_dprint_plugins_are_ignored() {
         r#"{"plugins":["typescript.wasm"],"typescript":{}}"#,
     )
     .unwrap();
+    fs::write(dir.path().join("biome.json"), r#"{"javascript":{}}"#).unwrap();
     let result = migrate_configs(&options(dir.path(), None)).unwrap();
     assert!(result.entries.is_empty(), "{result:?}");
     assert!(!dir.path().join(".ryl.toml").exists());
@@ -1880,12 +1902,38 @@ fn each_typed_formatter_option_rejects_an_object_instead_of_its_declared_type() 
             None,
             vec!["indentWidth", "lineWidth", "newLineKind", "useTabs"],
         ),
+        (
+            MigrationSource::Biome,
+            "biome.json",
+            Some("formatter"),
+            vec![
+                "indentWidth",
+                "lineWidth",
+                "lineEnding",
+                "bracketSpacing",
+                "trailingNewline",
+                "enabled",
+                "useEditorconfig",
+                "includes",
+            ],
+        ),
+        (
+            MigrationSource::Biome,
+            "biome.json",
+            None,
+            vec!["formatter", "yaml", "files"],
+        ),
     ] {
         for key in keys {
             let dir = tempdir().unwrap();
             let source = dir.path().join(filename);
             let mut inner = serde_json::Map::new();
-            inner.insert(key.to_owned(), serde_json::json!({"invalid":true}));
+            let invalid = if section.is_none() && tool == MigrationSource::Biome {
+                serde_json::json!(1)
+            } else {
+                serde_json::json!({"invalid":true})
+            };
+            inner.insert(key.to_owned(), invalid);
             let mut value = serde_json::Value::Object(inner);
             if let Some(section) = section {
                 value = serde_json::json!({section:value});
@@ -3278,4 +3326,272 @@ fn competing_yamlfix_and_yamlfmt_configs_name_both_selection_flags() {
             dir.path().display()
         )
     );
+}
+
+fn biome(body: &str) -> (tempfile::TempDir, Result<MigrateResult, String>) {
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join("biome.jsonc"), body).unwrap();
+    let result = migrate_configs(&options(dir.path(), Some(MigrationSource::Biome)));
+    (dir, result)
+}
+
+#[test]
+fn biome_yaml_formatter_settings_override_the_shared_formatter() {
+    let (_dir, result) = biome(
+        r#"{
+            // biome.jsonc takes comments and trailing commas
+            "formatter": {"indentWidth": 6, "lineWidth": 120, "lineEnding": "crlf", "bracketSpacing": true, "indentStyle": "tab"},
+            "yaml": {"formatter": {"indentWidth": 4, "lineWidth": 96, "lineEnding": "auto", "quoteStyle": "single", "bracketSpacing": false, "enabled": true},},
+        }"#,
+    );
+    let config = converted(&result.unwrap());
+    let format = config.format().targets();
+    assert_eq!(ryl::format::indent_width(&config), 4);
+    assert_eq!(ryl::format::line_length(&config), 96);
+    assert_eq!(format.line_ending, LineEndingTarget::Native);
+    assert_eq!(format.quote_style, QuoteStyleTarget::Single);
+    assert!(!format.brace_spacing);
+}
+
+#[test]
+fn biome_shared_formatter_settings_apply_when_yaml_sets_none() {
+    let (_dir, result) = biome(
+        r#"{"formatter": {"indentWidth": 6, "lineWidth": 120, "lineEnding": "crlf", "bracketSpacing": false, "enabled": false}, "yaml": {"formatter": {"enabled": true, "indentWidth": null}}}"#,
+    );
+    let config = converted(&result.unwrap());
+    assert_eq!(ryl::format::indent_width(&config), 6);
+    assert_eq!(ryl::format::line_length(&config), 120);
+    assert_eq!(
+        config.format().targets().line_ending,
+        LineEndingTarget::CrLf
+    );
+    assert!(!config.format().targets().brace_spacing);
+}
+
+#[test]
+fn biome_settings_without_an_equivalent_are_each_reported() {
+    let (_dir, result) = biome(
+        r#"{"$schema": "https://biomejs.dev/schemas/2.6.11/schema.json", "root": true, "vcs": {"enabled": true},
+            "formatter": {"bracketSpacing": true, "trailingNewline": false, "useEditorconfig": true, "lineEnding": "cr", "includes": ["src/**"], "unknownOption": 1},
+            "files": {"includes": ["**", "!dist/"], "maxSize": 10},
+            "overrides": [{"includes": ["k8s/**"], "formatter": {"indentWidth": 4}}],
+            "linter": {"enabled": true}, "yaml": {"linter": {"enabled": true}}}"#,
+    );
+    let result = result.unwrap();
+    for expected in [
+        "bracketSpacing = true: flow-sequence bracket padding is not available",
+        "removing the final newline is not available",
+        "EditorConfig is not imported",
+        "lineEnding = \"cr\": bare-CR output is not available; using LF",
+        "Biome formatter option includes = [\"src/**\"]: only \"**\" followed by negated paths is imported",
+        "Biome files option includes = [\"**\",\"!dist/\"]",
+        "unknownOption = 1: not imported",
+        "overrides = [{",
+        "settings outside YAML formatting are not imported: linter, yaml.linter",
+        "# biome-ignore format",
+    ] {
+        assert!(
+            result
+                .warnings
+                .iter()
+                .any(|warning| warning.contains(expected)),
+            "{expected}: {result:?}"
+        );
+    }
+    let config = converted(&result);
+    assert_eq!(config.format().targets().line_ending, LineEndingTarget::Lf);
+    assert!(config.format().targets().brace_spacing);
+    assert!(!config.is_file_ignored(Path::new("dist/a.yaml"), Path::new(".")));
+}
+
+#[test]
+fn biome_negated_includes_become_root_anchored_exclusions() {
+    let (dir, result) = biome(
+        r#"{"files": {"includes": ["**", "!dist", "!!**/gen", "!.cache/*.yaml"]}, "formatter": {"includes": ["**", "!vendor/**"]}, "overrides": null, "yaml": null}"#,
+    );
+    let result = result.unwrap();
+    assert!(
+        !result
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("includes")
+                || warning.contains("overrides")
+                || warning.contains("outside YAML formatting")),
+        "{result:?}"
+    );
+    let config = converted(&result);
+    for (path, ignored) in [
+        ("dist/a.yaml", true),
+        ("sub/dist/a.yaml", false),
+        ("sub/gen/a.yaml", true),
+        (".cache/a.yaml", true),
+        (".cache/sub/a.yaml", false),
+        ("vendor/sub/a.yaml", true),
+        ("a.yaml", false),
+    ] {
+        assert_eq!(
+            config.is_file_ignored(&dir.path().join(path), dir.path()),
+            ignored,
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn biome_includes_that_gitignore_reads_differently_are_not_imported() {
+    for pattern in ["src/**", "!a b", "!/dist", "!./dist", "!dist/", "!"] {
+        let (_dir, result) = biome(
+            &serde_json::json!({"files": {"includes": ["**", pattern]}}).to_string(),
+        );
+        let result = result.unwrap();
+        assert!(
+            result
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("file selection was not imported")),
+            "{pattern}: {result:?}"
+        );
+        assert!(!result.entries[0].toml.contains("exclude"), "{pattern}");
+    }
+}
+
+#[test]
+fn biome_local_extends_merge_with_later_entries_and_own_settings_winning() {
+    let dir = tempdir().unwrap();
+    fs::write(
+        dir.path().join("first.json"),
+        r#"{"formatter":{"lineWidth":40,"indentWidth":8},"yaml":{"formatter":{"quoteStyle":"single"}}}"#,
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("second.jsonc"),
+        r#"{"formatter":{"lineWidth":60,"indentWidth":4,},}"#,
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("biome.json"),
+        r#"{"extends":["first.json","./second.jsonc"],"formatter":{"indentWidth":3}}"#,
+    )
+    .unwrap();
+    let result =
+        migrate_configs(&options(dir.path(), Some(MigrationSource::Biome))).unwrap();
+    let config = converted(&result);
+    assert_eq!(ryl::format::line_length(&config), 60);
+    assert_eq!(ryl::format::indent_width(&config), 3);
+    assert_eq!(
+        config.format().targets().quote_style,
+        QuoteStyleTarget::Single
+    );
+}
+
+#[test]
+fn biome_sources_that_cannot_be_read_statically_import_nothing() {
+    for (body, reason) in [
+        (
+            r#"{"root":false,"extends":"//"}"#,
+            "flatten the biome configuration",
+        ),
+        (
+            r#"{"extends":["@org/shared"]}"#,
+            "@org/shared is not a local file",
+        ),
+        (
+            r#"{"extends":["biome.jsonc"]}"#,
+            "cyclic or excessive biome extends",
+        ),
+        (
+            r#"{"formatter":{"enabled":false}}"#,
+            "the YAML formatter is disabled",
+        ),
+        (
+            r#"{"formatter":{"enabled":true},"yaml":{"formatter":{"enabled":false}}}"#,
+            "the YAML formatter is disabled",
+        ),
+    ] {
+        let (dir, result) = biome(body);
+        let result = result.unwrap();
+        assert!(result.entries.is_empty(), "{body}: {result:?}");
+        assert_eq!(result.skipped, 1, "{body}");
+        assert!(
+            result
+                .warnings
+                .iter()
+                .any(|warning| warning.contains(reason)),
+            "{body}: {result:?}"
+        );
+        assert!(!dir.path().join(".ryl.toml").exists());
+    }
+}
+
+#[test]
+fn biome_filenames_follow_biome_priority_and_json_stays_strict() {
+    let dir = tempdir().unwrap();
+    for (name, indent) in [
+        (".biome.jsonc", 7),
+        (".biome.json", 5),
+        ("biome.jsonc", 6),
+        ("biome.json", 4),
+    ] {
+        fs::write(
+            dir.path().join(name),
+            format!(r#"{{"formatter":{{"indentWidth":{indent}}}}}"#),
+        )
+        .unwrap();
+        let result =
+            migrate_configs(&options(dir.path(), Some(MigrationSource::Biome)))
+                .unwrap();
+        assert_eq!(
+            ryl::format::indent_width(&converted(&result)),
+            indent,
+            "{name}"
+        );
+    }
+    fs::write(dir.path().join("biome.json"), "{/* comment */}").unwrap();
+    let error = migrate_configs(&options(dir.path(), Some(MigrationSource::Biome)))
+        .unwrap_err();
+    assert!(error.contains("biome.json"), "{error}");
+}
+
+#[test]
+fn biome_is_detected_without_a_flag_only_when_it_configures_yaml() {
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join(".prettierrc"), "{}").unwrap();
+    fs::write(
+        dir.path().join("biome.json"),
+        r#"{"formatter":{"indentWidth":4}}"#,
+    )
+    .unwrap();
+    let result = migrate_configs(&options(dir.path(), None)).unwrap();
+    assert_eq!(ryl::format::indent_width(&converted(&result)), 2);
+    fs::write(dir.path().join("biome.json"), r#"{"yaml":{}}"#).unwrap();
+    let error = migrate_configs(&options(dir.path(), None)).unwrap_err();
+    assert!(error.contains("(prettier, biome)"), "{error}");
+    fs::remove_file(dir.path().join(".prettierrc")).unwrap();
+    let result = migrate_configs(&options(dir.path(), None)).unwrap();
+    assert_eq!(
+        converted(&result).format().targets().property_order,
+        PropertyOrderTarget::TagFirst
+    );
+}
+
+#[test]
+fn biome_yaml_formatter_options_reject_values_biome_rejects() {
+    for (section, key) in [
+        ("yaml", "formatter"),
+        ("formatter", "indentWidth"),
+        ("formatter", "lineWidth"),
+        ("formatter", "lineEnding"),
+        ("formatter", "quoteStyle"),
+    ] {
+        let invalid = serde_json::json!({section: {key: "invalid"}});
+        let body = if section == "yaml" {
+            invalid
+        } else {
+            serde_json::json!({"yaml": invalid})
+        };
+        let (dir, result) = biome(&body.to_string());
+        let error = result.unwrap_err();
+        assert!(error.contains(key), "{key}: {error}");
+        assert!(!dir.path().join(".ryl.toml").exists());
+    }
 }
