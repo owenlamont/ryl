@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- An explicit flow-sequence entry with an empty key, such as `[? : value]`, parses as a
+  single-pair mapping instead of failing.
+
 ## 0.1.4
 
 ### Changed

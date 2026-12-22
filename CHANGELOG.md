@@ -5,6 +5,11 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ## Unreleased
 
+### Fixed
+
+- `[? : value]`, a flow-sequence entry with an empty explicit key, is no longer reported
+  as a syntax error.
+
 ## v0.30.1
 
 ### Changed
