@@ -958,8 +958,10 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     }
 
     /// Set the next anchor ID that will be assigned by this parser.
+    ///
+    /// Zero marks a node without an anchor, so an offset of zero starts at one.
     pub fn set_anchor_offset(&mut self, offset: usize) {
-        self.anchor_id_count = offset;
+        self.anchor_id_count = offset.max(1);
     }
 
     /// Observe each emitted scanner token once, including comments and stream end.
@@ -1084,6 +1086,12 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
         }?;
 
         Ok(self.remember_non_comment_event_end(event))
+    }
+
+    fn next_event_for_load(&mut self) -> ParseResult<'input> {
+        let event = self.next_event_impl();
+        self.stream_end_emitted |= event.is_err();
+        event
     }
 
     fn apply_pending_key_indent<'a>(
@@ -1400,6 +1408,9 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     ///
     /// Note that any [`EventReceiver`] is also a [`SpannedEventReceiver`], so implementing the
     /// former is enough to call this function.
+    ///
+    /// After a scan error the parser is exhausted: another call returns `Ok(())` and emits
+    /// nothing.
     ///
     /// # Example
     /// ```
@@ -2666,10 +2677,13 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> ParserTrait<'inp
         recv: &mut R,
         multi: bool,
     ) -> Result<(), TryLoadError<R::Error>> {
+        if self.stream_end_emitted && self.state != State::End {
+            return Ok(());
+        }
         let stream_start_buffered =
             matches!(self.current.as_ref(), Some((Event::StreamStart, _)));
         if !self.scanner.stream_started() || stream_start_buffered {
-            let (ev, span) = self.next_event_impl()?;
+            let (ev, span) = self.next_event_for_load()?;
             try_emit(recv, ev, span)?;
         }
 
@@ -2691,7 +2705,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> ParserTrait<'inp
                 self.stream_end_emitted = true;
                 return Err(TryLoadError::scan(error));
             } else {
-                self.next_event_impl()?
+                self.next_event_for_load()?
             };
             let is_doc_end = matches!(ev, Event::DocumentEnd);
             let is_stream_end = matches!(ev, Event::StreamEnd);

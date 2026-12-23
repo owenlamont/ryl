@@ -5,6 +5,12 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ## Unreleased
 
+### Changed
+
+- `ryl --migrate-configs --migrate-from prettier` leaves `[format] property-order` at
+  `"preserve"` instead of writing `"tag-first"`: Prettier 3.10 keeps the source order
+  of a node's anchor and tag. A config imported earlier changes only when re-imported.
+
 ### Fixed
 
 - `[? : value]`, a flow-sequence entry with an empty explicit key, is no longer reported

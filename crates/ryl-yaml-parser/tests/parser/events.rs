@@ -629,6 +629,22 @@ fn test_try_load_after_stream_already_ended_emits_stream_end() {
 }
 
 #[test]
+fn load_after_a_scan_error_emits_nothing() {
+    for input in ["%YAML 1.2\n", ":\n- !%", "a: *missing\nb: 1\n"] {
+        let mut parser = Parser::new_from_str(input);
+        parser
+            .load(&mut CollectingSink::default(), true)
+            .unwrap_err();
+
+        let mut sink = CollectingSink::default();
+        parser.load(&mut sink, true).unwrap();
+
+        assert_eq!(sink.events, vec![], "{input:?}");
+        assert!(parser.next_event().is_none(), "{input:?}");
+    }
+}
+
+#[test]
 fn test_try_load_full_stream_fuses_iterator_after_stream_end() {
     let mut parser = Parser::new_from_str("a: 1\n");
     let mut sink = FailingSink { events: Vec::new() };
@@ -821,6 +837,19 @@ fn test_anchor_offset_overflow_reports_error() {
         err.info(),
         "while parsing anchor, anchor count exceeded supported limit"
     );
+}
+
+#[test]
+fn zero_anchor_offset_keeps_anchored_nodes_valid() {
+    for input in ["a: &x\nb: *x\n", "- &a # c\n- 1\n"] {
+        let [zero, one] = [0, 1].map(|offset| {
+            let mut parser = Parser::new_from_str(input);
+            parser.set_anchor_offset(offset);
+            parser.collect::<Result<Vec<_>, _>>()
+        });
+        assert!(one.is_ok(), "{input:?}");
+        assert_eq!(zero, one, "{input:?}");
+    }
 }
 
 #[test]
