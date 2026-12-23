@@ -34,6 +34,11 @@ description: >-
     semver-compatible transitive bumps — the maintainer prefers staying current, so do
     **not** revert that churn as "separate-PR noise" (a recurring past mistake). Reach
     for a frozen `cargo check` only when keeping the lockfile pinned is explicitly wanted.
+    Then restore the holds with `cargo update -p <crate> --precise <version>`:
+    `ahash` 0.8.12 (newer fails clippy's duplicate-crate lint), `anstyle-query` 1.1.5
+    and `anstyle-wincon` 3.0.11 (a refresh to newer adds a third `windows-sys`). Drop a
+    hold when a refresh without it adds no duplicate. Touch `src/lib.rs` before
+    rerunning clippy: a lockfile change alone can leave its cached result.
   - Run `uv lock` to refresh `uv.lock` (it carries the project version too).
   - Stage: `git add Cargo.toml Cargo.lock pyproject.toml package.json uv.lock`.
   - Run `prek run --all-files` (re-run if files were auto-fixed).
