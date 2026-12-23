@@ -57,7 +57,7 @@ conflict with it.
 | [`key-ordering`](rules/key-ordering.md) | Alphabetical or configured ordering of mapping keys. | :wrench: |
 | [`merge-keys`](rules/merge-keys.md) | The `<<` merge key (a YAML 1.1 feature removed in 1.2). |  |
 | [`tags`](rules/tags.md) | Unsafe and non-portable YAML tags. |  |
-| [`schema`](rules/schema.md) | Validate against user-supplied local JSON Schemas. |  |
+| [`schema`](rules/schema.md) | Validate against user-supplied JSON Schemas, written in JSON or YAML. |  |
 | [`yaml-directive`](rules/yaml-directive.md) | A `%YAML` version directive on every document. | :wrench: |
 
 ## Comments

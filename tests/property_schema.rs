@@ -192,6 +192,63 @@ fn projection_oracle_and_span_checks_have_deterministic_witnesses() {
     check_versioned_projection(true, 42, "float");
 }
 
+fn check_schema_encodings(names: &[String], kind: &str, aliased: bool) {
+    let properties = names
+        .iter()
+        .map(|name| (name.clone(), json!({"type":kind})))
+        .collect::<serde_json::Map<_, _>>();
+    let mut yaml =
+        format!("$defs:\n  value: &value {{type: {kind}}} # shared\nproperties:\n");
+    for name in names {
+        let value = if aliased {
+            "*value".to_owned()
+        } else {
+            format!("\n    type: {kind}")
+        };
+        yaml.push_str(&format!("  ? '{name}'\n  : {value}\n"));
+    }
+    let input = names
+        .iter()
+        .map(|name| format!("'{name}': 1\n"))
+        .collect::<String>();
+    let expected =
+        crate::cli_schema_rule::findings(&json!({"properties":properties}), &input);
+    assert_eq!(expected.is_empty(), kind == "integer");
+    assert_eq!(
+        crate::cli_schema_rule::yaml_schemas::findings(&yaml, &input),
+        expected,
+        "{yaml}"
+    );
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 64,
+        failure_persistence: crate::property::failure_persistence!("property_schema"),
+        ..ProptestConfig::default()
+    })]
+
+    #[test]
+    fn yaml_and_json_schema_encodings_agree(
+        names in prop::collection::btree_set("[a-z/~ #:]{1,8}", 1..8),
+        kind in prop::sample::select(vec!["string", "integer", "boolean"]),
+        aliased in any::<bool>(),
+    ) {
+        check_schema_encodings(&names.into_iter().collect::<Vec<_>>(), kind, aliased);
+    }
+}
+
+#[test]
+fn yaml_and_json_schema_encodings_have_deterministic_witnesses() {
+    for aliased in [false, true] {
+        check_schema_encodings(
+            &["a/~b".to_owned(), "# :".to_owned()],
+            "string",
+            aliased,
+        );
+    }
+}
+
 fn check_recursive_branches(names: Vec<String>, mode: u8) {
     let (reference, metadata) = match mode {
         0 => (json!({"$ref":"#"}), json!({})),
