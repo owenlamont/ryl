@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- `Options::accept_misindented_quotes`, off by default, accepts a quoted scalar's
+  under-indented or tab-indented continuation line;
+  `Parser::strict_indentation_error` reports it.
+
 ### Changed
 
 - Raised the default `Options::max_buffered_comment_events` from 96 to 1024.

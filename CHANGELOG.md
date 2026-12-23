@@ -13,6 +13,11 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl --migrate-configs --migrate-from biome` imports Biome's YAML formatter settings
   from `biome.json` or `biome.jsonc`, following local `extends`, and warns about each
   setting it cannot carry over.
+- `ryl format` and `ryl check --fix` repair a quoted scalar whose continuation line or
+  closing quote is under-indented or indented with a tab, keeping its value. `ryl check`
+  still reports the syntax error, and now names the repair. The repair is refused where
+  such a line could be a mapping key, a sequence entry, a comment or a document marker.
+  ([#988](https://github.com/owenlamont/ryl/issues/988))
 
 ### Changed
 
