@@ -2,8 +2,17 @@
 
 ## Unreleased
 
+### Changed
+
+- Raised the default `Options::max_buffered_comment_events` from 96 to 1024.
+
 ### Fixed
 
+- `Parser::set_anchor_offset(0)` no longer rejects valid empty anchored nodes; anchor IDs
+  start at one.
+- `Parser::load` and `Parser::try_load` emit nothing when called again after a scan error.
+- An explicit flow-sequence entry with an empty key, such as `[? : value]`, parses as a
+  single-pair mapping instead of failing.
 - Root block scalar content may start with a tab, as in `|\n\ttext\n`, since YAML 1.2.2
   allows it no indentation.
 
