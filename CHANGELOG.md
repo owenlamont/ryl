@@ -10,6 +10,11 @@ summarize user-visible changes from the tagged commits and published release rec
 - The `schema` rule reads local JSON Schemas written in YAML (`.yaml` or `.yml`),
   including `$ref` between YAML and JSON files. Remote schemas must still be JSON.
   ([#997](https://github.com/owenlamont/ryl/pull/997))
+- `ryl format` and `ryl check --fix` repair a quoted scalar whose continuation line or
+  closing quote is under-indented or indented with a tab, keeping its value. `ryl check`
+  still reports the syntax error, and now names the repair. The repair is refused where
+  such a line could be a mapping key, a sequence entry, a comment or a document marker.
+  ([#988](https://github.com/owenlamont/ryl/issues/988))
 
 ### Changed
 
