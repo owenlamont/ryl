@@ -11,6 +11,21 @@ summarize user-visible changes from the tagged commits and published release rec
   install the standalone binary for your platform.
   ([#983](https://github.com/owenlamont/ryl/issues/983))
 
+### Changed
+
+- `ryl --migrate-configs --migrate-from prettier` leaves `[format] property-order` at
+  `"preserve"` instead of writing `"tag-first"`: Prettier 3.10 keeps the source order
+  of a node's anchor and tag. A config imported earlier changes only when re-imported.
+
+### Fixed
+
+- `[? : value]`, a flow-sequence entry with an empty explicit key, is no longer reported
+  as a syntax error.
+- A key or sequence entry followed by 97 to 1,024 consecutive comment lines is no longer
+  reported as a syntax error.
+- A top-level block scalar whose first line starts with a tab is no longer reported as a
+  syntax error.
+
 ## v0.30.1
 
 ### Changed

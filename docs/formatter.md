@@ -5,7 +5,9 @@ only the spans that are off-style rather than reprinting the document, so the fi
 on an existing project produces a small diff, and every later run on formatted files
 changes nothing.
 
-Biome does not format YAML, so there is no Biome YAML style to migrate.
+Biome formats YAML since 2.6.2. `ryl --migrate-configs` does not import Biome settings;
+start from the [Prettier profile](getting-started/migrating-from-prettier.md#manual-configuration),
+whose layout Biome 2.6.11 follows closely.
 
 ## `ryl format`
 
@@ -230,7 +232,7 @@ double quotes to single, and can indent flush sequences. Migration writes
 | `mapping-style = "preserve"` | Restyling a collection is opt-in |
 | `sequence-expand = "preserve"` | Rewrapping a flow collection is opt-in |
 | `mapping-expand = "preserve"` | Rewrapping a flow collection is opt-in |
-| `property-order = "preserve"` | Writers split: prettier and the spec's examples put the tag first, eemeli's `yaml` and libfyaml the anchor |
+| `property-order = "preserve"` | prettier keeps the source order; the spec's examples put the tag first, eemeli's `yaml` and libfyaml the anchor |
 | `indent-sequences = true` | prettier also indents them |
 | `dash-on-own-line = false` | prettier writes `- name: web` |
 | `preview = false` | Preview styles are opt-in, as in ruff |

@@ -634,6 +634,19 @@ fn tab_at_start_of_block_scalar_is_rejected() {
 }
 
 #[test]
+fn root_block_scalar_content_can_start_with_a_tab() {
+    for (yaml, expected) in [
+        ("|\n\ttext\n", "\ttext\n"),
+        (">\n\ttext\n", "\ttext\n"),
+        ("--- |\n\ttext\n more\n", "\ttext\n more\n"),
+        ("|\n\t\n", "\t\n"),
+    ] {
+        let scalars = collect_scalars(yaml).expect("root content needs no indentation");
+        assert_eq!(scalars, vec![expected.to_string()], "{yaml:?}");
+    }
+}
+
+#[test]
 fn explicit_indent_root_literal_can_end_before_document_start() {
     let yaml = "|2\n---\n";
     let scalars = collect_scalars(yaml)
