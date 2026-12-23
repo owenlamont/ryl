@@ -2208,7 +2208,7 @@ conflict with it.
 | [`key-ordering`](https://ryl-docs.pages.dev/rules/key-ordering/) | Alphabetical or configured ordering of mapping keys. | :wrench: |
 | [`merge-keys`](https://ryl-docs.pages.dev/rules/merge-keys/) | The `<<` merge key (a YAML 1.1 feature removed in 1.2). |  |
 | [`tags`](https://ryl-docs.pages.dev/rules/tags/) | Unsafe and non-portable YAML tags. |  |
-| [`schema`](https://ryl-docs.pages.dev/rules/schema/) | Validate against user-supplied local JSON Schemas. |  |
+| [`schema`](https://ryl-docs.pages.dev/rules/schema/) | Validate against user-supplied JSON Schemas, written in JSON or YAML. |  |
 | [`yaml-directive`](https://ryl-docs.pages.dev/rules/yaml-directive/) | A `%YAML` version directive on every document. | :wrench: |
 
 ## Comments
@@ -2386,8 +2386,9 @@ require no schema projection. Markdown regions use the host file's association.
 
 ## What this rule does
 
-Validates YAML documents against user-supplied JSON Schemas. Schemas are supplied by the
-project; ryl supplies no application-specific schema catalog. No fix is available.
+Validates YAML documents against user-supplied JSON Schemas, written in JSON or YAML.
+Schemas are supplied by the project; ryl supplies no application-specific schema
+catalog. No fix is available.
 
 ## Configuration
 
@@ -2416,6 +2417,33 @@ files = [".github/workflows/*.yml", ".github/workflows/*.yaml"]
 `--stdin-filename` supplies the matching path for stdin. Anonymous stdin matches
 only associations with empty `files`. Markdown regions match the host filename.
 Normal rule directives, per-file ignores and per-line ignores apply.
+
+## Schemas written in YAML
+
+A local schema whose filename ends in `.yaml` or `.yml` is read as YAML; any other name
+is read as JSON. JSON Schema keywords and semantics are the same in either encoding, and
+`$ref` can cross between local YAML and JSON files.
+
+```yaml
+# schemas/app.yaml
+type: object
+properties:
+  name: &text {type: string}
+  owner: *text
+  replicas:
+    type: integer
+required: [name, replicas]
+```
+
+- Associate a YAML schema through `path`, a `$ref` or an
+  [in-file directive](#in-file-directives), exactly like a JSON one.
+- The file must hold exactly one YAML document.
+- Values convert under the [rules below](#yaml-values-and-locations), so quote
+  numeric property names: `"1":`, not `1:`.
+- Syntax and conversion errors are config errors (exit 2) giving the schema's line and
+  column.
+- An association without `files` matches every YAML file, including the schema itself.
+- Remote schemas must be JSON, whatever the URL's extension.
 
 ## In-file directives
 
@@ -2478,7 +2506,9 @@ URIs must percent-encode characters outside the URI path syntax.
 
 Schema contents and local references contribute to the lint cache key. Schemas and
 references share a 16 MiB byte limit and a 1,024-resource limit per config, bounding
-what a large or hostile schema can cost. The limits are fixed.
+what a large or hostile schema can cost. The limits are fixed. A YAML schema counts
+its size as JSON with aliases expanded when that exceeds the file size, and each YAML
+file must also fit the projection limits below.
 Distinct URI aliases count separately toward both limits. Regex matching
 uses a 100,000-step backtracking limit and 1 MiB compiled-pattern and DFA-cache limits. The draft
 comes from `$schema`, defaulting to 2020-12.
@@ -2612,10 +2642,11 @@ whose layout Biome 2.6.11 follows closely.
 # Format every YAML file under the current directory, in place
 ryl format .
 
-# Write nothing; exit 1 if any file would change, showing the change
+# Write nothing and show each change; exit 1 if any file would change or cannot be
+# formatted
 ryl format --check .
 
-# Write nothing; print a unified diff of the changes
+# Write nothing; print a unified diff of the changes, with the same exit code
 ryl format --diff path/to/file.yaml
 
 # Read stdin, write the formatted text to stdout
@@ -2631,7 +2662,8 @@ its first change, as ruff does. The `standard` and `colored` formats show the di
 the finding. It uses the same reporters as `ryl check`, so it honours `--output-format`
 and [`[output]`](output-formats.md) and picks the GitHub format in GitHub Actions.
 `--check` and `--diff` end with a summary on stderr, such as
-`1 file would be reformatted, 2 files already formatted`.
+`1 file would be reformatted, 2 files already formatted`. A file held back only by a
+[refusal](#exit-codes) is counted as `could not be formatted`.
 
 Already formatted files are skipped on later runs through the
 [content-hash cache](https://ryl-docs.pages.dev/getting-started/quickstart/#caching). `--check` can also
@@ -2796,8 +2828,10 @@ When adding a document end marker, it removes only indentation spaces from a fin
 blank block-scalar line. A root explicit-indent scalar keeps value-bearing spaces;
 the marker is left unfixed if appending it would change the reference value.
 
-A document that a tab indents, or that re-indenting would parse differently, is left as
-it is and named on stderr.
+A document whose re-indenting would move a line a tab indents, or would parse
+differently, is left as it is and named on stderr; `--check` and `--diff` then
+[exit `1`](#exit-codes). When a tab is the cause, one notice sits at the tab and names
+it. A tab in a document that needs no re-indenting is not refused.
 
 ### Removing an optional document marker
 
@@ -3449,12 +3483,19 @@ relying on the check that ran before formatting.
 
 | Code | `ryl format` | `ryl format --check` / `--diff` |
 | :--- | :--- | :--- |
-| `0` | Files formatted, or nothing to do | No file would change; a symlinked input is refused on stderr but still exits `0` |
-| `1` | Not used | At least one file would change, a mixed-newline Markdown region needs formatting, or a ragged Markdown region retains layout findings |
+| `0` | Files formatted, or nothing to do, even when a refusal is named | No file would change and nothing is refused; a symlinked input, or a Markdown file with a bare carriage return, is skipped on stderr but still exits `0` |
+| `1` | Not used | At least one file would change, a refusal leaves a document or Markdown region unformatted, or a ragged Markdown region retains layout findings |
 | `2` | A usage or config error, an unreadable or unwritable file, a file no `[files]` glob matches, or a [Jinja template](#jinja-templates) | A usage or config error, an unreadable file, a file no `[files]` glob matches, or a Jinja template |
 
 A failed write names the file on stderr; formatting continues with the remaining files.
 A file skipped for a syntax error does not change the exit code.
+
+A refusal is each `not fixed` notice `ryl format` prints, and each Markdown region left
+alone for mixed line endings or a fence boundary. `--check` and `--diff` report a
+refusal once, as its rule's finding, and count a file with nothing else pending as
+`could not be formatted`. Rewrite the construct the finding names, or accept it with
+[`# ryl format-ignore`](https://ryl-docs.pages.dev/directives/#formatter-only-suppression) or a `disable`
+comment for the rule.
 
 ---
 
@@ -4999,7 +5040,8 @@ fails on a missing file.
 ### `ryl format --check`
 
 `ryl format --check` reports each file it would change, as one `unformatted` finding at
-its first change, through the same formats.
+its first change, through the same formats. Each
+[refusal](https://ryl-docs.pages.dev/formatter/#exit-codes) is reported as its rule's finding.
 An empty or wholly excluded run still writes an empty configured report, including
 when `--stdin-filename` is excluded.
 `ryl format --output-format` takes one format, written to its default stream, and
@@ -5955,7 +5997,7 @@ flowchart LR
 | Decision | Why | Source |
 | --- | --- | --- |
 | **`ryl check` names linting.** Bare `ryl <paths>` still lints with a deprecation warning, giving existing callers time to migrate. | An additive `check` command gave callers time to migrate before the formatter split changed the bare command. | [Command](https://github.com/owenlamont/ryl/pull/370), [warning](https://github.com/owenlamont/ryl/pull/461) |
-| **`ryl format` writes by default.** `--check` and `--diff` inspect without writing and exit 1 when formatting is pending; stdin formatting writes to stdout. | Writing by default follows formatter command convention; inspection modes let CI detect pending changes safely. | [Decision](https://github.com/owenlamont/ryl/pull/519) |
+| **`ryl format` writes by default.** `--check` and `--diff` inspect without writing and exit 1 when formatting is pending or refused; stdin formatting writes to stdout. | Writing by default follows formatter command convention; inspection modes let CI detect pending changes safely, and a refused document is one CI would otherwise pass unformatted. | [Decision](https://github.com/owenlamont/ryl/pull/519), [refusals](https://github.com/owenlamont/ryl/issues/993) |
 | **`check --diff` is a patch preview.** It leaves files alone, prints an applicable unified diff where possible, and exits 1 when a safe fix would change input. | Ruff-style patch previews support CI review and runners that apply a diff themselves. | [Decision](https://github.com/owenlamont/ryl/pull/282) |
 | **`-` reads stdin with an optional filename.** `--stdin-filename` supplies the diagnostic label, config discovery context, and path-filter context. | Editors and pipelines need to lint unsaved YAML; a filename restores file-based config and filtering context. | [Decision](https://github.com/owenlamont/ryl/issues/209) |
 | **Markdown fixes splice back into the host.** Each embedded YAML region is fixed separately, retaining surrounding Markdown and rejecting boundary-breaking replacements. | Splicing isolated regions preserves the Markdown host and prevents file-shape fixes from escaping a fragment. | [Decision](https://github.com/owenlamont/ryl/pull/241) |
@@ -7449,8 +7491,11 @@ to width 2 (see [Configuration](https://ryl-docs.pages.dev/formatter/#configurat
 with block sequences indented past their key unless `[format] indent-sequences = false`.
 Block scalar bodies, continuation lines and comments move with the line they belong to,
 and lines inside a flow collection go where this rule expects them. A document is left
-as it is, and reported, when a tab indents it or when re-indenting it would change what
-it parses to; an inline `disable` for this rule leaves it unreported.
+as it is, and reported, when re-indenting it would move a line a tab indents or would
+change what it parses to. `ryl format --check` and `--diff` then
+[exit `1`](https://ryl-docs.pages.dev/formatter/#exit-codes). When a tab is the cause, one
+report sits at the tab and names it. A tab in a document that needs no re-indenting
+is not reported, and an inline `disable` for this rule leaves a refusal unreported.
 
 ## Related rules
 

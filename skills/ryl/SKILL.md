@@ -88,8 +88,9 @@ alone do not fail strict mode.
   [formatter guarantees](https://ryl-docs.pages.dev/formatter/#guarantees).
 
 `ryl format` formats YAML in place without enabling lint rules. Use `ryl format --diff`
-to preview a patch without writing; it exits `1` if formatting would change a file.
-The formatter also has a check mode that reports pending changes without a patch.
+to preview a patch without writing, or the formatter's check mode to report pending
+changes without a patch. Both exit `1` if formatting would change a file, or if a
+refusal leaves a document unformatted; the refusal is reported as its rule's finding.
 It reads `[format]` in TOML and handles Markdown with `--markdown`.
 Formatter indentation defaults to 2; set top-level `indent-width` to keep another
 width. Lint indentation still defaults to `consistent`.
@@ -105,7 +106,8 @@ break points with `prose-wrap = "always"`; see
 ## JSON Schema validation
 
 Enable the TOML-only `schema` rule and associate local schema paths or HTTPS URLs
-with file globs. Remote origins require independent user grants through
+with file globs. Local schemas may be JSON, or YAML in `.yaml`/`.yml` files; remote
+schemas must be JSON. Remote origins require independent user grants through
 `--schema-allow-origin ORIGIN`, `RYL_SCHEMA_ALLOWED_ORIGINS` or the user allowlist.
 Project configuration cannot grant access. `--offline` permits cached schemas only;
 formatting never loads schemas. Loading failures exit `2`; validation findings exit `1`.

@@ -78,7 +78,9 @@ pub fn refused(
                 .map(|line| line.trim_end_matches(['\r', '\n']))
                 != Some("---")
             && notices.iter().any(|notice| {
-                notice.message == "cannot re-indent this document safely"
+                notice
+                    .message
+                    .starts_with("cannot re-indent this document safely")
             }))
         .then(|| problem.line.checked_sub(1))
         .flatten()
@@ -91,7 +93,12 @@ pub fn refused(
     }) || unchanged_fragment(input, output, problem, before)
         || unchanged_quoted_scalar(input, output, problem, before)
         || unchanged_boundary(input, output, problem, before);
-    if unchanged_problem
+    // Format repairs input the spec rejects, whose lint held only the syntax error.
+    let repaired = before
+        .iter()
+        .any(|old| old.message.starts_with("syntax error:"))
+        && same_scalar(input, output, problem).is_some();
+    if (unchanged_problem || repaired)
         && problem.rule == Some("quoted-strings")
         && retained_plain_flow(output, problem)
     {
@@ -111,7 +118,7 @@ pub fn refused(
         if notice.rule != problem.rule {
             return false;
         }
-        if unchanged_problem {
+        if unchanged_problem || tab_refused(output, notice, problem) {
             return true;
         }
         notice.line == problem.line
@@ -129,6 +136,31 @@ pub fn refused(
                     _ => false,
                 })
     })
+}
+
+/// A tab notice stands for every wrong indentation in its own document.
+fn tab_refused(
+    output: &str,
+    notice: &ryl::lint::LintProblem,
+    problem: &ryl::lint::LintProblem,
+) -> bool {
+    let (first, last) = (notice.line.min(problem.line), notice.line.max(problem.line));
+    notice.message == "cannot re-indent this document safely: a tab indents this line"
+        && problem.message.starts_with("wrong indentation:")
+        && !Scanner::new(StrInput::new(output))
+            .map_while(Result::ok)
+            .any(|token| {
+                let (span, kind) = token.into_parts();
+                match kind {
+                    TokenType::DocumentStart => {
+                        (first + 1..=last).contains(&span.start.line())
+                    }
+                    TokenType::DocumentEnd => {
+                        (first..last).contains(&span.start.line())
+                    }
+                    _ => false,
+                }
+            })
 }
 
 fn retained_plain_flow(output: &str, problem: &ryl::lint::LintProblem) -> bool {
@@ -274,32 +306,37 @@ fn unchanged_fragment(
         })
 }
 
+/// Where the input holds the scalar `problem` names, if its style and value are the same.
+fn same_scalar(
+    input: &str,
+    output: &str,
+    problem: &ryl::lint::LintProblem,
+) -> Option<(usize, usize)> {
+    let tokens = scalar_tokens(output);
+    let (index, (_, style)) = tokens.iter().enumerate().find(|(_, (span, _))| {
+        (span.start.line(), span.start.col() + 1) == (problem.line, problem.column)
+    })?;
+    let old = scalar_tokens(input);
+    let (span, old_style) = old.get(index)?;
+    (style == old_style
+        && scalar_value(input, index)
+            .is_some_and(|value| Some(value) == scalar_value(output, index)))
+    .then(|| (span.start.line(), span.start.col() + 1))
+}
+
 fn unchanged_quoted_scalar(
     input: &str,
     output: &str,
     problem: &ryl::lint::LintProblem,
     before: &[ryl::lint::LintProblem],
 ) -> bool {
-    if problem.rule != Some("quoted-strings") {
-        return false;
-    }
-    let tokens = scalar_tokens(output);
-    let Some((index, (_, style))) = tokens.iter().enumerate().find(|(_, (span, _))| {
-        (span.start.line(), span.start.col() + 1) == (problem.line, problem.column)
-    }) else {
-        return false;
-    };
-    let old = scalar_tokens(input);
-    let Some((span, old_style)) = old.get(index) else {
-        return false;
-    };
-    style == old_style
-        && scalar_value(input, index)
-            .is_some_and(|value| Some(value) == scalar_value(output, index))
-        && before.iter().any(|old| {
-            old.rule == problem.rule
-                && old.message == problem.message
-                && (old.line, old.column) == (span.start.line(), span.start.col() + 1)
+    problem.rule == Some("quoted-strings")
+        && same_scalar(input, output, problem).is_some_and(|at| {
+            before.iter().any(|old| {
+                old.rule == problem.rule
+                    && old.message == problem.message
+                    && (old.line, old.column) == at
+            })
         })
 }
 
@@ -563,6 +600,43 @@ fn quote_refusal_mapping_requires_the_same_scalar_value_style_and_diagnostic() {
 }
 
 #[test]
+fn a_tab_notice_excuses_wrong_indentation_only_in_its_own_document() {
+    let cfg = YamlLintConfig::from_yaml_str(
+        "extends: default\nrules:\n  indentation: {spaces: 2}\n",
+    )
+    .unwrap();
+    let output = "b: |\n  \tx\nc:\n    d: 1\n---\ne:\n    f: 1\n";
+    let problems: Vec<_> = ryl::lint::lint_str(
+        output,
+        crate::property::config::synthetic_path(),
+        &cfg,
+        crate::property::config::synthetic_base_dir(),
+    )
+    .into_iter()
+    .filter(|problem| problem.message.starts_with("wrong indentation:"))
+    .collect();
+    assert_eq!(
+        problems
+            .iter()
+            .map(|problem| problem.line)
+            .collect::<Vec<_>>(),
+        [4, 7]
+    );
+    let mut notice = problems[0].clone();
+    (notice.line, notice.column) = (2, 3);
+    notice.message =
+        "cannot re-indent this document safely: a tab indents this line".to_owned();
+    assert!(refused(
+        output,
+        output,
+        &problems[0],
+        &[notice.clone()],
+        &[]
+    ));
+    assert!(!refused(output, output, &problems[1], &[notice], &[]));
+}
+
+#[test]
 fn retained_plain_flow_refusal_requires_the_same_diagnostic_and_value() {
     let cfg = YamlLintConfig::from_toml_str("[lint.rules.quoted-strings]\nrequired = false\nextra-required-flow = ['\\?']\n").unwrap();
     let lint = |text: &str| {
@@ -588,6 +662,21 @@ fn retained_plain_flow_refusal_requires_the_same_diagnostic_and_value() {
         .find(|problem| problem.rule == Some("quoted-strings"))
         .unwrap();
     assert!(!refused(input, changed, &problem, &[], &before));
+    let rejected = "a:\n  b: [a?b,\n ]\n";
+    let before = lint(rejected);
+    assert!(before[0].message.starts_with("syntax error:"), "{before:?}");
+    for (repaired, excused) in [("a:\n  b: [a?b]\n", true), ("a:\n  b: [a?c]\n", false)]
+    {
+        let problem = lint(repaired)
+            .into_iter()
+            .find(|problem| problem.rule == Some("quoted-strings"))
+            .unwrap();
+        assert_eq!(
+            refused(rejected, repaired, &problem, &[], &before),
+            excused,
+            "{repaired:?}"
+        );
+    }
     let block = "v:\n  - a?b\n";
     assert!(!retained_plain_flow(
         block,

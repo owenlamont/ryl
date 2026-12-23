@@ -661,6 +661,8 @@ pub struct DiffOutcome {
 #[derive(Debug, Default)]
 pub struct DiffStats {
     pub changed_files: usize,
+    /// Files a format preview would leave unchanged with a refusal among their findings.
+    pub refused_files: usize,
     /// Per-file stderr, including skip notices, in input order.
     pub notices: Vec<u8>,
     pub skipped: bool,
@@ -671,7 +673,10 @@ pub struct DiffStats {
 impl DiffStats {
     pub fn record(&mut self, path: &Path, outcome: &DiffOutcome, flag: &str) {
         self.changed_files += usize::from(outcome.changed);
-        self.unchanged += usize::from(!outcome.changed && outcome.skipped.is_empty());
+        let refused = !outcome.changed && !outcome.problems.is_empty();
+        self.refused_files += usize::from(refused);
+        self.unchanged +=
+            usize::from(!outcome.changed && !refused && outcome.skipped.is_empty());
         self.skipped |= !outcome.skipped.is_empty();
         for problem in &outcome.skipped {
             self.notices
@@ -794,6 +799,13 @@ pub fn diff_outcome(
         outcome
             .problems
             .push(would_reformat(outcome.diff.as_deref()));
+    }
+    if rewrite == Rewrite::Format {
+        let (refused, skipped): (Vec<_>, _) = std::mem::take(&mut outcome.skipped)
+            .into_iter()
+            .partition(|skip| skip.rule.is_some());
+        outcome.problems.extend(refused);
+        outcome.skipped = skipped;
     }
     if path_unrepresentable_in_diff(path) {
         outcome.diff = None;
@@ -953,14 +965,20 @@ fn markdown_diff(
                 && problem.rule.is_none()
         })
     });
-    skipped.extend(refusals.iter().map(|refusal| refusal.problem.clone()));
+    let noticed =
+        |refusal: &&MarkdownRefusal| rewrite == Rewrite::Fix || !refusal.blocks_preview;
+    skipped.extend(
+        refusals
+            .iter()
+            .filter(noticed)
+            .map(|refusal| refusal.problem.clone()),
+    );
     // `key-ordering` notices describe the fixed text, so they come from it.
     if let Some(fixed) = fixed.as_ref().filter(|_| rewrite == Rewrite::Fix) {
         skipped.retain(|problem| problem.rule.is_none());
         skipped.extend(skips(fixed).into_iter().filter(|p| p.rule.is_some()));
     }
-    let changed =
-        fixed.is_some() || refusals.iter().any(|refusal| refusal.blocks_preview);
+    let changed = fixed.is_some();
     let diff = fixed.and_then(|fixed| render_unified_diff(content, &fixed, path));
     DiffOutcome {
         changed,
@@ -1679,7 +1697,7 @@ fn write_region(
             refusals.push(markdown_refusal(
                 region,
                 "would change Markdown fence boundaries; left unchanged",
-                false,
+                true,
             ));
         }
         return None;
@@ -2183,10 +2201,7 @@ impl ReindentEvidence {
             && self.settled
             && !self.quotes_refused
             && self.kept_dash_lines.is_empty()
-            && self
-                .refused
-                .iter()
-                .all(|refusal| matches!(refusal.cause, indentation::Cause::Disabled))
+            && self.refused.iter().all(|refusal| !refusal.cause.reported())
     }
 }
 

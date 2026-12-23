@@ -37,12 +37,7 @@ pub(crate) fn at<'a>(
         .peekable();
     let mut budget = projection::Budget::default();
     let mut document = 0;
-    while let Some((start, yaml_version)) =
-        events.by_ref().find_map(|(event, start)| match event {
-            Event::DocumentStart(_, version) => Some((start, version)),
-            _ => None,
-        })
-    {
+    while let Some((start, yaml_version)) = projection::next_document(&mut events) {
         let selected = headers
             .as_ref()
             .and_then(|headers| headers.get(document))

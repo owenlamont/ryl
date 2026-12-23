@@ -180,7 +180,9 @@ pub(super) fn settle(
         .filter_map(|candidate| {
             let recipe = candidate.recipe;
             if recipe.split.is_some() && comments.line(recipe.line) {
-                kept.push((recipe.line + 1, recipe.dash + 1));
+                if !joins.permissions.is_disabled(hyphens::ID, recipe.line + 1) {
+                    kept.push((recipe.line + 1, recipe.dash + 1));
+                }
                 None
             } else if candidate.tight && refused.contains(&document(recipe.line)) {
                 None
