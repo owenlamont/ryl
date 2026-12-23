@@ -10,6 +10,9 @@ summarize user-visible changes from the tagged commits and published release rec
 - The `schema` rule reads local JSON Schemas written in YAML (`.yaml` or `.yml`),
   including `$ref` between YAML and JSON files. Remote schemas must still be JSON.
   ([#997](https://github.com/owenlamont/ryl/pull/997))
+- `ryl --migrate-configs --migrate-from biome` imports Biome's YAML formatter settings
+  from `biome.json` or `biome.jsonc`, following local `extends`, and warns about each
+  setting it cannot carry over.
 
 ### Changed
 

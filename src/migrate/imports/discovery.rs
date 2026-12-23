@@ -43,6 +43,7 @@ const DPRINT: &[&str] = &[
     ".dprint.json",
     ".dprint.jsonc",
 ];
+const BIOME: &[&str] = &["biome.json", "biome.jsonc", ".biome.json", ".biome.jsonc"];
 const YAMLFIX: &[&str] = &["pyproject.toml", "yamlfix.toml", ".yamlfix.toml"];
 
 pub(super) struct Candidate {
@@ -86,6 +87,8 @@ pub(super) fn kind(path: &Path) -> Option<Formatter> {
         Some(Formatter::Yamlfmt)
     } else if DPRINT.contains(&name) {
         Some(Formatter::Dprint)
+    } else if BIOME.contains(&name) {
+        Some(Formatter::Biome)
     } else if YAMLFIX.contains(&name) {
         Some(Formatter::Yamlfix)
     } else {
@@ -115,6 +118,7 @@ pub(super) fn load(
     tool: Formatter,
     paths: &[PathBuf],
     explicit: bool,
+    selected: bool,
 ) -> Result<Option<Candidate>, String> {
     if paths.is_empty() {
         return Ok(None);
@@ -123,6 +127,7 @@ pub(super) fn load(
         Formatter::Prettier => prettier(paths),
         Formatter::Yamlfmt => yamlfmt(paths),
         Formatter::Dprint => dprint(paths),
+        Formatter::Biome => biome(paths, selected),
         Formatter::Yamlfix => yamlfix(paths, explicit),
     }
 }
@@ -265,38 +270,10 @@ fn yamlfmt(paths: &[PathBuf]) -> Result<Option<Candidate>, String> {
 }
 
 fn dprint(paths: &[PathBuf]) -> Result<Option<Candidate>, String> {
-    let path = paths
-        .iter()
-        .min_by_key(|path| rank(path, DPRINT))
-        .expect("there is at least one candidate");
-    if super::super::is_symlink(path) {
-        return Ok(Some(Candidate::unsupported(
-            Formatter::Dprint,
-            path,
-            "refusing to follow a symlink; no formatter settings were imported",
-        )));
-    }
-    let own = read::object(read::value(path, read::Syntax::Jsonc)?, path)?;
-    if own
-        .get("extends")
-        .is_some_and(|value| !super::options::string_or_strings(value))
-    {
-        return Err(
-            "invalid dprint extends: expected a string or array of strings".to_owned(),
-        );
-    }
-    let mut sources = Vec::new();
-    let values = match dprint_values(path, own, &mut Vec::new(), &mut sources) {
-        Ok(values) => values,
-        Err(error) => {
-            return Ok(Some(Candidate::unsupported(
-                Formatter::Dprint,
-                path,
-                &format!(
-                    "{error}; flatten the dprint configuration locally, then import it; no formatter settings were imported"
-                ),
-            )));
-        }
+    let path = preferred(paths, DPRINT);
+    let (values, sources) = match extended(Formatter::Dprint, path)? {
+        Ok(loaded) => loaded,
+        Err(unsupported) => return Ok(Some(unsupported)),
     };
     let plugin =
         values
@@ -320,15 +297,110 @@ fn dprint(paths: &[PathBuf]) -> Result<Option<Candidate>, String> {
     Ok(Some(candidate))
 }
 
-fn dprint_values(
+fn biome(paths: &[PathBuf], selected: bool) -> Result<Option<Candidate>, String> {
+    let path = preferred(paths, BIOME);
+    if !selected
+        && (super::super::is_symlink(path)
+            || !read::value(path, extends_syntax(Formatter::Biome, path))
+                .is_ok_and(|own| own.get("yaml").is_some_and(Value::is_object)))
+    {
+        return Ok(None);
+    }
+    let (values, sources) = match extended(Formatter::Biome, path)? {
+        Ok(loaded) => loaded,
+        Err(unsupported) => return Ok(Some(unsupported)),
+    };
+    let values = Value::Object(values);
+    let enabled = |pointer| values.pointer(pointer).and_then(Value::as_bool);
+    if enabled("/yaml/formatter/enabled").or_else(|| enabled("/formatter/enabled"))
+        == Some(false)
+    {
+        return Ok(selected.then(|| {
+            Candidate::unsupported(
+                Formatter::Biome,
+                path,
+                "the YAML formatter is disabled; no formatter settings were imported",
+            )
+        }));
+    }
+    let mut candidate = Candidate::new(
+        Formatter::Biome,
+        path,
+        read::object(values, path).expect("the merged configuration is an object"),
+    );
+    candidate.sources = sources;
+    Ok(Some(candidate))
+}
+
+fn preferred<'a>(paths: &'a [PathBuf], names: &[&str]) -> &'a Path {
+    paths
+        .iter()
+        .min_by_key(|path| rank(path, names))
+        .expect("there is at least one candidate")
+}
+
+type Extended = (Map<String, Value>, Vec<PathBuf>);
+
+fn extended(
+    tool: Formatter,
+    path: &Path,
+) -> Result<Result<Extended, Candidate>, String> {
+    if super::super::is_symlink(path) {
+        return Ok(Err(Candidate::unsupported(
+            tool,
+            path,
+            "refusing to follow a symlink; no formatter settings were imported",
+        )));
+    }
+    let own = read::object(read::value(path, extends_syntax(tool, path))?, path)?;
+    if own
+        .get("extends")
+        .is_some_and(|value| !super::options::string_or_strings(value))
+    {
+        return Err(invalid_extends(tool));
+    }
+    let mut sources = Vec::new();
+    Ok(
+        match extended_values(tool, path, own, &mut Vec::new(), &mut sources) {
+            Ok(values) => Ok((values, sources)),
+            Err(error) => Err(Candidate::unsupported(
+                tool,
+                path,
+                &format!(
+                    "{error}; flatten the {} configuration locally, then import it; no formatter settings were imported",
+                    tool.flag_value()
+                ),
+            )),
+        },
+    )
+}
+
+fn invalid_extends(tool: Formatter) -> String {
+    format!(
+        "invalid {} extends: expected a string or array of strings",
+        tool.flag_value()
+    )
+}
+
+fn extends_syntax(tool: Formatter, path: &Path) -> read::Syntax {
+    if tool == Formatter::Biome && path.extension().is_some_and(|ext| ext == "json") {
+        read::Syntax::Json
+    } else {
+        read::Syntax::Jsonc
+    }
+}
+
+fn extended_values(
+    tool: Formatter,
     path: &Path,
     mut own: Map<String, Value>,
     stack: &mut Vec<PathBuf>,
     sources: &mut Vec<PathBuf>,
 ) -> Result<Map<String, Value>, String> {
+    let name = tool.flag_value();
     let canonical = resolved_source_path(path);
     if stack.contains(&canonical) || stack.len() >= 32 || sources.len() >= 256 {
-        return Err("cyclic or excessive dprint extends".to_owned());
+        return Err(format!("cyclic or excessive {name} extends"));
     }
     if super::super::is_symlink(path) {
         return Err(format!(
@@ -338,30 +410,39 @@ fn dprint_values(
     }
     stack.push(canonical);
     sources.push(absolute_source(path));
-    let inherited = match own.remove("extends") {
+    let mut inherited = match own.remove("extends") {
         None => Vec::new(),
+        Some(Value::String(base)) if tool == Formatter::Biome => {
+            return Err(format!(
+                "biome extends {base} is not an array of local files"
+            ));
+        }
         Some(Value::String(path)) => vec![Value::String(path)],
         Some(Value::Array(paths)) if paths.iter().all(Value::is_string) => paths,
-        Some(_) => {
-            return Err(
-                "invalid dprint extends: expected a string or array of strings"
-                    .to_owned(),
-            );
-        }
+        Some(_) => return Err(invalid_extends(tool)),
+    };
+    let layer = if tool == Formatter::Dprint {
+        inherited.reverse();
+        merge_dprint
+    } else {
+        merge
     };
     let mut values = Map::new();
-    for base in inherited.iter().rev().filter_map(Value::as_str) {
-        if base.contains("://") || base.starts_with("npm:") {
-            return Err(format!("remote dprint extends {base} is not fetched"));
+    for base in inherited.iter().filter_map(Value::as_str) {
+        let file = path.parent().unwrap_or(Path::new(".")).join(base);
+        if tool == Formatter::Dprint {
+            if base.contains("://") || base.starts_with("npm:") {
+                return Err(format!("remote dprint extends {base} is not fetched"));
+            }
+        } else if !file.is_file() {
+            return Err(format!("biome extends {base} is not a local file"));
         }
-        let base = path.parent().unwrap_or(Path::new(".")).join(base);
-        let inherited = read::object(read::value(&base, read::Syntax::Jsonc)?, &base)?;
-        merge_dprint(
-            &mut values,
-            dprint_values(&base, inherited, stack, sources)?,
-        );
+        let inherited =
+            read::object(read::value(&file, extends_syntax(tool, &file))?, &file)?;
+        let inherited = extended_values(tool, &file, inherited, stack, sources)?;
+        layer(&mut values, inherited);
     }
-    merge_dprint(&mut values, std::mem::take(&mut own));
+    layer(&mut values, own);
     stack.pop();
     Ok(values)
 }
@@ -484,7 +565,7 @@ pub(super) fn can_cleanup(tool: Formatter, path: &Path) -> bool {
     match tool {
         Formatter::Yamlfmt => name.is_some_and(|name| YAMLFMT.contains(&name)),
         Formatter::Yamlfix => matches!(name, Some("yamlfix.toml" | ".yamlfix.toml")),
-        Formatter::Prettier | Formatter::Dprint => false,
+        Formatter::Prettier | Formatter::Dprint | Formatter::Biome => false,
     }
 }
 
