@@ -5,8 +5,8 @@ only the spans that are off-style rather than reprinting the document, so the fi
 on an existing project produces a small diff, and every later run on formatted files
 changes nothing.
 
-Biome formats YAML since 2.6.2; [`--migrate-from biome`](getting-started/migrating-from-biome.md)
-imports its settings.
+Biome formats YAML since 2.6.2, and Biome 2.6.11 follows Prettier's layout closely;
+[`--migrate-from biome`](getting-started/migrating-from-biome.md) imports its settings.
 
 ## `ryl format`
 

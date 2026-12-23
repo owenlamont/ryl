@@ -1289,6 +1289,13 @@ the second space on each body line is content. The same reading applies to
 YAML 1.2.2's [bare-document production](https://yaml.org/spec/1.2.2/#rule-l-bare-document)
 places the root node at indentation `-1`, so `|2` gives a content indent of one.
 
+### Root block scalar starting with a tab
+
+ryl accepts `|\n\ttext\n`; yamllint reports a syntax error at the tab. The reference
+parser emits `=VAL |\ttext\n`: the root node sits at indentation `-1`
+([bare-document production](https://yaml.org/spec/1.2.2/#rule-l-bare-document)), so its
+content needs no spaces and the tab is content. Below a key or `-`, both reject the tab.
+
 ### `%YAML` version-directive handling
 
 ryl honours the `%YAML` directive (YAML 1.2.2 §6.8.1) per document: a
@@ -2715,8 +2722,8 @@ only the spans that are off-style rather than reprinting the document, so the fi
 on an existing project produces a small diff, and every later run on formatted files
 changes nothing.
 
-Biome formats YAML since 2.6.2; [`--migrate-from biome`](https://ryl-docs.pages.dev/getting-started/migrating-from-biome/)
-imports its settings.
+Biome formats YAML since 2.6.2, and Biome 2.6.11 follows Prettier's layout closely;
+[`--migrate-from biome`](https://ryl-docs.pages.dev/getting-started/migrating-from-biome/) imports its settings.
 
 ## `ryl format`
 

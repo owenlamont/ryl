@@ -581,6 +581,13 @@ the second space on each body line is content. The same reading applies to
 YAML 1.2.2's [bare-document production](https://yaml.org/spec/1.2.2/#rule-l-bare-document)
 places the root node at indentation `-1`, so `|2` gives a content indent of one.
 
+### Root block scalar starting with a tab
+
+ryl accepts `|\n\ttext\n`; yamllint reports a syntax error at the tab. The reference
+parser emits `=VAL |\ttext\n`: the root node sits at indentation `-1`
+([bare-document production](https://yaml.org/spec/1.2.2/#rule-l-bare-document)), so its
+content needs no spaces and the tab is content. Below a key or `-`, both reject the tab.
+
 ### `%YAML` version-directive handling
 
 ryl honours the `%YAML` directive (YAML 1.2.2 §6.8.1) per document: a
