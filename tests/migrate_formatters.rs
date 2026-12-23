@@ -3369,6 +3369,12 @@ fn biome_shared_formatter_settings_apply_when_yaml_sets_none() {
 }
 
 #[test]
+fn biome_settings_that_all_carry_over_report_nothing() {
+    let (_dir, result) = biome(r#"{"yaml": {"formatter": {"indentWidth": 4}}}"#);
+    assert_eq!(result.unwrap().warnings, Vec::<String>::new());
+}
+
+#[test]
 fn biome_settings_without_an_equivalent_are_each_reported() {
     let (_dir, result) = biome(
         r#"{"$schema": "https://biomejs.dev/schemas/2.6.11/schema.json", "root": false, "vcs": {"enabled": true},
@@ -3388,7 +3394,6 @@ fn biome_settings_without_an_equivalent_are_each_reported() {
         "unknownOption = 1: not imported",
         "overrides = [{",
         "settings outside YAML formatting are not imported: linter, yaml.linter",
-        "# biome-ignore format",
         "root = false: imported alone",
         "vcs: ryl always honours .gitignore",
         "Biome formatter option indentWidth = 0: outside ryl's representable range",

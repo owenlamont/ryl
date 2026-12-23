@@ -149,7 +149,6 @@ fn unmapped(
     }) {
         global.note("vcs: ryl always honours .gitignore, so ignored files that Biome formats are skipped");
     }
-    global.note("suppression comments (# biome-ignore format) are not rewritten; replace them with # ryl format-ignore by hand");
     if let Some(overrides) = values.remove("overrides").filter(|value| !value.is_null())
     {
         global.note(&format!("overrides = {overrides}: per-file formatter configuration is not available; only root options are imported"));
