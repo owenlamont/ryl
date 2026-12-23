@@ -220,12 +220,16 @@ fn extra_required_flow_is_toml_only_and_validates_patterns() {
 #[test]
 fn extra_allowed_reads_a_brace_that_opens_no_repeat_count_as_literal() {
     for (pattern, allowed, reported) in [
-        ("{|}", "{x", "x"),
+        ("{|}", "x{", "x"),
         ("^a{}$", "a{}", "a"),
-        (r"^\{b$", "{b", "b"),
+        (r"^b\{$", "b{", "b"),
         ("^c{2}$", "cc", "c{2}"),
         ("^d{,2}$", "dd", "d{,2}"),
         (r"^\p{Lu}$", "E", "p{Lu}"),
+        (r"^\p{Lu}{$", "E{", "E"),
+        ("[{,}]", "x{", "x0"),
+        ("[{,}]{", "x{{", "x0{"),
+        ("^f{ 2 }$", "ff", "f{ 2 }"),
     ] {
         let config = YamlLintConfig::from_yaml_str(&format!(
             "rules:\n  quoted-strings:\n    required: only-when-needed\n    extra-allowed: ['{pattern}']\n"

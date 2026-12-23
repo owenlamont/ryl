@@ -3441,6 +3441,8 @@ fn biome_overrides_apply_only_when_they_cover_every_yaml_file() {
         (r#"["*.yml", "*.yaml"]"#, 2, true),
         (r#"["**/*.yaml"]"#, 2, true),
         (r#"["**", "!k8s/**"]"#, 2, true),
+        (r#"["**", "!**/*.ts", "!!**/*.js"]"#, 6, false),
+        (r#"["**/*.yaml,yml"]"#, 2, true),
         (r#"["pnpm-lock.yaml"]"#, 2, true),
         ("[1]", 2, true),
     ] {
@@ -3478,6 +3480,31 @@ fn biome_override_that_disables_every_yaml_file_imports_nothing() {
     let result = result.unwrap();
     assert!(result.entries.is_empty(), "{result:?}");
     assert!(result.warnings[0].contains("the YAML formatter is disabled"));
+}
+
+#[test]
+fn biome_null_settings_inherit_from_extends() {
+    for own in [
+        r#""overrides": null"#,
+        r#""overrides": [{"includes": ["**"], "formatter": {"indentWidth": null}}]"#,
+        r#""formatter": {"indentWidth": null}"#,
+    ] {
+        let dir = tempdir().unwrap();
+        fs::write(
+            dir.path().join("base.json"),
+            r#"{"formatter": {"indentWidth": 6}, "overrides": [{"includes": ["**"], "formatter": {"indentWidth": 6}}]}"#,
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join("biome.json"),
+            format!(r#"{{"extends": ["./base.json"], {own}}}"#),
+        )
+        .unwrap();
+        let result =
+            migrate_configs(&options(dir.path(), Some(MigrationSource::Biome)))
+                .unwrap();
+        assert_eq!(ryl::format::indent_width(&converted(&result)), 6, "{own}");
+    }
 }
 
 #[test]

@@ -449,12 +449,26 @@ fn extended_values(
 }
 
 fn merge_biome(target: &mut Map<String, Value>, mut source: Map<String, Value>) {
+    source.values_mut().for_each(drop_nulls);
+    source.retain(|_, value| !value.is_null());
     if let Some(Value::Array(previous)) = target.get("overrides")
         && let Some(Value::Array(current)) = source.get_mut("overrides")
     {
         current.splice(0..0, previous.iter().cloned());
     }
     merge(target, source);
+}
+
+/// Biome reads a null as an absent setting, which inherits.
+fn drop_nulls(value: &mut Value) {
+    match value {
+        Value::Object(fields) => {
+            fields.values_mut().for_each(drop_nulls);
+            fields.retain(|_, value| !value.is_null());
+        }
+        Value::Array(items) => items.iter_mut().for_each(drop_nulls),
+        _ => {}
+    }
 }
 
 fn merge_dprint(target: &mut Map<String, Value>, mut source: Map<String, Value>) {

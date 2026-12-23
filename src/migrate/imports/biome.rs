@@ -81,8 +81,8 @@ pub(super) fn apply_overrides(values: &mut Map<String, Value>) {
     };
     let mut settings = Map::new();
     overrides.retain(|item| {
-        let formatters = ["/formatter", "/yaml/formatter"]
-            .map(|pointer| item.pointer(pointer).filter(|value| !value.is_null()));
+        let formatters =
+            ["/formatter", "/yaml/formatter"].map(|pointer| item.pointer(pointer));
         if formatters == [None, None] {
             return false;
         }
@@ -95,7 +95,6 @@ pub(super) fn apply_overrides(values: &mut Map<String, Value>) {
                 settings.extend(
                     options
                         .flatten()
-                        .filter(|(_, value)| !value.is_null())
                         .map(|(key, value)| (key.clone(), value.clone())),
                 );
                 false
@@ -144,15 +143,21 @@ fn yaml_coverage(globs: Option<&Value>) -> Coverage {
     let covers = |extension: &str| {
         included.iter().any(|pattern| {
             matches!(*pattern, "**" | "**/*")
-                || pattern.strip_prefix("**/*.").is_some_and(|extensions| {
-                    extensions
-                        .trim_matches(['{', '}'])
-                        .split(',')
-                        .any(|listed| listed == extension)
+                || pattern.strip_prefix("**/*.").is_some_and(|listed| {
+                    listed == extension
+                        || listed
+                            .strip_prefix('{')
+                            .and_then(|listed| listed.strip_suffix('}'))
+                            .is_some_and(|listed| {
+                                listed.split(',').any(|listed| listed == extension)
+                            })
                 })
         })
     };
-    if excluded.is_empty() && covers("yaml") && covers("yml") {
+    let excludes_no_yaml = excluded
+        .iter()
+        .all(|pattern| yaml_glob(pattern.trim_start_matches('!')) == Some(false));
+    if excludes_no_yaml && covers("yaml") && covers("yml") {
         Coverage::Every
     } else {
         Coverage::Some
