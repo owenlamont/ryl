@@ -141,6 +141,9 @@ fn valid_sequence(payload: &[u8]) -> String {
         if index != 0 {
             yaml.push(',');
         }
+        if byte % 8 == 0 {
+            yaml.push_str("? : ");
+        }
         push_quoted_byte(&mut yaml, byte);
     }
     yaml.push(']');

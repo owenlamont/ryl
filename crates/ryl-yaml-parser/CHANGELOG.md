@@ -6,6 +6,14 @@
 
 - Raised the default `Options::max_buffered_comment_events` from 96 to 1024.
 
+### Fixed
+
+- `Parser::set_anchor_offset(0)` no longer rejects valid empty anchored nodes; anchor IDs
+  start at one.
+- `Parser::load` and `Parser::try_load` emit nothing when called again after a scan error.
+- An explicit flow-sequence entry with an empty key, such as `[? : value]`, parses as a
+  single-pair mapping instead of failing.
+
 ## 0.1.4
 
 ### Changed
