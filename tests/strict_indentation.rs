@@ -234,22 +234,291 @@ fn repair_refuses_disabled_indentation_or_unparsable_output() {
     }
 }
 
+fn rewrite(
+    input: &str,
+    kind: SourceKind,
+    rewrite: Rewrite,
+) -> (Option<String>, String) {
+    let cfg = YamlLintConfig::from_toml_str(
+        "[format]\nquote-style = 'preserve'\nprose-wrap = 'preserve'\n[lint.rules.anchors]\n",
+    )
+    .unwrap();
+    let (output, notices) = rewrite_str(
+        input,
+        &cfg,
+        Path::new("case"),
+        Path::new("."),
+        kind,
+        rewrite,
+    );
+    assert_eq!(notices.len(), 1, "{input:?}: {notices:?}");
+    (output, notices[0].message.clone())
+}
+
 #[test]
-fn an_under_indented_closing_quote_is_refused_without_changing_values() {
-    let input = "a: 'a\r\n'\r\n\r\n";
-    let cfg = YamlLintConfig::from_yaml_str("extends: default").unwrap();
-    for rewrite in [Rewrite::Fix, Rewrite::Format] {
-        let (output, notices) = rewrite_str(
+fn under_indented_quoted_continuations_are_repaired() {
+    for (input, expected) in [
+        ("a: \"one\nb\\tc\"\n", "a: \"one\n b\\tc\"\n"),
+        ("a: 'it''s\n\ntwo'\n", "a: 'it''s\n\n two'\n"),
+        ("a: 'one\n'\n", "a: 'one\n '\n"),
+        ("a: \"one\\\ntwo\"\n", "a: \"one\\\n two\"\n"),
+        (
+            "a: \"one\n   two\nthree\"\n",
+            "a: \"one\n    two\n three\"\n",
+        ),
+        ("a: \"one\n\ttwo\"\n", "a: \"one\n two\"\n"),
+        ("a:\n  b: 'one\n\t\ttwo'\n", "a:\n  b: 'one\n   two'\n"),
+        (
+            "- a: \"one\ntwo\"  # keep\n",
+            "- a: \"one\n   two\"  # keep\n",
+        ),
+        ("a: [\"one\ntwo\"]\n", "a: [\"one\n two\"]\n"),
+        ("a:\n  - \"one\n ---two\"\n", "a:\n  - \"one\n   ---two\"\n"),
+    ] {
+        for mode in [Rewrite::Fix, Rewrite::Format] {
+            let (output, notice) = rewrite(input, SourceKind::Yaml, mode);
+            assert_eq!(output.as_deref(), Some(expected), "{input:?}");
+            assert!(notice.contains("repaired it"), "{input:?}: {notice}");
+        }
+    }
+}
+
+#[test]
+fn quoted_continuation_repair_works_without_tokens_from_the_first_parse() {
+    let fixed = ryl::fix::apply_safe_fixes(
+        "a: 'one\ntwo'\n",
+        &YamlLintConfig::from_toml_str("[format]").unwrap(),
+        std::path::Path::new("case.yaml"),
+        std::path::Path::new("."),
+    );
+    assert_eq!(fixed, "a: 'one\n two'\n");
+}
+
+#[test]
+fn quoted_continuations_after_lone_carriage_returns_are_repaired() {
+    for (input, expected) in [
+        ("a: \"one\r\ttwo\"\r", "a: \"one\n two\"\n"),
+        // The last line reads as a key only where a carriage return ends the one before it.
+        (
+            "a: \"one\r'two'\r b: three\"\r",
+            "a: \"one\n 'two'\n  b: three\"\n",
+        ),
+    ] {
+        for mode in [Rewrite::Fix, Rewrite::Format] {
+            let (output, _) = rewrite(input, SourceKind::Yaml, mode);
+            assert_eq!(output.unwrap().replace('\r', "\n"), expected, "{input:?}");
+        }
+    }
+}
+
+#[test]
+fn quoted_continuation_repair_reaches_markdown_fences() {
+    let (output, notice) = rewrite(
+        "- item\n\n  ```yaml\n  a: \"one\n  two\"\n  ```\n",
+        SourceKind::Markdown,
+        Rewrite::Format,
+    );
+    assert_eq!(
+        output.as_deref(),
+        Some("- item\n\n  ```yaml\n  a: \"one\n   two\"\n  ```\n")
+    );
+    assert!(notice.contains("repaired it"), "{notice}");
+}
+
+#[test]
+fn unsafe_quoted_continuation_repairs_are_refused() {
+    for input in [
+        "a: \"one\n---\ntwo\"\n",
+        "a: 'one\n...\ntwo'\n",
+        "a: \"one\nb: two\n",
+        "a: \"one\n\ttwo\nb: \"\n",
+        "# ryl disable rule:indentation\na: \"one\n\ttwo\"\n",
+        "a: \"one\n\ttwo\" # ryl disable-line rule:indentation\n",
+    ] {
+        for mode in [Rewrite::Fix, Rewrite::Format] {
+            let (output, notice) = rewrite(input, SourceKind::Yaml, mode);
+            assert_eq!(output, None, "{input:?}");
+            assert!(notice.contains("syntax"), "{input:?}: {notice}");
+        }
+    }
+}
+
+#[test]
+fn quoted_continuations_that_may_be_structure_are_refused() {
+    for (case, input) in [
+        ("key", "a: \"one\nb: two\"\n"),
+        ("key at line end", "a: 'one\nb:'\n"),
+        ("key before an open quote", "a: \"one\nb: \"\n"),
+        ("quoted key", "a: 'one\n\"b\": two'\n"),
+        ("explicit key", "a: \"one\n? b\"\n"),
+        ("dash", "- \"one\n- two\"\n"),
+        ("lone dash", "- \"one\n-\"\n"),
+        ("prose", "a: \"one\nNote: see below\"\n"),
+        ("tab-led key", "a: \"one\n\tb: two\"\n"),
+        ("nested key", "a:\n  b: 'one\n  c: two'\n"),
+        ("later line", "a: \"one\ntwo\nb: three\nfour\"\n"),
+        ("flow", "a: [\"one\nb: two\"]\n"),
+        ("comment", "env:\n  RUST_LOG: \"debug\n  # deploy step\"\n"),
+        ("nested comment", "a:\n  - \"one\n  # two\"\n"),
+        ("comment without a space", "a: \"one\n#two\"\n"),
+        ("key at end of file", "a: \"one\nb: two\""),
+        ("dash at end of file", "- \"one\n- two\""),
+        ("trailing spaces at end of file", "a: \"one\nb: two\"  "),
+        ("comment at end of file", "a: \"one\nb: two\" # note"),
+        ("nested key at end of file", "a:\n  - b: 'one\n    c: two'"),
+    ] {
+        for mode in [Rewrite::Fix, Rewrite::Format] {
+            let (output, notice) = rewrite(input, SourceKind::Yaml, mode);
+            assert_eq!(output, None, "{case}");
+            assert!(notice.contains("syntax"), "{case}: {notice}");
+        }
+    }
+}
+
+#[test]
+fn quoted_lines_that_may_be_document_markers_are_refused() {
+    for input in [
+        "a: \"one\n---\"\n",
+        "a: \"one\n---two\"\n",
+        "a: 'one\n...'\n",
+        "a:\n  b: 'one\n...two'\n",
+    ] {
+        for mode in [Rewrite::Fix, Rewrite::Format] {
+            let (output, notice) = rewrite(input, SourceKind::Yaml, mode);
+            assert_eq!(output, None, "{input:?}");
+            assert!(notice.contains("syntax"), "{input:?}: {notice}");
+        }
+    }
+}
+
+#[test]
+fn under_indented_plain_flow_continuations_are_left_alone() {
+    for input in [
+        "a: [one\ntwo]\n",
+        "a: [one\n- two]\n",
+        "a:\n  b: [one\n  two]\n",
+    ] {
+        for mode in [Rewrite::Fix, Rewrite::Format] {
+            let (output, notice) = rewrite(input, SourceKind::Yaml, mode);
+            assert_eq!(output, None, "{input:?}");
+            assert!(notice.contains("syntax"), "{input:?}: {notice}");
+        }
+    }
+}
+
+#[test]
+fn quoted_repair_keeps_tabs_on_disabled_lines_of_other_documents() {
+    let (output, _) = rewrite(
+        "a: \"one\ntwo\"\n---\nb: \"x\n \ty\" # ryl disable-line rule:indentation\n",
+        SourceKind::Yaml,
+        Rewrite::Fix,
+    );
+    assert_eq!(
+        output.as_deref(),
+        Some(
+            "a: \"one\n two\"\n---\nb: \"x\n \ty\" # ryl disable-line rule:indentation\n"
+        )
+    );
+}
+
+#[test]
+fn yaml_config_with_a_misindented_quoted_scalar_is_rejected() {
+    for (config, error) in [
+        (
+            "rules: {anchors: enable}\nlocale: \"en_US\n.UTF-8\"\n",
+            "invalid indentation in multiline quoted scalar",
+        ),
+        (
+            "rules: {anchors: enable}\nlocale: \"en_US\n\t.UTF-8\"\n",
+            "tab cannot be used as indentation",
+        ),
+        (
+            "x: {a: [1,\n2]}\nignore: \"a\nb\"\nrules: {truthy: enable}\n",
+            "invalid indentation in multiline quoted scalar",
+        ),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::write(temp.path().join("case.yaml"), "a: 1\n").unwrap();
+        std::fs::write(temp.path().join(".yamllint"), config).unwrap();
+        for args in [vec![], vec!["-d", config], vec!["-c", ".yamllint"]] {
+            let output = Command::new(env!("CARGO_BIN_EXE_ryl"))
+                .current_dir(temp.path())
+                .arg("check")
+                .args(&args)
+                .arg("case.yaml")
+                .output()
+                .unwrap();
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(output.status.code(), Some(2), "{args:?}: {stderr}");
+            assert!(stderr.contains(error), "{args:?}: {stderr}");
+        }
+    }
+}
+
+#[test]
+fn yaml_config_with_other_relaxed_indentation_still_loads() {
+    for config in [
+        "rules: {anchors: enable}\nlocale: 'C\n'\n",
+        "rules: {anchors: enable,\nbraces: enable}\n",
+        "ignore: [x, 'a\n\n\tb']\nrules: {truthy: enable}\n",
+    ] {
+        assert!(YamlLintConfig::from_yaml_str(config).is_ok(), "{config:?}");
+    }
+}
+
+#[test]
+fn quoted_continuation_at_end_of_file_is_repaired() {
+    for mode in [Rewrite::Fix, Rewrite::Format] {
+        let (output, notice) = rewrite("a: \"one\ntwo\"", SourceKind::Yaml, mode);
+        assert_eq!(output.unwrap().trim_end(), "a: \"one\n two\"");
+        assert!(notice.contains("repaired it"), "{notice}");
+    }
+}
+
+#[test]
+fn repair_keeps_key_like_text_that_is_already_deep_enough() {
+    for (input, expected) in [
+        (
+            "a: \"one\n b: two\nthree\"\n",
+            "a: \"one\n  b: two\n three\"\n",
+        ),
+        ("a: \"one\nhttp://b\"\n", "a: \"one\n http://b\"\n"),
+        ("a: {\"one\ntwo\": 1}\n", "a: {\"one\n two\": 1}\n"),
+        (
+            "a: \"one\n b: two\"\nc: [1,\n2]\n",
+            "a: \"one\n b: two\"\nc: [1,\n    2]\n",
+        ),
+    ] {
+        for mode in [Rewrite::Fix, Rewrite::Format] {
+            let (output, _) = rewrite(input, SourceKind::Yaml, mode);
+            assert_eq!(output.as_deref(), Some(expected), "{input:?}");
+        }
+    }
+}
+
+#[test]
+fn check_reports_and_explains_repairable_quoted_continuations() {
+    let cfg = YamlLintConfig::from_toml_str("[lint.rules.anchors]").unwrap();
+    for (input, error) in [
+        (
+            "a: \"one\ntwo\"\n",
+            "invalid indentation in multiline quoted scalar",
+        ),
+        ("a: 'one\n\ttwo'\n", "tab cannot be used as indentation"),
+    ] {
+        let problems = ryl::lint::lint_str_with_repair_help(
             input,
-            &cfg,
             Path::new("case.yaml"),
+            &cfg,
             Path::new("."),
-            SourceKind::Yaml,
-            rewrite,
         );
-        assert!(output.is_none());
-        assert_eq!(notices.len(), 1);
-        assert!(notices[0].message.contains("syntax"));
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert_eq!(
+            problems[0].message,
+            format!(
+                "syntax error: {error} (syntax); help: ryl check --fix or ryl format can repair it"
+            )
+        );
     }
 }
 

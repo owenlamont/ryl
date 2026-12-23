@@ -93,6 +93,36 @@ impl<'a> Initial<'a> {
         (!content.is_empty()).then_some(line.prefix + line.body.len() - content.len())
     }
 
+    pub(super) fn quoted(self, token: &super::Token) -> bool {
+        self.text[token.start..].starts_with(['"', '\''])
+    }
+
+    /// Whether `line` of the quoted `token` would be a comment, a document marker or the
+    /// start of a block collection on its own.
+    pub(super) fn may_be_structure(
+        self,
+        token: &super::Token,
+        line: usize,
+        indent: usize,
+    ) -> bool {
+        use ryl_yaml_parser::{Scanner, StrInput, TokenType};
+        let content = self.text[self.starts[line]..token.end - 1].trim_start();
+        let content = content.split(['\n', '\r']).next().unwrap_or_default();
+        let marker =
+            indent == 0 && ["---", "..."].iter().any(|m| content.starts_with(m));
+        if marker || content.starts_with('#') {
+            return true;
+        }
+        Scanner::new(StrInput::new(content))
+            .map_while(Result::ok)
+            .any(|token| {
+                matches!(
+                    token.token_type(),
+                    TokenType::BlockMappingStart | TokenType::BlockSequenceStart
+                )
+            })
+    }
+
     pub(super) fn empty_tail(self, index: usize) -> bool {
         let line = &self.lines.expect("target input has projected lines")[index];
         line.ending.is_empty() && line.body.is_empty() && !line.bom
