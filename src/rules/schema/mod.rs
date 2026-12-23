@@ -31,7 +31,17 @@ pub(crate) const MAX_SCHEMA_BYTES: usize = 16 * 1024 * 1024;
 pub(crate) const MAX_SCHEMA_RESOURCES: usize = 1024;
 
 #[cfg(debug_assertions)]
-thread_local! { static DIRECTIVE_SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+thread_local! {
+    static DIRECTIVE_SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static YAML_PROJECTIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+#[must_use]
+pub fn yaml_projection_count() -> usize {
+    YAML_PROJECTIONS.get()
+}
 
 #[cfg(debug_assertions)]
 #[doc(hidden)]
@@ -132,12 +142,7 @@ pub(crate) fn check_with_analysis(
         .filter(|(event, _)| !matches!(event, ryl_yaml_parser::Event::Comment(..)))
         .peekable();
     let mut document = 0;
-    while let Some((start, version)) =
-        events.by_ref().find_map(|(event, start)| match event {
-            ryl_yaml_parser::Event::DocumentStart(_, version) => Some((start, version)),
-            _ => None,
-        })
-    {
+    while let Some((start, version)) = projection::next_document(&mut events) {
         let selected = headers
             .as_ref()
             .and_then(|headers| headers.get(document))
@@ -174,6 +179,44 @@ pub(crate) fn check_with_analysis(
         }
     }
     diagnostics
+}
+
+fn yaml_value(text: &str) -> Result<serde_json::Value, Violation> {
+    let version = crate::text_version::TextVersion::new(text);
+    let input = version.analysis();
+    if let Some(error) =
+        crate::lint::parse_error_from_result(text, input.parsed().strict_error())
+    {
+        return Err(Violation {
+            line: error.line,
+            column: error.column,
+            message: error.message,
+        });
+    }
+    let mut events = input
+        .event_iter()
+        .filter(|(event, _)| !matches!(event, ryl_yaml_parser::Event::Comment(..)))
+        .peekable();
+    let single = "schema must contain exactly one YAML document";
+    let Some((start, version)) = projection::next_document(&mut events) else {
+        return Err(Violation {
+            line: 1,
+            column: 1,
+            message: single.to_owned(),
+        });
+    };
+    let mut budget = projection::Budget::default();
+    let projected = projection::document(&mut events, &mut budget, start, version)
+        .map_err(|error| {
+            Violation::at(
+                *error.span,
+                format!("cannot convert to JSON: {}", error.reason),
+            )
+        })?;
+    if let Some((extra, _)) = projection::next_document(&mut events) {
+        return Err(Violation::at(extra, single.to_owned()));
+    }
+    Ok(projected.value)
 }
 
 fn selected_association<'a>(

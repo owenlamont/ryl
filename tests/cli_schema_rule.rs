@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use crate::common::cli::{run, run_with_stdin, ryl};
 
 mod directives;
+pub(crate) mod yaml_schemas;
 
 #[test]
 fn schema_identifiers_scope_local_and_cross_file_references_once() {
