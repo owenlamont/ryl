@@ -13,6 +13,12 @@ summarize user-visible changes from the tagged commits and published release rec
   such a line could be a mapping key, a sequence entry, a comment or a document marker.
   ([#988](https://github.com/owenlamont/ryl/issues/988))
 
+### Changed
+
+- `ryl --migrate-configs --migrate-from prettier` leaves `[format] property-order` at
+  `"preserve"` instead of writing `"tag-first"`: Prettier 3.10 keeps the source order
+  of a node's anchor and tag. A config imported earlier changes only when re-imported.
+
 ## v0.30.1
 
 ### Changed

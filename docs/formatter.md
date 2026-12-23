@@ -237,7 +237,7 @@ double quotes to single, and can indent flush sequences. Migration writes
 | `mapping-style = "preserve"` | Restyling a collection is opt-in |
 | `sequence-expand = "preserve"` | Rewrapping a flow collection is opt-in |
 | `mapping-expand = "preserve"` | Rewrapping a flow collection is opt-in |
-| `property-order = "preserve"` | Writers split: prettier and the spec's examples put the tag first, eemeli's `yaml` and libfyaml the anchor |
+| `property-order = "preserve"` | prettier keeps the source order; the spec's examples put the tag first, eemeli's `yaml` and libfyaml the anchor |
 | `indent-sequences = true` | prettier also indents them |
 | `dash-on-own-line = false` | prettier writes `- name: web` |
 | `preview = false` | Preview styles are opt-in, as in ruff |

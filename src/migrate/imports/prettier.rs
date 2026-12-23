@@ -3,8 +3,8 @@ use std::num::NonZeroU8;
 use serde_json::{Map, Value};
 
 use crate::config_schema::{
-    ExpandTarget, FormatTable, LineEndingTarget, MarkerTarget, PropertyOrderTarget,
-    ProseWrap, QuoteStyleTarget,
+    ExpandTarget, FormatTable, LineEndingTarget, MarkerTarget, ProseWrap,
+    QuoteStyleTarget,
 };
 
 use super::options::{Converted, Options, string_or_strings, truthy};
@@ -96,7 +96,6 @@ pub(super) fn convert(
         max_blank_lines: 1,
         sequence_expand: ExpandTarget::Auto,
         mapping_expand: ExpandTarget::Auto,
-        property_order: PropertyOrderTarget::TagFirst,
         ..FormatTable::default()
     };
     Ok(options.finish(targets, indent, width))
