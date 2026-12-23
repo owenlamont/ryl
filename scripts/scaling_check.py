@@ -317,6 +317,14 @@ def series(binary: str) -> Iterator[Series]:
         config="[format]\nkeep-quotes = true\nquote-style = 'double'\n",
     )
     yield Series(
+        name="format fold kept dashes",
+        command=(binary, "format", "--no-cache"),
+        inputs=sized(
+            lambda size_bytes: repeat("- a: {i}  # note\n  b: 2\n", size_bytes)
+        ),
+        config="[format]\ndash-on-own-line = true\nfold-long-lines = true\n",
+    )
+    yield Series(
         name="format many-ignores",
         command=(binary, "format", "--no-cache"),
         inputs=sized(

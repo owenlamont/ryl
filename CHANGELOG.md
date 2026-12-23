@@ -19,6 +19,9 @@ summarize user-visible changes from the tagged commits and published release rec
 - A local `.yaml` or `.yml` schema containing JSON is now read as YAML, which refuses
   duplicate keys, keys over 1,024 characters (quotes included) and integers beyond 64 bits.
   ([#997](https://github.com/owenlamont/ryl/pull/997))
+- `ryl format` no longer slows quadratically on a file with many `-` lines whose
+  trailing comment keeps their mapping beside the dash under `dash-on-own-line`
+  (20,000 such lines with `fold-long-lines`: about a quarter of the work).
 
 ### Fixed
 
