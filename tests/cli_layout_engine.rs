@@ -1341,6 +1341,22 @@ fn a_lint_fix_replans_its_output_until_it_settles() {
 }
 
 #[test]
+fn a_check_reports_each_line_a_refused_document_leaves_wrongly_indented() {
+    let (code, _, diagnostics, _) = common::cli::ryl_on(
+        Some("[format]\nindent-sequences = false\n"),
+        "a:\n  - |\n#a\nb:\n  - |\n",
+        &["format", "--check", "--output-format", "parsable"],
+    );
+    assert_eq!(code, 1, "{diagnostics}");
+    for line in [2, 5] {
+        let notice = format!(
+            ":{line}:3: [error] cannot re-indent this document safely (indentation)"
+        );
+        assert!(diagnostics.contains(&notice), "{notice}: {diagnostics}");
+    }
+}
+
+#[test]
 fn a_check_reports_the_document_a_comment_would_carry_into_a_block_scalar() {
     let (code, _, diagnostics, _) = common::cli::ryl_on(
         Some("[format]\n"),

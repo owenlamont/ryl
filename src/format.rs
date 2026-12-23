@@ -561,7 +561,7 @@ pub(crate) fn unfixed(
             let sites: Vec<_> = inconsistent
                 .iter()
                 .filter(|(line, _)| {
-                    refusal.cause == indentation::Cause::Inconsistent
+                    !matches!(refusal.cause, indentation::Cause::Tab(_))
                         && refusal.lines.contains(line)
                 })
                 .map(|&at| reindent((REINDENT_REFUSED, at)))

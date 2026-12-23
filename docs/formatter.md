@@ -198,9 +198,8 @@ the marker is left unfixed if appending it would change the reference value.
 
 A document whose re-indenting would move a line a tab indents, or would parse
 differently, is left as it is and named on stderr; `--check` and `--diff` then
-[exit `1`](#exit-codes). The notice sits on the line that stops the re-indent, at the
-tab when a tab is the cause. A tab in a document that needs no re-indenting is not
-refused.
+[exit `1`](#exit-codes). When a tab is the cause, one notice sits at the tab and names
+it. A tab in a document that needs no re-indenting is not refused.
 
 ### Removing an optional document marker
 
