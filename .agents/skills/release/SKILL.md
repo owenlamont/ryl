@@ -194,6 +194,10 @@ description: >-
     gates and *skips* the publish/finalize jobs, so nothing publishes and the tag
     stays intact. Re-run the failed jobs with `gh run rerun <run-id> --failed` (also
     re-runs the skipped downstream publish jobs); repeat if a different step flakes.
+- After a successful release, run the `install.sh` and `install.ps1` commands from
+  `docs/getting-started/installation.md` with `RYL_INSTALL_DIR` and `XDG_DATA_HOME`
+  (`LOCALAPPDATA` on Windows) set to throwaway directories. CI cannot check them: the
+  URLs only resolve once the release is public.
 - After a successful release, `.github/workflows/sync-schemastore.yml` projects
   `ryl.toml.schema.json` into SchemaStore's draft-07 format, updates the user's
   SchemaStore fork, and prints a manual upstream PR handoff for

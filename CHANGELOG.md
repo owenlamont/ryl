@@ -18,6 +18,9 @@ summarize user-visible changes from the tagged commits and published release rec
   still reports the syntax error, and now names the repair. The repair is refused where
   such a line could be a mapping key, a sequence entry, a comment or a document marker.
   ([#988](https://github.com/owenlamont/ryl/issues/988))
+- Each release attaches `install.sh` and `install.ps1`, which download, verify and
+  install the standalone binary for your platform.
+  ([#983](https://github.com/owenlamont/ryl/issues/983))
 
 ### Changed
 

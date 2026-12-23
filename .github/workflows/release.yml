@@ -29,7 +29,7 @@ jobs:
           set -euo pipefail
           EVENT_NAME="${GITHUB_EVENT_NAME}"
           REF_NAME="${GITHUB_REF_NAME}"
-          TAG_VERSION=""
+          export TAG_VERSION=""
           if [ "$EVENT_NAME" = "push" ] && [[ "$REF_NAME" == v* ]]; then
             TAG_VERSION="${REF_NAME#v}"  # drop 'v' prefix if present
           fi
@@ -492,6 +492,22 @@ jobs:
           pattern: release-binaries-*
           merge-multiple: true
           path: release-assets
+      - name: Stage the install scripts for this tag
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |-
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9A-Za-z.-]+$ ]]; then
+            echo "Unexpected release tag: $RELEASE_TAG" >&2
+            exit 1
+          fi
+          for script in install.sh install.ps1; do
+            sed "s/@RYL_TAG@/$RELEASE_TAG/" "scripts/$script" > "release-assets/$script"
+            if ! grep -Fq "'$RELEASE_TAG'" "release-assets/$script"; then
+              echo "$script does not carry $RELEASE_TAG" >&2
+              exit 1
+            fi
+          done
       - name: Generate release asset attestation
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
