@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::config_schema::ExpandTarget;
 use crate::fix::{PassTracking, Passes};
@@ -1904,12 +1904,16 @@ impl DocumentPlan<'_> {
             folded_tail_interacts(self.input, &self.layout, &self.targets)
                 .then(|| self.input.parsed().document_starts.len() - 1);
         let projection = projection::Projection::new(self.input, &self.edits);
-        let kept_dash_lines = if self.layout.kept_dash_lines.is_empty() {
+        let kept_dash_lines: HashSet<usize> = if self.layout.kept_dash_lines.is_empty()
+        {
             Vec::new()
         } else {
             self.layout
                 .kept_dash_targets(&self.targets, &self.edits, &self.styles)
-        };
+        }
+        .into_iter()
+        .map(|(line, _)| line)
+        .collect();
         self.layout
             .converted_foldables()
             .unwrap_or_else(|| {
@@ -1924,10 +1928,7 @@ impl DocumentPlan<'_> {
                     - 1;
                 // Folding would move the comment that keeps this line's dash in place.
                 let projected = self.layout.project_line(line, scalar.content.start);
-                if kept_dash_lines
-                    .iter()
-                    .any(|&(kept, _)| kept == projected + 1)
-                {
+                if kept_dash_lines.contains(&(projected + 1)) {
                     return Ok(());
                 }
                 let frozen_owner = (!reindents

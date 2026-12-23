@@ -2208,7 +2208,7 @@ conflict with it.
 | [`key-ordering`](https://ryl-docs.pages.dev/rules/key-ordering/) | Alphabetical or configured ordering of mapping keys. | :wrench: |
 | [`merge-keys`](https://ryl-docs.pages.dev/rules/merge-keys/) | The `<<` merge key (a YAML 1.1 feature removed in 1.2). |  |
 | [`tags`](https://ryl-docs.pages.dev/rules/tags/) | Unsafe and non-portable YAML tags. |  |
-| [`schema`](https://ryl-docs.pages.dev/rules/schema/) | Validate against user-supplied local JSON Schemas. |  |
+| [`schema`](https://ryl-docs.pages.dev/rules/schema/) | Validate against user-supplied JSON Schemas, written in JSON or YAML. |  |
 | [`yaml-directive`](https://ryl-docs.pages.dev/rules/yaml-directive/) | A `%YAML` version directive on every document. | :wrench: |
 
 ## Comments
@@ -2386,8 +2386,9 @@ require no schema projection. Markdown regions use the host file's association.
 
 ## What this rule does
 
-Validates YAML documents against user-supplied JSON Schemas. Schemas are supplied by the
-project; ryl supplies no application-specific schema catalog. No fix is available.
+Validates YAML documents against user-supplied JSON Schemas, written in JSON or YAML.
+Schemas are supplied by the project; ryl supplies no application-specific schema
+catalog. No fix is available.
 
 ## Configuration
 
@@ -2416,6 +2417,33 @@ files = [".github/workflows/*.yml", ".github/workflows/*.yaml"]
 `--stdin-filename` supplies the matching path for stdin. Anonymous stdin matches
 only associations with empty `files`. Markdown regions match the host filename.
 Normal rule directives, per-file ignores and per-line ignores apply.
+
+## Schemas written in YAML
+
+A local schema whose filename ends in `.yaml` or `.yml` is read as YAML; any other name
+is read as JSON. JSON Schema keywords and semantics are the same in either encoding, and
+`$ref` can cross between local YAML and JSON files.
+
+```yaml
+# schemas/app.yaml
+type: object
+properties:
+  name: &text {type: string}
+  owner: *text
+  replicas:
+    type: integer
+required: [name, replicas]
+```
+
+- Associate a YAML schema through `path`, a `$ref` or an
+  [in-file directive](#in-file-directives), exactly like a JSON one.
+- The file must hold exactly one YAML document.
+- Values convert under the [rules below](#yaml-values-and-locations), so quote
+  numeric property names: `"1":`, not `1:`.
+- Syntax and conversion errors are config errors (exit 2) giving the schema's line and
+  column.
+- An association without `files` matches every YAML file, including the schema itself.
+- Remote schemas must be JSON, whatever the URL's extension.
 
 ## In-file directives
 
@@ -2478,7 +2506,9 @@ URIs must percent-encode characters outside the URI path syntax.
 
 Schema contents and local references contribute to the lint cache key. Schemas and
 references share a 16 MiB byte limit and a 1,024-resource limit per config, bounding
-what a large or hostile schema can cost. The limits are fixed.
+what a large or hostile schema can cost. The limits are fixed. A YAML schema counts
+its size as JSON with aliases expanded when that exceeds the file size, and each YAML
+file must also fit the projection limits below.
 Distinct URI aliases count separately toward both limits. Regex matching
 uses a 100,000-step backtracking limit and 1 MiB compiled-pattern and DFA-cache limits. The draft
 comes from `$schema`, defaulting to 2020-12.

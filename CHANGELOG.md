@@ -5,11 +5,23 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ## Unreleased
 
+### Added
+
+- The `schema` rule reads local JSON Schemas written in YAML (`.yaml` or `.yml`),
+  including `$ref` between YAML and JSON files. Remote schemas must still be JSON.
+  ([#997](https://github.com/owenlamont/ryl/pull/997))
+
 ### Changed
 
 - `ryl --migrate-configs --migrate-from prettier` leaves `[format] property-order` at
   `"preserve"` instead of writing `"tag-first"`: Prettier 3.10 keeps the source order
   of a node's anchor and tag. A config imported earlier changes only when re-imported.
+- A local `.yaml` or `.yml` schema containing JSON is now read as YAML, which refuses
+  duplicate keys, keys over 1,024 characters (quotes included) and integers beyond 64 bits.
+  ([#997](https://github.com/owenlamont/ryl/pull/997))
+- `ryl format` no longer slows quadratically on a file with many `-` lines whose
+  trailing comment keeps their mapping beside the dash under `dash-on-own-line`
+  (20,000 such lines with `fold-long-lines`: about a quarter of the work).
 
 ### Fixed
 
