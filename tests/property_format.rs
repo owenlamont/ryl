@@ -1473,7 +1473,7 @@ fn check_reindent(input: &str, width: usize) -> Result<(), String> {
     let changed = out
         .refused
         .iter()
-        .find(|doc| doc.cause == indentation::Cause::Changed);
+        .find(|doc| matches!(doc.cause, indentation::Cause::Changed(_)));
     if let Some(doc) = changed.filter(|_| !has_block_scalar(input)) {
         return Err(format!(
             "plan changed events: lines {:?}, width {width}, {input:?}",

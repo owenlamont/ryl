@@ -989,9 +989,9 @@ impl Presentation {
             );
             targets.refused.clone_from(&refused);
             if !cfg.requires_consistency()
-                && refused.iter().all(|cause| {
-                    cause.is_none_or(|cause| cause == indentation::Cause::Disabled)
-                })
+                && refused
+                    .iter()
+                    .all(|cause| cause.is_none_or(|cause| !cause.reported()))
             {
                 break;
             }
@@ -1677,6 +1677,9 @@ impl DocumentPlan<'_> {
                     |&(_, line)| line,
                 )
         };
+        let placed = |line: usize| {
+            lines[self.layout.project_line(line - 1, starts[line - 1])] + 1
+        };
         let refusals = refused
             .iter()
             .enumerate()
@@ -1687,7 +1690,7 @@ impl DocumentPlan<'_> {
                     } else {
                         line + 1
                     },
-                    cause,
+                    cause: cause.placed(placed),
                 })
             })
             .collect();

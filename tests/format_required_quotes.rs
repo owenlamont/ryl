@@ -584,7 +584,7 @@ fn double_quote_key_refusal_is_reported_in_previews() {
     for flag in ["--check", "--diff"] {
         let (code, _, stderr, output) =
             ryl_on(Some(&config), &input, &["format", "--no-cache", flag]);
-        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(code, 1, "{stderr}");
         assert_eq!(output, input);
         assert!(
             stderr.contains("implicit key would exceed 1024 characters"),
