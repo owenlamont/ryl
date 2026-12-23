@@ -28,6 +28,13 @@ pub struct Options {
     /// Default is false; [`crate::Parser::strict_indentation_error`] then reports where
     /// `true` would have failed.
     pub strict_indentation: bool,
+    /// Whether to accept a quoted scalar's under-indented or tab-indented continuation line
+    /// outside flow collections, or one indented with a tab inside them.
+    ///
+    /// The default is `false`. When this is `true`,
+    /// [`crate::Parser::strict_indentation_error`] reports such a line, and
+    /// [`Self::strict_indentation`] still rejects it.
+    pub accept_misindented_quotes: bool,
     /// Whether scanners emit comment tokens and parsers emit comment events.
     ///
     /// The default is `true`. When this is `false`, comments are still recognized and validated as YAML syntax, but their
@@ -85,6 +92,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             strict_indentation: false,
+            accept_misindented_quotes: false,
             emit_comments: true,
             max_buffered_comment_events: 1024,
             simple_key_max_lookahead: 1024,

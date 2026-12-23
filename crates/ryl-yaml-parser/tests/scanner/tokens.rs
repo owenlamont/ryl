@@ -294,6 +294,26 @@ fn quoted_scalar_rejects_document_indicator_at_line_start() {
 }
 
 #[test]
+fn quoted_scalar_rejects_tab_indentation_after_line_break() {
+    assert_eq!(
+        first_scanner_error_kind("a: \"one\n\tbad\"\n"),
+        ErrorKind::TabInIndentation
+    );
+}
+
+#[test]
+fn quoted_scalar_rejects_underindented_continuation() {
+    assert_eq!(
+        first_scanner_error_kind("a: \"one\nbad\"\n"),
+        ErrorKind::InvalidQuotedScalarIndent
+    );
+    assert_eq!(
+        first_scanner_error_kind("a:\n  b: 'one\n  bad'\n"),
+        ErrorKind::InvalidQuotedScalarIndent
+    );
+}
+
+#[test]
 fn quoted_scalar_continuation_one_column_past_block_indent() {
     // s-flow-line-prefix(n): a continuation line needs only n spaces, where n is one more
     // than the indentation of the enclosing block mapping or sequence.

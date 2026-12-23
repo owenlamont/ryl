@@ -209,22 +209,6 @@ fn load_tests_from_file(entry: &DirEntry) -> Result<Vec<Trial>> {
                 .clone_into(&mut expected_events);
             }
 
-            // Relaxed mode likewise accepts these quoted continuations.
-            if !strict_indentation && name == "QB6E" {
-                expected_error = false;
-                concat!(
-                    "+STR\n+DOC ---\n+MAP\n=VAL :quoted\n",
-                    "=VAL \"a b c\n-MAP\n-DOC\n-STR\n",
-                )
-                .clone_into(&mut expected_events);
-            }
-
-            if !strict_indentation && name == "DK95-01" {
-                expected_error = false;
-                "+STR\n+DOC\n+MAP\n=VAL :foo\n=VAL \"bar baz\n-MAP\n-DOC\n-STR\n"
-                    .clone_into(&mut expected_events);
-            }
-
             let trial_name = if strict_indentation {
                 format!("{name}::strict")
             } else {

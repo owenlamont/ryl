@@ -47,8 +47,6 @@ pub const STRICT_INDENTATION_INPUTS: &[&str] = &[
     "k: [a,\n\tb]\n",
     "a: [\"b\nc\"]\n",
     "a: \"b\n\"\n",
-    "a: \"b\nc\"\n",
-    "a: \"b\n\tc\"\n",
     "a: \"b\\\nc\"\n",
     "?\t&a\n\tkey\n: value\n",
     "x:\n  ? &a\n \tkey\n",

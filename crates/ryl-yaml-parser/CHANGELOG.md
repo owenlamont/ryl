@@ -2,11 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- `Options::accept_misindented_quotes`, off by default, accepts a quoted scalar's
+  under-indented or tab-indented continuation line;
+  `Parser::strict_indentation_error` reports it.
+
 ### Changed
 
-- Relaxed parsing accepts an under-indented or tab-indented continuation line of a quoted
-  scalar, as PyYAML and ruamel.yaml do; `Parser::strict_indentation_error` reports it.
-  Strict parsing still rejects it.
 - Raised the default `Options::max_buffered_comment_events` from 96 to 1024.
 
 ### Fixed

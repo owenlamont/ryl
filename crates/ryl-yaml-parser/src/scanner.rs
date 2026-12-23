@@ -1075,7 +1075,8 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                 {
                     self.reject_indentation(
                         self.scan_error(ErrorKind::TabInIndentation),
-                        false,
+                        !self.options.accept_misindented_quotes
+                            && (self.mark.col as isize) < self.indent,
                     )?;
                 }
                 self.skip_blank();
@@ -3634,12 +3635,19 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             // s-flow-line-prefix(n) [69] ignores the temporary one-column indent after `:` or
             // `-`, so `foo: "a\n b"` is valid.
             if leading_blanks && (self.mark.col as isize) <= self.flow_block_indent() {
-                let kind = if has_leading_break && self.flow_level == 0 {
+                let folded_in_block = has_leading_break && self.flow_level == 0;
+                let kind = if folded_in_block {
                     ErrorKind::InvalidQuotedScalarIndent
                 } else {
                     ErrorKind::InvalidIndentation
                 };
-                self.reject_indentation(self.scan_error(kind), false)?;
+                let closing = self.input.peek() == if single { '\'' } else { '"' };
+                self.reject_indentation(
+                    self.scan_error(kind),
+                    folded_in_block
+                        && !closing
+                        && !self.options.accept_misindented_quotes,
+                )?;
             }
 
             // A single folded line break becomes one space. Without a break the pending

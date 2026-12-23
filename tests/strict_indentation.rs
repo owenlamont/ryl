@@ -273,11 +273,40 @@ fn under_indented_quoted_continuations_are_repaired() {
             "- a: \"one\n   two\"  # keep\n",
         ),
         ("a: [\"one\ntwo\"]\n", "a: [\"one\n two\"]\n"),
+        ("a:\n  - \"one\n ---two\"\n", "a:\n  - \"one\n   ---two\"\n"),
     ] {
         for mode in [Rewrite::Fix, Rewrite::Format] {
             let (output, notice) = rewrite(input, SourceKind::Yaml, mode);
             assert_eq!(output.as_deref(), Some(expected), "{input:?}");
             assert!(notice.contains("repaired it"), "{input:?}: {notice}");
+        }
+    }
+}
+
+#[test]
+fn quoted_continuation_repair_works_without_tokens_from_the_first_parse() {
+    let fixed = ryl::fix::apply_safe_fixes(
+        "a: 'one\ntwo'\n",
+        &YamlLintConfig::from_toml_str("[format]").unwrap(),
+        std::path::Path::new("case.yaml"),
+        std::path::Path::new("."),
+    );
+    assert_eq!(fixed, "a: 'one\n two'\n");
+}
+
+#[test]
+fn quoted_continuations_after_lone_carriage_returns_are_repaired() {
+    for (input, expected) in [
+        ("a: \"one\r\ttwo\"\r", "a: \"one\n two\"\n"),
+        // The last line reads as a key only where a carriage return ends the one before it.
+        (
+            "a: \"one\r'two'\r b: three\"\r",
+            "a: \"one\n 'two'\n  b: three\"\n",
+        ),
+    ] {
+        for mode in [Rewrite::Fix, Rewrite::Format] {
+            let (output, _) = rewrite(input, SourceKind::Yaml, mode);
+            assert_eq!(output.unwrap().replace('\r', "\n"), expected, "{input:?}");
         }
     }
 }
@@ -403,6 +432,10 @@ fn yaml_config_with_a_misindented_quoted_scalar_is_rejected() {
             "rules: {anchors: enable}\nlocale: \"en_US\n\t.UTF-8\"\n",
             "tab cannot be used as indentation",
         ),
+        (
+            "x: {a: [1,\n2]}\nignore: \"a\nb\"\nrules: {truthy: enable}\n",
+            "invalid indentation in multiline quoted scalar",
+        ),
     ] {
         let temp = tempfile::tempdir().unwrap();
         std::fs::write(temp.path().join("case.yaml"), "a: 1\n").unwrap();
@@ -427,6 +460,7 @@ fn yaml_config_with_other_relaxed_indentation_still_loads() {
     for config in [
         "rules: {anchors: enable}\nlocale: 'C\n'\n",
         "rules: {anchors: enable,\nbraces: enable}\n",
+        "ignore: [x, 'a\n\n\tb']\nrules: {truthy: enable}\n",
     ] {
         assert!(YamlLintConfig::from_yaml_str(config).is_ok(), "{config:?}");
     }

@@ -292,42 +292,40 @@ fn strict_rejects_under_indented_closing_quotes_after_folded_line_breaks() {
 }
 
 #[test]
-fn strict_rejects_under_indented_quoted_continuations() {
-    for quote in ['\'', '"'] {
-        for (prefix, indent, line) in
-            [("key: ", 0, 2), ("- ", 0, 2), ("outer:\n  key: ", 2, 3)]
-        {
-            let spaces = " ".repeat(indent);
-            let yaml = format!("{prefix}{quote}first\n{spaces}second{quote}\n");
-            let reference = format!("{prefix}{quote}first\n{spaces} second{quote}\n");
-            assert_relaxed_only_with_kind(
-                &yaml,
-                &reference,
-                line,
-                indent,
-                &ErrorKind::InvalidQuotedScalarIndent,
-            );
-        }
-    }
-}
-
-#[test]
-fn strict_rejects_tabs_used_instead_of_quoted_continuation_indentation() {
-    for (yaml, reference) in [
-        ("key: \"first\n\tsecond\"\n", "key: \"first\n second\"\n"),
-        ("key: 'first\n\t'\n", "key: 'first\n '\n"),
+fn misindented_quotes_are_accepted_only_on_request() {
+    for (yaml, reference, kind) in [
         (
-            "key: \"first\\\n\tsecond\"\n",
-            "key: \"first\\\n second\"\n",
+            "a: \"b\nc\"\n",
+            "a: \"b\n c\"\n",
+            ErrorKind::InvalidQuotedScalarIndent,
+        ),
+        (
+            "a:\n  - 'b\n  c'\n",
+            "a:\n  - 'b\n   c'\n",
+            ErrorKind::InvalidQuotedScalarIndent,
+        ),
+        ("a: 'b\n\tc'\n", "a: 'b\n c'\n", ErrorKind::TabInIndentation),
+        (
+            "a: [\"b\n\tc\"]\n",
+            "a: [\"b\n c\"]\n",
+            ErrorKind::TabInIndentation,
         ),
     ] {
-        assert_relaxed_only_with_kind(
+        let default = events_with_inputs(yaml, false);
+        let strict = events_with_inputs(yaml, true);
+        assert_eq!(default, strict, "{yaml:?}");
+
+        let mut parser = Parser::new_from_str_with_options(
             yaml,
-            reference,
-            2,
-            0,
-            &ErrorKind::TabInIndentation,
+            ryl_yaml_parser::options! { accept_misindented_quotes: true },
         );
+        let accepted: Vec<_> = parser.by_ref().map(|item| item.unwrap().0).collect();
+        let error = parser.strict_indentation_error();
+        assert_eq!(error, strict[0].as_ref().err(), "{yaml:?}");
+        assert_eq!(error.unwrap().kind(), &kind, "{yaml:?}");
+        let reference = Parser::new_from_str(reference);
+        let reference: Vec<_> = reference.map(|item| item.unwrap().0).collect();
+        assert_eq!(accepted, reference, "{yaml:?}");
     }
 }
 

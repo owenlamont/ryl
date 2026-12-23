@@ -6,12 +6,10 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use ryl_yaml_parser::{
-    ErrorKind, Event, Marker, Parser, ScalarStyle, ScanError, Span,
-    SpannedEventReceiver, Tag,
+    Event, Marker, Parser, ScalarStyle, ScanError, Span, SpannedEventReceiver, Tag,
 };
 
 use super::{core_schema_suffix, is_core_schema};
-use crate::rules::support::span_utils::marker_byte_offset;
 use crate::yaml_dom::scalar::Scalar;
 use crate::yaml_dom::yaml_owned::{MappingOwned, YamlOwned};
 
@@ -19,8 +17,7 @@ use crate::yaml_dom::yaml_owned::{MappingOwned, YamlOwned};
 const MAX_EXPANDED_NODES: usize = 1_000_000;
 
 /// # Errors
-/// Propagates [`ScanError`] when the parser rejects the input, when a quoted scalar's
-/// continuation line is misindented, or when
+/// Propagates [`ScanError`] when the parser rejects the input, or when
 /// alias expansion exceeds [`MAX_EXPANDED_NODES`] (a billion-laughs payload).
 pub fn load_owned_documents(
     source: &str,
@@ -32,11 +29,6 @@ pub fn load_owned_documents(
         ..Loader::default()
     };
     parser.load(&mut loader, true)?;
-    if let Some(error) = parser.strict_indentation_error()
-        && misindents_quoted_content(source, error)
-    {
-        return Err(error.clone());
-    }
     if let Some(mark) = loader.overflow {
         return Err(ScanError::new(
             mark,
@@ -47,17 +39,6 @@ pub fn load_owned_documents(
         ));
     }
     Ok(loader.docs)
-}
-
-/// Whether `error` is at a quoted scalar's continuation line rather than its closing quote.
-fn misindents_quoted_content(source: &str, error: &ScanError) -> bool {
-    match error.kind() {
-        ErrorKind::TabInIndentation => true,
-        ErrorKind::InvalidQuotedScalarIndent => !source
-            [marker_byte_offset(*error.marker()).get()..]
-            .starts_with(['"', '\'']),
-        _ => false,
-    }
 }
 
 enum Container {
