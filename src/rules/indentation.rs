@@ -1094,12 +1094,17 @@ impl<'a> Analyzer<'a> {
             0
         } else if !block {
             self.refuse_quoted_structure(token);
-            // A continuation follows its token, but stays deeper than its collection.
+            let quoted = self.initial.quoted(token);
+            // A continuation follows its token, but one deeper than its collection stays so,
+            // and a quoted one becomes so.
             let carried = self.column(token) - to_isize(token.column);
             self.block_parent().map_or(carried, |parent| {
+                let collection = self.initial.block_column(parent.origin);
                 (token.line + 1..=last_line(token))
                     .filter_map(|line| self.initial.continuation_indent(line))
-                    .map(|column| parent.indent + 1 - to_isize(column))
+                    .map(to_isize)
+                    .filter(|&column| quoted || column > collection)
+                    .map(|column| parent.indent + 1 - column)
                     .fold(carried, isize::max)
             })
         } else if let Some((_, indent)) = self.body_indents(token).next()
@@ -1133,8 +1138,8 @@ impl<'a> Analyzer<'a> {
         }
     }
 
-    /// Refuses a quoted scalar with an under-indented line that opens a mapping or sequence:
-    /// a missing quote may have swallowed a sibling entry.
+    /// Refuses a quoted scalar with an under-indented line that may not belong to it, as a
+    /// missing quote may have swallowed it.
     fn refuse_quoted_structure(&mut self, token: &Token) {
         let Some(parent) = self
             .block_parent()
@@ -1146,7 +1151,7 @@ impl<'a> Analyzer<'a> {
         for line in token.line + 1..=last_line(token) {
             if let Some(indent) = self.initial.continuation_indent(line)
                 && to_isize(indent) <= parent
-                && self.initial.opens_collection(token, line)
+                && self.initial.may_be_structure(token, line, indent)
             {
                 self.push(line + 1, indent, "quoted line may be structure".into());
             }

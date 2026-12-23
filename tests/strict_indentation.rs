@@ -272,9 +272,7 @@ fn under_indented_quoted_continuations_are_repaired() {
             "- a: \"one\ntwo\"  # keep\n",
             "- a: \"one\n   two\"  # keep\n",
         ),
-        ("a:\n  - \"one\n  # two\"\n", "a:\n  - \"one\n   # two\"\n"),
         ("a: [\"one\ntwo\"]\n", "a: [\"one\n two\"]\n"),
-        ("a: \"one\n---two\"\n", "a: \"one\n ---two\"\n"),
     ] {
         for mode in [Rewrite::Fix, Rewrite::Format] {
             let (output, notice) = rewrite(input, SourceKind::Yaml, mode);
@@ -331,6 +329,9 @@ fn quoted_continuations_that_may_be_structure_are_refused() {
         ("nested key", "a:\n  b: 'one\n  c: two'\n"),
         ("later line", "a: \"one\ntwo\nb: three\nfour\"\n"),
         ("flow", "a: [\"one\nb: two\"]\n"),
+        ("comment", "env:\n  RUST_LOG: \"debug\n  # deploy step\"\n"),
+        ("nested comment", "a:\n  - \"one\n  # two\"\n"),
+        ("comment without a space", "a: \"one\n#two\"\n"),
         ("key at end of file", "a: \"one\nb: two\""),
         ("dash at end of file", "- \"one\n- two\""),
         ("trailing spaces at end of file", "a: \"one\nb: two\"  "),
@@ -342,6 +343,92 @@ fn quoted_continuations_that_may_be_structure_are_refused() {
             assert_eq!(output, None, "{case}");
             assert!(notice.contains("syntax"), "{case}: {notice}");
         }
+    }
+}
+
+#[test]
+fn quoted_lines_that_may_be_document_markers_are_refused() {
+    for input in [
+        "a: \"one\n---\"\n",
+        "a: \"one\n---two\"\n",
+        "a: 'one\n...'\n",
+        "a:\n  b: 'one\n...two'\n",
+    ] {
+        for mode in [Rewrite::Fix, Rewrite::Format] {
+            let (output, notice) = rewrite(input, SourceKind::Yaml, mode);
+            assert_eq!(output, None, "{input:?}");
+            assert!(notice.contains("syntax"), "{input:?}: {notice}");
+        }
+    }
+}
+
+#[test]
+fn under_indented_plain_flow_continuations_are_left_alone() {
+    for input in [
+        "a: [one\ntwo]\n",
+        "a: [one\n- two]\n",
+        "a:\n  b: [one\n  two]\n",
+    ] {
+        for mode in [Rewrite::Fix, Rewrite::Format] {
+            let (output, notice) = rewrite(input, SourceKind::Yaml, mode);
+            assert_eq!(output, None, "{input:?}");
+            assert!(notice.contains("syntax"), "{input:?}: {notice}");
+        }
+    }
+}
+
+#[test]
+fn quoted_repair_keeps_tabs_on_disabled_lines_of_other_documents() {
+    let (output, _) = rewrite(
+        "a: \"one\ntwo\"\n---\nb: \"x\n \ty\" # ryl disable-line rule:indentation\n",
+        SourceKind::Yaml,
+        Rewrite::Fix,
+    );
+    assert_eq!(
+        output.as_deref(),
+        Some(
+            "a: \"one\n two\"\n---\nb: \"x\n \ty\" # ryl disable-line rule:indentation\n"
+        )
+    );
+}
+
+#[test]
+fn yaml_config_with_a_misindented_quoted_scalar_is_rejected() {
+    for (config, error) in [
+        (
+            "rules: {anchors: enable}\nlocale: \"en_US\n.UTF-8\"\n",
+            "invalid indentation in multiline quoted scalar",
+        ),
+        (
+            "rules: {anchors: enable}\nlocale: \"en_US\n\t.UTF-8\"\n",
+            "tab cannot be used as indentation",
+        ),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::write(temp.path().join("case.yaml"), "a: 1\n").unwrap();
+        std::fs::write(temp.path().join(".yamllint"), config).unwrap();
+        for args in [vec![], vec!["-d", config], vec!["-c", ".yamllint"]] {
+            let output = Command::new(env!("CARGO_BIN_EXE_ryl"))
+                .current_dir(temp.path())
+                .arg("check")
+                .args(&args)
+                .arg("case.yaml")
+                .output()
+                .unwrap();
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(output.status.code(), Some(2), "{args:?}: {stderr}");
+            assert!(stderr.contains(error), "{args:?}: {stderr}");
+        }
+    }
+}
+
+#[test]
+fn yaml_config_with_other_relaxed_indentation_still_loads() {
+    for config in [
+        "rules: {anchors: enable}\nlocale: 'C\n'\n",
+        "rules: {anchors: enable,\nbraces: enable}\n",
+    ] {
+        assert!(YamlLintConfig::from_yaml_str(config).is_ok(), "{config:?}");
     }
 }
 

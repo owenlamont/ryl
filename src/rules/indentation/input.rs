@@ -97,11 +97,22 @@ impl<'a> Initial<'a> {
         self.text[token.start..].starts_with(['"', '\''])
     }
 
-    /// Whether `line` of the quoted `token` would open a block collection on its own.
-    pub(super) fn opens_collection(self, token: &super::Token, line: usize) -> bool {
+    /// Whether `line` of the quoted `token` would be a comment, a document marker or the
+    /// start of a block collection on its own.
+    pub(super) fn may_be_structure(
+        self,
+        token: &super::Token,
+        line: usize,
+        indent: usize,
+    ) -> bool {
         use ryl_yaml_parser::{Scanner, StrInput, TokenType};
         let content = self.text[self.starts[line]..token.end - 1].trim_start();
         let content = content.split(['\n', '\r']).next().unwrap_or_default();
+        let marker =
+            indent == 0 && ["---", "..."].iter().any(|m| content.starts_with(m));
+        if marker || content.starts_with('#') {
+            return true;
+        }
         Scanner::new(StrInput::new(content))
             .map_while(Result::ok)
             .any(|token| {

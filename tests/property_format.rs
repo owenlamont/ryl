@@ -1094,7 +1094,7 @@ proptest! {
     #[test]
     fn repaired_quoted_continuations_keep_their_value(
         lines in prop::collection::vec(
-            (prop::sample::select(vec!["one", "b: 1", "- two", "# three", "---x", "é", ""]), 0usize..4, any::<bool>()),
+            (prop::sample::select(vec!["one", "b: 1", "- two", "# three", "---", "---x", "...", "é", ""]), 0usize..4, any::<bool>()),
             1..5,
         ),
         last_indent in 0usize..3,
@@ -1122,7 +1122,8 @@ proptest! {
                     let indent = if index == last { last_indent.min(depth) } else { *indent };
                     // ryl's strict parser misses a tab indenting a sequence item's continuation.
                     let tab = if *tab && indent <= depth && before != "- " { "\t" } else { "" };
-                    if indent <= depth && matches!(*text, "b: 1" | "- two") {
+                    let marker = indent == 0 && text.starts_with(['-', '.']);
+                    if marker || indent <= depth && matches!(*text, "b: 1" | "- two" | "# three") {
                         structural.set(true);
                     }
                     format!("{}{tab}", " ".repeat(indent))
