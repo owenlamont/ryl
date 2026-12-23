@@ -55,6 +55,14 @@ as known limitations, and ship; do not re-introduce atomic temp+rename via a run
 `tempfile` dep (tried on #285, reverted: 0600-perms regression + `clippy::cargo
 multiple_crate_versions`).
 
+## Self update
+
+`self_update` refuses before any request unless the install receipt matches the
+executable's path and SHA-256. Requests reuse the schema client's checked resolver and
+hardening, but follow HTTPS redirects, which GitHub release assets need. The archive must
+match its `SHA256SUMS` line before `tar` sees it, and the new binary must report the
+release's version before the swap. Tests in `tests/self_update.rs`.
+
 ## Local JSON Schema validation
 
 `rules::schema` prepares validators during config finalization, before cache lookup.

@@ -39,6 +39,10 @@ lto = "fat"
 codegen-units = 1
 strip = true
 
+# The self-update tests hash whole debug binaries, which takes a minute unoptimised.
+[profile.dev.package.sha2]
+opt-level = 3
+
 [[bin]]
 name = "ryl"
 path = "src/main.rs"
@@ -102,7 +106,6 @@ postcard = { version = "1.1", default-features = false, features = ["alloc"] }
 mimalloc = "0.1.52"
 
 [dev-dependencies]
-rustls = { version = "=0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
 noyalib = "0.0.65"
 # A different diff implementation than `similar` (which produces the diff), so the
 # `--diff` round-trip property test validates the output is standard-compliant.
