@@ -19,6 +19,7 @@ fn assert_comment_free_value(events: &[(Event<'_>, ryl_yaml_parser::Span)]) {
 fn options_macro_starts_with_defaults_and_applies_fields() {
     let defaults = Options::default();
     assert!(!defaults.strict_indentation);
+    assert!(!defaults.accept_misindented_quotes);
     assert!(defaults.emit_comments);
     assert_eq!(defaults.max_buffered_comment_events, 1024);
     assert_eq!(defaults.simple_key_max_lookahead, 1024);
@@ -30,6 +31,7 @@ fn options_macro_starts_with_defaults_and_applies_fields() {
 
     let options = ryl_yaml_parser::options! {
         strict_indentation: true,
+        accept_misindented_quotes: true,
         emit_comments: false,
         max_buffered_comment_events: 7,
         simple_key_max_lookahead: 11,
@@ -40,6 +42,7 @@ fn options_macro_starts_with_defaults_and_applies_fields() {
     };
 
     assert!(options.strict_indentation);
+    assert!(options.accept_misindented_quotes);
     assert!(!options.emit_comments);
     assert_eq!(options.max_buffered_comment_events, 7);
     assert_eq!(options.simple_key_max_lookahead, 11);

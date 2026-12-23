@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use std::io::Write;
 use std::path::Path;
 
-use ryl_yaml_parser::Event;
+use ryl_yaml_parser::{Event, ScalarStyle};
 #[cfg(not(unix))]
 use same_file::Handle;
 use similar::TextDiff;
@@ -20,7 +20,7 @@ use crate::markdown_embed::{
 };
 use crate::rules::support::collection_style;
 use crate::rules::support::line_syntax::{buffer_newline, first_line_break};
-use crate::rules::support::span_utils::BytePos;
+use crate::rules::support::span_utils::{BytePos, marker_byte_offset};
 use crate::rules::support::yaml_version::Readers;
 use crate::rules::{
     braces, brackets, colons, commas, comments, comments_indentation, document_end,
@@ -661,6 +661,8 @@ pub struct DiffOutcome {
 #[derive(Debug, Default)]
 pub struct DiffStats {
     pub changed_files: usize,
+    /// Files a format preview would leave unchanged with a refusal among their findings.
+    pub refused_files: usize,
     /// Per-file stderr, including skip notices, in input order.
     pub notices: Vec<u8>,
     pub skipped: bool,
@@ -671,7 +673,10 @@ pub struct DiffStats {
 impl DiffStats {
     pub fn record(&mut self, path: &Path, outcome: &DiffOutcome, flag: &str) {
         self.changed_files += usize::from(outcome.changed);
-        self.unchanged += usize::from(!outcome.changed && outcome.skipped.is_empty());
+        let refused = !outcome.changed && !outcome.problems.is_empty();
+        self.refused_files += usize::from(refused);
+        self.unchanged +=
+            usize::from(!outcome.changed && !refused && outcome.skipped.is_empty());
         self.skipped |= !outcome.skipped.is_empty();
         for problem in &outcome.skipped {
             self.notices
@@ -794,6 +799,13 @@ pub fn diff_outcome(
         outcome
             .problems
             .push(would_reformat(outcome.diff.as_deref()));
+    }
+    if rewrite == Rewrite::Format {
+        let (refused, skipped): (Vec<_>, _) = std::mem::take(&mut outcome.skipped)
+            .into_iter()
+            .partition(|skip| skip.rule.is_some());
+        outcome.problems.extend(refused);
+        outcome.skipped = skipped;
     }
     if path_unrepresentable_in_diff(path) {
         outcome.diff = None;
@@ -953,14 +965,20 @@ fn markdown_diff(
                 && problem.rule.is_none()
         })
     });
-    skipped.extend(refusals.iter().map(|refusal| refusal.problem.clone()));
+    let noticed =
+        |refusal: &&MarkdownRefusal| rewrite == Rewrite::Fix || !refusal.blocks_preview;
+    skipped.extend(
+        refusals
+            .iter()
+            .filter(noticed)
+            .map(|refusal| refusal.problem.clone()),
+    );
     // `key-ordering` notices describe the fixed text, so they come from it.
     if let Some(fixed) = fixed.as_ref().filter(|_| rewrite == Rewrite::Fix) {
         skipped.retain(|problem| problem.rule.is_none());
         skipped.extend(skips(fixed).into_iter().filter(|p| p.rule.is_some()));
     }
-    let changed =
-        fixed.is_some() || refusals.iter().any(|refusal| refusal.blocks_preview);
+    let changed = fixed.is_some();
     let diff = fixed.and_then(|fixed| render_unified_diff(content, &fixed, path));
     DiffOutcome {
         changed,
@@ -1679,7 +1697,7 @@ fn write_region(
             refusals.push(markdown_refusal(
                 region,
                 "would change Markdown fence boundaries; left unchanged",
-                false,
+                true,
             ));
         }
         return None;
@@ -2183,10 +2201,7 @@ impl ReindentEvidence {
             && self.settled
             && !self.quotes_refused
             && self.kept_dash_lines.is_empty()
-            && self
-                .refused
-                .iter()
-                .all(|refusal| matches!(refusal.cause, indentation::Cause::Disabled))
+            && self.refused.iter().all(|refusal| !refusal.cause.reported())
     }
 }
 
@@ -2207,7 +2222,7 @@ pub(crate) fn repair(
     passes: &Passes,
 ) -> Option<TextVersion<'static>> {
     let target = passes.repair_indentation?;
-    let spaced = match separate_flow_keys(input, passes.directive_scope)? {
+    let spaced = match repair_spacing(input, passes.directive_scope)? {
         Cow::Borrowed(_) => None,
         Cow::Owned(text) => Some(TextVersion::observed(text)),
     };
@@ -2236,9 +2251,9 @@ pub(crate) fn repair(
     })
 }
 
-/// `input` with a space after each flow `?` that a flow indicator follows, which relaxed
-/// parsing reads as an empty explicit key.
-fn separate_flow_keys(
+/// `input` with [`drop_quoted_tabs`] and a space after each flow `?` that a flow
+/// indicator follows, which relaxed parsing reads as an empty explicit key.
+fn repair_spacing(
     input: Analysis<'_>,
     scope: crate::directives::Scope,
 ) -> Option<Cow<'_, str>> {
@@ -2251,12 +2266,8 @@ fn separate_flow_keys(
         )
     };
     let directives = Directives::scoped(input, scope);
-    let mut error = input
-        .parsed()
-        .strict_error()
-        .filter(|e| flow_key(e))
-        .cloned();
-    let mut spaced = Cow::Borrowed(input.text());
+    let mut spaced = drop_quoted_tabs(input, &directives);
+    let mut error = lint::scan(&spaced, true).err().filter(flow_key);
     while let Some(found) = error {
         if directives.is_disabled(indentation::ID, found.marker().line()) {
             return None;
@@ -2270,6 +2281,42 @@ fn separate_flow_keys(
         error = lint::scan(text, true).err().filter(flow_key);
     }
     Some(spaced)
+}
+
+/// `input` without the blanks from the first tab that leads a quoted scalar's
+/// continuation line, which are never content.
+fn drop_quoted_tabs<'a>(input: Analysis<'a>, directives: &Directives) -> Cow<'a, str> {
+    let source = input.text();
+    let mut text = String::new();
+    let mut copied = 0;
+    for (event, span) in input.event_iter() {
+        let Event::Scalar(_, ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted, ..) =
+            event
+        else {
+            continue;
+        };
+        if (span.start.line()..=span.end.line())
+            .any(|line| directives.is_disabled(indentation::ID, line))
+        {
+            continue;
+        }
+        let end = marker_byte_offset(span.end).get();
+        let mut at = marker_byte_offset(span.start).get();
+        while let Some(found) = source[at..end].find(['\n', '\r']) {
+            let line = source[at + found + 1..end].trim_start_matches(' ');
+            at = end - line.len();
+            if line.starts_with('\t') {
+                text.push_str(&source[copied..at]);
+                copied = end - line.trim_start_matches([' ', '\t']).len();
+                at = copied;
+            }
+        }
+    }
+    if copied == 0 {
+        return Cow::Borrowed(source);
+    }
+    text.push_str(&source[copied..]);
+    Cow::Owned(text)
 }
 
 fn rule_enabled(

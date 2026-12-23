@@ -75,7 +75,8 @@ fails on a missing file.
 ### `ryl format --check`
 
 `ryl format --check` reports each file it would change, as one `unformatted` finding at
-its first change, through the same formats.
+its first change, through the same formats. Each
+[refusal](formatter.md#exit-codes) is reported as its rule's finding.
 An empty or wholly excluded run still writes an empty configured report, including
 when `--stdin-filename` is excluded.
 `ryl format --output-format` takes one format, written to its default stream, and

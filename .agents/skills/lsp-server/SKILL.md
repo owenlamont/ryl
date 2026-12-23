@@ -129,7 +129,7 @@ There are no approval dialogs. Always allow persists on the same worker and retu
 event for dispatch to apply the session grant; failed saves report a config error and
 still grant session access.
 Allowlist updates hold an exclusive sibling-file advisory lock across read-modify-rename;
-acquisition retries for at most 250 ms before reporting a failure and granting session access.
+acquisition retries for at most 1 s before reporting a failure and granting session access.
 Grants come only from launcher flags/environment, the user allowlist and approval commands.
 Offline disables approval actions and networking. `serve_with_schema_env` injects trusted
 test environment/dependencies and deadlines; `tests/lsp_server/schema.rs` executes

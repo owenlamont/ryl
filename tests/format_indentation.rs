@@ -247,12 +247,12 @@ fn an_unsafe_document_is_refused_and_the_rest_still_move() {
         (
             "k:\n    - a\n    -\tb\n",
             "k:\n    - a\n    -\tb\n",
-            refusal(1..=3, Cause::Tab),
+            refusal(1..=3, Cause::Tab(3)),
         ),
         (
             "k:\n    a: 1\n \t\n    b: 2\n",
             "k:\n    a: 1\n \t\n    b: 2\n",
-            refusal(1..=4, Cause::Tab),
+            refusal(1..=4, Cause::Tab(3)),
         ),
         (
             "k:\n    a: 1  # yamllint disable-line rule:indentation\n---\nj:\n    b: 1\n",
@@ -294,7 +294,7 @@ fn changed_events_roll_back_only_the_unsafe_document() {
             "k:\n  a: 1\n---\na:\n  - a\nb: >\n   x\n  #\n".replace('\n', newline);
         let output = reindent(&input, &cfg);
         assert_eq!(output.text, expected);
-        assert_eq!(output.refused, refusal(3..=8, Cause::Changed));
+        assert_eq!(output.refused, refusal(3..=8, Cause::Changed(8)));
         assert_eq!(reindent(&output.text, &cfg), output);
     }
 }
@@ -309,7 +309,7 @@ fn changed_events_roll_back_a_single_document() {
     );
     let output = reindent(input, &cfg);
     assert_eq!(output.text, input);
-    assert_eq!(output.refused, refusal(1..=5, Cause::Changed));
+    assert_eq!(output.refused, refusal(1..=5, Cause::Changed(5)));
 }
 
 #[test]
@@ -428,7 +428,7 @@ fn large_reindent_retains_single_document_rollback() {
     );
     let output = reindent(&input, &cfg);
     assert_eq!(output.text, input);
-    assert_eq!(output.refused, refusal(1..=6, Cause::Changed));
+    assert_eq!(output.refused, refusal(1..=6, Cause::Changed(6)));
 }
 
 #[test]
@@ -439,7 +439,7 @@ fn large_multi_document_reindent_keeps_strict_verification_and_rollback() {
         (
             "a:\n  - a\nb: >\n   x\n  #\n",
             "a:\n  - a\nb: >\n   x\n  #\n",
-            refusal(4..=9, Cause::Changed),
+            refusal(4..=9, Cause::Changed(9)),
         ),
     ] {
         let input = format!("{prefix}k:\n    a: 1\n---\n{suffix}");
@@ -556,7 +556,7 @@ fn significant_literal_indentation_is_refused_under_multiline_alignment() {
     let input = "k: |\n  a\n   b\n";
     let output = reindent(input, &multi_line_target(2));
     assert_eq!(output.text, input);
-    assert_eq!(output.refused, refusal(1..=3, Cause::Unfollowable));
+    assert_eq!(output.refused, refusal(1..=3, Cause::Unfollowable(3)));
 }
 
 #[test]

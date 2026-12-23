@@ -126,6 +126,21 @@ impl Options {
             .ok_or_else(|| self.expected(key, "an integer literal"))
     }
 
+    pub(super) fn integer_within(
+        &mut self,
+        key: &str,
+        range: std::ops::RangeInclusive<i64>,
+    ) -> Result<Option<i64>, String> {
+        match self.typed(key).map(|value| value.as_i64()) {
+            None => Ok(None),
+            Some(Some(value)) if range.contains(&value) => Ok(Some(value)),
+            Some(_) => Err(self.expected(
+                key,
+                &format!("an integer from {} to {}", range.start(), range.end()),
+            )),
+        }
+    }
+
     pub(super) fn text(&mut self, key: &str, default: &str) -> Result<String, String> {
         match self.typed(key) {
             None => Ok(default.to_owned()),

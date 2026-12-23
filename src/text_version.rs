@@ -552,7 +552,7 @@ impl ParsedFacts {
         let mut depth = 0;
         let mut parser = Parser::with_options_and_observer(
             ryl_yaml_parser::StrInput::new(text),
-            ryl_yaml_parser::Options::default(),
+            lexical::document_options(),
             observer,
         );
         for item in parser.by_ref() {

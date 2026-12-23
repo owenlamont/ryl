@@ -1092,6 +1092,67 @@ proptest! {
     }
 
     #[test]
+    fn repaired_quoted_continuations_keep_their_value(
+        lines in prop::collection::vec(
+            (prop::sample::select(vec!["one", "b: 1", "- two", "# three", "---", "---x", "...", "é", ""]), 0usize..4, any::<bool>()),
+            1..5,
+        ),
+        last_indent in 0usize..3,
+        double in any::<bool>(),
+        escaped_breaks in any::<bool>(),
+        (before, depth, after) in prop::sample::select(vec![
+            ("a: ", 0usize, "\nz: 1\n"),
+            ("- ", 0, "\n- z\n"),
+            ("a:\n  b: ", 2, "\n  z: 1\n"),
+            ("- a: ", 2, " # keep\n"),
+            ("a: &x [", 0, ", z]\n"),
+            ("a: ", 0, "\n"),
+        ]),
+        final_newline in any::<bool>(),
+    ) {
+        let after = if final_newline { after } else { after.trim_end() };
+        let (quote, first) = if double { ('"', r#"\tq\""#) } else { ('\'', "it''s") };
+        let last = lines.len() - 1;
+        let structural = std::cell::Cell::new(false);
+        let render = |valid: bool| {
+            let continuations: String = lines.iter().enumerate().map(|(index, (text, indent, tab))| {
+                let leading = if valid {
+                    " ".repeat(depth + 1)
+                } else {
+                    let indent = if index == last { last_indent.min(depth) } else { *indent };
+                    // ryl's strict parser misses a tab indenting a sequence item's continuation.
+                    let tab = if *tab && indent <= depth && before != "- " { "\t" } else { "" };
+                    let marker = indent == 0 && text.starts_with(['-', '.']);
+                    if marker || indent <= depth && matches!(*text, "b: 1" | "- two" | "# three") {
+                        structural.set(true);
+                    }
+                    format!("{}{tab}", " ".repeat(indent))
+                };
+                let escaped = double && escaped_breaks && (index == 0 || !lines[index - 1].0.is_empty());
+                let line_break = if escaped { "\\\n" } else { "\n" };
+                format!("{line_break}{leading}{text}")
+            }).collect();
+            format!("{before}{quote}{first}{continuations}{quote}{after}")
+        };
+        let (input, valid) = (render(false), render(true));
+        reference::check_strict_events(&valid, &valid).map_err(TestCaseError::fail)?;
+        let cfg = YamlLintConfig::from_toml_str("[format]").unwrap();
+        let format = |text: &str| ryl::format::format_str(text, &cfg, synthetic_path(), &[]);
+        let fix = |text: &str| apply_safe_fixes(text, &cfg, synthetic_path(), synthetic_base_dir());
+        for rewrite in [&format as &dyn Fn(&str) -> String, &fix] {
+            let output = rewrite(&input);
+            if structural.get() {
+                prop_assert_eq!(&output, &input);
+                continue;
+            }
+            prop_assert_ne!(&output, &input);
+            reference::check_strict_events(&valid, &output).map_err(TestCaseError::fail)?;
+            check_preserved(&valid, &output).map_err(TestCaseError::fail)?;
+            prop_assert_eq!(rewrite(&output), output);
+        }
+    }
+
+    #[test]
     fn imported_format_config_keeps_the_guarantee(
         document in arb_document_with_properties(),
         source in crate::property::migration_strategy::arb_source(),
@@ -1473,7 +1534,7 @@ fn check_reindent(input: &str, width: usize) -> Result<(), String> {
     let changed = out
         .refused
         .iter()
-        .find(|doc| doc.cause == indentation::Cause::Changed);
+        .find(|doc| matches!(doc.cause, indentation::Cause::Changed(_)));
     if let Some(doc) = changed.filter(|_| !has_block_scalar(input)) {
         return Err(format!(
             "plan changed events: lines {:?}, width {width}, {input:?}",

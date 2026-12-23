@@ -463,6 +463,15 @@ fn value_bytes(value: &Value) -> usize {
     }
 }
 
+pub(super) fn next_document<'a>(
+    events: &mut impl Iterator<Item = (Event<'a>, Span)>,
+) -> Option<(Span, Option<ryl_yaml_parser::YamlVersion>)> {
+    events.find_map(|(event, start)| match event {
+        Event::DocumentStart(_, version) => Some((start, version)),
+        _ => None,
+    })
+}
+
 pub(super) fn document<'a>(
     events: &mut Peekable<impl Iterator<Item = (Event<'a>, Span)>>,
     budget: &mut Budget,

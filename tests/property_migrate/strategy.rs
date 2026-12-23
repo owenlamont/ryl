@@ -39,7 +39,7 @@ pub fn arb_source_timestamp_string() -> impl Strategy<Value = String> {
 }
 
 pub fn arb_source() -> impl Strategy<Value = Source> {
-    (0_u8..4, 1_u8..9, 20_u16..161, any::<bool>(), "[a-zA-Z0-9_ \n\r\t\\\"]{0,30}", 0_usize..4)
+    (0_u8..5, 1_u8..9, 20_u16..161, any::<bool>(), "[a-zA-Z0-9_ \n\r\t\\\"]{0,30}", 0_usize..4)
         .prop_map(|(tool, indent, width, single, unknown, representation)| {
             let (tool, filename, body) = match tool {
                 0 => (MigrationSource::Prettier, ".prettierrc.json5", format!("{{tabWidth:2,printWidth:80,overrides:[{{files:'**/*.{{yaml,yml}}',options:{{tabWidth:{indent},printWidth:{width}}}}}],singleQuote:{single},bracketSpacing:{single},proseWrap:{},endOfLine:{},unknown:{}}}", json!(["preserve", "always", "never", "preserve"][representation]), json!(["lf", "crlf", "auto", "cr"][representation]), json!(unknown))),
@@ -62,6 +62,21 @@ pub fn arb_source() -> impl Strategy<Value = Source> {
                     };
                     value["excludes"] = json!(["generated/**"]);
                     (MigrationSource::Dprint, "dprint.jsonc", value.to_string())
+                },
+                3 => {
+                    let dimensions = json!({"indentWidth":indent,"lineWidth":width});
+                    let yaml = json!({"quoteStyle":if single { "single" } else { "double" },"lineEnding":(["lf", "crlf", "cr", "auto"][representation]),"bracketSpacing":single,"unknown":unknown});
+                    let mut value = if representation % 2 == 0 {
+                        json!({"formatter":dimensions,"yaml":{"formatter":yaml}})
+                    } else {
+                        json!({"formatter":{"indentWidth":24,"lineWidth":320},"yaml":{"formatter":dimensions},"linter":{"enabled":single}})
+                    };
+                    if representation == 3 {
+                        let dimensions = value["yaml"]["formatter"].take();
+                        value["overrides"] = json!([{"includes":["**/*.yml", "**/*.yaml"],"formatter":dimensions}]);
+                    }
+                    value["files"] = json!({"includes":["**", "!generated"]});
+                    (MigrationSource::Biome, "biome.jsonc", value.to_string())
                 },
                 _ => {
                     let mut values = toml::Table::new();
@@ -100,7 +115,7 @@ fn arb_value() -> impl Strategy<Value = Value> {
 
 pub fn arb_hostile_source()
 -> impl Strategy<Value = (MigrationSource, &'static str, String)> {
-    (0_u8..7, any::<usize>(), arb_value()).prop_map(|(tool, index, value)| {
+    (0_u8..9, any::<usize>(), arb_value()).prop_map(|(tool, index, value)| {
         let keys: &[&str] = match tool {
             0 => &[
                 "tabWidth",
@@ -172,6 +187,18 @@ pub fn arb_hostile_source()
                 "continue_on_error",
             ],
             6 => &["plugins", "includes", "excludes", "extends", "incremental"],
+            7 => &[
+                "indentWidth",
+                "lineWidth",
+                "lineEnding",
+                "quoteStyle",
+                "bracketSpacing",
+                "trailingNewline",
+                "enabled",
+                "useEditorconfig",
+                "includes",
+            ],
+            8 => &["formatter", "yaml", "files", "overrides", "extends", "root"],
             _ => &[
                 "indent_mapping",
                 "line_length",
@@ -224,6 +251,19 @@ pub fn arb_hostile_source()
                 MigrationSource::Dprint,
                 "dprint.jsonc",
                 format!("{{{}:{value},yaml:{{}},unknown:{value}}}", json!(key)),
+            ),
+            7 => (
+                MigrationSource::Biome,
+                "biome.jsonc",
+                format!(
+                    "{{formatter:{{{key}:{value}}},yaml:{{formatter:{{{key}:{value},unknown:{value}}}}}}}",
+                    key = json!(key)
+                ),
+            ),
+            8 => (
+                MigrationSource::Biome,
+                "biome.jsonc",
+                format!("{{{}:{value}}}", json!(key)),
             ),
             _ => {
                 let body = toml::Value::try_from(&value)
