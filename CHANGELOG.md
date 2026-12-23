@@ -17,6 +17,8 @@ summarize user-visible changes from the tagged commits and published release rec
   as a syntax error.
 - A key or sequence entry followed by 97 to 1,024 consecutive comment lines is no longer
   reported as a syntax error.
+- A top-level block scalar whose first line starts with a tab is no longer reported as a
+  syntax error.
 
 ## v0.30.1
 

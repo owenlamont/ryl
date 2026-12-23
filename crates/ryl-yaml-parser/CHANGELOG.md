@@ -13,6 +13,8 @@
 - `Parser::load` and `Parser::try_load` emit nothing when called again after a scan error.
 - An explicit flow-sequence entry with an empty key, such as `[? : value]`, parses as a
   single-pair mapping instead of failing.
+- Root block scalar content may start with a tab, as in `|\n\ttext\n`, since YAML 1.2.2
+  allows it no indentation.
 
 ## 0.1.4
 
