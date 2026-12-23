@@ -7,6 +7,18 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Changed
 
+- `ryl --migrate-configs --migrate-from prettier` leaves `[format] property-order` at
+  `"preserve"` instead of writing `"tag-first"`: Prettier 3.10 keeps the source order
+  of a node's anchor and tag. A config imported earlier changes only when re-imported.
+
+### Fixed
+
+- `[? : value]`, a flow-sequence entry with an empty explicit key, is no longer reported
+  as a syntax error.
+- A key or sequence entry followed by 97 to 1,024 consecutive comment lines is no longer
+  reported as a syntax error.
+- A top-level block scalar whose first line starts with a tab is no longer reported as a
+  syntax error.
 - `ryl format --check` and `--diff` exit `1` when a refusal leaves a document or
   Markdown region unformatted: what `ryl format` prints as a `not fixed` notice, or a
   Markdown fence-boundary refusal. Both modes report the refusal once, as its rule's
@@ -14,9 +26,6 @@ summarize user-visible changes from the tagged commits and published release rec
   `could not be formatted`. CI that passed with such a notice now fails; rewrite the
   construct, or accept it with `# ryl format-ignore`. Plain `ryl format` still exits
   `0`. ([#993](https://github.com/owenlamont/ryl/issues/993))
-
-### Fixed
-
 - `ryl format` and `ryl check --fix` no longer refuse a document for a tab when nothing
   in the document needs re-indenting, so a tab in a block scalar of an already formatted
   file draws no notice. ([#993](https://github.com/owenlamont/ryl/issues/993))
