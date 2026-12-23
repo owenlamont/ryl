@@ -105,7 +105,8 @@ break points with `prose-wrap = "always"`; see
 ## JSON Schema validation
 
 Enable the TOML-only `schema` rule and associate local schema paths or HTTPS URLs
-with file globs. Remote origins require independent user grants through
+with file globs. Local schemas may be JSON, or YAML in `.yaml`/`.yml` files; remote
+schemas must be JSON. Remote origins require independent user grants through
 `--schema-allow-origin ORIGIN`, `RYL_SCHEMA_ALLOWED_ORIGINS` or the user allowlist.
 Project configuration cannot grant access. `--offline` permits cached schemas only;
 formatting never loads schemas. Loading failures exit `2`; validation findings exit `1`.
