@@ -10,6 +10,9 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl --migrate-configs --migrate-from prettier` leaves `[format] property-order` at
   `"preserve"` instead of writing `"tag-first"`: Prettier 3.10 keeps the source order
   of a node's anchor and tag. A config imported earlier changes only when re-imported.
+- `ryl format` no longer slows quadratically on a file with many `-` lines whose
+  trailing comment keeps their mapping beside the dash under `dash-on-own-line`
+  (20,000 such lines with `fold-long-lines`: about a quarter of the work).
 
 ### Fixed
 
