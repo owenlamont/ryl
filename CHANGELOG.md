@@ -13,8 +13,10 @@ summarize user-visible changes from the tagged commits and published release rec
   including `$ref` between YAML and JSON files. Remote schemas must still be JSON.
   ([#997](https://github.com/owenlamont/ryl/pull/997))
 - `ryl --migrate-configs --migrate-from biome` imports Biome's YAML formatter settings
-  from `biome.json` or `biome.jsonc`, following local `extends`, and warns about each
-  setting it cannot carry over. ([#1007](https://github.com/owenlamont/ryl/pull/1007))
+  from `biome.json` or `biome.jsonc`, following local `extends` and applying `overrides`
+  that cover every YAML file, and warns about each setting it cannot carry over.
+  ([#1007](https://github.com/owenlamont/ryl/pull/1007),
+  [#1012](https://github.com/owenlamont/ryl/pull/1012))
 - `ryl format` and `ryl check --fix` repair a quoted scalar whose continuation line or
   closing quote is under-indented or indented with a tab, keeping its value. `ryl check`
   still reports the syntax error, and now names the repair. The repair is refused where
@@ -55,6 +57,9 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Fixed
 
+- Regular expressions in config accept a literal `{` and an open lower bound (`{,3}`), as
+  yamllint does. `extra-allowed: ["{|}"]` stopped `ryl check` and config migration.
+  ([#1012](https://github.com/owenlamont/ryl/pull/1012))
 - `[? : value]`, a flow-sequence entry with an empty explicit key, is no longer reported
   as a syntax error. ([#999](https://github.com/owenlamont/ryl/pull/999))
 - A key or sequence entry followed by 97 to 1,024 consecutive comment lines is no longer

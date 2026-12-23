@@ -1,5 +1,4 @@
 use globset::Glob;
-use regex::Regex;
 
 use super::{
     KeyOrderEntry, KeyOrderingOptions, PerLineIgnore, QuotedStringsOptions,
@@ -32,7 +31,7 @@ pub(super) fn validate_prose(entries: &[super::ProseEntry]) -> Result<(), String
             ));
         }
         for pattern in &entry.protected_patterns {
-            Regex::new(pattern).map_err(|err| {
+            crate::user_regex::compile(pattern).map_err(|err| {
                 invalid(format!("invalid protected-patterns regex: {err}"))
             })?;
         }
@@ -62,7 +61,7 @@ pub fn validate_per_line_ignores(entries: &[PerLineIgnore]) -> Result<(), String
             );
         }
         if let Some(pattern) = entry.regex.as_deref() {
-            Regex::new(pattern).map_err(|err| {
+            crate::user_regex::compile(pattern).map_err(|err| {
                 format!(
                     "invalid config: per-line-ignores `regex` '{pattern}' is invalid: {err}"
                 )
@@ -371,7 +370,7 @@ fn validate_regex_list(
     };
 
     for text in patterns {
-        Regex::new(text).map_err(|err| invalid_regex(text, err))?;
+        crate::user_regex::compile(text).map_err(|err| invalid_regex(text, err))?;
     }
 
     Ok(())

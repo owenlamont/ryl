@@ -38,7 +38,10 @@ impl Preference {
             protected: entry
                 .protected_patterns
                 .iter()
-                .map(|pattern| Regex::new(pattern).expect("validated protected regex"))
+                .map(|pattern| {
+                    crate::user_regex::compile(pattern)
+                        .expect("validated protected regex")
+                })
                 .collect(),
         }
     }

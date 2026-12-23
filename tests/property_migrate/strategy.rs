@@ -71,6 +71,10 @@ pub fn arb_source() -> impl Strategy<Value = Source> {
                     } else {
                         json!({"formatter":{"indentWidth":24,"lineWidth":320},"yaml":{"formatter":dimensions},"linter":{"enabled":single}})
                     };
+                    if representation == 3 {
+                        let dimensions = value["yaml"]["formatter"].take();
+                        value["overrides"] = json!([{"includes":["**/*.yml", "**/*.yaml"],"formatter":dimensions}]);
+                    }
                     value["files"] = json!({"includes":["**", "!generated"]});
                     (MigrationSource::Biome, "biome.jsonc", value.to_string())
                 },

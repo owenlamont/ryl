@@ -3413,6 +3413,123 @@ fn biome_settings_without_an_equivalent_are_each_reported() {
 }
 
 #[test]
+fn biome_overrides_covering_every_yaml_file_apply_in_order() {
+    let (_dir, result) = biome(
+        r#"{"formatter": {"indentWidth": 4}, "yaml": {"formatter": {"quoteStyle": "double"}}, "overrides": [
+            {"includes": ["**/*.yml", "**/*.yaml"], "formatter": {"indentWidth": 6, "lineWidth": 100}},
+            {"includes": ["**/*.{yaml,yml}"], "formatter": {"indentWidth": 3, "lineWidth": null}, "yaml": {"formatter": {"indentWidth": 2, "quoteStyle": "single"}}}
+        ]}"#,
+    );
+    let result = result.unwrap();
+    assert_eq!(result.warnings, Vec::<String>::new());
+    let config = converted(&result);
+    assert_eq!(ryl::format::indent_width(&config), 2);
+    assert_eq!(ryl::format::line_length(&config), 100);
+    assert_eq!(
+        config.format().targets().quote_style,
+        QuoteStyleTarget::Single
+    );
+}
+
+#[test]
+fn biome_overrides_apply_only_when_they_cover_every_yaml_file() {
+    for (includes, width, warns) in [
+        (r#"["**"]"#, 6, false),
+        (r#"["src/**", "**/*"]"#, 6, false),
+        (r#"["**/*.ts", "**/*.{js,jsx}", "!**/gen"]"#, 2, false),
+        ("null", 2, false),
+        (r#"["*.yml", "*.yaml"]"#, 2, true),
+        (r#"["**/*.yaml"]"#, 2, true),
+        (r#"["**", "!k8s/**"]"#, 2, true),
+        (r#"["**", "!**/*.ts", "!!**/*.js"]"#, 6, false),
+        (r#"["**/*.yaml,yml"]"#, 2, true),
+        (r#"["pnpm-lock.yaml"]"#, 2, true),
+        ("[1]", 2, true),
+    ] {
+        let includes = if includes == "null" {
+            String::new()
+        } else {
+            format!(r#""includes": {includes}, "#)
+        };
+        let (_dir, result) = biome(&format!(
+            r#"{{"overrides": [{{{includes}"formatter": {{"indentWidth": 6}}}}]}}"#
+        ));
+        let result = result.unwrap();
+        assert_eq!(
+            ryl::format::indent_width(&converted(&result)),
+            width,
+            "{includes}"
+        );
+        assert_eq!(!result.warnings.is_empty(), warns, "{includes}: {result:?}");
+    }
+}
+
+#[test]
+fn biome_overrides_without_formatter_settings_are_not_reported() {
+    let (_dir, result) = biome(
+        r#"{"overrides": [{"includes": ["src/**"], "linter": {"enabled": false}}]}"#,
+    );
+    assert_eq!(result.unwrap().warnings, Vec::<String>::new());
+}
+
+#[test]
+fn biome_override_that_disables_every_yaml_file_imports_nothing() {
+    let (_dir, result) = biome(
+        r#"{"overrides": [{"includes": ["**/*.md", "**/*.yml", "**/*.yaml"], "formatter": {"enabled": false}}]}"#,
+    );
+    let result = result.unwrap();
+    assert!(result.entries.is_empty(), "{result:?}");
+    assert!(result.warnings[0].contains("the YAML formatter is disabled"));
+}
+
+#[test]
+fn biome_null_settings_inherit_from_extends() {
+    let every_yaml_file =
+        r#""overrides": [{"includes": ["**"], "formatter": {"indentWidth": 6}}]"#;
+    let shared = r#""formatter": {"indentWidth": 6}"#;
+    for (base, own) in [
+        (every_yaml_file, r#""overrides": null"#),
+        (
+            every_yaml_file,
+            r#""overrides": [{"includes": ["**"], "formatter": {"indentWidth": null}}]"#,
+        ),
+        (shared, r#""formatter": {"indentWidth": null}"#),
+    ] {
+        let dir = tempdir().unwrap();
+        fs::write(dir.path().join("base.json"), format!("{{{base}}}")).unwrap();
+        fs::write(
+            dir.path().join("biome.json"),
+            format!(r#"{{"extends": ["./base.json"], {own}}}"#),
+        )
+        .unwrap();
+        let result =
+            migrate_configs(&options(dir.path(), Some(MigrationSource::Biome)))
+                .unwrap();
+        assert_eq!(ryl::format::indent_width(&converted(&result)), 6, "{own}");
+    }
+}
+
+#[test]
+fn biome_overrides_accumulate_across_extends() {
+    let dir = tempdir().unwrap();
+    fs::write(
+        dir.path().join("base.json"),
+        r#"{"overrides": [{"includes": ["**"], "formatter": {"indentWidth": 4, "lineWidth": 60}}]}"#,
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("biome.json"),
+        r#"{"extends": ["./base.json"], "overrides": [{"includes": ["**"], "formatter": {"lineWidth": 90}}]}"#,
+    )
+    .unwrap();
+    let result =
+        migrate_configs(&options(dir.path(), Some(MigrationSource::Biome))).unwrap();
+    let config = converted(&result);
+    assert_eq!(ryl::format::indent_width(&config), 4);
+    assert_eq!(ryl::format::line_length(&config), 90);
+}
+
+#[test]
 fn biome_negated_includes_become_root_anchored_exclusions() {
     let (dir, result) = biome(
         r#"{"files": {"includes": ["**", "!dist", "!!**/gen", "!.cache/*.yaml"]}, "formatter": {"includes": ["**", "!vendor/**"]}, "overrides": null, "yaml": null, "root": true, "vcs": {"enabled": true, "useIgnoreFile": true}}"#,
