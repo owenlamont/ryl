@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Raised the default `Options::max_buffered_comment_events` from 96 to 1024.
+
 ### Fixed
 
 - `Parser::set_anchor_offset(0)` no longer rejects valid empty anchored nodes; anchor IDs
