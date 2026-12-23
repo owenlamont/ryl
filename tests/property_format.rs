@@ -1110,6 +1110,7 @@ proptest! {
     ) {
         let (quote, first) = if double { ('"', r#"\tq\""#) } else { ('\'', "it''s") };
         let last = lines.len() - 1;
+        let structural = std::cell::Cell::new(false);
         let render = |valid: bool| {
             let continuations: String = lines.iter().enumerate().map(|(index, (text, indent, tab))| {
                 let leading = if valid {
@@ -1118,6 +1119,9 @@ proptest! {
                     let indent = if index == last { last_indent.min(depth) } else { *indent };
                     // ryl's strict parser misses a tab indenting a sequence item's continuation.
                     let tab = if *tab && indent <= depth && before != "- " { "\t" } else { "" };
+                    if indent <= depth && matches!(*text, "b: 1" | "- two") {
+                        structural.set(true);
+                    }
                     format!("{}{tab}", " ".repeat(indent))
                 };
                 let escaped = double && escaped_breaks && (index == 0 || !lines[index - 1].0.is_empty());
@@ -1133,6 +1137,10 @@ proptest! {
         let fix = |text: &str| apply_safe_fixes(text, &cfg, synthetic_path(), synthetic_base_dir());
         for rewrite in [&format as &dyn Fn(&str) -> String, &fix] {
             let output = rewrite(&input);
+            if structural.get() {
+                prop_assert_eq!(&output, &input);
+                continue;
+            }
             prop_assert_ne!(&output, &input);
             reference::check_strict_events(&valid, &output).map_err(TestCaseError::fail)?;
             check_preserved(&valid, &output).map_err(TestCaseError::fail)?;

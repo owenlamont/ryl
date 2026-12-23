@@ -93,6 +93,25 @@ impl<'a> Initial<'a> {
         (!content.is_empty()).then_some(line.prefix + line.body.len() - content.len())
     }
 
+    pub(super) fn quoted(self, token: &super::Token) -> bool {
+        self.text[token.start..].starts_with(['"', '\''])
+    }
+
+    /// Whether `line` of the quoted `token` would open a block collection on its own.
+    pub(super) fn opens_collection(self, token: &super::Token, line: usize) -> bool {
+        use ryl_yaml_parser::{Scanner, StrInput, TokenType};
+        let end = self.starts[line + 1].min(token.end - 1);
+        let content = self.text[self.starts[line]..end].trim();
+        Scanner::new(StrInput::new(content))
+            .map_while(Result::ok)
+            .any(|token| {
+                matches!(
+                    token.token_type(),
+                    TokenType::BlockMappingStart | TokenType::BlockSequenceStart
+                )
+            })
+    }
+
     pub(super) fn empty_tail(self, index: usize) -> bool {
         let line = &self.lines.expect("target input has projected lines")[index];
         line.ending.is_empty() && line.body.is_empty() && !line.bom

@@ -62,7 +62,9 @@ Input rejected by strict YAML parsing is left alone and reported on stderr as
 with no space before the next indicator (`[?,]`), accepted by the parser's relaxed mode
 can be repaired when the repaired text parses strictly and preserves the relaxed input's
 values, tags, anchors and structure. `[?,]` becomes `[? ]`, and a quoted scalar's
-continuation line moves deeper than its collection, with spaces for any tab before it.
+continuation line moves deeper than its collection, without any tab before it. The quoted
+repair is refused where an under-indented line starts like a mapping key or a sequence
+entry (`b: two`, `- two`, `Note: see below`), since a closing quote may be missing.
 Repairs print
 `input was YAML the spec rejects; repaired it`; `--check` exits 1.
 An unsafe or disabled repair leaves the entire file unchanged with a syntax skip.

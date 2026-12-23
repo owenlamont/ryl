@@ -304,6 +304,7 @@ fn unsafe_quoted_continuation_repairs_are_refused() {
         "a: \"one\n---\ntwo\"\n",
         "a: 'one\n...\ntwo'\n",
         "a: \"one\nb: two\n",
+        "a: \"one\n\ttwo\nb: \"\n",
         "# ryl disable rule:indentation\na: \"one\n\ttwo\"\n",
         "a: \"one\n\ttwo\" # ryl disable-line rule:indentation\n",
     ] {
@@ -311,6 +312,51 @@ fn unsafe_quoted_continuation_repairs_are_refused() {
             let (output, notice) = rewrite(input, SourceKind::Yaml, mode);
             assert_eq!(output, None, "{input:?}");
             assert!(notice.contains("syntax"), "{input:?}: {notice}");
+        }
+    }
+}
+
+#[test]
+fn quoted_continuations_that_may_be_structure_are_refused() {
+    for (case, input) in [
+        ("key", "a: \"one\nb: two\"\n"),
+        ("key at line end", "a: 'one\nb:'\n"),
+        ("key before an open quote", "a: \"one\nb: \"\n"),
+        ("quoted key", "a: 'one\n\"b\": two'\n"),
+        ("explicit key", "a: \"one\n? b\"\n"),
+        ("dash", "- \"one\n- two\"\n"),
+        ("lone dash", "- \"one\n-\"\n"),
+        ("prose", "a: \"one\nNote: see below\"\n"),
+        ("tab-led key", "a: \"one\n\tb: two\"\n"),
+        ("nested key", "a:\n  b: 'one\n  c: two'\n"),
+        ("later line", "a: \"one\ntwo\nb: three\nfour\"\n"),
+        ("flow", "a: [\"one\nb: two\"]\n"),
+    ] {
+        for mode in [Rewrite::Fix, Rewrite::Format] {
+            let (output, notice) = rewrite(input, SourceKind::Yaml, mode);
+            assert_eq!(output, None, "{case}");
+            assert!(notice.contains("syntax"), "{case}: {notice}");
+        }
+    }
+}
+
+#[test]
+fn repair_keeps_key_like_text_that_is_already_deep_enough() {
+    for (input, expected) in [
+        (
+            "a: \"one\n b: two\nthree\"\n",
+            "a: \"one\n  b: two\n three\"\n",
+        ),
+        ("a: \"one\nhttp://b\"\n", "a: \"one\n http://b\"\n"),
+        ("a: {\"one\ntwo\": 1}\n", "a: {\"one\n two\": 1}\n"),
+        (
+            "a: \"one\n b: two\"\nc: [1,\n2]\n",
+            "a: \"one\n b: two\"\nc: [1,\n    2]\n",
+        ),
+    ] {
+        for mode in [Rewrite::Fix, Rewrite::Format] {
+            let (output, _) = rewrite(input, SourceKind::Yaml, mode);
+            assert_eq!(output.as_deref(), Some(expected), "{input:?}");
         }
     }
 }

@@ -2236,7 +2236,7 @@ pub(crate) fn repair(
     })
 }
 
-/// `input` with [`space_quoted_tabs`] and a space after each flow `?` that a flow
+/// `input` with [`drop_quoted_tabs`] and a space after each flow `?` that a flow
 /// indicator follows, which relaxed parsing reads as an empty explicit key.
 fn repair_spacing(
     input: Analysis<'_>,
@@ -2251,12 +2251,8 @@ fn repair_spacing(
         )
     };
     let directives = Directives::scoped(input, scope);
-    let mut error = input
-        .parsed()
-        .strict_error()
-        .filter(|e| flow_key(e))
-        .cloned();
-    let mut spaced = space_quoted_tabs(input, &directives);
+    let mut spaced = drop_quoted_tabs(input, &directives);
+    let mut error = lint::scan(&spaced, true).err().filter(flow_key);
     while let Some(found) = error {
         if directives.is_disabled(indentation::ID, found.marker().line()) {
             return None;
@@ -2272,10 +2268,12 @@ fn repair_spacing(
     Some(spaced)
 }
 
-/// `input` with a space for each tab leading a quoted scalar's continuation line, where
-/// neither is content.
-fn space_quoted_tabs<'a>(input: Analysis<'a>, directives: &Directives) -> Cow<'a, str> {
-    let mut spaced = Cow::Borrowed(input.text());
+/// `input` without the blanks from the first tab that leads a quoted scalar's
+/// continuation line, which are never content.
+fn drop_quoted_tabs<'a>(input: Analysis<'a>, directives: &Directives) -> Cow<'a, str> {
+    let source = input.text();
+    let mut text = String::new();
+    let mut copied = 0;
     for (event, span) in input.event_iter() {
         let Event::Scalar(_, ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted, ..) =
             event
@@ -2287,21 +2285,23 @@ fn space_quoted_tabs<'a>(input: Analysis<'a>, directives: &Directives) -> Cow<'a
         {
             continue;
         }
-        let start = marker_byte_offset(span.start).get();
         let end = marker_byte_offset(span.end).get();
-        let mut leading = false;
-        for (at, ch) in input.text()[start..end].char_indices() {
-            match ch {
-                '\n' | '\r' => leading = true,
-                '\t' if leading => {
-                    spaced.to_mut().replace_range(start + at..=start + at, " ");
-                }
-                ' ' => {}
-                _ => leading = false,
+        let mut at = marker_byte_offset(span.start).get();
+        while let Some(found) = source[at..end].find(['\n', '\r']) {
+            let line = source[at + found + 1..end].trim_start_matches(' ');
+            at = end - line.len();
+            if line.starts_with('\t') {
+                text.push_str(&source[copied..at]);
+                copied = end - line.trim_start_matches([' ', '\t']).len();
+                at = copied;
             }
         }
     }
-    spaced
+    if copied == 0 {
+        return Cow::Borrowed(source);
+    }
+    text.push_str(&source[copied..]);
+    Cow::Owned(text)
 }
 
 fn rule_enabled(
