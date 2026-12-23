@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::cell::OnceCell;
+use std::collections::HashSet;
 use std::ops::RangeInclusive;
 
 use super::{
@@ -961,7 +962,7 @@ impl<'a> Layout<'a> {
                 .collect();
         }
         let starts = self.input.byte_line_starts();
-        let dashes: Vec<usize> = self
+        let dashes: HashSet<usize> = self
             .kept_dash_lines
             .iter()
             .map(|&(line, column)| starts[line - 1] + column - 1)
