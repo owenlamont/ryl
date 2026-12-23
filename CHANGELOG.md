@@ -10,6 +10,9 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl --migrate-configs --migrate-from prettier` leaves `[format] property-order` at
   `"preserve"` instead of writing `"tag-first"`: Prettier 3.10 keeps the source order
   of a node's anchor and tag. A config imported earlier changes only when re-imported.
+- Saving an approved schema origin from the language server waits up to 1 second for
+  another ryl process that is writing the allowlist, instead of failing after 250 ms.
+  If the lock is held that long, server exit and schema loads wait the same time.
 
 ### Fixed
 

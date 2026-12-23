@@ -625,6 +625,7 @@ impl Env for Environment {
             clock: Arc::new(Time),
             budget: Arc::default(),
             filesystem: Arc::new(net::cache_io::SystemFileSystem),
+            lock_wait: Duration::from_millis(250),
         })
     }
     fn current_dir(&self) -> std::path::PathBuf {
