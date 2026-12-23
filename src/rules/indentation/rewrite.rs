@@ -31,17 +31,37 @@ pub struct Refusal {
     pub cause: Cause,
 }
 
-/// Why a document is left as it was, in the order they are checked.
+/// Why a document is left as it was; a document keeps the first cause found, with the
+/// 1-based line that raised it where one line did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cause {
     /// An inline directive turns off `indentation`, or the rule owning a gap it would close.
     Disabled,
-    Tab,
+    Tab(usize),
+    /// A tab indents a line of a document that no line moves in and no dash reshapes.
+    Unmoved,
     /// The analyzer cannot place a token or satisfy scalar indentation safely.
-    Unfollowable,
+    Unfollowable(usize),
     Inconsistent,
     /// The re-indented document parses to different events.
-    Changed,
+    Changed(usize),
+}
+
+impl Cause {
+    /// Whether the document is reported as refused.
+    #[must_use]
+    pub const fn reported(self) -> bool {
+        !matches!(self, Self::Disabled | Self::Unmoved)
+    }
+
+    pub(crate) fn placed(mut self, place: impl Fn(usize) -> usize) -> Self {
+        if let Self::Tab(line) | Self::Unfollowable(line) | Self::Changed(line) =
+            &mut self
+        {
+            *line = place(*line);
+        }
+        self
+    }
 }
 
 /// `buffer` with each line moved to where [`super::check`] under `cfg` expects it, one
@@ -1569,6 +1589,42 @@ impl<'a> Layout<'a> {
         for &gap in gaps {
             refused.gap(gap, self.lines[gap.line()].origin);
         }
+        for problem in diagnostics {
+            refused.unfollowable(self.lines[problem.line - 1].origin);
+        }
+        for &(line, body, content) in block_tails {
+            let Some(&delta) = deltas.get(line) else {
+                continue;
+            };
+            let virtual_line = &self.lines[line];
+            refused.block_tail(
+                virtual_line.origin,
+                crate::rules::comments_indentation::retained_line(virtual_line),
+                delta,
+                body,
+                content,
+            );
+        }
+        let document = |line: usize| self.starts.partition_point(|&at| at <= line);
+        let still = OnceCell::new();
+        // A dash split repeats its line; a join or a collapsed scalar skips one.
+        let moves = |line: usize| {
+            let still = still.get_or_init(|| {
+                let mut still = vec![Some(0); self.starts.len() + 1];
+                for (line, &delta) in self.lines.iter().zip(deltas) {
+                    let at = document(line.origin);
+                    let next = |lines: &usize| self.starts[at - 1] + lines;
+                    still[at] = still[at]
+                        .filter(|lines| delta == 0 && line.origin == next(lines))
+                        .map(|lines| lines + 1);
+                }
+                still
+            });
+            let at = document(line);
+            let end = self.starts.get(at).copied();
+            still[at]
+                != Some(end.unwrap_or(self.input.line_count()) - self.starts[at - 1])
+        };
         let source = self.input.text().as_ptr() as usize;
         // An empty tail is a literal outside the input.
         let emitted = |text: &str| {
@@ -1604,24 +1660,8 @@ impl<'a> Layout<'a> {
                     .needs_protection(line, candidate, self.trimmed)
                     .then(|| self.protection())
                     .flatten();
-                refused.tab(line, candidate, self.trimmed, protection);
+                refused.tab(line, candidate, self.trimmed, protection, moves(line));
             }
-        }
-        for problem in diagnostics {
-            refused.unfollowable(self.lines[problem.line - 1].origin);
-        }
-        for &(line, body, content) in block_tails {
-            let Some(&delta) = deltas.get(line) else {
-                continue;
-            };
-            let virtual_line = &self.lines[line];
-            refused.block_tail(
-                virtual_line.origin,
-                crate::rules::comments_indentation::retained_line(virtual_line),
-                delta,
-                body,
-                content,
-            );
         }
         refused.finish()
     }

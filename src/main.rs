@@ -582,12 +582,12 @@ struct FormatArgs {
     #[command(flatten)]
     source: SourceArgs,
 
-    /// Write nothing; exit 1 if any file would be reformatted
+    /// Write nothing; exit 1 if any file would be reformatted or cannot be formatted
     #[arg(long = "check", default_value_t = false, conflicts_with = "diff")]
     check: bool,
 
     /// Print a unified diff of the formatting changes instead of writing them; exits 1 if any
-    /// file would change
+    /// file would change or cannot be formatted
     #[arg(long = "diff", default_value_t = false)]
     diff: bool,
 
@@ -2064,12 +2064,15 @@ impl<'a> PreviewOutput<'a> {
             .map(|()| {
                 let _ = std::io::stderr().write_all(&stats.notices);
                 if format
-                    && let Some(summary) =
-                        format_summary(stats.changed_files, stats.unchanged + cached)
+                    && let Some(summary) = format_summary(
+                        stats.changed_files,
+                        stats.refused_files,
+                        stats.unchanged + cached,
+                    )
                 {
                     eprintln!("{summary}");
                 }
-                if stats.changed_files == 0 {
+                if stats.changed_files + stats.refused_files == 0 {
                     ExitCode::SUCCESS
                 } else {
                     ExitCode::from(1)
@@ -2159,7 +2162,8 @@ fn run_format(format: &FormatArgs) -> Result<ExitCode, String> {
             (&prefixes, &notice),
             &mut |path, outcome| out.push(path, outcome),
         )?;
-        if preview == Preview::Check && stats.changed_files == 0 && !stats.skipped {
+        let pending = stats.changed_files + stats.refused_files;
+        if preview == Preview::Check && pending == 0 && !stats.skipped {
             for entry in entries.into_iter().flatten() {
                 cache::mark_clean(&entry)?;
             }
@@ -2281,24 +2285,20 @@ fn warn_format_conflicts<'a>(
 }
 
 /// ruff's closing line for a format preview.
-fn format_summary(changed: usize, unchanged: usize) -> Option<String> {
-    let files = |count: usize| {
-        if count == 1 {
-            "1 file".to_string()
-        } else {
-            format!("{count} files")
-        }
-    };
-    match (changed, unchanged) {
-        (0, 0) => None,
-        (0, _) => Some(format!("{} already formatted", files(unchanged))),
-        (_, 0) => Some(format!("{} would be reformatted", files(changed))),
-        _ => Some(format!(
-            "{} would be reformatted, {} already formatted",
-            files(changed),
-            files(unchanged)
-        )),
-    }
+fn format_summary(changed: usize, refused: usize, unchanged: usize) -> Option<String> {
+    let counts: Vec<String> = [
+        (changed, "would be reformatted"),
+        (refused, "could not be formatted"),
+        (unchanged, "already formatted"),
+    ]
+    .into_iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, outcome)| {
+        let files = if count == 1 { "file" } else { "files" };
+        format!("{count} {files} {outcome}")
+    })
+    .collect();
+    (!counts.is_empty()).then(|| counts.join(", "))
 }
 
 /// `ryl format -`: the formatted text goes to stdout, an ignored `--stdin-filename` passing
