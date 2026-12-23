@@ -90,6 +90,21 @@ fn flow_sequence_explicit_mapping_can_omit_value() {
 }
 
 #[test]
+fn flow_sequence_explicit_mapping_can_omit_key_before_value() {
+    for (input, value) in [("[? :]", "~"), ("[? : v]", "v"), ("[? # c\n : v]", "v")] {
+        let events = parse_events(input).unwrap();
+
+        assert_eq!(scalar_values(&events), vec!["~", value], "{input}");
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, Event::MappingStart(..))),
+            "{input} should hold a single-pair mapping",
+        );
+    }
+}
+
+#[test]
 fn flow_sequence_entry_requires_comma_before_next_collection() {
     assert_eq!(
         first_error_info("[a [b]]"),

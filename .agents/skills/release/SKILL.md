@@ -128,8 +128,10 @@ description: >-
     On a shared benchmark host, acquire the host's benchmark lock around the entire
     command (for example `flock /path/to/bench.lock uv run --script ...`). The gate
     reuses the README harness's pinned real-world corpus and times 5×5 cases in three
-    modes: relaxed lint, the default formatter config, and the README's max-work
-    formatter config (`max-work/...`, which folds long lines). Each case alternates A/B
+    modes: relaxed lint, the default formatter config, and the gate's own max-work
+    formatter config (`max-work/...`): the README's common-work settings, plus folding
+    long lines and removing optional quotes, which the README comparison leaves out
+    because not every formatter does them. Each case alternates A/B
     order, with 3 warmups and 20 samples per binary; caches are disabled. The baseline
     is the exact release's PyPI wheel installed into an isolated uv tool directory,
     keeping package-launch overhead outside timing. Historical releases without a
@@ -176,7 +178,8 @@ description: >-
     The full run takes about 35 minutes and retries a case whose load average passed
     `--max-load`; `meta.json` records the load, versions, binaries, inputs, output
     agreement and lint diagnostics. Update the README tables, agreement figures and
-    "where ryl does not win" list from `summary.csv` and `meta.json`.
+    "where ryl does not win" list from `summary.csv` and `meta.json`, and its profile
+    descriptions from `PROFILE_CONFIGS`.
 - Tag and push (when releasing):
   - `git tag -a vX.Y.Z -m "vX.Y.Z"`
   - `git push && git push --tags`
