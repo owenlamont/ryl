@@ -10,13 +10,14 @@
 # ]
 # ///
 
-"""Benchmark ryl against yamllint, yamlfmt, dprint + pretty_yaml and Prettier.
+"""Benchmark ryl against yamllint, yamlfmt, dprint + pretty_yaml, Prettier and Biome.
 
 Every run gets a fresh copy of its inputs and an empty cache directory, tools run in
 alternating order, and wall time, CPU time and peak RSS come from `wait4`, so the
 script needs Linux or macOS. Inputs are pinned real-world files every tool accepts
-under every profile; see the README's Performance section for what each profile
-compares and what it cannot equalise.
+under every profile. The charted profile is common work: the formatting all five
+formatters do or can be set to do, which leaves out folding long text. The README's
+Performance section lists what settings cannot equalise.
 """
 
 from collections import Counter
@@ -52,8 +53,7 @@ import typer
 
 class Profile(StrEnum):
     DEFAULTS = "defaults"
-    ALIGNED = "aligned"
-    MAX_WORK = "max-work"
+    COMMON = "common"
 
 
 class Sweep(StrEnum):
@@ -61,7 +61,9 @@ class Sweep(StrEnum):
     COUNT = "count"
 
 
-FORMATTERS: Final = ("ryl", "yamlfmt", "dprint", "Prettier")
+FORMATTERS: Final = ("ryl", "yamlfmt", "dprint", "Prettier", "Biome")
+# Biome skips a file over 1 MiB unless told otherwise; the largest input is 9.4 MiB.
+BIOME_MAX_FILE_BYTES: Final = 64 * 1024 * 1024
 SIZES_KIB: Final = (1, 4, 16, 64, 256, 1024, 2048, 10240)
 COUNTS: Final = (1, 10, 100, 1000, 10000)
 GNU_TIME: Final = "/usr/bin/time"
@@ -69,40 +71,52 @@ RSS_RUNS: Final = 3
 TYPICAL_MAX_BYTES: Final = 16 * 1024
 LINT_CONFIG: Final = "extends: default\n"
 
-_RYL_ALIGNED: Final = """[format]
-quote-style = "double"
-max-blank-lines = 1
-comment-spacing = 1
-comment-starting-space = "preserve"
-brace-spacing = true
-"""
-_YAMLFMT_ALIGNED: Final = """formatter:
-  type: basic
-  retain_line_breaks_single: true
-  force_quote_style: double
-  pad_line_comments: 1
-  trim_trailing_whitespace: true
-"""
-PROFILE_CONFIGS: Final[Mapping[Profile, Mapping[str, str | dict[str, str | bool]]]] = {
+_Settings = Mapping[str, str | bool | int]
+# Prettier, dprint and Biome keep optional quotes and re-fit flow collections to 80
+# columns with no way to turn either off, so ryl is set to do both.
+RYL_COMMON: Final[_Settings] = {
+    "quote-style": "single",
+    "keep-quotes": True,
+    "max-blank-lines": 1,
+    "comment-spacing": 1,
+    "comment-starting-space": "preserve",
+    "brace-spacing": True,
+    "sequence-expand": "auto",
+    "mapping-expand": "auto",
+}
+
+
+def ryl_config(settings: _Settings) -> str:
+    """Render ryl's `[format]` table."""
+    return "[format]\n" + "".join(
+        f"{key} = {json.dumps(value)}\n" for key, value in settings.items()
+    )
+
+
+PROFILE_CONFIGS: Final[Mapping[Profile, Mapping[str, str | _Settings]]] = {
     Profile.DEFAULTS: {
-        "ryl": "[format]\n",
+        "ryl": ryl_config({}),
         "yamlfmt": "formatter:\n  type: basic\n",
         "dprint": {},
         "Prettier": {},
+        "Biome": {},
     },
-    Profile.ALIGNED: {
-        "ryl": _RYL_ALIGNED,
-        "yamlfmt": _YAMLFMT_ALIGNED,
-        "dprint": {},
-        "Prettier": {},
-    },
-    Profile.MAX_WORK: {
-        "ryl": _RYL_ALIGNED.replace('"double"', '"single"')
-        + "fold-long-lines = true\n",
-        "yamlfmt": _YAMLFMT_ALIGNED.replace("double", "single")
-        + "  max_line_length: 80\n",
-        "dprint": {"quotes": "forceSingle", "proseWrap": "always"},
-        "Prettier": {"singleQuote": True, "proseWrap": "always"},
+    Profile.COMMON: {
+        "ryl": ryl_config(RYL_COMMON),
+        "yamlfmt": """formatter:
+  type: basic
+  retain_line_breaks_single: true
+  force_quote_style: single
+  pad_line_comments: 1
+  trim_trailing_whitespace: true
+""",
+        "dprint": {
+            "quotes": "preferSingle",
+            "preferSingleLine": True,
+            "trimTrailingWhitespaces": False,
+        },
+        "Prettier": {"singleQuote": True},
+        "Biome": {"quoteStyle": "single"},
     },
 }
 
@@ -157,6 +171,7 @@ def latest_versions() -> dict[str, str]:
             ("prettier", "prettier"),
             ("dprint", "dprint"),
             ("pretty_yaml", "dprint-plugin-yaml"),
+            ("biome", "@biomejs/biome"),
         )
     }
     yamlfmt = fetch_json("https://api.github.com/repos/google/yamlfmt/releases/latest")
@@ -194,6 +209,7 @@ def install_tools(versions: Mapping[str, str], tool_dir: Path) -> dict[str, Path
             "--dangerously-allow-all-scripts",
             f"prettier@{versions['prettier']}",
             f"dprint@{versions['dprint']}",
+            f"@biomejs/biome@{versions['biome']}",
         ]
     )
     archive = run_checked(
@@ -235,11 +251,14 @@ def install_tools(versions: Mapping[str, str], tool_dir: Path) -> dict[str, Path
     with tarfile.open(tool_dir / asset) as package:
         package.extract("yamlfmt", tool_dir, filter="data")
     modules = tool_dir / "node_modules"
+    # npm installs only the platform package that matches this machine.
+    (biome,) = (modules / "@biomejs").glob("cli-*/biome")
     return {
         "yamllint": venv / "bin" / "yamllint",
         "yamlfmt": native_executable(tool_dir / "yamlfmt"),
         "dprint": native_executable(modules / "dprint" / "dprint"),
         "prettier": modules / "prettier" / "bin" / "prettier.cjs",
+        "biome": native_executable(biome),
         "plugin": tool_dir / "package" / "plugin.wasm",
     }
 
@@ -299,6 +318,11 @@ def make_tools(
         dprint = {"plugins": [str(installed["plugin"])], "yaml": configs["dprint"]}
         (directory / "dprint.json").write_text(json.dumps(dprint))
         (directory / "prettier.json").write_text(json.dumps(configs["Prettier"]))
+        biome = {
+            "files": {"maxSize": BIOME_MAX_FILE_BYTES},
+            "yaml": {"formatter": configs["Biome"]},
+        }
+        (directory / "biome.json").write_text(json.dumps(biome))
         argvs = {
             "ryl": (
                 str(ryl),
@@ -331,6 +355,12 @@ def make_tools(
                 "--no-editorconfig",
                 "--config",
                 str(directory / "prettier.json"),
+            ),
+            "Biome": (
+                str(installed["biome"]),
+                "format",
+                "--write",
+                f"--config-path={directory / 'biome.json'}",
             ),
         }
         tools.extend(
@@ -631,17 +661,24 @@ COLORS: Final = {
     "ryl": "#2a78d6",
     "yamlfmt": "#eb6834",
     "dprint": "#1baf7a",
-    "Prettier": "#eda100",
+    "Prettier": "#dab10b",
     "yamllint": "#e87ba4",
+    "Biome": "#7d3c98",
 }
 PANEL_TOOLS: Final = {
     "lint": {"ryl": "o", "yamllint": "v"},
-    Profile.MAX_WORK: {"ryl": "o", "yamlfmt": "s", "dprint": "^", "Prettier": "D"},
+    Profile.COMMON: {
+        "ryl": "o",
+        "yamlfmt": "s",
+        "dprint": "^",
+        "Prettier": "D",
+        "Biome": "X",
+    },
 }
 LABELS: Final = {"dprint": "dprint + pretty_yaml"}
 PANEL_TITLES: Final = {
     "lint": "Lint, the same yamllint `extends: default` rules",
-    Profile.MAX_WORK: "Format, max common work",
+    Profile.COMMON: "Format, common work",
 }
 X_LABELS: Final = {
     Sweep.SIZE: "Single file size",
@@ -721,7 +758,7 @@ def _panel(
 
 
 def plot_chart(summary: Sequence[Mapping[str, str | float]], path: Path) -> None:
-    """Lint and aligned-config format: wall time and peak memory over both sweeps."""
+    """Lint and common-work format: wall time and peak memory over both sweeps."""
     plt.rcParams.update({"svg.fonttype": "none", "font.family": "sans-serif"})
     figure, axes = plt.subplots(2, 4, figsize=(17, 7.5))
     figure.patch.set_facecolor("white")
