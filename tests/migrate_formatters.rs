@@ -713,7 +713,7 @@ fn effective_source_defaults_are_written_as_native_format_targets() {
             DocumentStartTarget::Preserve,
             1,
             1,
-            PropertyOrderTarget::TagFirst,
+            PropertyOrderTarget::Preserve,
             ExpandTarget::Auto,
             LineEndingTarget::Lf,
         ),
