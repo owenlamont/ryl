@@ -78,7 +78,9 @@ pub fn refused(
                 .map(|line| line.trim_end_matches(['\r', '\n']))
                 != Some("---")
             && notices.iter().any(|notice| {
-                notice.message == "cannot re-indent this document safely"
+                notice
+                    .message
+                    .starts_with("cannot re-indent this document safely")
             }))
         .then(|| problem.line.checked_sub(1))
         .flatten()
@@ -111,7 +113,7 @@ pub fn refused(
         if notice.rule != problem.rule {
             return false;
         }
-        if unchanged_problem {
+        if unchanged_problem || tab_refused(output, notice, problem) {
             return true;
         }
         notice.line == problem.line
@@ -129,6 +131,31 @@ pub fn refused(
                     _ => false,
                 })
     })
+}
+
+/// A tab notice stands for every wrong indentation in its own document.
+fn tab_refused(
+    output: &str,
+    notice: &ryl::lint::LintProblem,
+    problem: &ryl::lint::LintProblem,
+) -> bool {
+    let (first, last) = (notice.line.min(problem.line), notice.line.max(problem.line));
+    notice.message == "cannot re-indent this document safely: a tab indents this line"
+        && problem.message.starts_with("wrong indentation:")
+        && !Scanner::new(StrInput::new(output))
+            .map_while(Result::ok)
+            .any(|token| {
+                let (span, kind) = token.into_parts();
+                match kind {
+                    TokenType::DocumentStart => {
+                        (first + 1..=last).contains(&span.start.line())
+                    }
+                    TokenType::DocumentEnd => {
+                        (first..last).contains(&span.start.line())
+                    }
+                    _ => false,
+                }
+            })
 }
 
 fn retained_plain_flow(output: &str, problem: &ryl::lint::LintProblem) -> bool {
@@ -560,6 +587,43 @@ fn quote_refusal_mapping_requires_the_same_scalar_value_style_and_diagnostic() {
     let mut changed = problem.clone();
     changed.message.push_str(" changed");
     assert!(!unchanged_quoted_scalar(input, output, &changed, &before));
+}
+
+#[test]
+fn a_tab_notice_excuses_wrong_indentation_only_in_its_own_document() {
+    let cfg = YamlLintConfig::from_yaml_str(
+        "extends: default\nrules:\n  indentation: {spaces: 2}\n",
+    )
+    .unwrap();
+    let output = "b: |\n  \tx\nc:\n    d: 1\n---\ne:\n    f: 1\n";
+    let problems: Vec<_> = ryl::lint::lint_str(
+        output,
+        crate::property::config::synthetic_path(),
+        &cfg,
+        crate::property::config::synthetic_base_dir(),
+    )
+    .into_iter()
+    .filter(|problem| problem.message.starts_with("wrong indentation:"))
+    .collect();
+    assert_eq!(
+        problems
+            .iter()
+            .map(|problem| problem.line)
+            .collect::<Vec<_>>(),
+        [4, 7]
+    );
+    let mut notice = problems[0].clone();
+    (notice.line, notice.column) = (2, 3);
+    notice.message =
+        "cannot re-indent this document safely: a tab indents this line".to_owned();
+    assert!(refused(
+        output,
+        output,
+        &problems[0],
+        &[notice.clone()],
+        &[]
+    ));
+    assert!(!refused(output, output, &problems[1], &[notice], &[]));
 }
 
 #[test]
