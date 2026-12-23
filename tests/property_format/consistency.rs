@@ -93,7 +93,12 @@ pub fn refused(
     }) || unchanged_fragment(input, output, problem, before)
         || unchanged_quoted_scalar(input, output, problem, before)
         || unchanged_boundary(input, output, problem, before);
-    if unchanged_problem
+    // Format repairs input the spec rejects, whose lint held only the syntax error.
+    let repaired = before
+        .iter()
+        .any(|old| old.message.starts_with("syntax error:"))
+        && same_scalar(input, output, problem).is_some();
+    if (unchanged_problem || repaired)
         && problem.rule == Some("quoted-strings")
         && retained_plain_flow(output, problem)
     {
@@ -301,32 +306,37 @@ fn unchanged_fragment(
         })
 }
 
+/// Where the input holds the scalar `problem` names, if its style and value are the same.
+fn same_scalar(
+    input: &str,
+    output: &str,
+    problem: &ryl::lint::LintProblem,
+) -> Option<(usize, usize)> {
+    let tokens = scalar_tokens(output);
+    let (index, (_, style)) = tokens.iter().enumerate().find(|(_, (span, _))| {
+        (span.start.line(), span.start.col() + 1) == (problem.line, problem.column)
+    })?;
+    let old = scalar_tokens(input);
+    let (span, old_style) = old.get(index)?;
+    (style == old_style
+        && scalar_value(input, index)
+            .is_some_and(|value| Some(value) == scalar_value(output, index)))
+    .then(|| (span.start.line(), span.start.col() + 1))
+}
+
 fn unchanged_quoted_scalar(
     input: &str,
     output: &str,
     problem: &ryl::lint::LintProblem,
     before: &[ryl::lint::LintProblem],
 ) -> bool {
-    if problem.rule != Some("quoted-strings") {
-        return false;
-    }
-    let tokens = scalar_tokens(output);
-    let Some((index, (_, style))) = tokens.iter().enumerate().find(|(_, (span, _))| {
-        (span.start.line(), span.start.col() + 1) == (problem.line, problem.column)
-    }) else {
-        return false;
-    };
-    let old = scalar_tokens(input);
-    let Some((span, old_style)) = old.get(index) else {
-        return false;
-    };
-    style == old_style
-        && scalar_value(input, index)
-            .is_some_and(|value| Some(value) == scalar_value(output, index))
-        && before.iter().any(|old| {
-            old.rule == problem.rule
-                && old.message == problem.message
-                && (old.line, old.column) == (span.start.line(), span.start.col() + 1)
+    problem.rule == Some("quoted-strings")
+        && same_scalar(input, output, problem).is_some_and(|at| {
+            before.iter().any(|old| {
+                old.rule == problem.rule
+                    && old.message == problem.message
+                    && (old.line, old.column) == at
+            })
         })
 }
 
@@ -652,6 +662,21 @@ fn retained_plain_flow_refusal_requires_the_same_diagnostic_and_value() {
         .find(|problem| problem.rule == Some("quoted-strings"))
         .unwrap();
     assert!(!refused(input, changed, &problem, &[], &before));
+    let rejected = "a:\n  b: [a?b,\n ]\n";
+    let before = lint(rejected);
+    assert!(before[0].message.starts_with("syntax error:"), "{before:?}");
+    for (repaired, excused) in [("a:\n  b: [a?b]\n", true), ("a:\n  b: [a?c]\n", false)]
+    {
+        let problem = lint(repaired)
+            .into_iter()
+            .find(|problem| problem.rule == Some("quoted-strings"))
+            .unwrap();
+        assert_eq!(
+            refused(rejected, repaired, &problem, &[], &before),
+            excused,
+            "{repaired:?}"
+        );
+    }
     let block = "v:\n  - a?b\n";
     assert!(!retained_plain_flow(
         block,
