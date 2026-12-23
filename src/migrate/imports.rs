@@ -11,6 +11,7 @@ use super::{
     absolute_source_path as absolute_source, resolved_source_path,
 };
 
+mod biome;
 mod bounded_json5;
 mod discovery;
 mod dprint;
@@ -31,6 +32,7 @@ pub enum MigrationSource {
     Yamlfmt,
     #[value(alias = "pretty-yaml", alias = "pretty_yaml")]
     Dprint,
+    Biome,
     Yamlfix,
 }
 
@@ -39,6 +41,7 @@ enum Formatter {
     Prettier,
     Yamlfmt,
     Dprint,
+    Biome,
     Yamlfix,
 }
 
@@ -48,6 +51,7 @@ impl Formatter {
             Self::Prettier => MigrationSource::Prettier,
             Self::Yamlfmt => MigrationSource::Yamlfmt,
             Self::Dprint => MigrationSource::Dprint,
+            Self::Biome => MigrationSource::Biome,
             Self::Yamlfix => MigrationSource::Yamlfix,
         }
     }
@@ -57,6 +61,7 @@ impl Formatter {
             Self::Prettier => "Prettier",
             Self::Yamlfmt => "yamlfmt",
             Self::Dprint => "dprint pretty_yaml",
+            Self::Biome => "Biome",
             Self::Yamlfix => "yamlfix",
         }
     }
@@ -66,6 +71,7 @@ impl Formatter {
             Self::Prettier => "prettier",
             Self::Yamlfmt => "yamlfmt",
             Self::Dprint => "dprint",
+            Self::Biome => "biome",
             Self::Yamlfix => "yamlfix",
         }
     }
@@ -149,6 +155,7 @@ fn load_candidates(
         Formatter::Prettier,
         Formatter::Yamlfmt,
         Formatter::Dprint,
+        Formatter::Biome,
         Formatter::Yamlfix,
     ] {
         if selection.is_some_and(|selected| selected != tool.selection()) {
@@ -162,7 +169,9 @@ fn load_candidates(
             })
             .cloned()
             .collect();
-        if let Some(candidate) = discovery::load(tool, &paths, explicit)? {
+        if let Some(candidate) =
+            discovery::load(tool, &paths, explicit, selection.is_some())?
+        {
             candidates.push(candidate);
         }
     }
@@ -201,6 +210,7 @@ fn convert(
         Formatter::Prettier => prettier::convert(&values, migrate_directives),
         Formatter::Yamlfmt => yamlfmt::convert(values, &parent(&candidate.source)),
         Formatter::Dprint => dprint::convert(values),
+        Formatter::Biome => biome::convert(values),
         Formatter::Yamlfix => yamlfix::convert(values),
     };
     converted.map(Some).map_err(|error| {
@@ -497,10 +507,12 @@ fn cleanup_reason(
         Some("configuration was not imported")
     } else if !resolved_source_path(source).starts_with(resolved_source_path(root)) {
         Some("configuration is inherited from outside the migration root")
-    } else if matches!(candidate.tool, Formatter::Prettier | Formatter::Dprint)
-        || source
-            .file_name()
-            .is_some_and(|name| name == "pyproject.toml")
+    } else if matches!(
+        candidate.tool,
+        Formatter::Prettier | Formatter::Dprint | Formatter::Biome
+    ) || source
+        .file_name()
+        .is_some_and(|name| name == "pyproject.toml")
     {
         Some("configuration is shared with other tools or file types")
     } else if !cleanup_safe {
