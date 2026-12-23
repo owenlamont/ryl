@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- `Parser::set_anchor_offset(0)` no longer rejects valid empty anchored nodes; anchor IDs
+  start at one.
+- `Parser::load` and `Parser::try_load` emit nothing when called again after a scan error.
+
 ## 0.1.4
 
 ### Changed

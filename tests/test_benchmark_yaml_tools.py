@@ -69,5 +69,13 @@ def test_prettier_receives_a_glob_and_other_tools_the_directory(tmp_path: Path):
     assert yamlfmt.command(tmp_path) == ["y", str(tmp_path)]
 
 
+def test_every_formatter_is_configured_per_profile_and_charted():
+    for profile in bench.Profile:
+        assert set(bench.PROFILE_CONFIGS[profile]) == set(bench.FORMATTERS)
+    assert set(bench.PANEL_TOOLS[bench.Profile.COMMON]) == set(bench.FORMATTERS)
+    assert set(bench.FORMATTERS) <= set(bench.COLORS)
+    assert len(set(bench.COLORS.values())) == len(bench.COLORS)
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

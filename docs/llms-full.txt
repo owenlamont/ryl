@@ -2595,7 +2595,9 @@ only the spans that are off-style rather than reprinting the document, so the fi
 on an existing project produces a small diff, and every later run on formatted files
 changes nothing.
 
-Biome does not format YAML, so there is no Biome YAML style to migrate.
+Biome formats YAML since 2.6.2. `ryl --migrate-configs` does not import Biome settings;
+start from the [Prettier profile](https://ryl-docs.pages.dev/getting-started/migrating-from-prettier/#manual-configuration),
+whose layout Biome 2.6.11 follows closely.
 
 ## `ryl format`
 
