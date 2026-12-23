@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.5
+
 ### Added
 
 - `Options::accept_misindented_quotes`, off by default, accepts a quoted scalar's
