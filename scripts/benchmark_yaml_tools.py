@@ -15,8 +15,9 @@
 Every run gets a fresh copy of its inputs and an empty cache directory, tools run in
 alternating order, and wall time, CPU time and peak RSS come from `wait4`, so the
 script needs Linux or macOS. Inputs are pinned real-world files every tool accepts
-under every profile; see the README's Performance section for what each profile
-compares and what it cannot equalise.
+under every profile. The charted profile is common work: the formatting all five
+formatters do or can be set to do, which leaves out folding long text. The README's
+Performance section lists what settings cannot equalise.
 """
 
 from collections import Counter
