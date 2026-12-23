@@ -194,6 +194,7 @@ fn harness(fault: Fault) -> Harness {
             phase,
             target: Mutex::new(None),
         }),
+        lock_wait: ryl::rules::schema::net::ALLOWLIST_LOCK_WAIT,
     };
     h.env = h.env.clone().with_schema_dependencies(dependencies);
     h
@@ -333,6 +334,7 @@ fn user_allowlist_write_failures_preserve_existing_policy() {
                     phase: Arc::new(AtomicU8::new(1)),
                     target: Mutex::new(None),
                 }),
+                lock_wait: ryl::rules::schema::net::ALLOWLIST_LOCK_WAIT,
             });
         assert!(
             ryl::rules::schema::net::persist_origin(
@@ -385,7 +387,10 @@ fn concurrent_user_grants_wait_for_lock_and_preserve_both_origins() {
         })
         .collect();
     gate.wait();
-    assert!(results.recv_timeout(Duration::from_millis(50)).is_err());
+    assert!(
+        results.recv_timeout(Duration::from_millis(400)).is_err(),
+        "a grant gave up or wrote while another process held the lock"
+    );
     drop(lock);
     for _ in 0..2 {
         results
