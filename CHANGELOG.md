@@ -30,6 +30,9 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl format` no longer slows quadratically on a file with many `-` lines whose
   trailing comment keeps their mapping beside the dash under `dash-on-own-line`
   (20,000 such lines with `fold-long-lines`: about a quarter of the work).
+- Saving an approved schema origin from the language server waits up to 1 second for
+  another ryl process that is writing the allowlist, instead of failing after 250 ms.
+  If the lock is held that long, server exit and schema loads wait the same time.
 
 ### Fixed
 

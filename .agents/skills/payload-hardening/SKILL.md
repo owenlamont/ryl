@@ -107,7 +107,7 @@ and enqueue deadlines apply before retrieval; config revisions supersede queued 
 User allowlist updates create the directory, refuse symlink components and atomically
 rename a create-new temporary file.
 Concurrent allowlist updates serialize through a sibling advisory lock held across the
-read-modify-rename; lock acquisition has a 250 ms deadline and failure retains session access.
+read-modify-rename; lock acquisition has a 1 s deadline and failure retains session access.
 A wedged DNS worker can be replaced once while stuck; at most two resolver threads exist,
 and further saturation fails visibly.
 Transport, resolver, clock and cache filesystem injections are trusted Rust test

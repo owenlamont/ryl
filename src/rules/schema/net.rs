@@ -244,7 +244,11 @@ pub struct Dependencies {
     pub clock: Arc<dyn Clock>,
     pub budget: Arc<NetworkBudget>,
     pub filesystem: Arc<dyn cache_io::FileSystem>,
+    /// How long a grant waits for another process to release the allowlist lock.
+    pub lock_wait: Duration,
 }
+
+pub const ALLOWLIST_LOCK_WAIT: Duration = Duration::from_secs(1);
 
 #[cfg(feature = "schema-network")]
 static BUDGET: std::sync::LazyLock<Arc<NetworkBudget>> =
@@ -335,6 +339,7 @@ impl Network {
                 clock: Arc::new(SystemClock),
                 budget: Arc::clone(&BUDGET),
                 filesystem: Arc::new(cache_io::SystemFileSystem),
+                lock_wait: ALLOWLIST_LOCK_WAIT,
             }),
         })
     }
@@ -612,7 +617,10 @@ pub fn persist_origin(env: &dyn Env, raw: &str) -> Result<(), String> {
     let lock = fs
         .open_lock(&lock_path)
         .map_err(|_| "cannot open user schema allowlist lock")?;
-    let deadline = std::time::Instant::now() + Duration::from_millis(250);
+    let lock_wait = env
+        .schema_dependencies()
+        .map_or(ALLOWLIST_LOCK_WAIT, |dependencies| dependencies.lock_wait);
+    let deadline = std::time::Instant::now() + lock_wait;
     while lock.try_lock().is_err() {
         if std::time::Instant::now() >= deadline {
             return Err("user schema allowlist lock timed out".to_owned());

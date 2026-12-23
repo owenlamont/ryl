@@ -59,6 +59,7 @@ impl Harness {
             clock: clock.clone(),
             budget: Arc::default(),
             filesystem: Arc::new(ryl::rules::schema::net::cache_io::SystemFileSystem),
+            lock_wait: Duration::from_secs(30),
         };
         let env = FakeEnv::new()
             .with_cwd(dir.path())
@@ -1034,6 +1035,7 @@ fn process_time_budget_is_shared_without_sleeping_or_refreshing_cache() {
         clock: Arc::new(ChargedTime(AtomicU64::new(0))),
         budget: Arc::default(),
         filesystem: Arc::new(ryl::rules::schema::net::cache_io::SystemFileSystem),
+        lock_wait: ryl::rules::schema::net::ALLOWLIST_LOCK_WAIT,
     };
     let env = h.env.clone().with_schema_dependencies(dependencies);
     for index in 0..2 {
@@ -1055,7 +1057,7 @@ fn process_time_budget_is_shared_without_sleeping_or_refreshing_cache() {
 fn granted_schema_prepares_and_validates_through_real_loopback_tls_adapter() {
     with_tls_server(b"HTTP/1.1 200 OK\r\nContent-Length: 18\r\nConnection: close\r\n\r\n{\"type\":\"integer\"}", |transport| {
         let mut h = Harness::new();
-        let dependencies = Dependencies { transport: Arc::new(transport), clock: h.clock.clone(), budget: Arc::default(), filesystem: Arc::new(ryl::rules::schema::net::cache_io::SystemFileSystem) };
+        let dependencies = Dependencies { transport: Arc::new(transport), clock: h.clock.clone(), budget: Arc::default(), filesystem: Arc::new(ryl::rules::schema::net::cache_io::SystemFileSystem), lock_wait: ryl::rules::schema::net::ALLOWLIST_LOCK_WAIT };
         h.env = h.env.clone().with_schema_dependencies(dependencies);
         let context = h.prepare(CONFIG).unwrap();
         assert!(ryl::lint_str("42\n", std::path::Path::new("in.yaml"), &context.config, h.dir.path()).is_empty());
