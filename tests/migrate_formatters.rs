@@ -3484,17 +3484,19 @@ fn biome_override_that_disables_every_yaml_file_imports_nothing() {
 
 #[test]
 fn biome_null_settings_inherit_from_extends() {
-    for own in [
-        r#""overrides": null"#,
-        r#""overrides": [{"includes": ["**"], "formatter": {"indentWidth": null}}]"#,
-        r#""formatter": {"indentWidth": null}"#,
+    let every_yaml_file =
+        r#""overrides": [{"includes": ["**"], "formatter": {"indentWidth": 6}}]"#;
+    let shared = r#""formatter": {"indentWidth": 6}"#;
+    for (base, own) in [
+        (every_yaml_file, r#""overrides": null"#),
+        (
+            every_yaml_file,
+            r#""overrides": [{"includes": ["**"], "formatter": {"indentWidth": null}}]"#,
+        ),
+        (shared, r#""formatter": {"indentWidth": null}"#),
     ] {
         let dir = tempdir().unwrap();
-        fs::write(
-            dir.path().join("base.json"),
-            r#"{"formatter": {"indentWidth": 6}, "overrides": [{"includes": ["**"], "formatter": {"indentWidth": 6}}]}"#,
-        )
-        .unwrap();
+        fs::write(dir.path().join("base.json"), format!("{{{base}}}")).unwrap();
         fs::write(
             dir.path().join("biome.json"),
             format!(r#"{{"extends": ["./base.json"], {own}}}"#),

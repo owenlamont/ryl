@@ -16,14 +16,11 @@ const YAML_SECTIONS: [&str; 6] =
 
 pub(super) fn convert(mut values: Map<String, Value>) -> Result<Converted, String> {
     let mut yaml = section(&mut values, "yaml")?;
-    let mut files = Options::new("Biome files", section(&mut values, "files")?)
-        .with_null_defaults();
+    let mut files = Options::new("Biome files", section(&mut values, "files")?);
     let mut global =
-        Options::new("Biome formatter", section(&mut values, "formatter")?)
-            .with_null_defaults();
+        Options::new("Biome formatter", section(&mut values, "formatter")?);
     let mut options =
-        Options::new("Biome yaml.formatter", section(&mut yaml, "formatter")?)
-            .with_null_defaults();
+        Options::new("Biome yaml.formatter", section(&mut yaml, "formatter")?);
     let indent = dimension(&mut global, &mut options, "indentWidth", 2, 0..=24)?;
     let width = dimension(&mut global, &mut options, "lineWidth", 80, 1..=320)?;
     let endings = ["lf", "crlf", "cr", "auto"];
@@ -242,8 +239,7 @@ fn unmapped(
     }) {
         global.note("vcs: ryl always honours .gitignore, so ignored files that Biome formats are skipped");
     }
-    if let Some(overrides) = values.remove("overrides").filter(|value| !value.is_null())
-    {
+    if let Some(overrides) = values.remove("overrides") {
         global.note(&format!("overrides = {overrides}: per-file formatter configuration is not available; only overrides that cover every YAML file are imported"));
     }
     let mut ignored: Vec<_> = values
@@ -266,7 +262,7 @@ fn section(
     key: &str,
 ) -> Result<Map<String, Value>, String> {
     match values.remove(key) {
-        None | Some(Value::Null) => Ok(Map::new()),
+        None => Ok(Map::new()),
         Some(Value::Object(values)) => Ok(values),
         Some(_) => Err(format!("invalid Biome {key}: expected an object")),
     }
