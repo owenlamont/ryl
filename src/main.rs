@@ -440,8 +440,8 @@ struct Cli {
 }
 
 /// Subcommands; none (bare `ryl <paths>`) lints, like `check`. A bare subcommand token
-/// (`check`/`format`/`init`/`server`) resolves to the subcommand, so lint a path of that name with
-/// `ryl check <name>`.
+/// (`check`/`format`/`init`/`self`/`server`) resolves to the subcommand, so lint a path of
+/// that name with `ryl check <name>`.
 #[derive(clap::Subcommand, Debug)]
 enum Commands {
     /// Lint YAML inputs (the explicit form of bare `ryl <paths>`)
@@ -454,9 +454,20 @@ enum Commands {
         #[arg(long, value_enum, default_value = "default", value_name = "NAME")]
         preset: ryl::config::init::Preset,
     },
+    /// Manage this ryl installation
+    #[cfg(feature = "schema-network")]
+    #[command(name = "self", subcommand)]
+    SelfCommand(SelfCommand),
     /// Run the language server (LSP) over stdio for editor integration
     #[cfg(feature = "lsp")]
     Server(SchemaNetworkArgs),
+}
+
+#[cfg(feature = "schema-network")]
+#[derive(clap::Subcommand, Debug)]
+enum SelfCommand {
+    /// Update a ryl installed by install.sh or install.ps1 to the latest release
+    Update,
 }
 
 /// The lint pass arguments, flattened both at the top level (bare `ryl <paths>`) and under
@@ -1480,6 +1491,8 @@ fn run_cli(cli: &Cli, matches: &ArgMatches) -> Result<ExitCode, String> {
             return run_lint(args, sub);
         }
         Some(Commands::Format(args)) => return run_format(args),
+        #[cfg(feature = "schema-network")]
+        Some(Commands::SelfCommand(SelfCommand::Update)) => return run_self_update(),
         Some(Commands::Init { preset }) => {
             let dir = std::env::current_dir().map_err(|error| {
                 format!(
@@ -1532,6 +1545,15 @@ fn run_cli(cli: &Cli, matches: &ArgMatches) -> Result<ExitCode, String> {
     // Output targets are resolved inside `run_lint`/`run_stdin_lint`, where the run's config
     // (and thus a TOML `[output]` fallback) is known; `matches` carries the arg indices.
     run_lint(args, matches)
+}
+
+#[cfg(feature = "schema-network")]
+fn run_self_update() -> Result<ExitCode, String> {
+    let github =
+        ryl::self_update::GitHub::new(ryl::rules::schema::net::offline(&SystemEnv));
+    ryl::self_update::Install::current()
+        .run(env!("CARGO_PKG_VERSION"), &github)
+        .and(Ok(ExitCode::SUCCESS))
 }
 
 /// Whether the inputs name stdin (`-`), which must then be the only input.

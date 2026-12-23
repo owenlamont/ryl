@@ -600,7 +600,7 @@ impl ureq::unversioned::transport::Connector for LoopbackConnector {
     }
 }
 
-struct TlsAgent(std::net::SocketAddr);
+pub(crate) struct TlsAgent(pub(crate) std::net::SocketAddr);
 impl ryl::rules::schema::net::http::AgentFactory for TlsAgent {
     fn tls_config(&self) -> ureq::tls::TlsConfig {
         let cert = ureq::tls::Certificate::from_pem(include_bytes!(
@@ -627,6 +627,20 @@ fn with_tls_server<R>(
     response: &[u8],
     run: impl FnOnce(ryl::rules::schema::net::http::Http) -> R,
 ) -> R {
+    let (result, requests) = serve_tls(&[response], |address| {
+        run(ryl::rules::schema::net::http::Http::new(Arc::new(
+            TlsAgent(address),
+        )))
+    });
+    assert!(requests[0].contains("schemas.example.org"));
+    result
+}
+
+/// Answers one connection per response, returning the requests alongside `run`'s result.
+pub(crate) fn serve_tls<R>(
+    responses: &[&[u8]],
+    run: impl FnOnce(std::net::SocketAddr) -> R,
+) -> (R, Vec<String>) {
     use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
     use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -638,12 +652,14 @@ fn with_tls_server<R>(
     let key =
         PrivateKeyDer::from_pem_slice(include_bytes!("fixtures/schema-tls/key.pem"))
             .unwrap();
-    let config = rustls::ServerConfig::builder()
-        .with_no_client_auth()
-        .with_single_cert(vec![cert], key)
-        .unwrap();
-    let response = response.to_vec();
-    let server = std::thread::spawn(move || {
+    let config = Arc::new(
+        rustls::ServerConfig::builder()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert], key)
+            .unwrap(),
+    );
+    let responses: Vec<_> = responses.iter().map(|part| part.to_vec()).collect();
+    let answer = move |response: Vec<u8>| {
         let start = std::time::Instant::now();
         let socket = loop {
             match listener.accept() {
@@ -665,14 +681,11 @@ fn with_tls_server<R>(
             .set_write_timeout(Some(Duration::from_secs(2)))
             .unwrap();
         let mut stream = rustls::StreamOwned::new(
-            rustls::ServerConnection::new(Arc::new(config)).unwrap(),
+            rustls::ServerConnection::new(config.clone()).unwrap(),
             socket,
         );
         let mut buf = [0; 4096];
         let amount = stream.read(&mut buf).unwrap();
-        assert!(
-            String::from_utf8_lossy(&buf[..amount]).contains("schemas.example.org")
-        );
         if let Some(split) = response.windows(6).position(|part| part == b"|slow|") {
             stream.write_all(&response[..split]).unwrap();
             std::thread::sleep(Duration::from_millis(400));
@@ -680,12 +693,12 @@ fn with_tls_server<R>(
         } else {
             let _ = stream.write_all(&response);
         }
-    });
-    let transport =
-        ryl::rules::schema::net::http::Http::new(Arc::new(TlsAgent(address)));
-    let result = run(transport);
-    server.join().unwrap();
-    result
+        String::from_utf8_lossy(&buf[..amount]).into_owned()
+    };
+    let server =
+        std::thread::spawn(move || responses.into_iter().map(answer).collect());
+    let result = run(address);
+    (result, server.join().unwrap())
 }
 
 fn tls_response(response: &[u8], timeout: Duration) -> Result<Vec<u8>, Error> {

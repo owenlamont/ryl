@@ -53,7 +53,7 @@ For `prek` / `pre-commit` integration, see
 ## Installation
 
 ```bash
-curl -LsSf https://github.com/owenlamont/ryl/releases/latest/download/install.sh | sh
+curl -LsSf https://github.com/owenlamont/ryl/releases/latest/download/install.sh | sh  # install script (Linux, macOS)
 uv tool install ryl                 # uv
 npm install -g @owenlamont/ryl      # npm
 pip install ryl                     # pip

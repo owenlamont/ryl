@@ -21,6 +21,9 @@ summarize user-visible changes from the tagged commits and published release rec
 - Each release attaches `install.sh` and `install.ps1`, which download, verify and
   install the standalone binary for your platform.
   ([#983](https://github.com/owenlamont/ryl/issues/983))
+- `ryl self update` upgrades a ryl installed by those scripts. Other installs are
+  refused with the upgrade command for their package manager.
+  ([#983](https://github.com/owenlamont/ryl/issues/983))
 
 ### Changed
 
