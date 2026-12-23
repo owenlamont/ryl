@@ -18,6 +18,9 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl --migrate-configs --migrate-from biome` imports Biome's YAML formatter settings
   from `biome.json` or `biome.jsonc`, following local `extends` and applying `overrides`
   that cover every YAML file, and warns about each setting it cannot carry over.
+- Each release attaches `install.sh` and `install.ps1`, which download, verify and
+  install the standalone binary for your platform.
+  ([#983](https://github.com/owenlamont/ryl/issues/983))
 
 ### Changed
 

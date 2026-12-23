@@ -1,0 +1,31 @@
+name: Installers
+on:
+  pull_request:
+    paths:
+      - .github/workflows/installers.yml
+      - scripts/install.*
+      - tests/test_installers.py
+
+permissions:
+  contents: read
+
+jobs:
+  # ci.yml runs the same tests on Linux x64.
+  install:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, macos-latest, windows-latest, windows-11-arm]
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+
+      - name: Test the install scripts
+        run: uv run --script tests/test_installers.py
