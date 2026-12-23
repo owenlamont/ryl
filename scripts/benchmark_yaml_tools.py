@@ -52,8 +52,7 @@ import typer
 
 class Profile(StrEnum):
     DEFAULTS = "defaults"
-    ALIGNED = "aligned"
-    MAX_WORK = "max-work"
+    COMMON = "common"
 
 
 class Sweep(StrEnum):
@@ -71,44 +70,52 @@ RSS_RUNS: Final = 3
 TYPICAL_MAX_BYTES: Final = 16 * 1024
 LINT_CONFIG: Final = "extends: default\n"
 
-_RYL_ALIGNED: Final = """[format]
-quote-style = "double"
-max-blank-lines = 1
-comment-spacing = 1
-comment-starting-space = "preserve"
-brace-spacing = true
-"""
-_YAMLFMT_ALIGNED: Final = """formatter:
-  type: basic
-  retain_line_breaks_single: true
-  force_quote_style: double
-  pad_line_comments: 1
-  trim_trailing_whitespace: true
-"""
-_Settings = dict[str, str | bool | int]
+_Settings = Mapping[str, str | bool | int]
+# Prettier, dprint and Biome keep optional quotes and re-fit flow collections to 80
+# columns with no way to turn either off, so ryl is set to do both.
+RYL_COMMON: Final[_Settings] = {
+    "quote-style": "single",
+    "keep-quotes": True,
+    "max-blank-lines": 1,
+    "comment-spacing": 1,
+    "comment-starting-space": "preserve",
+    "brace-spacing": True,
+    "sequence-expand": "auto",
+    "mapping-expand": "auto",
+}
+
+
+def ryl_config(settings: _Settings) -> str:
+    """Render ryl's `[format]` table."""
+    return "[format]\n" + "".join(
+        f"{key} = {json.dumps(value)}\n" for key, value in settings.items()
+    )
+
+
 PROFILE_CONFIGS: Final[Mapping[Profile, Mapping[str, str | _Settings]]] = {
     Profile.DEFAULTS: {
-        "ryl": "[format]\n",
+        "ryl": ryl_config({}),
         "yamlfmt": "formatter:\n  type: basic\n",
         "dprint": {},
         "Prettier": {},
         "Biome": {},
     },
-    Profile.ALIGNED: {
-        "ryl": _RYL_ALIGNED,
-        "yamlfmt": _YAMLFMT_ALIGNED,
-        "dprint": {},
-        "Prettier": {},
-        "Biome": {},
-    },
-    Profile.MAX_WORK: {
-        "ryl": _RYL_ALIGNED.replace('"double"', '"single"')
-        + "fold-long-lines = true\n",
-        "yamlfmt": _YAMLFMT_ALIGNED.replace("double", "single")
-        + "  max_line_length: 80\n",
-        "dprint": {"quotes": "forceSingle", "proseWrap": "always"},
-        "Prettier": {"singleQuote": True, "proseWrap": "always"},
-        "Biome": {"quoteStyle": "single", "lineWidth": 80},
+    Profile.COMMON: {
+        "ryl": ryl_config(RYL_COMMON),
+        "yamlfmt": """formatter:
+  type: basic
+  retain_line_breaks_single: true
+  force_quote_style: single
+  pad_line_comments: 1
+  trim_trailing_whitespace: true
+""",
+        "dprint": {
+            "quotes": "preferSingle",
+            "preferSingleLine": True,
+            "trimTrailingWhitespaces": False,
+        },
+        "Prettier": {"singleQuote": True},
+        "Biome": {"quoteStyle": "single"},
     },
 }
 
@@ -653,13 +660,13 @@ COLORS: Final = {
     "ryl": "#2a78d6",
     "yamlfmt": "#eb6834",
     "dprint": "#1baf7a",
-    "Prettier": "#eda100",
+    "Prettier": "#dab10b",
     "yamllint": "#e87ba4",
     "Biome": "#7d3c98",
 }
 PANEL_TOOLS: Final = {
     "lint": {"ryl": "o", "yamllint": "v"},
-    Profile.MAX_WORK: {
+    Profile.COMMON: {
         "ryl": "o",
         "yamlfmt": "s",
         "dprint": "^",
@@ -670,7 +677,7 @@ PANEL_TOOLS: Final = {
 LABELS: Final = {"dprint": "dprint + pretty_yaml"}
 PANEL_TITLES: Final = {
     "lint": "Lint, the same yamllint `extends: default` rules",
-    Profile.MAX_WORK: "Format, max common work",
+    Profile.COMMON: "Format, common work",
 }
 X_LABELS: Final = {
     Sweep.SIZE: "Single file size",
@@ -750,7 +757,7 @@ def _panel(
 
 
 def plot_chart(summary: Sequence[Mapping[str, str | float]], path: Path) -> None:
-    """Lint and aligned-config format: wall time and peak memory over both sweeps."""
+    """Lint and common-work format: wall time and peak memory over both sweeps."""
     plt.rcParams.update({"svg.fonttype": "none", "font.family": "sans-serif"})
     figure, axes = plt.subplots(2, 4, figsize=(17, 7.5))
     figure.patch.set_facecolor("white")
