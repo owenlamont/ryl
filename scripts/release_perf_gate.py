@@ -23,9 +23,9 @@ from benchmark_yaml_tools import (
     first_accepted,
     load_average,
     measure,
-    Profile,
-    PROFILE_CONFIGS,
     run_checked,
+    RYL_COMMON,
+    ryl_config,
     size_bounds,
     stage,
     Tool,
@@ -71,9 +71,13 @@ class Result:
 
 _CARGO_MANIFEST: Final = Path("Cargo.toml")
 _ALLOWED_EXITS: Final = {_Mode.LINT: {0, 1}, _Mode.FORMAT: {0}, _Mode.MAX_WORK: {0}}
-_FORMAT_PROFILES: Final = {
-    _Mode.FORMAT: Profile.DEFAULTS,
-    _Mode.MAX_WORK: Profile.MAX_WORK,
+# The README compares tools without folding; this gate compares ryl with itself, so it
+# also folds long lines and removes optional quotes.
+_FORMAT_CONFIGS: Final = {
+    _Mode.FORMAT: ryl_config({}),
+    _Mode.MAX_WORK: ryl_config(
+        RYL_COMMON | {"keep-quotes": False, "fold-long-lines": True}
+    ),
 }
 
 
@@ -251,9 +255,9 @@ def main(
                 ).strip()
             )
             previous_bin = published_binary(version=version, root=root)
-        configs = {mode: root / f"{mode}.toml" for mode in _FORMAT_PROFILES}
+        configs = {mode: root / f"{mode}.toml" for mode in _FORMAT_CONFIGS}
         for mode, config in configs.items():
-            config.write_text(str(PROFILE_CONFIGS[_FORMAT_PROFILES[mode]]["ryl"]))
+            config.write_text(_FORMAT_CONFIGS[mode])
         binaries = {"previous": previous_bin.resolve(), "candidate": ryl_bin.resolve()}
         versions = {
             name: run_checked([str(binary), "--version"]).strip()

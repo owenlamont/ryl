@@ -4,7 +4,7 @@ use std::process::Command;
 use tempfile::tempdir;
 
 use crate::common;
-use common::cli::run;
+use common::cli::{run, run_with_stdin};
 
 #[test]
 fn comments_rule_emits_diagnostics() {
@@ -99,4 +99,21 @@ fn fix_trims_to_max_spaces_but_honours_disable_line() {
         fs::read_to_string(&file).unwrap(),
         format!("first: value  # comment\n{kept}")
     );
+}
+
+#[test]
+fn long_commented_out_block_under_a_key_is_not_a_syntax_error() {
+    let yaml = format!("affinity:\n{}next: 1\n", "  # x\n".repeat(1024));
+
+    let (code, stdout, stderr) = run_with_stdin(
+        Command::new(env!("CARGO_BIN_EXE_ryl")).args([
+            "check",
+            "-d",
+            "rules: {comments: enable}",
+            "-",
+        ]),
+        yaml.as_bytes(),
+    );
+
+    assert_eq!(code, 0, "stdout={stdout} stderr={stderr}");
 }

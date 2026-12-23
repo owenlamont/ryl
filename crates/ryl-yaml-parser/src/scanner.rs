@@ -3302,7 +3302,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
 
         self.ensure_current_char_is_printable()?;
 
-        if self.input.look_ch() == '\t' {
+        if (self.indent >= 0 || increment > 0) && self.input.look_ch() == '\t' {
             return Err(ScanError::from_kind(
                 start_mark,
                 ErrorKind::TabAtBlockScalarStart,
