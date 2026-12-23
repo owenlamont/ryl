@@ -16,8 +16,8 @@ summarize user-visible changes from the tagged commits and published release rec
   such a line could be a mapping key, a sequence entry, a comment or a document marker.
   ([#988](https://github.com/owenlamont/ryl/issues/988))
 - `ryl --migrate-configs --migrate-from biome` imports Biome's YAML formatter settings
-  from `biome.json` or `biome.jsonc`, following local `extends`, and warns about each
-  setting it cannot carry over.
+  from `biome.json` or `biome.jsonc`, following local `extends` and applying `overrides`
+  that cover every YAML file, and warns about each setting it cannot carry over.
 
 ### Changed
 
@@ -36,6 +36,8 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Fixed
 
+- Regular expressions in config accept a literal `{` and an open lower bound (`{,3}`), as
+  yamllint does. `extra-allowed: ["{|}"]` stopped `ryl check` and config migration.
 - `[? : value]`, a flow-sequence entry with an empty explicit key, is no longer reported
   as a syntax error.
 - A key or sequence entry followed by 97 to 1,024 consecutive comment lines is no longer

@@ -79,7 +79,8 @@ impl Config {
                     .as_str()
                     .expect("key-ordering ignored-keys should be strings");
                 ignored.push(
-                    Regex::new(pattern).expect("key-ordering ignored-keys regex"),
+                    crate::user_regex::compile(pattern)
+                        .expect("key-ordering ignored-keys regex"),
                 );
             }
         }

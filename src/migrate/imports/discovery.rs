@@ -306,10 +306,11 @@ fn biome(paths: &[PathBuf], selected: bool) -> Result<Option<Candidate>, String>
     {
         return Ok(None);
     }
-    let (values, sources) = match extended(Formatter::Biome, path)? {
+    let (mut values, sources) = match extended(Formatter::Biome, path)? {
         Ok(loaded) => loaded,
         Err(unsupported) => return Ok(Some(unsupported)),
     };
+    super::biome::apply_overrides(&mut values);
     let values = Value::Object(values);
     let enabled = |pointer| values.pointer(pointer).and_then(Value::as_bool);
     if enabled("/yaml/formatter/enabled").or_else(|| enabled("/formatter/enabled"))
@@ -425,7 +426,7 @@ fn extended_values(
         inherited.reverse();
         merge_dprint
     } else {
-        merge
+        merge_biome
     };
     let mut values = Map::new();
     for base in inherited.iter().filter_map(Value::as_str) {
@@ -445,6 +446,29 @@ fn extended_values(
     layer(&mut values, own);
     stack.pop();
     Ok(values)
+}
+
+fn merge_biome(target: &mut Map<String, Value>, mut source: Map<String, Value>) {
+    source.values_mut().for_each(drop_nulls);
+    source.retain(|_, value| !value.is_null());
+    if let Some(Value::Array(previous)) = target.get("overrides")
+        && let Some(Value::Array(current)) = source.get_mut("overrides")
+    {
+        current.splice(0..0, previous.iter().cloned());
+    }
+    merge(target, source);
+}
+
+/// Biome reads a null as an absent setting, which inherits.
+fn drop_nulls(value: &mut Value) {
+    match value {
+        Value::Object(fields) => {
+            fields.values_mut().for_each(drop_nulls);
+            fields.retain(|_, value| !value.is_null());
+        }
+        Value::Array(items) => items.iter_mut().for_each(drop_nulls),
+        _ => {}
+    }
 }
 
 fn merge_dprint(target: &mut Map<String, Value>, mut source: Map<String, Value>) {
@@ -540,7 +564,7 @@ fn yamlfix(paths: &[PathBuf], explicit: bool) -> Result<Option<Candidate>, Strin
     Ok(Some(candidate))
 }
 
-fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) {
+pub(super) fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) {
     for (key, value) in source {
         match (target.get_mut(&key), value) {
             (Some(Value::Object(target)), Value::Object(source)) => {

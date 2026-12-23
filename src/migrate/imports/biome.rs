@@ -9,20 +9,18 @@ use crate::config_schema::{
 };
 
 use super::options::{Converted, Options, strings};
+use super::prettier::yaml_glob;
 
 const YAML_SECTIONS: [&str; 6] =
     ["formatter", "yaml", "files", "overrides", "root", "vcs"];
 
 pub(super) fn convert(mut values: Map<String, Value>) -> Result<Converted, String> {
     let mut yaml = section(&mut values, "yaml")?;
-    let mut files = Options::new("Biome files", section(&mut values, "files")?)
-        .with_null_defaults();
+    let mut files = Options::new("Biome files", section(&mut values, "files")?);
     let mut global =
-        Options::new("Biome formatter", section(&mut values, "formatter")?)
-            .with_null_defaults();
+        Options::new("Biome formatter", section(&mut values, "formatter")?);
     let mut options =
-        Options::new("Biome yaml.formatter", section(&mut yaml, "formatter")?)
-            .with_null_defaults();
+        Options::new("Biome yaml.formatter", section(&mut yaml, "formatter")?);
     let indent = dimension(&mut global, &mut options, "indentWidth", 2, 0..=24)?;
     let width = dimension(&mut global, &mut options, "lineWidth", 80, 1..=320)?;
     let endings = ["lf", "crlf", "cr", "auto"];
@@ -69,6 +67,98 @@ pub(super) fn convert(mut values: Map<String, Value>) -> Result<Converted, Strin
     converted.warnings = warnings;
     converted.excludes = excludes;
     Ok(converted)
+}
+
+/// Folds each override that covers every YAML file into `yaml.formatter`, keeping only
+/// the overrides left to report.
+pub(super) fn apply_overrides(values: &mut Map<String, Value>) {
+    let Some(overrides) = values.get_mut("overrides").and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    let mut settings = Map::new();
+    overrides.retain(|item| {
+        let formatters =
+            ["/formatter", "/yaml/formatter"].map(|pointer| item.pointer(pointer));
+        if formatters == [None, None] {
+            return false;
+        }
+        match yaml_coverage(item.get("includes")) {
+            Coverage::Every => {
+                let options = formatters
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_object);
+                settings.extend(
+                    options
+                        .flatten()
+                        .map(|(key, value)| (key.clone(), value.clone())),
+                );
+                false
+            }
+            Coverage::Some => true,
+            Coverage::None => false,
+        }
+    });
+    if overrides.is_empty() {
+        values.remove("overrides");
+    }
+    if !settings.is_empty() {
+        let yaml = serde_json::json!({"yaml": {"formatter": settings}});
+        super::discovery::merge(
+            values,
+            yaml.as_object().expect("a literal object").clone(),
+        );
+    }
+}
+
+enum Coverage {
+    Every,
+    Some,
+    None,
+}
+
+fn yaml_coverage(globs: Option<&Value>) -> Coverage {
+    let Some(globs) = globs else {
+        return Coverage::None;
+    };
+    if !strings(globs) {
+        return Coverage::Some;
+    }
+    let (excluded, included): (Vec<_>, Vec<_>) = globs
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .partition(|pattern| pattern.starts_with('!'));
+    if included
+        .iter()
+        .all(|pattern| yaml_glob(pattern) == Some(false))
+    {
+        return Coverage::None;
+    }
+    let covers = |extension: &str| {
+        included.iter().any(|pattern| {
+            matches!(*pattern, "**" | "**/*")
+                || pattern.strip_prefix("**/*.").is_some_and(|listed| {
+                    listed == extension
+                        || listed
+                            .strip_prefix('{')
+                            .and_then(|listed| listed.strip_suffix('}'))
+                            .is_some_and(|listed| {
+                                listed.split(',').any(|listed| listed == extension)
+                            })
+                })
+        })
+    };
+    let excludes_no_yaml = excluded
+        .iter()
+        .all(|pattern| yaml_glob(pattern.trim_start_matches('!')) == Some(false));
+    if excludes_no_yaml && covers("yaml") && covers("yml") {
+        Coverage::Every
+    } else {
+        Coverage::Some
+    }
 }
 
 fn dimension<T: TryFrom<i64>>(
@@ -149,9 +239,8 @@ fn unmapped(
     }) {
         global.note("vcs: ryl always honours .gitignore, so ignored files that Biome formats are skipped");
     }
-    if let Some(overrides) = values.remove("overrides").filter(|value| !value.is_null())
-    {
-        global.note(&format!("overrides = {overrides}: per-file formatter configuration is not available; only root options are imported"));
+    if let Some(overrides) = values.remove("overrides") {
+        global.note(&format!("overrides = {overrides}: per-file formatter configuration is not available; only overrides that cover every YAML file are imported"));
     }
     let mut ignored: Vec<_> = values
         .keys()
@@ -173,7 +262,7 @@ fn section(
     key: &str,
 ) -> Result<Map<String, Value>, String> {
     match values.remove(key) {
-        None | Some(Value::Null) => Ok(Map::new()),
+        None => Ok(Map::new()),
         Some(Value::Object(values)) => Ok(values),
         Some(_) => Err(format!("invalid Biome {key}: expected an object")),
     }

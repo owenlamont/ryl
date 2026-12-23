@@ -2206,7 +2206,7 @@ A `yaml.formatter` setting overrides the same setting under `formatter`.
 | `lineEnding: "lf"` | `[format] line-ending`: `"lf"`, `"crlf"`, or `"native"` for `"auto"`; `"cr"` warns and uses LF |
 | `yaml.formatter.quoteStyle: "double"` | `[format] quote-style` |
 | `bracketSpacing` unset or `false` | `[format] brace-spacing`; `true` warns, see [flow sequences](#flow-sequences) |
-| `enabled: false` | Nothing is imported |
+| `enabled: false`, at the root or in an override covering every YAML file | Nothing is imported |
 | `trailingNewline: false` | Warns: ryl always ends a file with a newline |
 | `useEditorconfig: true` | Warns: EditorConfig is not read |
 | `indentStyle`, `expand`, `delimiterSpacing` | Ignored: none changes Biome's YAML output |
@@ -2217,7 +2217,8 @@ A `yaml.formatter` setting overrides the same setting under `formatter`.
 | --- | --- |
 | `files.includes` or `formatter.includes` of `"**"` then negated paths | Top-level `exclude`, anchored to the configuration directory; `ryl check` skips those files too |
 | Any other `includes` | Warns; nothing is excluded |
-| `overrides` | Warns; only root settings are imported |
+| `overrides` covering every YAML file, such as `["**/*.yml", "**/*.yaml"]` | Their settings are imported, the last override winning |
+| `overrides` covering some YAML files | Warns; the override is not imported. `*.yaml` covers only the configuration's own directory |
 | `vcs` | ryl always honours `.gitignore`; warns unless `enabled` and `useIgnoreFile` are both `true`, since Biome then formats ignored files |
 | `linter` and other languages' sections | One warning naming the sections left out |
 

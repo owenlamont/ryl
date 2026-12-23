@@ -25,6 +25,7 @@ pub mod report;
 pub mod rules;
 #[doc(hidden)]
 pub mod text_version;
+mod user_regex;
 pub mod yaml_dom;
 
 pub use discover::is_yaml_path;
