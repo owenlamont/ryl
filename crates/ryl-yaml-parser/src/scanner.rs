@@ -1073,10 +1073,10 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                 if self.input.peek() == '\t'
                     && (self.mark.col as isize) < self.strict_tab_indent_limit()
                 {
-                    let error = self.scan_error(ErrorKind::TabInIndentation);
                     self.reject_indentation(
-                        error,
-                        (self.mark.col as isize) < self.indent,
+                        self.scan_error(ErrorKind::TabInIndentation),
+                        !self.options.accept_misindented_quotes
+                            && (self.mark.col as isize) < self.indent,
                     )?;
                 }
                 self.skip_blank();
@@ -3632,38 +3632,22 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                 )?;
 
             // Escaped line breaks also set `leading_blanks`, even without a folded break.
-            // In strict flow context the continuation and closing quote must both be indented.
-            if leading_blanks
-                && self.flow_level > 0
-                && (self.mark.col as isize) <= self.flow_block_indent()
-            {
-                self.reject_strict_indentation()?;
-            }
-
-            // Continuation lines of a quoted scalar in block context must be indented more than
-            // the enclosing block (s-flow-line-prefix(n), YAML 1.2.2 [69]). Compare against that
-            // block's indentation, not the temporary one-column indent added after `:` / `-`:
-            // `foo: "a\n b"` is valid (n = 1). In strict mode this also applies to closing quotes.
-            if leading_blanks && has_leading_break && self.flow_level == 0 {
-                let next_ch = self.input.peek();
-                let is_closing_quote =
-                    (single && next_ch == '\'') || (!single && next_ch == '"');
-                if (self.mark.col as isize) <= self.flow_block_indent() {
-                    let error = self.scan_error(ErrorKind::InvalidQuotedScalarIndent);
-                    self.reject_indentation(error, !is_closing_quote)?;
-                }
-            }
-
-            // An escaped line break (`\` at the end of a line) sets only `leading_blanks`, so the
-            // block-context check above skips it. s-double-escaped [112] still ends in
-            // s-flow-line-prefix(n): in strict mode the continuation must be indented past the
-            // enclosing block, including before a closing quote, as in flow context.
-            if leading_blanks
-                && !has_leading_break
-                && self.flow_level == 0
-                && (self.mark.col as isize) <= self.flow_block_indent()
-            {
-                self.reject_strict_indentation()?;
+            // s-flow-line-prefix(n) [69] ignores the temporary one-column indent after `:` or
+            // `-`, so `foo: "a\n b"` is valid.
+            if leading_blanks && (self.mark.col as isize) <= self.flow_block_indent() {
+                let folded_in_block = has_leading_break && self.flow_level == 0;
+                let kind = if folded_in_block {
+                    ErrorKind::InvalidQuotedScalarIndent
+                } else {
+                    ErrorKind::InvalidIndentation
+                };
+                let closing = self.input.peek() == if single { '\'' } else { '"' };
+                self.reject_indentation(
+                    self.scan_error(kind),
+                    folded_in_block
+                        && !closing
+                        && !self.options.accept_misindented_quotes,
+                )?;
             }
 
             // A single folded line break becomes one space. Without a break the pending

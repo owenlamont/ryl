@@ -454,7 +454,8 @@ fn strict_invalid_input_is_fixed_only_where_it_can_be_repaired() {
             "---\na: ['b',  # comment\n ]\n...\n",
         ),
         ("z: [b,\n]\na: c\n", "---\na: 'c'\nz: ['b',\n ]\n...\n"),
-        ("a: 'x\ny'\n", "a: 'x\ny'\n"),
+        ("a: 'x\ny'\n", "---\na: 'x\n y'\n...\n"),
+        ("a: 'x\n---\ny'\n", "a: 'x\n---\ny'\n"),
     ] {
         assert_eq!(
             apply_safe_fixes(input, cfg, synthetic_path(), synthetic_base_dir()),

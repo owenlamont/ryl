@@ -108,7 +108,7 @@ proptest! {
         let config = ryl::config::discover_config(&[], &ryl::config::Overrides {
             config_file: Some(file), config_data: None,
         }).unwrap().config;
-        if matches!(source.tool, MigrationSource::Dprint | MigrationSource::Yamlfmt) {
+        if matches!(source.tool, MigrationSource::Dprint | MigrationSource::Yamlfmt | MigrationSource::Biome) {
             prop_assert!(config.is_file_ignored(&dir.path().join("generated/example.yaml"), dir.path()));
         }
         prop_assert_eq!(ryl::format::indent_width(&config), source.indent);

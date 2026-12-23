@@ -1093,21 +1093,20 @@ impl<'a> Analyzer<'a> {
         let delta = if fixed {
             0
         } else if !block {
-            // A continuation follows its token, but one deeper than its collection stays so.
-            (token.line + 1..=last_line(token))
-                .filter_map(|line| self.initial.continuation_indent(line))
-                .map(to_isize)
-                .fold(
-                    self.column(token) - to_isize(token.column),
-                    |delta, column| match self.block_parent() {
-                        Some(parent)
-                            if column > self.initial.block_column(parent.origin) =>
-                        {
-                            delta.max(parent.indent + 1 - column)
-                        }
-                        _ => delta,
-                    },
-                )
+            self.refuse_quoted_structure(token);
+            let quoted = self.initial.quoted(token);
+            // A continuation follows its token, but one deeper than its collection stays so,
+            // and a quoted one becomes so.
+            let carried = self.column(token) - to_isize(token.column);
+            self.block_parent().map_or(carried, |parent| {
+                let collection = self.initial.block_column(parent.origin);
+                (token.line + 1..=last_line(token))
+                    .filter_map(|line| self.initial.continuation_indent(line))
+                    .map(to_isize)
+                    .filter(|&column| quoted || column > collection)
+                    .map(|column| parent.indent + 1 - column)
+                    .fold(carried, isize::max)
+            })
         } else if let Some((_, indent)) = self.body_indents(token).next()
             && !self.initial.scalar(token).indentation_indicator()
         {
@@ -1136,6 +1135,26 @@ impl<'a> Analyzer<'a> {
             // Keep one space so a keep-chomped scalar retains its unterminated last line.
             let delta = delta.max(1 - to_isize(self.initial.prefix(last + 1)));
             self.shifts[last + 1] = Some(Shift::Carried(delta));
+        }
+    }
+
+    /// Refuses a quoted scalar with an under-indented line that may not belong to it, as a
+    /// missing quote may have swallowed it.
+    fn refuse_quoted_structure(&mut self, token: &Token) {
+        let Some(parent) = self
+            .block_parent()
+            .map(|parent| self.initial.block_column(parent.origin))
+            .filter(|_| self.initial.quoted(token))
+        else {
+            return;
+        };
+        for line in token.line + 1..=last_line(token) {
+            if let Some(indent) = self.initial.continuation_indent(line)
+                && to_isize(indent) <= parent
+                && self.initial.may_be_structure(token, line, indent)
+            {
+                self.push(line + 1, indent, "quoted line may be structure".into());
+            }
         }
     }
 

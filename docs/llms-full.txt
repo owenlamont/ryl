@@ -681,7 +681,7 @@ grants. `--offline` uses cached schemas only. In-file schema headers require
 ## Migrating existing tooling
 
 Use `ryl --migrate-configs` to preview yamllint or static formatter imports.
-`--migrate-from` selects Prettier, yamlfmt, dprint pretty_yaml or yamlfix;
+`--migrate-from` selects Prettier, yamlfmt, dprint pretty_yaml, Biome or yamlfix;
 `--migrate-directives` opts into suppression-comment conversion independently.
 Add `--migrate-write` after inspecting the preview and warnings. See
 [formatter migration](https://ryl-docs.pages.dev/getting-started/migrating-from-formatters/) for supported
@@ -774,7 +774,7 @@ ryl --migrate-configs --migrate-write --migrate-delete-old
 ryl --migrate-configs --migrate-write --migrate-rename-old .bak
 ```
 
-The bare command also imports Prettier, yamlfmt, dprint or yamlfix settings found
+The bare command also imports Prettier, yamlfmt, dprint, Biome or yamlfix settings found
 beside yamllint. Use `--migrate-from yamllint` to select only the linter;
 see [formatter imports](https://ryl-docs.pages.dev/getting-started/migrating-from-formatters/).
 
@@ -817,7 +817,7 @@ Useful flags:
 | `--migrate-configs` | Import project linter/formatter configs, move deprecated keys in ryl TOML configs to `[lint]` and `exclude`, and move TOML `yaml-files` to `[files].yaml` |
 | `--migrate-directives` | Preview opt-in source comment conversion; `--migrate-write` applies edits |
 | `--migrate-user-config` | Migrate the user-global yamllint config, and move deprecated keys in the ryl user-global TOML config to `[lint]` and `exclude` |
-| `--migrate-from <TOOL>` | Select `yamllint`, `prettier`, `yamlfmt`, `dprint`, or `yamlfix` for project imports or source comment conversion |
+| `--migrate-from <TOOL>` | Select `yamllint`, `prettier`, `yamlfmt`, `dprint`, `biome`, or `yamlfix` for project imports or source comment conversion |
 | `--migrate-root <PATH>` | Project search root (defaults to `.`), a config file, or an application file for comment conversion |
 | `--migrate-stdout` | Print generated TOML to stdout; also writes when combined with `--migrate-write` |
 | `--migrate-write` | Write files (otherwise preview only) |
@@ -1610,8 +1610,8 @@ Source: https://ryl-docs.pages.dev/getting-started/migrating-from-formatters/
 
 # Migrating from YAML formatters
 
-Import a Prettier, yamlfmt, dprint pretty_yaml, or yamlfix configuration stored as
-data, without executing configuration code:
+Import a Prettier, yamlfmt, dprint pretty_yaml, Biome, or yamlfix configuration stored
+as data, without executing configuration code:
 
 | Command | Result |
 | :--- | :--- |
@@ -1643,12 +1643,13 @@ The explicit-file example writes `config/.ryl.toml`, discovered only for files u
    other languages.
 4. Replace the old YAML formatter command in CI with `ryl format --check .`.
 
-`--migrate-from` accepts `yamllint`, `prettier`, `yamlfmt`, `dprint`, and `yamlfix`.
+`--migrate-from` accepts `yamllint`, `prettier`, `yamlfmt`, `dprint`, `biome`, and
+`yamlfix`.
 The `pretty-yaml` alias selects dprint. Selection affects project migration;
 user-global migration remains a yamllint conversion.
 
 The importer was checked against Prettier 3.10.3,
-yamlfmt 0.21.0, dprint 0.64.3 with pretty_yaml 0.6.0, and yamlfix 1.19.1.
+yamlfmt 0.21.0, dprint 0.64.3 with pretty_yaml 0.6.0, Biome 2.6.11, and yamlfix 1.19.1.
 Older configurations may work, but defaults and option interpretation follow
 those releases. Review the preview before replacing a formatter.
 
@@ -1659,6 +1660,7 @@ those releases. Review the preview before replacing a formatter.
 | Prettier | `package.json` or `package.yaml` with `prettier`, `.prettierrc`, JSON, YAML, JSON5, and TOML configurations |
 | yamlfmt | `.yamlfmt`, `yamlfmt.yaml`, `yamlfmt.yml`, `.yamlfmt.yaml`, `.yamlfmt.yml`; the basic formatter only |
 | dprint | `dprint.json`, `dprint.jsonc`, `.dprint.json`, `.dprint.jsonc`, in that order; a pretty_yaml plugin URL, `npm:dprint-plugin-yaml` reference, or `yaml` section identifies YAML settings |
+| Biome | `biome.json`, `biome.jsonc`, `.biome.json`, `.biome.jsonc`, in that order; see [Migrating from Biome](https://ryl-docs.pages.dev/getting-started/migrating-from-biome/) |
 | yamlfix | The nearest ancestor of each filename: `pyproject.toml` with `[tool.yamlfix]`, `yamlfix.toml`, `.yamlfix.toml`; later filenames override earlier settings |
 
 Prettier follows its configuration filename priority. JavaScript and TypeScript
@@ -1820,7 +1822,7 @@ application writes succeed.
 | Source | `--migrate-delete-old` / `--migrate-rename-old` |
 | :--- | :--- |
 | yamllint, recognized standalone yamlfmt or yamlfix | Eligible after successful import with understood settings |
-| Prettier, dprint, `package.json`, `package.yaml`, `pyproject.toml` | Always retained because they can configure other tools; remove obsolete YAML settings manually |
+| Prettier, dprint, Biome, `package.json`, `package.yaml`, `pyproject.toml` | Always retained because they can configure other tools; remove obsolete YAML settings manually |
 
 Custom filenames, sources with unknown settings, skipped sources, and inherited
 sources outside the migration root remain untouched, with a warning.
@@ -2147,6 +2149,124 @@ uses four.
 
 ---
 
+Source: https://ryl-docs.pages.dev/getting-started/migrating-from-biome/
+
+# Migrating from Biome
+
+Biome formats YAML since 2.6.2. Import its settings first (a successful import exits
+`0`; inspect warnings):
+
+```bash
+ryl --migrate-configs --migrate-from biome --migrate-stdout
+ryl --migrate-configs --migrate-from biome --migrate-write
+```
+
+Follow [After migrating](https://ryl-docs.pages.dev/getting-started/migrating-from-formatters/#after-migrating) to verify
+formatting and update CI. Run `ryl format .` to write changes and
+`ryl format --check .` in CI; keep Biome for other file types.
+
+Without `--migrate-from biome`, a Biome configuration is imported only when the file
+itself has a `yaml` section and leaves YAML formatting enabled, since most Biome
+configurations exist for other languages.
+
+Everything below was checked against Biome 2.6.11.
+
+## Manual configuration
+
+Biome's defaults for YAML:
+
+```toml
+# .ryl.toml
+indent-width = 2
+line-length = 80
+
+[format]
+quote-style = "double"
+keep-quotes = true
+brace-spacing = true
+comment-spacing = 1
+comment-starting-space = "preserve"
+max-blank-lines = 1
+sequence-expand = "auto"
+mapping-expand = "auto"
+property-order = "tag-first"
+```
+
+Biome writes a node's tag before its anchor (`!!str &a value`), as Prettier did
+before 3.10.
+
+## Option mapping
+
+A `yaml.formatter` setting overrides the same setting under `formatter`.
+
+| Biome option (default) | ryl equivalent |
+| --- | --- |
+| `indentWidth: 2` | top-level `indent-width`; `0` warns and keeps ryl's default |
+| `lineWidth: 80` | top-level `line-length` |
+| `lineEnding: "lf"` | `[format] line-ending`: `"lf"`, `"crlf"`, or `"native"` for `"auto"`; `"cr"` warns and uses LF |
+| `yaml.formatter.quoteStyle: "double"` | `[format] quote-style` |
+| `bracketSpacing` unset or `false` | `[format] brace-spacing`; `true` warns, see [flow sequences](#flow-sequences) |
+| `enabled: false` | Nothing is imported |
+| `trailingNewline: false` | Warns: ryl always ends a file with a newline |
+| `useEditorconfig: true` | Warns: EditorConfig is not read |
+| `indentStyle`, `expand`, `delimiterSpacing` | Ignored: none changes Biome's YAML output |
+
+## File selection
+
+| Biome setting | Import |
+| --- | --- |
+| `files.includes` or `formatter.includes` of `"**"` then negated paths | Top-level `exclude`, anchored to the configuration directory; `ryl check` skips those files too |
+| Any other `includes` | Warns; nothing is excluded |
+| `overrides` | Warns; only root settings are imported |
+| `vcs` | ryl always honours `.gitignore`; warns unless `enabled` and `useIgnoreFile` are both `true`, since Biome then formats ignored files |
+| `linter` and other languages' sections | One warning naming the sections left out |
+
+A negated path with a leading `/` or `./`, a trailing `/`, or characters other than
+letters, digits, `_`, `-`, `.`, `/` and `*` is not imported, because Biome and
+gitignore read it differently.
+
+## Configuration files
+
+`biome.json`, `biome.jsonc`, `.biome.json` and `.biome.jsonc` are read in that order;
+only `.jsonc` files may hold comments and trailing commas.
+
+Local `extends` files are merged in order: a later entry overrides an earlier one, and
+the extending file overrides both. `"extends": "//"` and packages skip the source with
+a hint to flatten it. A nested configuration with `"root": false` and no `extends` is
+imported alone, as Biome applies it, with a warning.
+
+## Deliberate differences
+
+### Flow sequences
+
+`bracketSpacing: true` also pads flow sequences in Biome (`[ 1, 2 ]`). ryl writes
+`[1, 2]`.
+
+With `sequence-expand = "auto"`, a comment after a wrapped flow sequence stays on the
+`[` line, where Biome moves it after the `]`. A wrapped sequence in a sequence entry
+(`- [`) indents its entries two columns past the dash, where Biome indents them four.
+
+### Block scalars in sequences
+
+ryl indents a block scalar under `- |` four columns past the dash. Biome uses two.
+
+### Explicit keys
+
+Biome rewrites `? key` followed by `: value` as `key: value`. ryl keeps the explicit
+form.
+
+### Suppression comments
+
+`# biome-ignore format: <reason>` and `# biome-ignore-all format: <reason>` are not
+converted. Replace them with [`# ryl format-ignore`](https://ryl-docs.pages.dev/directives/) by hand.
+
+### Invalid YAML
+
+Biome refuses a file with a syntax error. `ryl format` repairs input whose intent is
+clear, such as a flow collection closed at a shallower indent.
+
+---
+
 Source: https://ryl-docs.pages.dev/rules/
 
 # ryl Rules Reference
@@ -2208,7 +2328,7 @@ conflict with it.
 | [`key-ordering`](https://ryl-docs.pages.dev/rules/key-ordering/) | Alphabetical or configured ordering of mapping keys. | :wrench: |
 | [`merge-keys`](https://ryl-docs.pages.dev/rules/merge-keys/) | The `<<` merge key (a YAML 1.1 feature removed in 1.2). |  |
 | [`tags`](https://ryl-docs.pages.dev/rules/tags/) | Unsafe and non-portable YAML tags. |  |
-| [`schema`](https://ryl-docs.pages.dev/rules/schema/) | Validate against user-supplied local JSON Schemas. |  |
+| [`schema`](https://ryl-docs.pages.dev/rules/schema/) | Validate against user-supplied JSON Schemas, written in JSON or YAML. |  |
 | [`yaml-directive`](https://ryl-docs.pages.dev/rules/yaml-directive/) | A `%YAML` version directive on every document. | :wrench: |
 
 ## Comments
@@ -2386,8 +2506,9 @@ require no schema projection. Markdown regions use the host file's association.
 
 ## What this rule does
 
-Validates YAML documents against user-supplied JSON Schemas. Schemas are supplied by the
-project; ryl supplies no application-specific schema catalog. No fix is available.
+Validates YAML documents against user-supplied JSON Schemas, written in JSON or YAML.
+Schemas are supplied by the project; ryl supplies no application-specific schema
+catalog. No fix is available.
 
 ## Configuration
 
@@ -2416,6 +2537,33 @@ files = [".github/workflows/*.yml", ".github/workflows/*.yaml"]
 `--stdin-filename` supplies the matching path for stdin. Anonymous stdin matches
 only associations with empty `files`. Markdown regions match the host filename.
 Normal rule directives, per-file ignores and per-line ignores apply.
+
+## Schemas written in YAML
+
+A local schema whose filename ends in `.yaml` or `.yml` is read as YAML; any other name
+is read as JSON. JSON Schema keywords and semantics are the same in either encoding, and
+`$ref` can cross between local YAML and JSON files.
+
+```yaml
+# schemas/app.yaml
+type: object
+properties:
+  name: &text {type: string}
+  owner: *text
+  replicas:
+    type: integer
+required: [name, replicas]
+```
+
+- Associate a YAML schema through `path`, a `$ref` or an
+  [in-file directive](#in-file-directives), exactly like a JSON one.
+- The file must hold exactly one YAML document.
+- Values convert under the [rules below](#yaml-values-and-locations), so quote
+  numeric property names: `"1":`, not `1:`.
+- Syntax and conversion errors are config errors (exit 2) giving the schema's line and
+  column.
+- An association without `files` matches every YAML file, including the schema itself.
+- Remote schemas must be JSON, whatever the URL's extension.
 
 ## In-file directives
 
@@ -2478,7 +2626,9 @@ URIs must percent-encode characters outside the URI path syntax.
 
 Schema contents and local references contribute to the lint cache key. Schemas and
 references share a 16 MiB byte limit and a 1,024-resource limit per config, bounding
-what a large or hostile schema can cost. The limits are fixed.
+what a large or hostile schema can cost. The limits are fixed. A YAML schema counts
+its size as JSON with aliases expanded when that exceeds the file size, and each YAML
+file must also fit the projection limits below.
 Distinct URI aliases count separately toward both limits. Regex matching
 uses a 100,000-step backtracking limit and 1 MiB compiled-pattern and DFA-cache limits. The draft
 comes from `$schema`, defaulting to 2020-12.
@@ -2602,9 +2752,8 @@ only the spans that are off-style rather than reprinting the document, so the fi
 on an existing project produces a small diff, and every later run on formatted files
 changes nothing.
 
-Biome formats YAML since 2.6.2. `ryl --migrate-configs` does not import Biome settings;
-start from the [Prettier profile](https://ryl-docs.pages.dev/getting-started/migrating-from-prettier/#manual-configuration),
-whose layout Biome 2.6.11 follows closely.
+Biome formats YAML since 2.6.2, and Biome 2.6.11 follows Prettier's layout closely;
+[`--migrate-from biome`](https://ryl-docs.pages.dev/getting-started/migrating-from-biome/) imports its settings.
 
 ## `ryl format`
 
@@ -2612,10 +2761,11 @@ whose layout Biome 2.6.11 follows closely.
 # Format every YAML file under the current directory, in place
 ryl format .
 
-# Write nothing; exit 1 if any file would change, showing the change
+# Write nothing and show each change; exit 1 if any file would change or cannot be
+# formatted
 ryl format --check .
 
-# Write nothing; print a unified diff of the changes
+# Write nothing; print a unified diff of the changes, with the same exit code
 ryl format --diff path/to/file.yaml
 
 # Read stdin, write the formatted text to stdout
@@ -2631,7 +2781,8 @@ its first change, as ruff does. The `standard` and `colored` formats show the di
 the finding. It uses the same reporters as `ryl check`, so it honours `--output-format`
 and [`[output]`](output-formats.md) and picks the GitHub format in GitHub Actions.
 `--check` and `--diff` end with a summary on stderr, such as
-`1 file would be reformatted, 2 files already formatted`.
+`1 file would be reformatted, 2 files already formatted`. A file held back only by a
+[refusal](#exit-codes) is counted as `could not be formatted`.
 
 Already formatted files are skipped on later runs through the
 [content-hash cache](https://ryl-docs.pages.dev/getting-started/quickstart/#caching). `--check` can also
@@ -2660,7 +2811,12 @@ Input rejected by strict YAML parsing is left alone and reported on stderr as
 `skipped by ryl format`, with one exception: spec-invalid indentation, or a flow `?` key
 with no space before the next indicator (`[?,]`), accepted by the parser's relaxed mode
 can be repaired when the repaired text parses strictly and preserves the relaxed input's
-values, tags, anchors and structure. `[?,]` becomes `[? ]`. Repairs print
+values, tags, anchors and structure. `[?,]` becomes `[? ]`, and a quoted scalar's
+continuation line moves deeper than its collection, without any tab before it. The quoted
+repair is refused where an under-indented line starts like a mapping key, a sequence entry,
+a comment or, at column zero, a document marker (`b: two`, `Note: see below`, `- two`,
+`# two`, `---`), since a closing quote may be missing.
+Repairs print
 `input was YAML the spec rejects; repaired it`; `--check` exits 1.
 An unsafe or disabled repair leaves the entire file unchanged with a syntax skip.
 
@@ -2791,8 +2947,10 @@ When adding a document end marker, it removes only indentation spaces from a fin
 blank block-scalar line. A root explicit-indent scalar keeps value-bearing spaces;
 the marker is left unfixed if appending it would change the reference value.
 
-A document that a tab indents, or that re-indenting would parse differently, is left as
-it is and named on stderr.
+A document whose re-indenting would move a line a tab indents, or would parse
+differently, is left as it is and named on stderr; `--check` and `--diff` then
+[exit `1`](#exit-codes). When a tab is the cause, one notice sits at the tab and names
+it. A tab in a document that needs no re-indenting is not refused.
 
 ### Removing an optional document marker
 
@@ -3444,12 +3602,19 @@ relying on the check that ran before formatting.
 
 | Code | `ryl format` | `ryl format --check` / `--diff` |
 | :--- | :--- | :--- |
-| `0` | Files formatted, or nothing to do | No file would change; a symlinked input is refused on stderr but still exits `0` |
-| `1` | Not used | At least one file would change, a mixed-newline Markdown region needs formatting, or a ragged Markdown region retains layout findings |
+| `0` | Files formatted, or nothing to do, even when a refusal is named | No file would change and nothing is refused; a symlinked input, or a Markdown file with a bare carriage return, is skipped on stderr but still exits `0` |
+| `1` | Not used | At least one file would change, a refusal leaves a document or Markdown region unformatted, or a ragged Markdown region retains layout findings |
 | `2` | A usage or config error, an unreadable or unwritable file, a file no `[files]` glob matches, or a [Jinja template](#jinja-templates) | A usage or config error, an unreadable file, a file no `[files]` glob matches, or a Jinja template |
 
 A failed write names the file on stderr; formatting continues with the remaining files.
 A file skipped for a syntax error does not change the exit code.
+
+A refusal is each `not fixed` notice `ryl format` prints, and each Markdown region left
+alone for mixed line endings or a fence boundary. `--check` and `--diff` report a
+refusal once, as its rule's finding, and count a file with nothing else pending as
+`could not be formatted`. Rewrite the construct the finding names, or accept it with
+[`# ryl format-ignore`](https://ryl-docs.pages.dev/directives/#formatter-only-suppression) or a `disable`
+comment for the rule.
 
 ---
 
@@ -4994,7 +5159,8 @@ fails on a missing file.
 ### `ryl format --check`
 
 `ryl format --check` reports each file it would change, as one `unformatted` finding at
-its first change, through the same formats.
+its first change, through the same formats. Each
+[refusal](https://ryl-docs.pages.dev/formatter/#exit-codes) is reported as its rule's finding.
 An empty or wholly excluded run still writes an empty configured report, including
 when `--stdin-filename` is excluded.
 `ryl format --output-format` takes one format, written to its default stream, and
@@ -5950,7 +6116,7 @@ flowchart LR
 | Decision | Why | Source |
 | --- | --- | --- |
 | **`ryl check` names linting.** Bare `ryl <paths>` still lints with a deprecation warning, giving existing callers time to migrate. | An additive `check` command gave callers time to migrate before the formatter split changed the bare command. | [Command](https://github.com/owenlamont/ryl/pull/370), [warning](https://github.com/owenlamont/ryl/pull/461) |
-| **`ryl format` writes by default.** `--check` and `--diff` inspect without writing and exit 1 when formatting is pending; stdin formatting writes to stdout. | Writing by default follows formatter command convention; inspection modes let CI detect pending changes safely. | [Decision](https://github.com/owenlamont/ryl/pull/519) |
+| **`ryl format` writes by default.** `--check` and `--diff` inspect without writing and exit 1 when formatting is pending or refused; stdin formatting writes to stdout. | Writing by default follows formatter command convention; inspection modes let CI detect pending changes safely, and a refused document is one CI would otherwise pass unformatted. | [Decision](https://github.com/owenlamont/ryl/pull/519), [refusals](https://github.com/owenlamont/ryl/issues/993) |
 | **`check --diff` is a patch preview.** It leaves files alone, prints an applicable unified diff where possible, and exits 1 when a safe fix would change input. | Ruff-style patch previews support CI review and runners that apply a diff themselves. | [Decision](https://github.com/owenlamont/ryl/pull/282) |
 | **`-` reads stdin with an optional filename.** `--stdin-filename` supplies the diagnostic label, config discovery context, and path-filter context. | Editors and pipelines need to lint unsaved YAML; a filename restores file-based config and filtering context. | [Decision](https://github.com/owenlamont/ryl/issues/209) |
 | **Markdown fixes splice back into the host.** Each embedded YAML region is fixed separately, retaining surrounding Markdown and rejecting boundary-breaking replacements. | Splicing isolated regions preserves the Markdown host and prevents file-shape fixes from escaping a fragment. | [Decision](https://github.com/owenlamont/ryl/pull/241) |
@@ -7444,8 +7610,11 @@ to width 2 (see [Configuration](https://ryl-docs.pages.dev/formatter/#configurat
 with block sequences indented past their key unless `[format] indent-sequences = false`.
 Block scalar bodies, continuation lines and comments move with the line they belong to,
 and lines inside a flow collection go where this rule expects them. A document is left
-as it is, and reported, when a tab indents it or when re-indenting it would change what
-it parses to; an inline `disable` for this rule leaves it unreported.
+as it is, and reported, when re-indenting it would move a line a tab indents or would
+change what it parses to. `ryl format --check` and `--diff` then
+[exit `1`](https://ryl-docs.pages.dev/formatter/#exit-codes). When a tab is the cause, one
+report sits at the tab and names it. A tab in a document that needs no re-indenting
+is not reported, and an inline `disable` for this rule leaves a refusal unreported.
 
 ## Related rules
 

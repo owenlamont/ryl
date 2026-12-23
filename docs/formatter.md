@@ -5,9 +5,8 @@ only the spans that are off-style rather than reprinting the document, so the fi
 on an existing project produces a small diff, and every later run on formatted files
 changes nothing.
 
-Biome formats YAML since 2.6.2. `ryl --migrate-configs` does not import Biome settings;
-start from the [Prettier profile](getting-started/migrating-from-prettier.md#manual-configuration),
-whose layout Biome 2.6.11 follows closely.
+Biome formats YAML since 2.6.2, and Biome 2.6.11 follows Prettier's layout closely;
+[`--migrate-from biome`](getting-started/migrating-from-biome.md) imports its settings.
 
 ## `ryl format`
 
@@ -15,10 +14,11 @@ whose layout Biome 2.6.11 follows closely.
 # Format every YAML file under the current directory, in place
 ryl format .
 
-# Write nothing; exit 1 if any file would change, showing the change
+# Write nothing and show each change; exit 1 if any file would change or cannot be
+# formatted
 ryl format --check .
 
-# Write nothing; print a unified diff of the changes
+# Write nothing; print a unified diff of the changes, with the same exit code
 ryl format --diff path/to/file.yaml
 
 # Read stdin, write the formatted text to stdout
@@ -34,7 +34,8 @@ its first change, as ruff does. The `standard` and `colored` formats show the di
 the finding. It uses the same reporters as `ryl check`, so it honours `--output-format`
 and [`[output]`](output-formats.md) and picks the GitHub format in GitHub Actions.
 `--check` and `--diff` end with a summary on stderr, such as
-`1 file would be reformatted, 2 files already formatted`.
+`1 file would be reformatted, 2 files already formatted`. A file held back only by a
+[refusal](#exit-codes) is counted as `could not be formatted`.
 
 Already formatted files are skipped on later runs through the
 [content-hash cache](getting-started/quickstart.md#caching). `--check` can also
@@ -63,7 +64,12 @@ Input rejected by strict YAML parsing is left alone and reported on stderr as
 `skipped by ryl format`, with one exception: spec-invalid indentation, or a flow `?` key
 with no space before the next indicator (`[?,]`), accepted by the parser's relaxed mode
 can be repaired when the repaired text parses strictly and preserves the relaxed input's
-values, tags, anchors and structure. `[?,]` becomes `[? ]`. Repairs print
+values, tags, anchors and structure. `[?,]` becomes `[? ]`, and a quoted scalar's
+continuation line moves deeper than its collection, without any tab before it. The quoted
+repair is refused where an under-indented line starts like a mapping key, a sequence entry,
+a comment or, at column zero, a document marker (`b: two`, `Note: see below`, `- two`,
+`# two`, `---`), since a closing quote may be missing.
+Repairs print
 `input was YAML the spec rejects; repaired it`; `--check` exits 1.
 An unsafe or disabled repair leaves the entire file unchanged with a syntax skip.
 
@@ -194,8 +200,10 @@ When adding a document end marker, it removes only indentation spaces from a fin
 blank block-scalar line. A root explicit-indent scalar keeps value-bearing spaces;
 the marker is left unfixed if appending it would change the reference value.
 
-A document that a tab indents, or that re-indenting would parse differently, is left as
-it is and named on stderr.
+A document whose re-indenting would move a line a tab indents, or would parse
+differently, is left as it is and named on stderr; `--check` and `--diff` then
+[exit `1`](#exit-codes). When a tab is the cause, one notice sits at the tab and names
+it. A tab in a document that needs no re-indenting is not refused.
 
 ### Removing an optional document marker
 
@@ -847,9 +855,16 @@ relying on the check that ran before formatting.
 
 | Code | `ryl format` | `ryl format --check` / `--diff` |
 | :--- | :--- | :--- |
-| `0` | Files formatted, or nothing to do | No file would change; a symlinked input is refused on stderr but still exits `0` |
-| `1` | Not used | At least one file would change, a mixed-newline Markdown region needs formatting, or a ragged Markdown region retains layout findings |
+| `0` | Files formatted, or nothing to do, even when a refusal is named | No file would change and nothing is refused; a symlinked input, or a Markdown file with a bare carriage return, is skipped on stderr but still exits `0` |
+| `1` | Not used | At least one file would change, a refusal leaves a document or Markdown region unformatted, or a ragged Markdown region retains layout findings |
 | `2` | A usage or config error, an unreadable or unwritable file, a file no `[files]` glob matches, or a [Jinja template](#jinja-templates) | A usage or config error, an unreadable file, a file no `[files]` glob matches, or a Jinja template |
 
 A failed write names the file on stderr; formatting continues with the remaining files.
 A file skipped for a syntax error does not change the exit code.
+
+A refusal is each `not fixed` notice `ryl format` prints, and each Markdown region left
+alone for mixed line endings or a fence boundary. `--check` and `--diff` report a
+refusal once, as its rule's finding, and count a file with nothing else pending as
+`could not be formatted`. Rewrite the construct the finding names, or accept it with
+[`# ryl format-ignore`](directives.md#formatter-only-suppression) or a `disable`
+comment for the rule.

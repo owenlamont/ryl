@@ -23,6 +23,7 @@ nav = [
     { "Migrating from yamlfix" = "getting-started/migrating-from-yamlfix.md" },
     { "Migrating from google/yamlfmt" = "getting-started/migrating-from-yamlfmt.md" },
     { "Migrating from Prettier" = "getting-started/migrating-from-prettier.md" },
+    { "Migrating from Biome" = "getting-started/migrating-from-biome.md" },
   ]},
   { "Rules" = "rules.md" },
   { "JSON Schema validation" = "rules/schema.md" },

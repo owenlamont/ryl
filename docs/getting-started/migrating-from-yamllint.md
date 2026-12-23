@@ -66,7 +66,7 @@ ryl --migrate-configs --migrate-write --migrate-delete-old
 ryl --migrate-configs --migrate-write --migrate-rename-old .bak
 ```
 
-The bare command also imports Prettier, yamlfmt, dprint or yamlfix settings found
+The bare command also imports Prettier, yamlfmt, dprint, Biome or yamlfix settings found
 beside yamllint. Use `--migrate-from yamllint` to select only the linter;
 see [formatter imports](migrating-from-formatters.md).
 
@@ -109,7 +109,7 @@ Useful flags:
 | `--migrate-configs` | Import project linter/formatter configs, move deprecated keys in ryl TOML configs to `[lint]` and `exclude`, and move TOML `yaml-files` to `[files].yaml` |
 | `--migrate-directives` | Preview opt-in source comment conversion; `--migrate-write` applies edits |
 | `--migrate-user-config` | Migrate the user-global yamllint config, and move deprecated keys in the ryl user-global TOML config to `[lint]` and `exclude` |
-| `--migrate-from <TOOL>` | Select `yamllint`, `prettier`, `yamlfmt`, `dprint`, or `yamlfix` for project imports or source comment conversion |
+| `--migrate-from <TOOL>` | Select `yamllint`, `prettier`, `yamlfmt`, `dprint`, `biome`, or `yamlfix` for project imports or source comment conversion |
 | `--migrate-root <PATH>` | Project search root (defaults to `.`), a config file, or an application file for comment conversion |
 | `--migrate-stdout` | Print generated TOML to stdout; also writes when combined with `--migrate-write` |
 | `--migrate-write` | Write files (otherwise preview only) |

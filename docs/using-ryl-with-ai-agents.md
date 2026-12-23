@@ -53,7 +53,7 @@ grants. `--offline` uses cached schemas only. In-file schema headers require
 ## Migrating existing tooling
 
 Use `ryl --migrate-configs` to preview yamllint or static formatter imports.
-`--migrate-from` selects Prettier, yamlfmt, dprint pretty_yaml or yamlfix;
+`--migrate-from` selects Prettier, yamlfmt, dprint pretty_yaml, Biome or yamlfix;
 `--migrate-directives` opts into suppression-comment conversion independently.
 Add `--migrate-write` after inspecting the preview and warnings. See
 [formatter migration](getting-started/migrating-from-formatters.md) for supported
