@@ -179,7 +179,7 @@ impl Config {
                 let pattern = item
                     .as_str()
                     .expect("quoted-strings extra-required entries should be strings");
-                let regex = Regex::new(pattern)
+                let regex = crate::user_regex::compile(pattern)
                     .expect("quoted-strings extra-required should contain valid regex");
                 extra_required.push(regex);
             }
@@ -193,7 +193,7 @@ impl Config {
                 let pattern = item
                     .as_str()
                     .expect("quoted-strings extra-allowed entries should be strings");
-                let regex = Regex::new(pattern)
+                let regex = crate::user_regex::compile(pattern)
                     .expect("quoted-strings extra-allowed should contain valid regex");
                 extra_allowed.push(regex);
             }
@@ -225,8 +225,10 @@ impl Config {
                 .into_iter()
                 .flatten()
                 .map(|item| {
-                    Regex::new(item.as_str().expect("validated regex string"))
-                        .expect("validated extra-required-flow regex")
+                    crate::user_regex::compile(
+                        item.as_str().expect("validated regex string"),
+                    )
+                    .expect("validated extra-required-flow regex")
                 })
                 .collect(),
             extra_allowed,
