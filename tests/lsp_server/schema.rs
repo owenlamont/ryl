@@ -625,6 +625,7 @@ impl Env for Environment {
             clock: Arc::new(Time),
             budget: Arc::default(),
             filesystem: Arc::new(net::cache_io::SystemFileSystem),
+            lock_wait: Duration::from_millis(250),
         })
     }
     fn current_dir(&self) -> std::path::PathBuf {
@@ -1609,6 +1610,27 @@ fn local_schema_watchers_reload_roots_references_missing_files_and_deletions() {
         assert_eq!(h.calls(), 0);
         client.shutdown();
     }
+}
+
+#[test]
+fn local_yaml_schema_edits_reload_open_documents() {
+    let h = Harness::new("", false);
+    std::fs::write(h.dir.path().join(".ryl.toml"), local_config("schema.yaml"))
+        .unwrap();
+    let mut client = h.client_options(Limits::default(), watching(), Value::Null);
+    h.open(&client);
+    await_error(&client, "schema.yaml");
+    std::fs::write(h.dir.path().join("schema.yaml"), "$ref: child.yml\n").unwrap();
+    std::fs::write(h.dir.path().join("child.yml"), "type: string\n").unwrap();
+    changed_schema(&client, h.dir.path(), "schema.yaml", 1);
+    assert!(client.diagnostics().is_empty());
+    std::fs::write(h.dir.path().join("child.yml"), "type: integer\n").unwrap();
+    changed_schema(&client, h.dir.path(), "child.yml", 2);
+    assert_eq!(await_schema(&client).len(), 1);
+    std::fs::write(h.dir.path().join("child.yml"), "type: [\n").unwrap();
+    changed_schema(&client, h.dir.path(), "child.yml", 2);
+    await_error(&client, "child.yml:1:7");
+    client.shutdown();
 }
 
 #[test]

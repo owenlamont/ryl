@@ -276,9 +276,15 @@ fn decode(code: u32) -> Kind<'static> {
     }
 }
 
+/// How ryl reads the documents it checks, accepting what a repair can indent.
+pub(crate) fn document_options() -> ryl_yaml_parser::Options {
+    ryl_yaml_parser::options! { accept_misindented_quotes: true }
+}
+
 pub(super) fn scan(text: &str) -> Tokens {
     let mut tokens = Tokens::default();
-    for token in Scanner::new(StrInput::new(text)).map_while(Result::ok) {
+    let scanner = Scanner::with_options(StrInput::new(text), document_options());
+    for token in scanner.map_while(Result::ok) {
         tokens.push(&token.span(), token.token_type().kind());
     }
     tokens

@@ -291,6 +291,8 @@ mapped to output lines, as epoch-bound evidence, with whether a block scalar hea
 could make the output ambiguous and whether a flow collection stays where `block` is
 configured (`collection_style::Plan::settles`); only then do notices parse the output.
 A preview skips notices outright when that evidence is quiet (`FormatCache::quiet`).
+A tab in a document where no line moves and no dash is reshaped is the quiet
+`indentation::Cause::Unmoved`.
 Markdown notices come from each region's own rewrite in `fix_markdown_cached`.
 BOM inputs keep a
 normalizer whose marker columns distinguish prefix BOMs from scalar content.
@@ -321,8 +323,10 @@ parses its result once, strictly, to compare representations.
   enabled formatting rule that rejects the output is a stderr warning, deduplicated by
   text across configs, silenced by `--no-warnings`, never printed by `ryl check`.
 - `format::unfixed` reports retained indentation, dash-layout, spacing and other
-  formatter refusals. Every mode prints them as
-  `<path>:L:C <rule> not fixed: …` skip notices; they never change the exit code.
+  formatter refusals. A write prints them as `<path>:L:C <rule> not fixed: …` skip
+  notices and exits 0. A preview reports each once, as its rule's finding
+  (`fix::diff_outcome`), counts a file they alone hold back as
+  `could not be formatted` (`DiffStats::refused_files`) and exits 1.
 - File and stdin output preserve the detected encoding and BOM. Encoded input still
   runs through the formatter for `--check`/`--diff`: decoded-text changes determine
   exit `1` and diagnostics, even when no applicable text patch can be emitted.

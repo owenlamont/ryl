@@ -146,7 +146,7 @@ fn file_globs(item: &Value) -> Vec<&str> {
     }
 }
 
-fn yaml_glob(pattern: &str) -> Option<bool> {
+pub(super) fn yaml_glob(pattern: &str) -> Option<bool> {
     let (prefix, extensions) = pattern.rsplit_once('.')?;
     if prefix.contains(['!', '\\', '{', '}', '(', ')'])
         || globset::Glob::new(pattern).is_err()

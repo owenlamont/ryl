@@ -96,9 +96,20 @@ pub fn scan_with_options(input: &str, options: Options) {
 /// first error the relaxed run records, else at the relaxed error, and emits the same trace
 /// when it succeeds.
 pub fn check_strict_indentation_prediction(input: &str) {
+    for accept_misindented_quotes in [false, true] {
+        check_strict_prediction_from(
+            input,
+            &ryl_yaml_parser::options! {
+                accept_misindented_quotes: accept_misindented_quotes,
+            },
+        );
+    }
+}
+
+fn check_strict_prediction_from(input: &str, relaxed: &ryl_yaml_parser::Options) {
     let strict = ryl_yaml_parser::options! { strict_indentation: true };
     let strict_parse = trace(Parser::new_from_str_with_options(input, strict.clone()));
-    let mut parser = Parser::new_from_str(input);
+    let mut parser = Parser::new_from_str_with_options(input, relaxed.clone());
     let relaxed_parse = trace(&mut parser);
     assert_eq!(
         strict_parse.error,
@@ -116,7 +127,7 @@ pub fn check_strict_indentation_prediction(input: &str) {
     }
 
     let strict_scan = trace(Scanner::with_options(StrInput::new(input), strict));
-    let mut scanner = Scanner::new(StrInput::new(input));
+    let mut scanner = Scanner::with_options(StrInput::new(input), relaxed.clone());
     let relaxed_scan = trace(&mut scanner);
     assert_eq!(
         strict_scan.error,

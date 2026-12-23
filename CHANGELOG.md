@@ -7,6 +7,17 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Added
 
+- The `schema` rule reads local JSON Schemas written in YAML (`.yaml` or `.yml`),
+  including `$ref` between YAML and JSON files. Remote schemas must still be JSON.
+  ([#997](https://github.com/owenlamont/ryl/pull/997))
+- `ryl format` and `ryl check --fix` repair a quoted scalar whose continuation line or
+  closing quote is under-indented or indented with a tab, keeping its value. `ryl check`
+  still reports the syntax error, and now names the repair. The repair is refused where
+  such a line could be a mapping key, a sequence entry, a comment or a document marker.
+  ([#988](https://github.com/owenlamont/ryl/issues/988))
+- `ryl --migrate-configs --migrate-from biome` imports Biome's YAML formatter settings
+  from `biome.json` or `biome.jsonc`, following local `extends` and applying `overrides`
+  that cover every YAML file, and warns about each setting it cannot carry over.
 - Each release attaches `install.sh` and `install.ps1`, which download, verify and
   install the standalone binary for your platform.
   ([#983](https://github.com/owenlamont/ryl/issues/983))
@@ -16,15 +27,39 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl --migrate-configs --migrate-from prettier` leaves `[format] property-order` at
   `"preserve"` instead of writing `"tag-first"`: Prettier 3.10 keeps the source order
   of a node's anchor and tag. A config imported earlier changes only when re-imported.
+- A local `.yaml` or `.yml` schema containing JSON is now read as YAML, which refuses
+  duplicate keys, keys over 1,024 characters (quotes included) and integers beyond 64 bits.
+  ([#997](https://github.com/owenlamont/ryl/pull/997))
+- `ryl format` no longer slows quadratically on a file with many `-` lines whose
+  trailing comment keeps their mapping beside the dash under `dash-on-own-line`
+  (20,000 such lines with `fold-long-lines`: about a quarter of the work).
+- Saving an approved schema origin from the language server waits up to 1 second for
+  another ryl process that is writing the allowlist, instead of failing after 250 ms.
+  If the lock is held that long, server exit and schema loads wait the same time.
 
 ### Fixed
 
+- Regular expressions in config accept a literal `{` and an open lower bound (`{,3}`), as
+  yamllint does. `extra-allowed: ["{|}"]` stopped `ryl check` and config migration.
 - `[? : value]`, a flow-sequence entry with an empty explicit key, is no longer reported
   as a syntax error.
 - A key or sequence entry followed by 97 to 1,024 consecutive comment lines is no longer
   reported as a syntax error.
 - A top-level block scalar whose first line starts with a tab is no longer reported as a
   syntax error.
+- `ryl format --check` and `--diff` exit `1` when a refusal leaves a document or
+  Markdown region unformatted: what `ryl format` prints as a `not fixed` notice, or a
+  Markdown fence-boundary refusal. Both modes report the refusal once, as its rule's
+  finding in place of the stderr notice, and the summary counts such a file as
+  `could not be formatted`. An `indentation` refusal caused by a tab sits at the tab
+  and names it. CI that passed with such a notice
+  now fails; rewrite the construct, or accept it with `# ryl format-ignore`. Plain
+  `ryl format` still exits `0`. ([#993](https://github.com/owenlamont/ryl/issues/993))
+- `ryl format` and `ryl check --fix` no longer refuse a document for a tab when nothing
+  in the document needs re-indenting, so a tab in a block scalar of an already formatted
+  file draws no notice. ([#993](https://github.com/owenlamont/ryl/issues/993))
+- A `disable` comment for `hyphens` silences the refusal for a mapping a comment keeps
+  beside its `-`. ([#993](https://github.com/owenlamont/ryl/issues/993))
 
 ## v0.30.1
 

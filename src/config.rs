@@ -474,7 +474,7 @@ impl PerLineIgnoreMatcher {
                 .expect("per-line-ignores `path` compiles after config validation")
         });
         let regex = entry.regex.as_deref().map(|pattern| {
-            Regex::new(pattern)
+            crate::user_regex::compile(pattern)
                 .expect("per-line-ignores `regex` compiles after config validation")
         });
         Self {

@@ -442,3 +442,42 @@ fn fix_guards_truthy_on_suppressed_lines() {
         "a: true\ncafé: True  # keep\n"
     );
 }
+
+#[test]
+fn every_regex_option_accepts_a_literal_brace() {
+    let dir = tempdir().unwrap();
+    fs::write(
+        dir.path().join(".ryl.toml"),
+        r"line-length = 80
+[lint.rules.quoted-strings]
+required = false
+extra-required = ['{|}']
+extra-required-flow = ['{|}']
+[lint.rules.key-ordering]
+ignored-keys = ['{|}']
+[[lint.per-line-ignores]]
+regex = 'skip{'
+rules = ['key-ordering']
+[format]
+prose-wrap = 'always'
+[[format.prose]]
+files = ['*']
+path = '$.expression'
+break-before = ['&&']
+protected-patterns = ['{|}']
+",
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("a.yaml"),
+        "b: 1\na{: 1\na: 1  # skip{\nexpression: x\n",
+    )
+    .unwrap();
+    for command in [&["check"][..], &["format", "--check"]] {
+        let (code, stdout, stderr) = run(ryl(dir.path())
+            .current_dir(dir.path())
+            .args(command)
+            .arg("a.yaml"));
+        assert_eq!(code, 0, "{command:?}: {stdout}{stderr}");
+    }
+}

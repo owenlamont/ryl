@@ -292,6 +292,44 @@ fn strict_rejects_under_indented_closing_quotes_after_folded_line_breaks() {
 }
 
 #[test]
+fn misindented_quotes_are_accepted_only_on_request() {
+    for (yaml, reference, kind) in [
+        (
+            "a: \"b\nc\"\n",
+            "a: \"b\n c\"\n",
+            ErrorKind::InvalidQuotedScalarIndent,
+        ),
+        (
+            "a:\n  - 'b\n  c'\n",
+            "a:\n  - 'b\n   c'\n",
+            ErrorKind::InvalidQuotedScalarIndent,
+        ),
+        ("a: 'b\n\tc'\n", "a: 'b\n c'\n", ErrorKind::TabInIndentation),
+        (
+            "a: [\"b\n\tc\"]\n",
+            "a: [\"b\n c\"]\n",
+            ErrorKind::TabInIndentation,
+        ),
+    ] {
+        let default = events_with_inputs(yaml, false);
+        let strict = events_with_inputs(yaml, true);
+        assert_eq!(default, strict, "{yaml:?}");
+
+        let mut parser = Parser::new_from_str_with_options(
+            yaml,
+            ryl_yaml_parser::options! { accept_misindented_quotes: true },
+        );
+        let accepted: Vec<_> = parser.by_ref().map(|item| item.unwrap().0).collect();
+        let error = parser.strict_indentation_error();
+        assert_eq!(error, strict[0].as_ref().err(), "{yaml:?}");
+        assert_eq!(error.unwrap().kind(), &kind, "{yaml:?}");
+        let reference = Parser::new_from_str(reference);
+        let reference: Vec<_> = reference.map(|item| item.unwrap().0).collect();
+        assert_eq!(accepted, reference, "{yaml:?}");
+    }
+}
+
+#[test]
 fn strict_rejects_tabs_used_instead_of_flow_indentation() {
     // A preceding plain scalar removes the scanner's temporary indentation level.
     // Tabs still cannot replace the spaces required by the enclosing block.
