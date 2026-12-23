@@ -8,6 +8,12 @@
   scalar, as PyYAML and ruamel.yaml do; `Parser::strict_indentation_error` reports it.
   Strict parsing still rejects it.
 
+### Fixed
+
+- `Parser::set_anchor_offset(0)` no longer rejects valid empty anchored nodes; anchor IDs
+  start at one.
+- `Parser::load` and `Parser::try_load` emit nothing when called again after a scan error.
+
 ## 0.1.4
 
 ### Changed
