@@ -331,12 +331,26 @@ fn quoted_continuations_that_may_be_structure_are_refused() {
         ("nested key", "a:\n  b: 'one\n  c: two'\n"),
         ("later line", "a: \"one\ntwo\nb: three\nfour\"\n"),
         ("flow", "a: [\"one\nb: two\"]\n"),
+        ("key at end of file", "a: \"one\nb: two\""),
+        ("dash at end of file", "- \"one\n- two\""),
+        ("trailing spaces at end of file", "a: \"one\nb: two\"  "),
+        ("comment at end of file", "a: \"one\nb: two\" # note"),
+        ("nested key at end of file", "a:\n  - b: 'one\n    c: two'"),
     ] {
         for mode in [Rewrite::Fix, Rewrite::Format] {
             let (output, notice) = rewrite(input, SourceKind::Yaml, mode);
             assert_eq!(output, None, "{case}");
             assert!(notice.contains("syntax"), "{case}: {notice}");
         }
+    }
+}
+
+#[test]
+fn quoted_continuation_at_end_of_file_is_repaired() {
+    for mode in [Rewrite::Fix, Rewrite::Format] {
+        let (output, notice) = rewrite("a: \"one\ntwo\"", SourceKind::Yaml, mode);
+        assert_eq!(output.unwrap().trim_end(), "a: \"one\n two\"");
+        assert!(notice.contains("repaired it"), "{notice}");
     }
 }
 

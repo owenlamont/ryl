@@ -100,8 +100,8 @@ impl<'a> Initial<'a> {
     /// Whether `line` of the quoted `token` would open a block collection on its own.
     pub(super) fn opens_collection(self, token: &super::Token, line: usize) -> bool {
         use ryl_yaml_parser::{Scanner, StrInput, TokenType};
-        let end = self.starts[line + 1].min(token.end - 1);
-        let content = self.text[self.starts[line]..end].trim();
+        let content = self.text[self.starts[line]..token.end - 1].trim_start();
+        let content = content.split(['\n', '\r']).next().unwrap_or_default();
         Scanner::new(StrInput::new(content))
             .map_while(Result::ok)
             .any(|token| {

@@ -1106,8 +1106,11 @@ proptest! {
             ("a:\n  b: ", 2, "\n  z: 1\n"),
             ("- a: ", 2, " # keep\n"),
             ("a: &x [", 0, ", z]\n"),
+            ("a: ", 0, "\n"),
         ]),
+        final_newline in any::<bool>(),
     ) {
+        let after = if final_newline { after } else { after.trim_end() };
         let (quote, first) = if double { ('"', r#"\tq\""#) } else { ('\'', "it''s") };
         let last = lines.len() - 1;
         let structural = std::cell::Cell::new(false);
