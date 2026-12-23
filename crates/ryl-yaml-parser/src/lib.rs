@@ -65,7 +65,7 @@
 //! simple-key lookahead, directive retention, and flow- and block-collection nesting.
 //! Comment tokens and events are emitted by default; setting `Options::emit_comments` to `false`
 //! recognizes and validates comments without capturing their text or emitting them. The defaults
-//! allow 96 buffered comment events, 1024 characters of simple-key lookahead, 1024 bytes of
+//! allow 1024 buffered comment events, 1024 characters of simple-key lookahead, 1024 bytes of
 //! retained directive data, 16 reserved-directive parameters, 255 nested flow collections, and 255
 //! nested block collections. Existing constructors use these defaults.
 //! [`Parser::new_from_str_with_options`], [`Parser::new_from_iter_with_options`],

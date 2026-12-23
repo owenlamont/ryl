@@ -2508,7 +2508,9 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     {
         if let QueuedToken(
             mark,
-            QueuedTokenType::FlowEntry | QueuedTokenType::FlowSequenceEnd,
+            QueuedTokenType::Value
+            | QueuedTokenType::FlowEntry
+            | QueuedTokenType::FlowSequenceEnd,
         ) = *self.peeked()
         {
             self.state = State::FlowSequenceEntryMappingValue;
