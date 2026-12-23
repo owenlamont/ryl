@@ -82,8 +82,9 @@ Block scalar bodies, continuation lines and comments move with the line they bel
 and lines inside a flow collection go where this rule expects them. A document is left
 as it is, and reported, when re-indenting it would move a line a tab indents or would
 change what it parses to. `ryl format --check` and `--diff` then
-[exit `1`](../formatter.md#exit-codes). A tab in a document that needs no re-indenting
-is not reported, and an inline `disable` for this rule leaves a refusal unreported.
+[exit `1`](../formatter.md#exit-codes). The report sits on the line that stops the
+re-indent, at the tab when a tab is the cause. A tab in a document that needs no
+re-indenting is not reported, and an inline `disable` for this rule leaves a refusal unreported.
 
 ## Related rules
 

@@ -30,19 +30,20 @@ pub struct Refusal {
     pub cause: Cause,
 }
 
-/// Why a document is left as it was; a document keeps the first cause found.
+/// Why a document is left as it was; a document keeps the first cause found, with the
+/// 1-based line that raised it where one line did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cause {
     /// An inline directive turns off `indentation`, or the rule owning a gap it would close.
     Disabled,
-    Tab,
+    Tab(usize),
     /// A tab indents a line of a document that no line moves in and no dash reshapes.
     Unmoved,
     /// The analyzer cannot place a token or satisfy scalar indentation safely.
-    Unfollowable,
+    Unfollowable(usize),
     Inconsistent,
     /// The re-indented document parses to different events.
-    Changed,
+    Changed(usize),
 }
 
 impl Cause {
@@ -50,6 +51,15 @@ impl Cause {
     #[must_use]
     pub const fn reported(self) -> bool {
         !matches!(self, Self::Disabled | Self::Unmoved)
+    }
+
+    pub(crate) fn placed(mut self, place: impl Fn(usize) -> usize) -> Self {
+        if let Self::Tab(line) | Self::Unfollowable(line) | Self::Changed(line) =
+            &mut self
+        {
+            *line = place(*line);
+        }
+        self
     }
 }
 

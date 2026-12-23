@@ -1350,7 +1350,27 @@ fn a_check_reports_the_document_a_comment_would_carry_into_a_block_scalar() {
     assert_eq!(code, 1, "{diagnostics}");
     assert!(
         diagnostics.contains(
-            ":1:1: [error] cannot re-indent this document safely (indentation)"
+            ":4:1: [error] cannot re-indent this document safely (indentation)"
+        ),
+        "{diagnostics}"
+    );
+}
+
+#[test]
+fn a_write_reports_that_comment_on_the_line_the_file_keeps() {
+    let (code, _, diagnostics, formatted) = common::cli::ryl_on(
+        Some("[format]\n"),
+        "k: 1\n...\n\n\n\n\na:\n -  b: |1\n   \n    # c\n",
+        &["format"],
+    );
+    assert_eq!(
+        (code, formatted.as_str()),
+        (0, "k: 1\n...\n\n\na:\n -  b: |1\n\n    # c\n"),
+        "{diagnostics}"
+    );
+    assert!(
+        diagnostics.contains(
+            "a.yaml:8:1 indentation not fixed: cannot re-indent this document safely"
         ),
         "{diagnostics}"
     );

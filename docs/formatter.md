@@ -15,10 +15,11 @@ whose layout Biome 2.6.11 follows closely.
 # Format every YAML file under the current directory, in place
 ryl format .
 
-# Write nothing; exit 1 if any file would change, showing the change
+# Write nothing and show each change; exit 1 if any file would change or cannot be
+# formatted
 ryl format --check .
 
-# Write nothing; print a unified diff of the changes
+# Write nothing; print a unified diff of the changes, with the same exit code
 ryl format --diff path/to/file.yaml
 
 # Read stdin, write the formatted text to stdout
@@ -197,7 +198,9 @@ the marker is left unfixed if appending it would change the reference value.
 
 A document whose re-indenting would move a line a tab indents, or would parse
 differently, is left as it is and named on stderr; `--check` and `--diff` then
-[exit `1`](#exit-codes). A tab in a document that needs no re-indenting is not refused.
+[exit `1`](#exit-codes). The notice sits on the line that stops the re-indent, at the
+tab when a tab is the cause. A tab in a document that needs no re-indenting is not
+refused.
 
 ### Removing an optional document marker
 

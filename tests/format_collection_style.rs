@@ -664,8 +664,8 @@ fn flow_conversion_handles_reindent_refusals() {
         "indent-width = 2\n[format]\nsequence-style = 'block'\nindent-sequences = false\n",
     );
     for (cause, suffix) in [
-        (Cause::Changed, "b: >\n   x\n  #\n"),
-        (Cause::Tab, "b:\n  c: d\n \t\n"),
+        (Cause::Changed(5), "b: >\n   x\n  #\n"),
+        (Cause::Tab(5), "b:\n  c: d\n \t\n"),
         (
             Cause::Disabled,
             "b: c  # yamllint disable-line rule:indentation\n",
@@ -677,7 +677,7 @@ fn flow_conversion_handles_reindent_refusals() {
         let formatted = format_str(&input, &cfg, Path::new("case.yaml"), &[]);
         assert_eq!(
             formatted.contains("a: [a]"),
-            cause != Cause::Tab,
+            !matches!(cause, Cause::Tab(_)),
             "{cause:?}: {formatted:?}"
         );
     }

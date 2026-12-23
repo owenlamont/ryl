@@ -23,9 +23,10 @@ summarize user-visible changes from the tagged commits and published release rec
   Markdown region unformatted: what `ryl format` prints as a `not fixed` notice, or a
   Markdown fence-boundary refusal. Both modes report the refusal once, as its rule's
   finding in place of the stderr notice, and the summary counts such a file as
-  `could not be formatted`. CI that passed with such a notice now fails; rewrite the
-  construct, or accept it with `# ryl format-ignore`. Plain `ryl format` still exits
-  `0`. ([#993](https://github.com/owenlamont/ryl/issues/993))
+  `could not be formatted`. An `indentation` refusal sits on the line that stops the
+  re-indent and names a tab when one is the cause. CI that passed with such a notice
+  now fails; rewrite the construct, or accept it with `# ryl format-ignore`. Plain
+  `ryl format` still exits `0`. ([#993](https://github.com/owenlamont/ryl/issues/993))
 - `ryl format` and `ryl check --fix` no longer refuse a document for a tab when nothing
   in the document needs re-indenting, so a tab in a block scalar of an already formatted
   file draws no notice. ([#993](https://github.com/owenlamont/ryl/issues/993))

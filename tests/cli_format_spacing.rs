@@ -15,6 +15,7 @@ const COMPACT: &str = "---\nseq:\n  -   a: 1\n      b: 2\n? k\n:   - x\n    - y\
 /// A tab indents the scalar's body and `c` is over-indented, so re-indenting is refused.
 const REFUSED: &str = "b: |\n  \tx\nc:\n    d: 1\n";
 const REINDENT: &str = "cannot re-indent this document safely";
+const TAB: &str = "cannot re-indent this document safely: a tab indents this line";
 
 #[test]
 fn format_and_lint_fixes_preserve_ytt_directives() {
@@ -88,7 +89,7 @@ fn refusal_checks_preserve_output_and_only_report_active_documents() {
         (
             &format!("a :  1\nlist:\n  -   x\n---\n{REFUSED}"),
             &format!("a: 1\nlist:\n  - x\n---\n{REFUSED}"),
-            "8:5 indentation not fixed: cannot re-indent this document safely\n",
+            "6:3 indentation not fixed: cannot re-indent this document safely: a tab indents this line\n",
         ),
         (
             "k:\n    a: 1\n---\nb: |\n  \tx\n",
@@ -148,11 +149,31 @@ fn a_check_reports_a_change_and_a_refusal_in_one_file() {
         stderr.contains("4:3") && stderr.contains("unformatted"),
         "{stderr}"
     );
-    assert!(
-        stderr.contains("9:5") && stderr.contains(REINDENT),
-        "{stderr}"
-    );
+    assert!(stderr.contains("7:3") && stderr.contains(TAB), "{stderr}");
     assert!(stderr.contains("1 file would be reformatted\n"), "{stderr}");
+}
+
+#[test]
+fn a_sibling_held_to_a_tab_documents_width_is_reported_line_by_line() {
+    let input = format!("{REFUSED}---\ne:\n  f: 1\ng:\n      h: 1\n");
+    let (code, stderr, _) = run_on(
+        &input,
+        &[
+            "format",
+            "--check",
+            "--no-cache",
+            "--output-format",
+            "parsable",
+        ],
+    );
+    assert_eq!(code, 1, "{stderr}");
+    for notice in [
+        format!(":2:3: [error] {TAB} (indentation)"),
+        format!(":7:3: [error] {REINDENT} (indentation)"),
+        format!(":9:7: [error] {REINDENT} (indentation)"),
+    ] {
+        assert!(stderr.contains(&notice), "{notice}: {stderr}");
+    }
 }
 
 #[test]
@@ -450,14 +471,11 @@ fn check_fix_respaces_to_the_tolerance() {
 fn notices_count_lines_in_the_file_each_mode_leaves() {
     let input = format!("k: 1\n...\n\n\n\n\n{REFUSED}");
     let (_, stderr, _) = run_on(&input, &["format", "--check"]);
-    assert!(
-        stderr.contains("7:1") && stderr.contains(REINDENT),
-        "{stderr}"
-    );
+    assert!(stderr.contains("8:3") && stderr.contains(TAB), "{stderr}");
     let (_, stderr, formatted) = run_on(&input, &["format"]);
     assert_eq!(formatted, format!("k: 1\n...\n\n\n{REFUSED}"));
     assert!(
-        stderr.contains("a.yaml:5:1 indentation not fixed"),
+        stderr.contains("a.yaml:6:3 indentation not fixed"),
         "{stderr}"
     );
 }
@@ -474,10 +492,7 @@ fn markdown_notices_count_lines_in_the_unchanged_host() {
     fs::write(&file, format!("```yaml\nk: 1\n...\n\n\n\n{REFUSED}```\n")).unwrap();
     let (code, _, stderr) = run(ryl(dir.path()).args(["format", "--check"]).arg(&file));
     assert_eq!(code, 1, "{stderr}");
-    assert!(
-        stderr.contains("7:1") && stderr.contains(REINDENT),
-        "{stderr}"
-    );
+    assert!(stderr.contains("8:3") && stderr.contains(TAB), "{stderr}");
 }
 
 #[test]
@@ -514,7 +529,7 @@ fn each_refused_document_is_named_in_line_order() {
         .collect();
     assert_eq!(lines.len(), 2, "{stderr}");
     assert!(
-        lines[0].starts_with("1:1") && lines[1].starts_with("6:1"),
+        lines[0].starts_with("2:3") && lines[1].starts_with("7:3"),
         "{stderr}"
     );
 }
@@ -542,7 +557,7 @@ fn a_comment_keeping_a_mapping_beside_its_dash_is_named() {
 }
 
 #[test]
-fn refusal_notice_starts_at_the_marker_format_adds() {
+fn refusal_notices_count_lines_past_the_markers_format_adds() {
     let (code, _, stderr, formatted) = ryl_on(
         Some("[format]\ndocument-start = 'add'\ndocument-end = 'add'\n"),
         &format!("a: 1\n...\n# note\n{REFUSED}---\n{REFUSED}"),
@@ -563,8 +578,8 @@ fn refusal_notice_starts_at_the_marker_format_adds() {
     assert_eq!(
         notices,
         [
-            "4:1 indentation not fixed: cannot re-indent this document safely",
-            "11:1 indentation not fixed: cannot re-indent this document safely",
+            format!("7:3 indentation not fixed: {TAB}"),
+            format!("13:3 indentation not fixed: {TAB}"),
         ]
     );
 }

@@ -1677,6 +1677,9 @@ impl DocumentPlan<'_> {
                     |&(_, line)| line,
                 )
         };
+        let placed = |line: usize| {
+            lines[self.layout.project_line(line - 1, starts[line - 1])] + 1
+        };
         let refusals = refused
             .iter()
             .enumerate()
@@ -1687,7 +1690,7 @@ impl DocumentPlan<'_> {
                     } else {
                         line + 1
                     },
-                    cause,
+                    cause: cause.placed(placed),
                 })
             })
             .collect();

@@ -582,12 +582,12 @@ struct FormatArgs {
     #[command(flatten)]
     source: SourceArgs,
 
-    /// Write nothing; exit 1 if any file would be reformatted
+    /// Write nothing; exit 1 if any file would be reformatted or cannot be formatted
     #[arg(long = "check", default_value_t = false, conflicts_with = "diff")]
     check: bool,
 
     /// Print a unified diff of the formatting changes instead of writing them; exits 1 if any
-    /// file would change
+    /// file would change or cannot be formatted
     #[arg(long = "diff", default_value_t = false)]
     diff: bool,
 

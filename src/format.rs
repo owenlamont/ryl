@@ -551,23 +551,22 @@ pub(crate) fn unfixed(
             "cannot move this mapping below its `-`: a comment follows the `-`";
         notice(hyphens::ID, message, at)
     });
-    let reindent =
-        |at| notice(indentation::ID, "cannot re-indent this document safely", at);
+    let reindent = |(message, at)| notice(indentation::ID, message, at);
     let mut problems: Vec<LintProblem> = reindented
         .refused
         .iter()
         .filter(|refusal| refusal.cause.reported())
         .flat_map(|refusal| {
+            let site = reindent(refusal_site(input, refusal));
             let sites: Vec<_> = inconsistent
                 .iter()
-                .filter(|(line, _)| refusal.lines.contains(line))
-                .map(|&at| reindent(at))
+                .filter(|(line, _)| {
+                    refusal.cause == indentation::Cause::Inconsistent
+                        && refusal.lines.contains(line)
+                })
+                .map(|&at| reindent((REINDENT_REFUSED, at)))
                 .collect();
-            if sites.is_empty() {
-                vec![reindent((*refusal.lines.start(), 1))]
-            } else {
-                sites
-            }
+            if sites.is_empty() { vec![site] } else { sites }
         })
         .chain(kept)
         .collect();
@@ -612,6 +611,32 @@ fn quote_refusals(input: Analysis<'_>, cfg: &YamlLintConfig) -> Vec<LintProblem>
         .collect()
     } else {
         Vec::new()
+    }
+}
+
+const REINDENT_REFUSED: &str = "cannot re-indent this document safely";
+
+/// The message and 1-based position of the line that raised `refusal`.
+fn refusal_site(
+    input: Analysis<'_>,
+    refusal: &indentation::Refusal,
+) -> (&'static str, (usize, usize)) {
+    match refusal.cause {
+        indentation::Cause::Tab(line) => {
+            let starts = input.byte_line_starts();
+            let from = starts[line - 1];
+            let at = from + input.text()[from..].find('\t').unwrap_or(0);
+            let line = starts.partition_point(|&start| start <= at);
+            let column = input.text()[starts[line - 1]..at].chars().count() + 1;
+            (
+                "cannot re-indent this document safely: a tab indents this line",
+                (line, column),
+            )
+        }
+        indentation::Cause::Unfollowable(line) | indentation::Cause::Changed(line) => {
+            (REINDENT_REFUSED, (line, 1))
+        }
+        _ => (REINDENT_REFUSED, (*refusal.lines.start(), 1)),
     }
 }
 

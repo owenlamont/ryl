@@ -58,13 +58,18 @@ impl<'a> Refusals<'a> {
             .permissions
             .is_disabled(crate::rules::trailing_spaces::ID, line + 1)
             || protection.is_some_and(|protection| protection.line(line + 1));
-        if let Some(cause) = candidate.resolve(trimmed, protected) {
-            self.refuse(line, if moves { cause } else { Cause::Unmoved });
+        if candidate.resolve(trimmed, protected) {
+            let cause = if moves {
+                Cause::Tab(line + 1)
+            } else {
+                Cause::Unmoved
+            };
+            self.refuse(line, cause);
         }
     }
 
     pub(super) fn unfollowable(&mut self, line: usize) {
-        self.refuse(line, Cause::Unfollowable);
+        self.refuse(line, Cause::Unfollowable(line + 1));
     }
 
     pub(super) fn block_tail(
@@ -79,7 +84,7 @@ impl<'a> Refusals<'a> {
             let column = super::to_isize(column);
             let content = content.map_or(column + 1, super::to_isize);
             if column + delta >= content + body {
-                self.refuse(line, Cause::Changed);
+                self.refuse(line, Cause::Changed(line + 1));
             }
         }
     }
@@ -141,7 +146,7 @@ impl TabCandidate {
         self.blank && trimmed
     }
 
-    pub(super) fn resolve(self, trimmed: bool, protected: bool) -> Option<Cause> {
-        (!self.needs_protection(trimmed) || protected).then_some(Cause::Tab)
+    pub(super) fn resolve(self, trimmed: bool, protected: bool) -> bool {
+        !self.needs_protection(trimmed) || protected
     }
 }
