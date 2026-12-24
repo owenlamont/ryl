@@ -661,9 +661,9 @@ COLORS: Final = {
     "ryl": "#2a78d6",
     "yamlfmt": "#eb6834",
     "dprint": "#1baf7a",
-    "Prettier": "#dab10b",
-    "yamllint": "#e87ba4",
-    "Biome": "#7d3c98",
+    "Prettier": "#c2307f",
+    "yamllint": "#8a6d00",
+    "Biome": "#4a3aa7",
 }
 PANEL_TOOLS: Final = {
     "lint": {"ryl": "o", "yamllint": "v"},

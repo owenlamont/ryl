@@ -17,7 +17,7 @@ Install: `pip install ryl`, `cargo install ryl`, or `npm i -g @owenlamont/ryl`.
 `ryl self update` upgrades only a ryl installed by the release install scripts.
 Pre-commit via `owenlamont/ryl-pre-commit`: `ryl-check` and `ryl-format`, plus
 `ryl-check-markdown` and `ryl-format-markdown` for embedded YAML. GitHub Actions:
-`owenlamont/ryl-action@v0.30.1` (default `args: check .`).
+`owenlamont/ryl-action@v0.31.0` (default `args: check .`).
 
 ## Critical: ryl has no default-on rules
 
@@ -160,8 +160,8 @@ See [formatter migration](https://ryl-docs.pages.dev/getting-started/migrating-f
   `# ryl disable-file`; a `# ryl` directive may share a line with other `#` comments.
 - Formatter-only own-line `# ryl format-ignore` protects the following YAML node;
   `# ryl format-disable` / `# ryl format-enable` protect a region. Lint checks and
-  lint fixes still apply. Legacy `yamllint` directives warn but remain supported
-  in 0.30.0; `--migrate-directives` converts active aliases.
+  lint fixes still apply. Legacy `yamllint` directives warn but remain supported;
+  `--migrate-directives` converts active aliases.
 - `--markdown` lints YAML front matter and fenced `yaml`/`yml` blocks in Markdown.
 
 ## Full documentation
