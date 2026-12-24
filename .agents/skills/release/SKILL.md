@@ -180,7 +180,7 @@ description: >-
     cp manual_outputs/benchmarks/<ts>/benchmark.svg img/benchmark.svg
     ```
 
-    The full run takes about 35 minutes and retries a case whose load average passed
+    The full run takes about 80 minutes and retries a case whose load average passed
     `--max-load`; `meta.json` records the load, versions, binaries, inputs, output
     agreement and lint diagnostics. Update the README tables, agreement figures and
     "where ryl does not win" list from `summary.csv` and `meta.json`, and its profile

@@ -162,73 +162,86 @@ documentation, see the docs site.
 
 ## Performance
 
-The chart times ryl against yamllint and three formatters on pinned real-world
+The chart times ryl against yamllint and four formatters on pinned real-world
 YAML: single files from 1 KiB to 9.4 MiB, and 1 to 10,000 files of under 16 KiB
 (98% of the 76,000 YAML files in the 40 pinned repos are under 16 KiB). Both axes
 are logarithmic.
 
-![Lint and max-common-work format: wall time and peak memory](https://raw.githubusercontent.com/owenlamont/ryl/main/img/benchmark.svg)
+![Lint and common-work format: wall time and peak memory](https://raw.githubusercontent.com/owenlamont/ryl/main/img/benchmark.svg)
 
-The format panel uses **max common work**: the fixed comparison settings below,
-plus single quotes and folding long lines at 80 columns. The release performance
-gate uses the same common-work settings for the candidate and previous release.
-Median of 10 runs; peak RSS is the median of 3 more:
+The format panel uses **common work**, the matching settings listed below. Median of
+10 runs; peak RSS is the median of 3 more:
 
-| Input | ryl | yamlfmt | dprint + pretty_yaml | Prettier |
-| --- | ---: | ---: | ---: | ---: |
-| 1 KiB file | 2.3 ms, 10 MiB | 2.5 ms, 5.6 MiB | 5.9 ms, 18 MiB | 101 ms, 63 MiB |
-| 16 KiB file | 3.2 ms, 11 MiB | 3.7 ms, 6.5 MiB | 8.8 ms, 18 MiB | 146 ms, 79 MiB |
-| 0.9 MiB file | 65 ms, 26 MiB | 128 ms, 75 MiB | 511 ms, 40 MiB | 1.18 s, 369 MiB |
-| 9.4 MiB file | 813 ms, 172 MiB | 1.18 s, 680 MiB | 4.88 s, 243 MiB | 9.88 s, 1.9 GiB |
-| 1,000 files | 25 ms, 17 MiB | 231 ms, 18 MiB | 80 ms, 23 MiB | 3.36 s, 246 MiB |
-| 10,000 files | 220 ms, 26 MiB | 2.05 s, 94 MiB | 742 ms, 29 MiB | 28.5 s, 287 MiB |
+| Format, wall time | ryl | Biome | yamlfmt | dprint + pretty_yaml | Prettier |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 KiB file | 2.5 ms | 11 ms | 2.7 ms | 6.3 ms | 110 ms |
+| 16 KiB file | 3.6 ms | 13 ms | 4.0 ms | 9.2 ms | 155 ms |
+| 0.9 MiB file | 67 ms | 83 ms | 141 ms | 362 ms | 1.30 s |
+| 2.0 MiB file | 113 ms | 100 ms | 195 ms | 483 ms | 1.71 s |
+| 9.4 MiB file | 924 ms | 693 ms | 1.42 s | 3.44 s | 10.5 s |
+| 1,000 files | 29 ms | 62 ms | 261 ms | 83 ms | 3.81 s |
+| 10,000 files | 252 ms | 400 ms | 2.32 s | 712 ms | 31.6 s |
+
+| Format, peak memory | ryl | Biome | yamlfmt | dprint + pretty_yaml | Prettier |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 KiB file | 12 MiB | 31 MiB | 5.6 MiB | 18 MiB | 63 MiB |
+| 16 KiB file | 11 MiB | 33 MiB | 6.5 MiB | 18 MiB | 78 MiB |
+| 0.9 MiB file | 25 MiB | 47 MiB | 76 MiB | 39 MiB | 366 MiB |
+| 2.0 MiB file | 33 MiB | 50 MiB | 111 MiB | 54 MiB | 484 MiB |
+| 9.4 MiB file | 148 MiB | 136 MiB | 649 MiB | 234 MiB | 1.8 GiB |
+| 1,000 files | 19 MiB | 59 MiB | 18 MiB | 23 MiB | 254 MiB |
+| 10,000 files | 27 MiB | 242 MiB | 96 MiB | 29 MiB | 303 MiB |
 
 | Lint, `extends: default` | 1 KiB | 9.4 MiB | 1,000 files | 10,000 files |
 | --- | ---: | ---: | ---: | ---: |
-| ryl | 2.3 ms | 0.525 s | 19 ms | 0.156 s |
-| yamllint | 68 ms | 29.8 s | 5.15 s | 49.7 s |
+| ryl | 2.3 ms | 0.566 s | 23 ms | 0.192 s |
+| yamllint | 80 ms | 34.9 s | 5.96 s | 57.4 s |
 
-ryl formats faster than the other three at every size and file count, under all
-three profiles (39 format comparisons). Under max common work, yamlfmt uses less
-memory through the 64 KiB size point and through 100 files; at 1,000 files ryl
-leads narrowly (17.4 MiB against yamlfmt's 17.6 MiB).
+Where ryl does not win:
+
+- **Time:** Biome formats the 9.4 MiB file faster under both profiles, and the 2.0 MiB
+  file faster under common work. ryl has the lowest median everywhere else.
+- **Memory:** yamlfmt uses less for files up to 64 KiB and for up to 1,000 files, and
+  Biome uses less for the 9.4 MiB file. Linting 10,000 files, yamllint uses 22.8 MiB
+  against ryl's 23.5 MiB.
 
 Profiles and what they cannot equalise:
 
-- **Max common work** (charted): aligned configs plus single quotes and folding at
-  80 columns; 89–95% identical lines, as each tool folds differently.
-- **Aligned configs**: fixed comparison settings. ryl `quote-style = "double"`,
-  `max-blank-lines = 1`, `comment-spacing = 1`, `comment-starting-space =
-  "preserve"`, `brace-spacing = true`; yamlfmt `retain_line_breaks_single`, double quotes,
-  `pad_line_comments: 1`, `trim_trailing_whitespace`; dprint and Prettier defaults.
-  Pairwise identical lines are 95–99%. The rest: ryl's double quote style also
-  removes quotes no value needs, yamlfmt drops `---`, dprint keeps inline comment
-  alignment, and dprint and Prettier wrap long strings at 80 columns.
-- **Defaults**: each tool with no configuration, so each does different work.
+- **Common work** (charted): settings that ask every tool for the same style. ryl
+  `quote-style = "single"`, `keep-quotes = true`, `max-blank-lines = 1`,
+  `comment-spacing = 1`, `comment-starting-space = "preserve"`, `brace-spacing = true`,
+  `sequence-expand = "auto"`, `mapping-expand = "auto"`; yamlfmt
+  `retain_line_breaks_single`, single quotes, `pad_line_comments: 1`,
+  `trim_trailing_whitespace`; dprint `preferSingle` quotes, `preferSingleLine`, trailing
+  whitespace trimming off; Prettier and Biome single quotes. ryl's output shares 97–99%
+  of its lines with each of the others.
+- **Defaults**: each tool with no style settings, so each does different work. ryl
+  shares 91–92% of its lines with each of the others.
 - **Lint**: yamllint reads `extends: default` and ryl reads the TOML that
   `ryl --migrate-configs` writes from the same file. On the benchmark inputs they
-  share 87,479 diagnostics. yamllint alone reports 233: 126 `trailing-spaces`,
+  share 91,811 diagnostics. yamllint alone reports 304: 197 `trailing-spaces`,
   72 `braces`, 18 `comments`, 11 `comments-indentation`, 2 `empty-lines`, and one
   each for `commas`, `document-start`, `indentation` and syntax. ryl alone reports 8:
   5 `comments`, and one each for `comments-indentation`, `document-start` and
-  `trailing-spaces`. These are diagnostic
-  comparisons, so differently worded reports at the same location can count separately.
+  `trailing-spaces`. These are diagnostic comparisons, so differently worded reports
+  at the same location can count separately.
 
 Every run gets a fresh copy of its inputs and an empty cache directory, with
 ryl's and Prettier's caches off and dprint's incremental mode off; dprint keeps
 its compiled plugin, an install artifact. Tools alternate order run to run.
-yamlfmt is the native release binary, not a launcher; ryl, dprint and yamlfmt may
+yamlfmt is the native release binary, not a launcher; ryl, Biome, dprint and yamlfmt may
 use several threads, Prettier and yamllint one. Inputs are files every tool
 accepts under every profile, which excludes Helm templates and other non-YAML.
 Each size point is a different file, so content varies along that axis.
 
 | Tool | Version |
 | --- | --- |
-| ryl | 0.30.1 |
+| ryl | 0.31.0 |
 | yamllint | 1.38.0 |
 | yamlfmt | 0.21.0 |
-| Prettier | 3.10.2 |
-| dprint + pretty_yaml | 0.67.1 + 0.6.0 |
+| Biome | 2.6.12 |
+| Prettier | 3.10.3 |
+| dprint + pretty_yaml | 0.67.2 + 0.6.0 |
 
 The [benchmark script](scripts/benchmark_yaml_tools.py) reruns everything and draws
 the chart; `--tool-versions latest` uses the newest release of each tool instead of
