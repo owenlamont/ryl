@@ -202,8 +202,8 @@ Where ryl does not win:
 - **Time:** Biome formats the 9.4 MiB file faster under both profiles, and the 2.0 MiB
   file faster under common work. ryl has the lowest median everywhere else.
 - **Memory:** yamlfmt uses less for files up to 64 KiB and for up to 1,000 files, and
-  Biome uses less for the 9.4 MiB file. Linting 10,000 files, yamllint uses 22.8 MiB
-  against ryl's 23.5 MiB.
+  Biome uses less for the 9.4 MiB file. Linting 10,000 files, yamllint uses 22.7 MiB
+  against ryl's 23.4 MiB.
 
 Profiles and what they cannot equalise:
 
