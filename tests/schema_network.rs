@@ -652,8 +652,12 @@ pub(crate) fn serve_tls<R>(
     let key =
         PrivateKeyDer::from_pem_slice(include_bytes!("fixtures/schema-tls/key.pem"))
             .unwrap();
+    #[expect(deprecated, reason = "the ring provider ryl itself installs")]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
     let config = Arc::new(
-        rustls::ServerConfig::builder()
+        rustls::ServerConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
             .with_no_client_auth()
             .with_single_cert(vec![cert], key)
             .unwrap(),

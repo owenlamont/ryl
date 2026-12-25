@@ -5,6 +5,8 @@ allowed-duplicate-crates = [
     # postcard's optional embedded-io 0.4 and 0.6 dependencies are never enabled.
     "embedded-io",
     "fluent-uri",
+    # ring pins getrandom 0.2 while ahash uses 0.4.
+    "getrandom",
     "num-bigint",
     "syn",
     # postcard's cobs is on thiserror 2.x and dirs-next reaches 1.x only on Redox.
