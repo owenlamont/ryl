@@ -233,6 +233,14 @@ fn declines_a_sort_that_moves_a_line_into_a_per_line_ignore() {
 }
 
 #[test]
+fn a_comment_never_becomes_a_first_line_header() {
+    for header in ["#cloud-config", "#!/usr/bin/env app"] {
+        let input = format!("z: 1\n{header}\na: 2\n");
+        assert_eq!(fix(&input), None, "{header}");
+    }
+}
+
+#[test]
 fn a_file_level_comment_never_moves_to_the_first_line() {
     for comment in ["# ryl disable-file", "#!jinja|yaml"] {
         let input = format!("b: 1\n{comment}\na: 2\n");
@@ -297,5 +305,46 @@ fn a_first_line_header_another_tool_reads_stays_put() {
         fix("# cloud notes\nb: 1\na: 2\n").as_deref(),
         Some("a: 2\n# cloud notes\nb: 1\n"),
         "any other comment moves with its entry"
+    );
+}
+
+#[test]
+fn absent_and_block_scalar_keys_stay_in_place() {
+    let reason = "a key is complex, explicit, or has an anchor or tag";
+    for tail in ["?\n", "? |\nb: x\n", "? |", "?\n:\n? |+\n\n: 1\n"] {
+        let input = format!("z: 1\na: 2\n{tail}");
+        assert_eq!(fix(&input), None, "{tail:?}");
+        assert_eq!(reasons(&input), [(2, 1, reason.to_owned())], "{tail:?}");
+    }
+    let block_keys = "? |\n  z\n: 1\n? |\n  a\n: 2\n";
+    assert_eq!(fix(block_keys), None);
+    assert_eq!(reasons(block_keys), [(5, 3, reason.to_owned())]);
+}
+
+#[test]
+fn the_reason_sits_on_the_line_of_the_finding() {
+    let input = "a: 1\n# ryl disable-line rule:key-ordering\n? |\n: 1\n";
+    let found: Vec<_> = key_ordering::check(input, &config(" enable"))
+        .into_iter()
+        .map(|violation| (violation.line, violation.column))
+        .collect();
+    let explained: Vec<_> = reasons(input).into_iter().map(|r| (r.0, r.1)).collect();
+    assert_eq!(found, [(4, 1)]);
+    assert_eq!(explained, found);
+}
+
+#[test]
+fn an_entry_ending_in_an_absent_node_moves_whole() {
+    assert_eq!(
+        fix("b:\n  ? e\n  :\n# about a\na: 1\n").as_deref(),
+        Some("# about a\na: 1\nb:\n  ? e\n  :\n")
+    );
+}
+
+#[test]
+fn a_comment_indented_with_a_tab_moves_with_the_entry_above() {
+    assert_eq!(
+        fix("z: 1\na: 2\n  \t# about a\n").as_deref(),
+        Some("a: 2\n  \t# about a\nz: 1\n")
     );
 }

@@ -10,19 +10,28 @@ use ryl_yaml_parser::{
 };
 
 use crate::directives::{Directives, PerLineRuleApply, directive_scope, disables_file};
+use crate::rules::block_scalar_chomping::Header;
 use crate::rules::comments::is_ytt_directive;
 use crate::rules::support::key_path::Step;
 use crate::rules::support::line_syntax::{
     is_magic_first_line, split_lines_inclusive, split_lines_preserve_endings,
 };
 use crate::rules::support::merge_key::is_merge_directive;
-use crate::text_version::{Analysis, TextVersion};
+use crate::text_version::{Analysis, TextVersion, lexical::document_options};
 use crate::yaml_dom::core_schema_suffix;
 
 pub(crate) struct Scalar {
     pub(crate) text: String,
     pub(crate) style: ScalarStyle,
     pub(crate) tagged: bool,
+    absent: bool,
+}
+
+impl Scalar {
+    /// The text as written: empty where the parser's `text` is a stand-in `~`.
+    pub(crate) fn written(&self) -> &str {
+        if self.absent { "" } else { &self.text }
+    }
 }
 
 pub(crate) enum Value {
@@ -36,6 +45,7 @@ pub(crate) enum Value {
 pub(crate) struct Entry {
     /// `None` for a collection or alias key, and for every sequence entry.
     pub(crate) key: Option<Scalar>,
+    aliased_key: Option<String>,
     pub(crate) value: Value,
     pub(crate) value_tagged: bool,
     /// Where the key starts, or a block sequence entry's own dash.
@@ -52,6 +62,12 @@ pub(crate) struct Entry {
 }
 
 impl Entry {
+    /// The key's text, read through an alias to a scalar.
+    pub(crate) fn name(&self) -> Option<&str> {
+        let key = self.key.as_ref().map(Scalar::written);
+        key.or(self.aliased_key.as_deref())
+    }
+
     fn record_name(&mut self, name: &str, anchor: bool) {
         let list = if anchor {
             &mut self.anchors
@@ -93,6 +109,17 @@ pub(crate) struct Layout<'a> {
     next: usize,
     /// The position of each block sequence entry's dash, in document order.
     dashes: std::vec::IntoIter<(usize, usize)>,
+    /// Every `?`, `:` and `-` indicator, in document order. The parser can place an absent
+    /// node at the next token, which may belong to another entry or lie past the last line.
+    indicators: Vec<Indicator>,
+    headers: std::slice::Iter<'a, Header>,
+    anchored_scalars: HashMap<usize, String>,
+}
+
+struct Indicator {
+    kind: char,
+    line: usize,
+    col: usize,
 }
 
 type End = Option<(usize, usize, bool)>;
@@ -122,6 +149,9 @@ impl<'a> Layout<'a> {
             events,
             next: 0,
             dashes: Vec::new().into_iter(),
+            indicators: Vec::new(),
+            headers: input.headers().iter(),
+            anchored_scalars: HashMap::new(),
         };
         let names = layout.scan_tokens(input.text());
         while let Some((event, _)) = layout.events.get(layout.next) {
@@ -148,18 +178,23 @@ impl<'a> Layout<'a> {
         Some(layout)
     }
 
-    /// Records the comments and dashes in `buffer`, returning the line and name of each
+    /// Records the comments and indicators in `buffer`, returning the line and name of each
     /// anchor (flagged) and alias.
     fn scan_tokens(&mut self, buffer: &'a str) -> Vec<(usize, String, bool)> {
         let mut names = Vec::new();
         let mut dashes = Vec::new();
-        let mut tokens = Scanner::new(StrInput::new(buffer))
-            .map_while(Result::ok)
-            .map(ryl_yaml_parser::Token::into_parts)
-            .peekable();
+        let mut tokens =
+            Scanner::with_options(StrInput::new(buffer), document_options())
+                .map_while(Result::ok)
+                .map(ryl_yaml_parser::Token::into_parts)
+                .peekable();
         while let Some((span, token)) = tokens.next() {
             let line = span.start.line() - 1;
+            let mut indicator =
+                |kind, col| self.indicators.push(Indicator { kind, line, col });
             match token {
+                TokenType::Key if !span.is_empty() => indicator('?', span.start.col()),
+                TokenType::Value => indicator(':', span.start.col()),
                 TokenType::Anchor(name) => names.push((line, name.into_owned(), true)),
                 TokenType::Alias(name) => names.push((line, name.into_owned(), false)),
                 // The token sits past the dash's blanks and inline comment.
@@ -176,7 +211,9 @@ impl<'a> Layout<'a> {
                     let dash = text[..byte_at(text, gap_end)]
                         .trim_end_matches([' ', '\t'])
                         .trim_start_matches('\u{feff}');
-                    dashes.push((line, dash.chars().count() - 1));
+                    let col = dash.chars().count() - 1;
+                    indicator('-', col);
+                    dashes.push((line, col));
                 }
                 TokenType::Comment(comment) => {
                     let own_line = comment.placement() != Placement::Right;
@@ -199,13 +236,18 @@ impl<'a> Layout<'a> {
     fn node(&mut self, path: &[Step], mut within: Within) -> End {
         let (event, span) = self.events[self.next].clone();
         self.next += 1;
-        if event.anchor_id().is_some() {
+        if let Some(id) = event.anchor_id() {
             within.shared = Some("an alias can repeat the anchored node it sits in");
+            if let Some(scalar) = text_of(&event, span) {
+                let text = scalar.written().to_owned();
+                self.anchored_scalars.insert(id, text);
+            }
         }
         let at = |keep| Some((span.end.line() - 1, span.end.col(), keep));
         match event {
             Event::Scalar(_, ScalarStyle::Literal | ScalarStyle::Folded, ..) => {
-                at(self.keep_header(span))
+                let header = self.headers.next();
+                at(header.is_some_and(|header| header.chomping == Some('+')))
             }
             Event::SequenceStart(style, _, tag) => {
                 self.collection(path, within, style, tag.as_deref(), true)
@@ -213,10 +255,39 @@ impl<'a> Layout<'a> {
             Event::MappingStart(style, _, tag) => {
                 self.collection(path, within, style, tag.as_deref(), false)
             }
-            // An empty scalar sits at the next token, which may be lines further on.
-            Event::Scalar(..) if span.is_empty() => None,
+            Event::Scalar(_, _, 0, None) if span.is_empty() => {
+                let (before, _) = self.indicators_around(span);
+                before.last().map(|last| (last.line, last.col + 1, false))
+            }
             _ => at(false),
         }
+    }
+
+    /// The indicators before the start of `span`, and those from it on.
+    fn indicators_around(&self, span: Span) -> (&[Indicator], &[Indicator]) {
+        let at = (span.start.line() - 1, span.start.col());
+        let next = self.indicators.partition_point(|i| (i.line, i.col) < at);
+        self.indicators.split_at(next)
+    }
+
+    /// The line and column of the mapping key at the next event, or just past the `?` of
+    /// a block scalar or an absent one.
+    fn key_start(&self) -> (usize, usize) {
+        let (event, span) = &self.events[self.next];
+        if let Event::Scalar(_, style, ..) = event
+            && (span.is_empty()
+                || matches!(style, ScalarStyle::Literal | ScalarStyle::Folded))
+            && let Some(mark) = self.question_mark(*span)
+        {
+            return (mark.line, mark.col + 1);
+        }
+        (span.start.line() - 1, span.start.col())
+    }
+
+    /// The `?` of the explicit key starting at `span`.
+    fn question_mark(&self, span: Span) -> Option<&Indicator> {
+        let last = self.indicators_around(span).0.last();
+        last.filter(|indicator| indicator.kind == '?')
     }
 
     fn collection(
@@ -269,33 +340,47 @@ impl<'a> Layout<'a> {
     ) -> (Entry, End) {
         let child = |step| [path, &[step]].concat();
         let first = self.next;
-        let start = self.events[first].1.start;
         let (line, col) = if dashed {
             self.dashes
                 .next()
                 .expect("each block sequence entry has a dash")
         } else {
-            (start.line() - 1, start.col())
+            self.key_start()
         };
-        let mut entry_end = Some((line, col + usize::from(dashed), false));
+        let mut entry_end = Some((line, col, false));
         let mut key = None;
+        let mut aliased_key = None;
         let mut step = Step::Item;
         if !item {
-            let event = &self.events[first].0;
+            let (event, span) = &self.events[first];
             if let Event::Scalar(text, style, _, tag) = event
                 && is_merge_directive(text, *style, tag.as_ref())
             {
                 within.shared = Some("a merge key reads it in order");
             }
-            key = text_of(event);
+            if let Event::Alias(id) = event {
+                aliased_key = self.anchored_scalars.get(id).cloned();
+            }
+            key = text_of(event, *span);
             step = key
                 .as_ref()
-                .map_or(Step::Opaque, |key| Step::Key(key.text.clone()));
+                .map_or(Step::Opaque, |key| Step::Key(key.written().to_owned()));
             let within = Within {
                 key: true,
                 ..within
             };
+            let key_span = *span;
             entry_end = entry_end.max(self.node(&child(Step::Opaque), within));
+            // The value of an explicit key is placed on its own `:` when absent.
+            let at = self.events[self.next].1;
+            if at.is_empty()
+                && self.question_mark(key_span).is_some()
+                && let [own, ..] = self.indicators_around(at).1
+                && own.kind == ':'
+                && (own.line, own.col) == (at.start.line() - 1, at.start.col())
+            {
+                entry_end = entry_end.max(Some((own.line, own.col + 1, false)));
+            }
         }
         let (event, span) = self.events[self.next].clone();
         entry_end = entry_end.max(self.node(&child(step), within));
@@ -303,17 +388,14 @@ impl<'a> Layout<'a> {
             Event::Alias(_) => Value::Alias,
             Event::SequenceStart(..) => Value::Sequence,
             Event::MappingStart(..) => Value::Mapping(self.collections.len() - 1),
-            _ => {
-                let mut text = text_of(&event).expect("any other node is a scalar");
-                if span.is_empty() {
-                    text.text.clear();
-                }
-                Value::Scalar(text)
-            }
+            _ => Value::Scalar(
+                text_of(&event, span).expect("any other node is a scalar"),
+            ),
         };
         let (end_line, end_col, ends_keep) = entry_end.unwrap_or_default();
         let entry = Entry {
             key,
+            aliased_key,
             value,
             value_tagged: event.tag().is_some(),
             key_line: line,
@@ -343,28 +425,6 @@ impl<'a> Layout<'a> {
         }
         last
     }
-
-    /// Whether the block scalar ending at `span` has a keep (`+`) chomping header, found
-    /// on the last non-blank line before its content.
-    fn keep_header(&self, span: Span) -> bool {
-        let header = self.lines[..span.start.line() - 1]
-            .iter()
-            .rev()
-            .find(|(line, _)| !is_blank(line))
-            .map_or("", |(line, _)| line);
-        header
-            .match_indices(['|', '>'])
-            .find_map(|(idx, _)| {
-                let rest = &header[idx + 1..];
-                let after = rest.trim_start_matches(|c: char| {
-                    c == '+' || c == '-' || c.is_ascii_digit()
-                });
-                let tail = after.trim_start();
-                (tail.is_empty() || (tail.starts_with('#') && tail.len() < after.len()))
-                    .then(|| rest[..rest.len() - after.len()].contains('+'))
-            })
-            .unwrap_or(false)
-    }
 }
 
 /// The events that carry data or end a node, in order.
@@ -374,7 +434,7 @@ fn data_events(input: Analysis<'_>) -> impl Iterator<Item = (Event<'_>, Span)> {
         .filter(|(event, _)| !matches!(event, Event::Comment(..)))
 }
 
-fn text_of(event: &Event<'_>) -> Option<Scalar> {
+fn text_of(event: &Event<'_>, span: Span) -> Option<Scalar> {
     let Event::Scalar(text, style, _, tag) = event else {
         return None;
     };
@@ -382,6 +442,7 @@ fn text_of(event: &Event<'_>) -> Option<Scalar> {
         text: text.to_string(),
         style: *style,
         tagged: tag.is_some(),
+        absent: *style == ScalarStyle::Plain && span.is_empty(),
     })
 }
 
@@ -433,7 +494,7 @@ enum Line {
 }
 
 fn classify(line: &str) -> Line {
-    let indent = line.len() - line.trim_start_matches(' ').len();
+    let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
     if is_blank(line) {
         Line::Blank
     } else if line[indent..].starts_with('#') {
@@ -477,15 +538,22 @@ fn layout_block(lines: &[(&str, &str)], collection: &mut Collection) {
             entry.start -= 1;
         }
         if index > 0 {
-            let gap =
-                collection.entries[index - 1].end + 1..collection.entries[index].start;
+            let start = collection.entries[index].start;
+            let gap = lines[..start].iter().skip(floor);
             collection.loose_comment |=
-                lines[gap].iter().any(|(line, _)| !is_blank(line));
+                gap.into_iter().any(|(line, _)| !is_blank(line));
         }
     }
 }
 
 impl Layout<'_> {
+    /// Where diagnostics report the key of `entry`, which for a key with no text can be
+    /// another line than `key_line`.
+    pub(crate) fn reported_at(&self, entry: &Entry) -> (usize, usize) {
+        let start = self.events[entry.events.start].1.start;
+        (start.line(), start.col() + 1)
+    }
+
     /// The buffer with each listed collection's entries dealt into its slots: `order[slot]`
     /// is the entry that moves there. Each slot keeps its key-line prefix (indent or an
     /// enclosing `- `), the blank lines after it, and every line keeps its own terminator.
@@ -687,9 +755,10 @@ impl<'a, 'r> Mover<'a, 'r> {
         {
             return Err("an entry's leading comment would land on a `- ` line");
         }
+        let first = self.layout.lines[moved.start].0;
         if slot.start == 0
             && order[0] != 0
-            && disables_file(self.layout.lines[moved.start].0)
+            && (disables_file(first) || is_magic_first_line(first))
         {
             return Err("a file-level comment would move to the first line");
         }

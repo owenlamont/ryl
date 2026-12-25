@@ -19,11 +19,19 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Fixed
 
-- `key-ordering --fix` no longer moves a `# ryl disable-file` or Jinja comment to the
-  first line, where it would turn off linting for the file.
+- `key-ordering --fix` no longer crashes on a mapping with an explicit key that has no
+  text, such as `?` alone. ([#986](https://github.com/owenlamont/ryl/issues/986))
+- `key-ordering --fix` no longer moves a comment to the first line where it would take
+  effect there: `# ryl disable-file`, a shebang or `#cloud-config`.
   ([#986](https://github.com/owenlamont/ryl/issues/986))
 - `key-ordering --fix` keeps a line-1 `#!` shebang or `#cloud-config` header on line one
   and sorts the entries below it. ([#986](https://github.com/owenlamont/ryl/issues/986))
+- `key-ordering --fix` moves a comment indented with a tab together with the entry above
+  it. ([#986](https://github.com/owenlamont/ryl/issues/986))
+- `key-ordering --fix` refuses a mapping holding an empty `|+` or `>+` block scalar, as
+  it does any other. ([#986](https://github.com/owenlamont/ryl/issues/986))
+- A `key-ordering` `orders` path naming the key `~` no longer selects the mapping under
+  an empty key. ([#986](https://github.com/owenlamont/ryl/issues/986))
 - `key-ordering --fix` no longer changes values under a key that a later duplicate
   hides, and now sorts a mapping whose value ends in a bare `-`.
   ([#986](https://github.com/owenlamont/ryl/issues/986))

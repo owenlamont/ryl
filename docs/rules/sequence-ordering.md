@@ -108,14 +108,15 @@ Equal entries keep their relative order, and duplicates are never removed.
 Where a fix could change anything else, the array stays as written and the finding ends
 with `not sorted automatically: <reason>`. That covers:
 
-- a flow array (`[b, a]`), or one that has a tag, is part of a key, or starts on the
-  line of a `:` indicator;
+- a flow array (`[b, a]`), or one that has a tag other than `!!seq`, is part of a key, or
+  starts on the line of a `:` indicator;
 - an entry with a tag;
 - an array under a merge key (`<<`) or inside an anchored node, whose order can change
   values elsewhere;
 - an own-line comment between two entries that attaches to neither;
 - an entry that would carry its leading comment onto a `- ` line;
-- a file-level comment, such as `# ryl disable-file`, that would move to the first line;
+- a file-level comment, such as `# ryl disable-file`, or a shebang or
+  `#cloud-config` line, that would move to the first line;
 - a schema modeline inside the array, while the [`schema`](schema.md) rule's `directives`
   option is on;
 - an alias that would move before its anchor, or two definitions of one anchor name that

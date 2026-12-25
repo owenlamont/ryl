@@ -221,7 +221,7 @@ fn sort_text<'l>(
 ) -> Result<&'l str, String> {
     let Some(by) = by else {
         return match &entry.value {
-            Value::Scalar(value) => Ok(&value.text),
+            Value::Scalar(value) => Ok(value.written()),
             Value::Alias => Err("it is an alias".to_owned()),
             Value::Sequence => Err("it is a sequence".to_owned()),
             Value::Mapping(_) => {
@@ -233,7 +233,7 @@ fn sort_text<'l>(
     let Value::Mapping(mapping) = entry.value else {
         return Err(format!("it is not a mapping with the key `{by}`"));
     };
-    let named = |field: &&Entry| field.key.as_ref().is_some_and(|key| key.text == by);
+    let named = |field: &&Entry| field.name() == Some(by);
     let mut fields = layout.collections[mapping].entries.iter().filter(named);
     let Some(field) = fields.next() else {
         return Err(format!("it has no `{by}` key"));
@@ -250,7 +250,7 @@ fn sort_text<'l>(
                     ScalarStyle::Literal | ScalarStyle::Folded
                 ) =>
         {
-            Ok(&value.text)
+            Ok(value.written())
         }
         _ => Err(format!(
             "its `{by}` is not an untagged plain or quoted value"

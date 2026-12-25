@@ -1,7 +1,7 @@
 //! Property tests for `key-ordering`'s `--fix` over the shapes its bail conditions
 //! guard: nested and sequence-item mappings, leading, trailing and loose comments,
 //! anchors and aliases, merge keys, same-key spellings, keep-chomping scalars, tags,
-//! explicit keys, flow mappings, suppression directives, and ytt `#@` directives.
+//! explicit, absent and alias keys, flow mappings, suppression directives, and ytt `#@` directives.
 //!
 //! Invariants, under a codepoint config, a locale-plus-`ignored-keys` config, and
 //! `orders` configs with either `unlisted` value:
@@ -114,6 +114,11 @@ fn arb_entry(map: BoxedStrategy<Map>) -> impl Strategy<Value = Entry> {
             1 => Just("True"),
             1 => Just("<<"),
             1 => Just("? e"),
+            1 => Just("? e\n"),
+            1 => Just("?\n"),
+            1 => Just("? |\n"),
+            1 => Just(""),
+            1 => Just("*p "),
             1 => Just("&k f"),
         ],
         value,
@@ -125,7 +130,10 @@ fn arb_entry(map: BoxedStrategy<Map>) -> impl Strategy<Value = Entry> {
                 1 => Just("# ryl disable-line rule:key-ordering"),
             ],
         ),
-        prop::option::weighted(0.2, prop_oneof![Just("  # deep"), Just("# shallow")]),
+        prop::option::weighted(
+            0.2,
+            prop_oneof![Just("  # deep"), Just("  \t# deep"), Just("# shallow")],
+        ),
     )
         .prop_map(|(above, key, value, inline, below)| Entry {
             above,
@@ -165,7 +173,17 @@ fn render_map(map: &Map, indent: &str, first: &str, out: &mut Vec<String>) {
             }));
         }
         let inline = entry.inline.map_or(String::new(), |c| format!("  {c}"));
-        let head = format!("{prefix}{}:", entry.key);
+        if matches!(entry.value, Value::Plain("~"))
+            && let Some(key) = entry.key.strip_suffix('\n')
+        {
+            out.push(format!("{prefix}{key}"));
+            continue;
+        }
+        let mut head = format!("{prefix}{}:", entry.key);
+        if let Some((key, colon)) = head.split_once('\n') {
+            out.push(key.to_owned());
+            head = format!("{indent}{colon}");
+        }
         let deeper = format!("{indent}  ");
         match &entry.value {
             Value::Plain(text) => out.push(format!("{head} {text}{inline}")),
@@ -210,11 +228,11 @@ use crate::common::yaml_canonical;
 use yaml_canonical::parse_for_compare;
 
 fn indent(line: &str) -> usize {
-    line.len() - line.trim_start_matches(' ').len()
+    line.len() - line.trim_start_matches([' ', '\t']).len()
 }
 
 fn anchor(line: &str) -> &str {
-    line.trim_start_matches([' ', '-'])
+    line.trim_start_matches([' ', '\t', '-'])
 }
 
 /// `(kind, comment, anchor)` for each own-line comment the fix must carry along: a

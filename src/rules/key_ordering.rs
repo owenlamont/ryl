@@ -310,7 +310,8 @@ impl<'cfg> KeyOrderingState<'cfg> {
             self.walker.finish_node(context);
             return;
         };
-        state.key = Some(value.to_owned());
+        let absent = value == "~" && span.is_empty();
+        state.key = Some(if absent { "" } else { value }.to_owned());
         if !state.order.ranks(value) {
             self.walker.finish_node(context);
             return;
@@ -383,8 +384,8 @@ pub(crate) fn unfixed_with_analysis(
     plans(&mover, cfg)
         .into_iter()
         .map(|plan| Violation {
-            line: plan.line + 1,
-            column: plan.column + 1,
+            line: plan.line,
+            column: plan.column,
             message: plan.order.err().unwrap_or(UNVERIFIED).to_owned(),
         })
         .collect()
@@ -413,16 +414,19 @@ fn plans(mover: &Mover<'_, '_>, cfg: &Config) -> Vec<Plan> {
             };
             if order.in_order(previous, &key.text) {
                 previous = Some(&key.text);
-            } else if !mover.directives.is_disabled(ID, entry.key_line + 1) {
-                first = Some(entry);
-                break;
+            } else {
+                let (line, column) = mover.layout.reported_at(entry);
+                if !mover.directives.is_disabled(ID, line) {
+                    first = Some((line, column));
+                    break;
+                }
             }
         }
-        if let Some(entry) = first {
+        if let Some((line, column)) = first {
             plans.push(Plan {
                 mapping: index,
-                line: entry.key_line,
-                column: entry.key_col,
+                line,
+                column,
                 order: sort(mover, mapping, order),
             });
         }

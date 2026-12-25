@@ -420,3 +420,72 @@ fn leaves_a_syntax_error_to_the_parser() {
         assert_eq!(findings(WORDS, input), [], "{input:?}");
     }
 }
+
+#[test]
+fn checks_a_mapping_whose_explicit_key_has_no_text() {
+    for input in ["?\n", "? |\nz: x\n", "- ?\n", "?\n? |"] {
+        assert_eq!(findings(WORDS, input), [], "{input:?}");
+        assert_eq!(fix(WORDS, input), None, "{input:?}");
+    }
+}
+
+#[test]
+fn a_tilde_names_only_a_written_tilde_key() {
+    let tilde = "[[lint.rules.sequence-ordering.orders]]\npath = \"$['~']\"\n";
+    let by_tilde = "[[lint.rules.sequence-ordering.orders]]\npath = '$'\nby = '~'\n";
+    assert_eq!(fix(tilde, "?\n:\n- b\n- a\n"), None);
+    assert_sorts(tilde, "~:\n- b\n- a\n", "~:\n- a\n- b\n");
+    assert_eq!(fix(by_tilde, "- ?\n  : b\n- ?\n  : a\n"), None);
+    assert_sorts(by_tilde, "- ~: b\n- ~: a\n", "- ~: a\n- ~: b\n");
+}
+
+#[test]
+fn an_alias_key_repeats_the_key_it_points_to() {
+    let input = "users:\n- &k id: z\n  *k : 0\n- id: a\n";
+    let message = "sequence entry cannot be compared; not sorted automatically: \
+                   it has more than one `id` key";
+    assert_eq!(findings(USERS, input), [(2, 1, message.to_owned())]);
+    assert_eq!(fix(USERS, input), None);
+}
+
+#[test]
+fn a_comment_never_becomes_a_first_line_header() {
+    for header in ["#cloud-config", "#!/usr/bin/env app"] {
+        let input = format!("- z\n{header}\n- a\n");
+        assert_eq!(fix(ROOT, &input), None, "{header}");
+    }
+}
+
+#[test]
+fn a_comment_indented_with_a_tab_moves_with_the_entry_above() {
+    assert_sorts(
+        ROOT,
+        "- z\n- a\n  \t# about a\n",
+        "- a\n  \t# about a\n- z\n",
+    );
+}
+
+#[test]
+fn an_empty_keep_scalar_ending_the_file_stays_last() {
+    let input = "- z\n- |+\n";
+    assert_eq!(fix(ROOT, input), None);
+    assert!(
+        findings(ROOT, input)[0].2.contains("keep-chomping"),
+        "{input:?}"
+    );
+}
+
+#[test]
+fn an_explicit_standard_tag_does_not_stop_a_sort() {
+    assert_sorts(ROOT, "!!seq\n- z\n- a\n", "!!seq\n- a\n- z\n");
+}
+
+#[test]
+fn an_array_nested_under_an_anchored_ancestor_stays_in_place() {
+    let nested =
+        "[[lint.rules.sequence-ordering.orders]]\npath = '$.parent.group.words'\n";
+    let input = "parent:\n  group: &p\n    words:\n    - z\n    - a\ncopy: *p\n";
+    assert_eq!(fix(nested, input), None);
+    let deeper = "parent: &p\n  group:\n    words:\n    - z\n    - a\ncopy: *p\n";
+    assert_eq!(fix(nested, deeper), None);
+}

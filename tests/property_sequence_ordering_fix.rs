@@ -14,7 +14,10 @@ use ryl::rules::sequence_ordering::{self, Config};
 static CONFIG: LazyLock<YamlLintConfig> = LazyLock::new(|| {
     let toml = "[[lint.rules.sequence-ordering.orders]]\npath = '$.words'\n\
                 [[lint.rules.sequence-ordering.orders]]\npath = '$.users'\nby = 'id'\n\
-                [[lint.rules.sequence-ordering.orders]]\npath = '$.users[*].tags'\n";
+                [[lint.rules.sequence-ordering.orders]]\npath = '$.users[*].tags'\n\
+                [[lint.rules.sequence-ordering.orders]]\npath = '$.pairs'\nby = 'id'\n\
+                [[lint.rules.sequence-ordering.orders]]\npath = '$.group.words'\n\
+                [[lint.rules.sequence-ordering.orders]]\npath = \"$['~']\"\n";
     let overrides = Overrides {
         config_file: None,
         config_data: Some(toml.to_owned()),
@@ -60,6 +63,28 @@ const DECLINED: &[(&str, &str)] = &[
     ("words:\n- a\n- [b]", "it is a sequence"),
     ("words:\n- a\n- b: 1", "it is a mapping"),
     ("words:\n- &x a\n- *x", "it is an alias"),
+    ("words:\n- a\n- ? b", "it is a mapping"),
+    ("words:\n- a\n- ?", "it is a mapping"),
+    ("words:\n- b\n- |+", "keep-chomping"),
+    (
+        "pairs:\n- &k id: z\n  *k : 0\n- id: a",
+        "it has more than one `id` key",
+    ),
+    (
+        "group: &g\n  words:\n  - b\n  - a",
+        "an alias can repeat the anchored node",
+    ),
+];
+
+/// Entries of the root mapping that no path selects, with keys that need `?` or an alias.
+const UNSELECTED: &[&str] = &[
+    "",
+    "?",
+    "? |",
+    "? e\n:",
+    "?\n:\n- b\n- a",
+    "? |\n  t\n:\n- b\n- a",
+    "&k k: 1\n*k : [b, a]",
 ];
 
 #[derive(Debug, Clone)]
@@ -68,7 +93,7 @@ struct Item {
     dash: &'static str,
     value: (&'static [&'static str], &'static str),
     note: bool,
-    trail: bool,
+    trail: Option<&'static str>,
 }
 
 #[derive(Debug, Clone)]
@@ -97,6 +122,8 @@ struct Document {
     words: Words,
     users: Array<User>,
     other: Array<Item>,
+    before: &'static str,
+    after: &'static str,
     newline: &'static str,
 }
 
@@ -115,14 +142,14 @@ fn arb_item() -> impl Strategy<Value = Item> {
         prop::sample::select(&["- ", "-   "][..]),
         prop::sample::select(VALUES),
         prop::bool::weighted(0.2),
-        prop::bool::weighted(0.2),
+        prop::option::weighted(0.2, prop::sample::select(&["  ", "\t", "  \t"][..])),
     )
         .prop_map(|(lead, dash, value, note, trail)| Item {
             lead,
             dash,
             value,
             note,
-            trail: trail && value.0.len() == 1,
+            trail: trail.filter(|_| value.0.len() == 1),
         })
 }
 
@@ -156,12 +183,16 @@ fn arb_document() -> impl Strategy<Value = Document> {
         ],
         arb_array(arb_user()),
         arb_array(arb_item()),
+        prop::sample::select(UNSELECTED),
+        prop::sample::select(UNSELECTED),
         prop::sample::select(&["\n", "\r\n", "\r"][..]),
     )
-        .prop_map(|(words, users, other, newline)| Document {
+        .prop_map(|(words, users, other, before, after, newline)| Document {
             words,
             users,
             other,
+            before,
+            after,
             newline,
         })
 }
@@ -193,8 +224,8 @@ fn item_lines(item: &Item) -> Vec<String> {
     };
     lines.push(format!("{}{first}{note}", item.dash));
     lines.extend(value.map(ToString::to_string));
-    if item.trail {
-        lines.push(format!("  # after {first}"));
+    if let Some(indent) = item.trail {
+        lines.push(format!("{indent}# after {first}"));
     }
     lines
 }
@@ -225,18 +256,21 @@ fn user_lines(user: &User) -> Vec<String> {
 
 impl Document {
     fn render(&self) -> String {
-        let mut lines = match &self.words {
-            Words::Declined((text, _)) => text.split('\n').map(str::to_owned).collect(),
-            Words::Items(items) => {
-                let mut lines = vec!["words:".to_owned()];
-                lines.extend(array_lines(items, "  ", item_lines));
-                lines
+        let mut lines: Vec<String> = self.before.lines().map(str::to_owned).collect();
+        match &self.words {
+            Words::Declined((text, _)) => {
+                lines.extend(text.split('\n').map(str::to_owned));
             }
-        };
+            Words::Items(items) => {
+                lines.push("words:".to_owned());
+                lines.extend(array_lines(items, "  ", item_lines));
+            }
+        }
         lines.push("users:".to_owned());
         lines.extend(array_lines(&self.users, "", user_lines));
         lines.push("other:".to_owned());
         lines.extend(array_lines(&self.other, "", item_lines));
+        lines.extend(self.after.lines().map(str::to_owned));
         lines.push(String::new());
         lines.join(self.newline)
     }
