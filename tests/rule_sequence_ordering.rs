@@ -336,24 +336,13 @@ fn reports_a_sequence_whose_entries_cannot_be_compared() {
 
 #[test]
 fn declines_a_sort_the_output_check_rejects() {
-    let unverified = "wrong ordering of entry \"\" in sequence; \
-                      not sorted automatically: the sorted output failed verification";
-    // Sorted, the spaces-only line would become part of the block scalar above it.
-    let absorbed = "words:\n- b\n- |\n  c\n-\n    \n";
-    assert_eq!(
-        findings(WORDS, absorbed),
-        [(5, 1, unverified.to_owned())],
-        "a changed block scalar"
-    );
-    assert_eq!(fix(WORDS, absorbed), None);
-
     let ignored = "[[lint.rules.sequence-ordering.orders]]\npath = '$[*]'\n\
                    [[lint.per-line-ignores]]\nregex = '^- - a'\nrules = ['sequence-ordering']\n";
-    assert_eq!(
-        fix(ignored, "- - b\n  - a\n"),
-        None,
-        "a line moved into an ignore"
-    );
+    let input = "- - b\n  - a\n";
+    assert_eq!(fix(ignored, input), None, "a line moved into an ignore");
+    let unverified = "wrong ordering of entry \"a\" in sequence; \
+                      not sorted automatically: the sorted output failed verification";
+    assert_eq!(findings(ignored, input), [(2, 3, unverified.to_owned())]);
 }
 
 #[test]
@@ -440,12 +429,41 @@ fn a_tilde_names_only_a_written_tilde_key() {
 }
 
 #[test]
-fn an_alias_key_repeats_the_key_it_points_to() {
-    let input = "users:\n- &k id: z\n  *k : 0\n- id: a\n";
+fn an_item_with_an_alias_as_a_key_cannot_be_compared() {
     let message = "sequence entry cannot be compared; not sorted automatically: \
-                   it has more than one `id` key";
-    assert_eq!(findings(USERS, input), [(2, 1, message.to_owned())]);
-    assert_eq!(fix(USERS, input), None);
+                   it has an alias as a key";
+    for (input, line) in [
+        ("users:\n- &k id: z\n  *k : 0\n- id: a\n", 2),
+        ("users:\n- id: z\n  k: &k x\n- ? *k\n  : 0\n  id: a\n", 4),
+    ] {
+        assert_eq!(findings(USERS, input), [(line, 1, message.to_owned())]);
+        assert_eq!(fix(USERS, input), None, "{input:?}");
+    }
+    assert_sorts(
+        USERS,
+        "x: &x {k: 1}\nusers:\n- id: z\n  <<: *x\n- <<: *x\n  id: a\n",
+        "x: &x {k: 1}\nusers:\n- <<: *x\n  id: a\n- id: z\n  <<: *x\n",
+    );
+}
+
+#[test]
+fn a_blank_line_that_holds_spaces_never_joins_a_block_scalar() {
+    for input in [
+        "- b\n  \n- |\n",
+        "- b\n\t\n- |\n",
+        "- |\n  b\n- >\n  a\n   \n",
+        "- b\n- |\n  c\n-\n    \n",
+    ] {
+        assert_eq!(fix(ROOT, input), None, "{input:?}");
+        let message = &findings(ROOT, input)[0].2;
+        assert!(
+            message
+                .ends_with("spaces or tabs on a blank line could join a block scalar"),
+            "{input:?}: {message}"
+        );
+    }
+    assert_sorts(ROOT, "- b\n\n- |\n", "- |\n\n- b\n");
+    assert_sorts(ROOT, "- b\n  \n- a\n", "- a\n  \n- b\n");
 }
 
 #[test]

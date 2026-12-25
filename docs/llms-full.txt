@@ -3202,9 +3202,9 @@ reference parser can still read the dedented text as scalar content. A sibling k
 at the same indent can trigger the same refusal when a sequence dash may move. The same
 protection applies when indented `#` text and blank lines form scalar content.
 `ryl check --fix` also reports the file, line and reason on stderr and leaves the
-file unchanged, apart from independently safe key ordering. In Markdown the refusal
-covers only the embedded YAML region that holds the scalar; other regions are still
-formatted and fixed.
+file unchanged, apart from independently safe `key-ordering` and `sequence-ordering`
+fixes. In Markdown the refusal covers only the embedded YAML region that holds the
+scalar; other regions are still formatted and fixed.
 Compact explicit-key sequences with blank scalar lines are refused when spacing the
 header would change the scalar's content indent.
 For other block scalars, re-indentation moves value-bearing blank-line spaces with
@@ -7975,6 +7975,8 @@ gamma: 3  # Gamma-specific note.
   the later one wins;
 - an entry ends in a keep-chomping (`|+`, `>+`) block scalar, whose value
   absorbs the blank lines after it;
+- a block scalar would move while a blank line between or after the entries holds spaces
+  or tabs, which could become part of its value;
 - an own-line ytt `#@` directive sits inside it, since moving one can break an
   `if`/`end` block or rebind an annotation;
 - a `# ryl disable`/`enable` directive sits inside it, or `key-ordering` is
@@ -8767,7 +8769,8 @@ accent-normalized text instead, as in [`key-ordering`](https://ryl-docs.pages.de
 
 An array with an entry that cannot be compared is reported once, with the reason: a
 mapping or nested array among plain values, an alias, or an item whose `by` key is
-missing, repeated, tagged, or anything but a plain or quoted value.
+missing, repeated, tagged, or anything but a plain or quoted value. So is an item that
+uses an alias as a key, though a merge (`<<: *base`) is fine.
 
 ## Automatic fixing
 
@@ -8805,6 +8808,8 @@ with `not sorted automatically: <reason>`. That covers:
 - an alias that would move before its anchor, or two definitions of one anchor name that
   would swap;
 - an entry ending in a keep-chomping (`|+`, `>+`) block scalar;
+- a block scalar that would move while a blank line between or after the entries holds
+  spaces or tabs, which could become part of its value;
 - an own-line ytt `#@` directive inside the array;
 - a `# ryl disable`/`enable` directive inside it, or `sequence-ordering` disabled on any of
   its lines;

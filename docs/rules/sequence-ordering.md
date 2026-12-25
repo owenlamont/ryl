@@ -84,7 +84,8 @@ accent-normalized text instead, as in [`key-ordering`](key-ordering.md).
 
 An array with an entry that cannot be compared is reported once, with the reason: a
 mapping or nested array among plain values, an alias, or an item whose `by` key is
-missing, repeated, tagged, or anything but a plain or quoted value.
+missing, repeated, tagged, or anything but a plain or quoted value. So is an item that
+uses an alias as a key, though a merge (`<<: *base`) is fine.
 
 ## Automatic fixing
 
@@ -122,6 +123,8 @@ with `not sorted automatically: <reason>`. That covers:
 - an alias that would move before its anchor, or two definitions of one anchor name that
   would swap;
 - an entry ending in a keep-chomping (`|+`, `>+`) block scalar;
+- a block scalar that would move while a blank line between or after the entries holds
+  spaces or tabs, which could become part of its value;
 - an own-line ytt `#@` directive inside the array;
 - a `# ryl disable`/`enable` directive inside it, or `sequence-ordering` disabled on any of
   its lines;

@@ -33,7 +33,11 @@ summarize user-visible changes from the tagged commits and published release rec
 - A `key-ordering` `orders` path naming the key `~` no longer selects the mapping under
   an empty key. ([#986](https://github.com/owenlamont/ryl/issues/986))
 - `key-ordering --fix` no longer changes values under a key that a later duplicate
-  hides, and now sorts a mapping whose value ends in a bare `-`.
+  hides. It now sorts a mapping whose value ends in a bare `-`, is only an anchor or tag,
+  or holds an explicit key with nothing after its own `:`.
+  ([#986](https://github.com/owenlamont/ryl/issues/986))
+- `key-ordering --fix` refuses a sort that moves a block scalar while a blank line holding
+  spaces or tabs stays in place, since the scalar could absorb that line.
   ([#986](https://github.com/owenlamont/ryl/issues/986))
 
 ## v0.31.0

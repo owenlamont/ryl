@@ -64,6 +64,7 @@ enum Value {
     Alias(&'static str),
     Flow(&'static str),
     Keep,
+    Block(&'static [&'static str]),
     Map(Map),
     Seq(Vec<Map>),
 }
@@ -90,6 +91,7 @@ fn arb_entry(map: BoxedStrategy<Map>) -> impl Strategy<Value = Entry> {
         2 => prop_oneof![Just("p"), Just("q")].prop_map(Value::Alias),
         1 => prop_oneof![Just("{a: 1, b: 2}"), Just("{b: 1, a: 2}")].prop_map(Value::Flow),
         1 => Just(Value::Keep),
+        2 => prop_oneof![Just(&[][..]), Just(&["t"][..])].prop_map(Value::Block),
         3 => map.clone().prop_map(Value::Map),
         2 => prop::collection::vec(map, 1..=2).prop_map(Value::Seq),
     ];
@@ -100,6 +102,7 @@ fn arb_entry(map: BoxedStrategy<Map>) -> impl Strategy<Value = Entry> {
                 12 => Just("# lead"),
                 1 => Just("# loose\n"),
                 3 => Just("\n"),
+                1 => prop_oneof![Just(" "), Just("     "), Just("\t")],
                 1 => Just("# ryl disable-line rule:key-ordering"),
                 1 => Just("# ryl disable rule:truthy"),
                 1 => Just("# ryl disable-line rule:truthy"),
@@ -195,6 +198,10 @@ fn render_map(map: &Map, indent: &str, first: &str, out: &mut Vec<String>) {
                 out.push(format!("{deeper}t"));
                 out.push(String::new());
             }
+            Value::Block(body) => {
+                out.push(format!("{head} |{inline}"));
+                out.extend(body.iter().map(|line| format!("{deeper}{line}")));
+            }
             Value::Map(inner) if !inner.entries.is_empty() => {
                 out.push(format!("{head}{inline}"));
                 render_map(inner, &deeper, &deeper, out);
@@ -225,6 +232,7 @@ fn render(map: &Map) -> String {
 }
 
 use crate::common::yaml_canonical;
+use crate::property::reference::sorted_values;
 use yaml_canonical::parse_for_compare;
 
 fn indent(line: &str) -> usize {
@@ -307,6 +315,9 @@ proptest! {
                 "not idempotent; input {:?}", input
             );
             prop_assert_eq!(parse_for_compare(&fixed), Some(before.clone()), "data changed; input {:?}", input);
+            if fixed != input && let Some(values) = sorted_values(&input) {
+                prop_assert_eq!(sorted_values(&fixed), Some(values), "a value changed; input {:?}; fixed {:?}", input, fixed);
+            }
             prop_assert_eq!(sorted_lines(&fixed), sorted_lines(&input), "lines changed; input {:?}", input);
             prop_assert!(fixed.starts_with(header), "the header moved; input {:?}", input);
             prop_assert_eq!(

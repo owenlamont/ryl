@@ -403,9 +403,9 @@ reference parser can still read the dedented text as scalar content. A sibling k
 at the same indent can trigger the same refusal when a sequence dash may move. The same
 protection applies when indented `#` text and blank lines form scalar content.
 `ryl check --fix` also reports the file, line and reason on stderr and leaves the
-file unchanged, apart from independently safe key ordering. In Markdown the refusal
-covers only the embedded YAML region that holds the scalar; other regions are still
-formatted and fixed.
+file unchanged, apart from independently safe `key-ordering` and `sequence-ordering`
+fixes. In Markdown the refusal covers only the embedded YAML region that holds the
+scalar; other regions are still formatted and fixed.
 Compact explicit-key sequences with blank scalar lines are refused when spacing the
 header would change the scalar's content indent.
 For other block scalars, re-indentation moves value-bearing blank-line spaces with

@@ -11,6 +11,8 @@ use ryl::config::{Overrides, YamlLintConfig, discover_config};
 use ryl::fix::apply_safe_fixes;
 use ryl::rules::sequence_ordering::{self, Config};
 
+use crate::property::reference::sorted_values;
+
 static CONFIG: LazyLock<YamlLintConfig> = LazyLock::new(|| {
     let toml = "[[lint.rules.sequence-ordering.orders]]\npath = '$.words'\n\
                 [[lint.rules.sequence-ordering.orders]]\npath = '$.users'\nby = 'id'\n\
@@ -42,6 +44,7 @@ const VALUES: &[(&[&str], &str)] = &[
     (&["b", "    c"], "b c"),
     (&["|", "    a", "    b"], "a\nb\n"),
     (&[">-", "    c"], "c"),
+    (&["|"], ""),
 ];
 
 /// Arrays the fix must leave alone, with the reason each finding must give.
@@ -68,7 +71,7 @@ const DECLINED: &[(&str, &str)] = &[
     ("words:\n- b\n- |+", "keep-chomping"),
     (
         "pairs:\n- &k id: z\n  *k : 0\n- id: a",
-        "it has more than one `id` key",
+        "it has an alias as a key",
     ),
     (
         "group: &g\n  words:\n  - b\n  - a",
@@ -149,7 +152,7 @@ fn arb_item() -> impl Strategy<Value = Item> {
             dash,
             value,
             note,
-            trail: trail.filter(|_| value.0.len() == 1),
+            trail: trail.filter(|_| value.0.len() == 1 && value.0 != ["|"]),
         })
 }
 
@@ -314,5 +317,30 @@ proptest! {
         if let Words::Declined((_, reason)) = document.words {
             prop_assert!(left[0].message.contains(reason), "{:?} lacks {:?}", left, reason);
         }
+    }
+
+    #[test]
+    fn spaces_on_blank_lines_never_change_a_value(
+        document in arb_document(),
+        blank in prop::sample::select(&[" ", "  ", "     ", "\t", "  \t"][..]),
+    ) {
+        let input = document
+            .render()
+            .split(document.newline)
+            .map(|line| if line.is_empty() { blank } else { line })
+            .collect::<Vec<_>>()
+            .join(document.newline);
+        let path = Path::new("t.yaml");
+        let fixed = apply_safe_fixes(&input, &CONFIG, path, Path::new("."));
+        if fixed != input && let Some(values) = sorted_values(&input) {
+            prop_assert_eq!(sorted_values(&fixed), Some(values), "input {:?}; fixed {:?}", input, fixed);
+        }
+        let rule = Config::resolve(&CONFIG, path);
+        prop_assert!(
+            sequence_ordering::check(&fixed, &rule)
+                .iter()
+                .all(|found| !found.message.contains("failed verification")),
+            "the verification backstop fired; input {:?}", input
+        );
     }
 }

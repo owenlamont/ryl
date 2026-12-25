@@ -45,7 +45,6 @@ pub(crate) enum Value {
 pub(crate) struct Entry {
     /// `None` for a collection or alias key, and for every sequence entry.
     pub(crate) key: Option<Scalar>,
-    aliased_key: Option<String>,
     pub(crate) value: Value,
     pub(crate) value_tagged: bool,
     /// Where the key starts, or a block sequence entry's own dash.
@@ -62,12 +61,6 @@ pub(crate) struct Entry {
 }
 
 impl Entry {
-    /// The key's text, read through an alias to a scalar.
-    pub(crate) fn name(&self) -> Option<&str> {
-        let key = self.key.as_ref().map(Scalar::written);
-        key.or(self.aliased_key.as_deref())
-    }
-
     fn record_name(&mut self, name: &str, anchor: bool) {
         let list = if anchor {
             &mut self.anchors
@@ -113,7 +106,6 @@ pub(crate) struct Layout<'a> {
     /// node at the next token, which may belong to another entry or lie past the last line.
     indicators: Vec<Indicator>,
     headers: std::slice::Iter<'a, Header>,
-    anchored_scalars: HashMap<usize, String>,
 }
 
 struct Indicator {
@@ -151,7 +143,6 @@ impl<'a> Layout<'a> {
             dashes: Vec::new().into_iter(),
             indicators: Vec::new(),
             headers: input.headers().iter(),
-            anchored_scalars: HashMap::new(),
         };
         let names = layout.scan_tokens(input.text());
         while let Some((event, _)) = layout.events.get(layout.next) {
@@ -236,12 +227,8 @@ impl<'a> Layout<'a> {
     fn node(&mut self, path: &[Step], mut within: Within) -> End {
         let (event, span) = self.events[self.next].clone();
         self.next += 1;
-        if let Some(id) = event.anchor_id() {
+        if event.anchor_id().is_some() {
             within.shared = Some("an alias can repeat the anchored node it sits in");
-            if let Some(scalar) = text_of(&event, span) {
-                let text = scalar.written().to_owned();
-                self.anchored_scalars.insert(id, text);
-            }
         }
         let at = |keep| Some((span.end.line() - 1, span.end.col(), keep));
         match event {
@@ -274,9 +261,8 @@ impl<'a> Layout<'a> {
     /// a block scalar or an absent one.
     fn key_start(&self) -> (usize, usize) {
         let (event, span) = &self.events[self.next];
-        if let Event::Scalar(_, style, ..) = event
-            && (span.is_empty()
-                || matches!(style, ScalarStyle::Literal | ScalarStyle::Folded))
+        if matches!(event, Event::Scalar(..))
+            && (span.is_empty() || is_block_scalar(event))
             && let Some(mark) = self.question_mark(*span)
         {
             return (mark.line, mark.col + 1);
@@ -349,7 +335,6 @@ impl<'a> Layout<'a> {
         };
         let mut entry_end = Some((line, col, false));
         let mut key = None;
-        let mut aliased_key = None;
         let mut step = Step::Item;
         if !item {
             let (event, span) = &self.events[first];
@@ -357,9 +342,6 @@ impl<'a> Layout<'a> {
                 && is_merge_directive(text, *style, tag.as_ref())
             {
                 within.shared = Some("a merge key reads it in order");
-            }
-            if let Event::Alias(id) = event {
-                aliased_key = self.anchored_scalars.get(id).cloned();
             }
             key = text_of(event, *span);
             step = key
@@ -395,7 +377,6 @@ impl<'a> Layout<'a> {
         let (end_line, end_col, ends_keep) = entry_end.unwrap_or_default();
         let entry = Entry {
             key,
-            aliased_key,
             value,
             value_tagged: event.tag().is_some(),
             key_line: line,
@@ -468,6 +449,13 @@ fn renumbered<'e>(events: impl Iterator<Item = Event<'e>>) -> Vec<Event<'e>> {
             event
         })
         .collect()
+}
+
+fn is_block_scalar(event: &Event<'_>) -> bool {
+    matches!(
+        event,
+        Event::Scalar(_, ScalarStyle::Literal | ScalarStyle::Folded, ..)
+    )
 }
 
 fn is_blank(line: &str) -> bool {
@@ -547,6 +535,10 @@ fn layout_block(lines: &[(&str, &str)], collection: &mut Collection) {
 }
 
 impl Layout<'_> {
+    pub(crate) fn has_alias_key(&self, entry: &Entry) -> bool {
+        matches!(self.events[entry.events.start].0, Event::Alias(_))
+    }
+
     /// Where diagnostics report the key of `entry`, which for a key with no text can be
     /// another line than `key_line`.
     pub(crate) fn reported_at(&self, entry: &Entry) -> (usize, usize) {
@@ -761,6 +753,20 @@ impl<'a, 'r> Mover<'a, 'r> {
             && (disables_file(first) || is_magic_first_line(first))
         {
             return Err("a file-level comment would move to the first line");
+        }
+        let mut blanks_after = entries.iter().flat_map(|entry| {
+            let after = self.layout.lines[entry.end + 1..].iter();
+            after.map(|line| line.0).take_while(|line| is_blank(line))
+        });
+        if blanks_after.any(|line| !line.is_empty())
+            && (order.iter().enumerate())
+                .filter(|&(slot, &from)| slot != from)
+                .flat_map(|(_, &from)| {
+                    &self.layout.events[entries[from].events.clone()]
+                })
+                .any(|(event, _)| is_block_scalar(event))
+        {
+            return Err("spaces or tabs on a blank line could join a block scalar");
         }
         Ok(())
     }

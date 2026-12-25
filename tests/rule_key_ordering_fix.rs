@@ -43,6 +43,16 @@ fn sorts_entries_with_their_comments() {
             "k:\n- b: [1,\n    2]\n  a: !t x\n",
             "k:\n- a: !t x\n  b: [1,\n    2]\n",
         ),
+        ("b: 1\n\na: |\n", "a: |\n\nb: 1\n"),
+        ("b: 1\n  \na: 2\n", "a: 2\n  \nb: 1\n"),
+        (
+            "b: 1\na: 2\nc: |\n  t\n    \n",
+            "a: 2\nb: 1\nc: |\n  t\n    \n",
+        ),
+        (
+            "m:\n  z: |\n    t\n  y: 1\nl: 1\n     \nk: 1\n",
+            "m:\n  y: 1\n  z: |\n    t\nl: 1\n     \nk: 1\n",
+        ),
         ("b: >\n  folded\n\n\na: 1\n", "a: 1\n\n\nb: >\n  folded\n"),
         ("c: 1\nb: 2\nb: 3\na: 4\n", "a: 4\nb: 2\nb: 3\nc: 1\n"),
         ("x: 0\n<<: {y: 1}\n", "<<: {y: 1}\nx: 0\n"),
@@ -137,6 +147,12 @@ fn leaves_unsafe_mappings_unsorted_with_a_reason() {
             "an entry ends in a keep-chomping block scalar",
         ),
         (
+            "b: 1\n  \na: |\n",
+            3,
+            1,
+            "spaces or tabs on a blank line could join a block scalar",
+        ),
+        (
             "b: 1\n# ryl disable-line rule:truthy # ryl disable rule:commas\na: 2\n",
             3,
             1,
@@ -188,7 +204,7 @@ fn leaves_unsafe_mappings_unsorted_with_a_reason() {
             "b: |\n  t\n    \na: 1\n",
             4,
             1,
-            "the sorted output failed verification",
+            "spaces or tabs on a blank line could join a block scalar",
         ),
     ];
     for (input, line, column, reason) in cases {
@@ -275,10 +291,8 @@ fn moves_a_mapping_entry_that_ends_in_a_bare_dash() {
 fn declines_a_sort_that_changes_a_shadowed_block_scalar() {
     let input = "b: |\n  t\na:\n    \nb: 1\n";
     assert_eq!(fix(input), None);
-    assert_eq!(
-        reasons(input),
-        [(3, 1, "the sorted output failed verification".to_owned())]
-    );
+    let reason = "spaces or tabs on a blank line could join a block scalar";
+    assert_eq!(reasons(input), [(3, 1, reason.to_owned())]);
 }
 
 #[test]

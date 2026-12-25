@@ -434,7 +434,7 @@ fn unterminated_keep_scalar_uses_reference_eof_value() {
 #[test]
 fn ambiguous_scalar_still_allows_verified_key_ordering() {
     let cfg = named_config("yamllint-default");
-    let input = "gt: [1]\r\ng_0:\r\n  - !!str |1\r\n \r\n\r\n...\r\na: 1\r\n";
+    let input = "gt: [1]\r\ng_0: 1\r\nz:\r\n  - !!str |1\r\n \r\n\r\n...\r\na: 1\r\n";
     let fixed = apply_safe_fixes(input, cfg, synthetic_path(), synthetic_base_dir());
     assert!(fixed.find("g_0:") < fixed.find("gt:"), "{fixed:?}");
     assert_converges(input, cfg, "yamllint-default").unwrap();

@@ -233,8 +233,15 @@ fn sort_text<'l>(
     let Value::Mapping(mapping) = entry.value else {
         return Err(format!("it is not a mapping with the key `{by}`"));
     };
-    let named = |field: &&Entry| field.name() == Some(by);
-    let mut fields = layout.collections[mapping].entries.iter().filter(named);
+    let fields = &layout.collections[mapping].entries;
+    if fields.iter().any(|field| layout.has_alias_key(field)) {
+        return Err("it has an alias as a key".to_owned());
+    }
+    let named = |field: &&Entry| {
+        let key = field.key.as_ref();
+        key.is_some_and(|key| key.written() == by)
+    };
+    let mut fields = fields.iter().filter(named);
     let Some(field) = fields.next() else {
         return Err(format!("it has no `{by}` key"));
     };
