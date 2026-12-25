@@ -22,8 +22,8 @@ summarize user-visible changes from the tagged commits and published release rec
 - `key-ordering --fix` no longer moves a `# ryl disable-file` or Jinja comment to the
   first line, where it would turn off linting for the file.
   ([#986](https://github.com/owenlamont/ryl/issues/986))
-- `key-ordering --fix` sorts a mapping whose value ends in a bare `-`, and refuses a sort
-  that would change a block scalar hidden by a later duplicate key.
+- `key-ordering --fix` no longer changes values under a key that a later duplicate
+  hides, and now sorts a mapping whose value ends in a bare `-`.
   ([#986](https://github.com/owenlamont/ryl/issues/986))
 
 ## v0.31.0

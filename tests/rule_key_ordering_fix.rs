@@ -256,6 +256,11 @@ fn moves_a_mapping_entry_that_ends_in_a_bare_dash() {
         fix("c: 1\na:\n  - x\n  -\nb: 2\n").as_deref(),
         Some("a:\n  - x\n  -\nb: 2\nc: 1\n")
     );
+    assert_eq!(
+        fix("x:\n  d: 1\n  b:\n    -\nx: 2\n").as_deref(),
+        Some("x:\n  b:\n    -\n  d: 1\nx: 2\n"),
+        "nothing moves between the key and its dash under a shadowed key"
+    );
 }
 
 #[test]
