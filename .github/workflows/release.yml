@@ -164,9 +164,6 @@ jobs:
     name: Smoke Test (manylinux)
     needs: [linux]
     runs-on: ubuntu-22.04
-    strategy:
-      matrix:
-        python: ['3.11', '3.12', '3.13', '3.14', 3.14t, '3.15', 3.15t]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -179,19 +176,7 @@ jobs:
         with:
           save-cache: false
       - name: Install wheel and run CLI
-        run: |-
-          set -euxo pipefail
-          for attempt in 1 2 3; do
-            if uv python install ${{ matrix.python }} \
-              && uv venv --clear -p ${{ matrix.python }} .venv \
-              && uv pip install -p .venv --no-index --find-links dist ryl \
-              && uv run -p .venv ryl --version; then
-              exit 0
-            fi
-            echo "Smoke attempt ${attempt} failed; retrying" >&2
-            if [ "${attempt}" -lt 3 ]; then sleep 10; fi
-          done
-          exit 1
+        run: bash scripts/smoke_test_wheels.sh uv 3.11 3.12 3.13 3.14 3.14t 3.15 3.15t
 
   musllinux:
     needs: [version-check]
@@ -229,9 +214,6 @@ jobs:
     name: Smoke Test (musllinux)
     needs: [musllinux]
     runs-on: ubuntu-22.04
-    strategy:
-      matrix:
-        python_image: [3.11-alpine, 3.12-alpine, 3.13-alpine, 3.14-alpine, 3.15-alpine]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -240,17 +222,7 @@ jobs:
           merge-multiple: true
           path: dist
       - name: Install wheel and run CLI in Alpine
-        run: |-
-          set -euxo pipefail
-          for attempt in 1 2 3; do
-            if docker run --rm -v "$PWD/dist":/dist python:${{ matrix.python_image }} \
-              sh -euxc "python --version; python -m pip install --no-index --find-links /dist ryl; ryl --version"; then
-              exit 0
-            fi
-            echo "Smoke attempt ${attempt} failed; retrying" >&2
-            if [ "${attempt}" -lt 3 ]; then sleep 10; fi
-          done
-          exit 1
+        run: bash scripts/smoke_test_wheels.sh alpine 3.11 3.12 3.13 3.14 3.15
 
   windows:
     needs: [version-check]
@@ -277,9 +249,6 @@ jobs:
     name: Smoke Test (Windows)
     needs: [windows]
     runs-on: windows-latest
-    strategy:
-      matrix:
-        python: ['3.11', '3.12', '3.13', '3.14', 3.14t, '3.15', 3.15t]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -293,19 +262,7 @@ jobs:
           save-cache: false
       - name: Install wheel and run CLI
         shell: bash
-        run: |-
-          set -euxo pipefail
-          for attempt in 1 2 3; do
-            if uv python install ${{ matrix.python }} \
-              && uv venv --clear -p ${{ matrix.python }} .venv \
-              && uv pip install -p .venv --no-index --find-links dist ryl \
-              && uv run -p .venv ryl --version; then
-              exit 0
-            fi
-            echo "Smoke attempt ${attempt} failed; retrying" >&2
-            if [ "${attempt}" -lt 3 ]; then sleep 10; fi
-          done
-          exit 1
+        run: bash scripts/smoke_test_wheels.sh uv 3.11 3.12 3.13 3.14 3.14t 3.15 3.15t
 
   macos:
     needs: [version-check]
@@ -332,11 +289,7 @@ jobs:
   smoke-macos:
     name: Smoke Test (macOS)
     needs: [macos]
-    strategy:
-      matrix:
-        runner: [macos-latest]
-        python: ['3.11', '3.12', '3.13', '3.14', 3.14t, '3.15', 3.15t]
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -349,19 +302,7 @@ jobs:
         with:
           save-cache: false
       - name: Install wheel and run CLI
-        run: |-
-          set -euxo pipefail
-          for attempt in 1 2 3; do
-            if uv python install ${{ matrix.python }} \
-              && uv venv --clear -p ${{ matrix.python }} .venv \
-              && uv pip install -p .venv --no-index --find-links dist ryl \
-              && uv run -p .venv ryl --version; then
-              exit 0
-            fi
-            echo "Smoke attempt ${attempt} failed; retrying" >&2
-            if [ "${attempt}" -lt 3 ]; then sleep 10; fi
-          done
-          exit 1
+        run: bash scripts/smoke_test_wheels.sh uv 3.11 3.12 3.13 3.14 3.14t 3.15 3.15t
 
   sdist:
     needs: [version-check]
