@@ -96,6 +96,11 @@ fn moves_each_entry_with_its_comments_and_dash() {
         "users:\n  -  id: z\n     n: 1\n  - # A.\n    n: 2\n    id: a\n",
         "users:\n  - # A.\n    n: 2\n    id: a\n  -  id: z\n     n: 1\n",
     );
+    assert_sorts(
+        USERS,
+        "users:\n- {id: a, v: &x 0}\n- {id: c, v: *x}\n- {id: b, v: *x}\n",
+        "users:\n- {id: a, v: &x 0}\n- {id: b, v: *x}\n- {id: c, v: *x}\n",
+    );
     assert_sorts(ROOT, "\u{feff}- b\n- a\n", "\u{feff}- a\n- b\n");
 }
 
@@ -222,7 +227,7 @@ fn reports_why_a_sequence_stays_unsorted() {
             "users:\n- {id: b, v: &x 1}\n- {id: a, v: *x}\n",
             3,
             1,
-            "an alias would move before its anchor or a redefinition",
+            "an anchor or alias would cross a definition of its name",
         ),
         (
             "[[lint.rules.sequence-ordering.orders]]\npath = '$[*]'\n",

@@ -120,8 +120,7 @@ with `not sorted automatically: <reason>`. That covers:
   `#cloud-config` line, that would move to the first line;
 - a schema modeline inside the array, while the [`schema`](schema.md) rule's `directives`
   option is on;
-- an alias that would move before its anchor, or two definitions of one anchor name that
-  would swap;
+- an alias or an anchor that would move past a definition of the same anchor name;
 - an entry ending in a keep-chomping (`|+`, `>+`) block scalar;
 - a block scalar that would move while an entry sits beside a blank line holding spaces or
   tabs, or a comment indented with a tab, which could change its value or make the file

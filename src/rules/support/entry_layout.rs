@@ -57,20 +57,9 @@ pub(crate) struct Entry {
     /// Last line, including trailing comments.
     pub(crate) end: usize,
     pub(crate) ends_keep: bool,
-    pub(crate) anchors: Vec<String>,
-    pub(crate) aliases: Vec<String>,
+    /// The name of each anchor (flagged) and alias.
+    names: Vec<(String, bool)>,
     events: Range<usize>,
-}
-
-impl Entry {
-    fn record_name(&mut self, name: &str, anchor: bool) {
-        let list = if anchor {
-            &mut self.anchors
-        } else {
-            &mut self.aliases
-        };
-        list.push(name.to_owned());
-    }
 }
 
 pub(crate) struct Collection {
@@ -159,9 +148,10 @@ impl<'a> Layout<'a> {
             for entry in &mut collection.entries {
                 let within = names.partition_point(|n| n.0 < entry.key_line)
                     ..names.partition_point(|n| n.0 <= entry.end);
-                for (_, name, anchor) in &names[within] {
-                    entry.record_name(name, *anchor);
-                }
+                let names = names[within].iter();
+                entry.names = names
+                    .map(|(_, name, anchor)| (name.clone(), *anchor))
+                    .collect();
             }
         }
         Some(layout)
@@ -382,8 +372,7 @@ impl<'a> Layout<'a> {
             start: line,
             end: self.content_end(line, end_line, end_col),
             ends_keep,
-            anchors: Vec::new(),
-            aliases: Vec::new(),
+            names: Vec::new(),
             events: first..self.next,
         };
         (entry, entry_end)
@@ -715,28 +704,21 @@ impl<'a, 'r> Mover<'a, 'r> {
         entries: &[Entry],
         order: &[usize],
     ) -> Result<(), &'static str> {
-        let mut anchors: HashMap<&str, (Vec<usize>, bool)> = HashMap::new();
-        for (index, entry) in entries.iter().enumerate() {
-            for (name, defines) in entry
-                .anchors
-                .iter()
-                .map(|name| (name, true))
-                .chain(entry.aliases.iter().map(|name| (name, false)))
-            {
-                let group = anchors.entry(name).or_default();
-                if group.0.last() != Some(&index) {
-                    group.0.push(index);
+        let mut latest: HashMap<&str, (usize, usize)> = HashMap::new();
+        for &index in order {
+            for (name, defines) in &entries[index].names {
+                let (mention, definition) = latest.entry(name).or_default();
+                let crossed = if *defines { *mention } else { *definition };
+                if index < crossed {
+                    return Err(
+                        "an anchor or alias would cross a definition of its name",
+                    );
                 }
-                group.1 |= defines;
+                *mention = index.max(*mention);
+                if *defines {
+                    *definition = index;
+                }
             }
-        }
-        if !keep_relative_order(
-            order,
-            anchors
-                .into_values()
-                .filter_map(|(group, defines)| defines.then_some(group)),
-        ) {
-            return Err("an alias would move before its anchor or a redefinition");
         }
         let (slot, moved) = (&entries[0], &entries[order[0]]);
         let line = self.layout.lines[slot.key_line].0;
@@ -804,16 +786,4 @@ impl<'a, 'r> Mover<'a, 'r> {
             });
         (!disabled_change && self.layout.permutes(sorts, &fixed)).then_some(fixed)
     }
-}
-
-/// Whether each group of entries keeps its relative order once `order` is applied.
-pub(crate) fn keep_relative_order(
-    order: &[usize],
-    mut groups: impl Iterator<Item = Vec<usize>>,
-) -> bool {
-    let mut position = vec![0; order.len()];
-    for (slot, &from) in order.iter().enumerate() {
-        position[from] = slot;
-    }
-    groups.all(|group| group.is_sorted_by_key(|&entry| position[entry]))
 }

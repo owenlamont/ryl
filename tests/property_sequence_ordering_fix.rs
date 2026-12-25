@@ -104,6 +104,7 @@ struct User {
     lead: bool,
     id_first: bool,
     id: (&'static str, &'static str),
+    shared: &'static str,
     tags: Array<Item>,
 }
 
@@ -173,9 +174,24 @@ fn arb_user() -> impl Strategy<Value = User> {
                 lead,
                 id_first,
                 id,
+                shared: "0",
                 tags,
             }
         })
+}
+
+/// Users of whom the first, which sorts first, may anchor a value that others repeat.
+fn arb_users() -> impl Strategy<Value = Array<User>> {
+    (arb_array(arb_user()), any::<bool>()).prop_map(|(mut users, anchored)| {
+        if anchored && let [first, others @ ..] = &mut users.entries[..] {
+            first.id = ("", "");
+            first.shared = "&v 0";
+            for user in others {
+                user.shared = "*v";
+            }
+        }
+        users
+    })
 }
 
 fn arb_document() -> impl Strategy<Value = Document> {
@@ -184,7 +200,7 @@ fn arb_document() -> impl Strategy<Value = Document> {
             4 => arb_array(arb_item()).prop_map(Words::Items),
             1 => prop::sample::select(DECLINED).prop_map(Words::Declined),
         ],
-        arb_array(arb_user()),
+        arb_users(),
         arb_array(arb_item()),
         prop::sample::select(UNSELECTED),
         prop::sample::select(UNSELECTED),
@@ -234,7 +250,10 @@ fn item_lines(item: &Item) -> Vec<String> {
 }
 
 fn user_lines(user: &User) -> Vec<String> {
-    let id = [format!("id: {}", user.id.0)];
+    let id = [
+        format!("id: {}", user.id.0),
+        format!("shared: {}", user.shared),
+    ];
     let mut tags = vec!["tags:".to_owned()];
     tags.extend(array_lines(&user.tags, "", item_lines));
     let fields = if user.id_first {
