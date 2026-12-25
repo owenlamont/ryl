@@ -499,8 +499,6 @@ pub struct Parser<'input, T: BorrowedInput<'input>, O = ()> {
     observer: O,
     /// The underlying scanner from which we pull tokens.
     scanner: Scanner<'input, T>,
-    /// Maximum number of comments retained while resolving an ambiguous collection entry.
-    max_buffered_comment_events: usize,
     /// Maximum number of simultaneously open block collections.
     block_nesting_limit: usize,
     /// Number of block collections currently open in the parser state machine.
@@ -970,14 +968,12 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     /// observation before stream end, and peeking never repeats a callback.
     #[must_use]
     pub fn with_options_and_observer(src: T, options: Options, observer: O) -> Self {
-        let max_buffered_comment_events = options.max_buffered_comment_events;
         let block_nesting_limit = options.block_nesting_limit;
         let scanner = Scanner::with_options(src, options);
 
         Parser {
             observer,
             scanner,
-            max_buffered_comment_events,
             block_nesting_limit,
             block_level: 0,
             states: Vec::new(),
@@ -1221,13 +1217,6 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                 Ok(_) => return Ok(events),
             }
 
-            if events.len() >= self.max_buffered_comment_events {
-                return Err(ScanError::from_kind(
-                    self.peeked().0.start,
-                    ErrorKind::TooManyComments,
-                ));
-            }
-
             let comment = self
                 .take_comment_event()
                 .expect("comment token disappeared after peek");
@@ -1242,70 +1231,29 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
         &mut self,
         events: Vec<(Event<'input>, Span)>,
     ) -> (Event<'input>, Span) {
-        let mut events = events.into_iter();
-        let first = events
-            .next()
-            .expect("event queue must contain at least one event");
-        self.queued_events.extend(events);
-        first
+        debug_assert!(self.queued_events.is_empty());
+        self.queued_events = events.into();
+        self.queued_events
+            .pop_front()
+            .expect("event queue must contain at least one event")
     }
 
-    fn queue_event_by_span(
+    fn queue_events_by_span<const N: usize>(
         &mut self,
-        comments: Vec<(Event<'input>, Span)>,
-        event: (Event<'input>, Span),
+        mut comments: Vec<(Event<'input>, Span)>,
+        events: [(Event<'input>, Span); N],
     ) -> (Event<'input>, Span) {
+        let first = events[0].1;
         let insert_at = comments
             .iter()
-            .position(|(_, comment_span)| {
-                comment_span.start.index() >= event.1.start.index()
-                    && comment_span.end.index() >= event.1.end.index()
+            .position(|(_, comment)| {
+                comment.start.index() >= first.start.index()
+                    && comment.end.index() >= first.end.index()
             })
             .unwrap_or(comments.len());
-        let mut ordered = Vec::with_capacity(comments.len() + 1);
-        let mut comments = comments.into_iter();
+        comments.splice(insert_at..insert_at, events);
 
-        for _ in 0..insert_at {
-            ordered.push(
-                comments
-                    .next()
-                    .expect("comment disappeared while ordering queued events"),
-            );
-        }
-        ordered.push(event);
-        ordered.extend(comments);
-
-        self.queue_tail_and_return_first(ordered)
-    }
-
-    fn queue_two_events_by_span(
-        &mut self,
-        comments: Vec<(Event<'input>, Span)>,
-        first: (Event<'input>, Span),
-        second: (Event<'input>, Span),
-    ) -> (Event<'input>, Span) {
-        let insert_at = comments
-            .iter()
-            .position(|(_, comment_span)| {
-                comment_span.start.index() >= first.1.start.index()
-                    && comment_span.end.index() >= first.1.end.index()
-            })
-            .unwrap_or(comments.len());
-        let mut ordered = Vec::with_capacity(comments.len() + 2);
-        let mut comments = comments.into_iter();
-
-        for _ in 0..insert_at {
-            ordered.push(
-                comments
-                    .next()
-                    .expect("comment disappeared while ordering queued events"),
-            );
-        }
-        ordered.push(first);
-        ordered.push(second);
-        ordered.extend(comments);
-
-        self.queue_tail_and_return_first(ordered)
+        self.queue_tail_and_return_first(comments)
     }
 
     fn refined_comment_placement(
@@ -1931,9 +1879,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                 );
                 let comments = match self.next_comment_events() {
                     Ok(comments) => comments,
-                    Err(error)
-                        if !matches!(error.kind(), ErrorKind::TooManyComments) =>
-                    {
+                    Err(error) => {
                         // `StrInput` can prove that a source has no comments and skips this
                         // lookahead, while streaming inputs must probe for one. If that probe
                         // discovers a later scanner error, the input backend must not determine
@@ -1944,7 +1890,6 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                         self.state = State::IndentlessSequenceEntryNode;
                         return Ok(start);
                     }
-                    Err(error) => return Err(error),
                 };
                 if comments.is_empty() {
                     self.pending_empty_scalar_span = Some(mark);
@@ -1959,15 +1904,14 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                 )) = self.peek_token()
                 {
                     self.state = State::IndentlessSequenceEntry;
-                    Ok(self.queue_two_events_by_span(
+                    Ok(self.queue_events_by_span(
                         comments,
-                        start,
-                        (Event::empty_scalar(), mark),
+                        [start, (Event::empty_scalar(), mark)],
                     ))
                 } else {
                     self.pending_empty_scalar_span = Some(mark);
                     self.state = State::IndentlessSequenceEntryNode;
-                    Ok(self.queue_event_by_span(comments, start))
+                    Ok(self.queue_events_by_span(comments, [start]))
                 }
             }
             QueuedToken(mark, QueuedTokenType::FlowSequenceStart) => {
@@ -2103,9 +2047,9 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                     )) = self.peek_token()
                     {
                         self.state = State::BlockMappingKey;
-                        return Ok(self.queue_event_by_span(
+                        return Ok(self.queue_events_by_span(
                             comments,
-                            (Event::empty_scalar(), mark),
+                            [(Event::empty_scalar(), mark)],
                         ));
                     }
                     self.pending_empty_scalar_span = Some(mark);
@@ -2259,9 +2203,9 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                     )) = self.peek_token()
                     {
                         self.state = State::FlowMappingKey;
-                        return Ok(self.queue_event_by_span(
+                        return Ok(self.queue_events_by_span(
                             comments,
-                            (Event::empty_scalar(), span),
+                            [(Event::empty_scalar(), span)],
                         ));
                     }
 
@@ -2371,9 +2315,9 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                     )) = self.peek_token()
                     {
                         self.state = State::IndentlessSequenceEntry;
-                        return Ok(self.queue_event_by_span(
+                        return Ok(self.queue_events_by_span(
                             comments,
-                            (Event::empty_scalar(), mark),
+                            [(Event::empty_scalar(), mark)],
                         ));
                     }
                     self.pending_empty_scalar_span = Some(mark);
@@ -2451,9 +2395,9 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                     )) = self.peek_token()
                     {
                         self.state = State::BlockSequenceEntry;
-                        return Ok(self.queue_event_by_span(
+                        return Ok(self.queue_events_by_span(
                             comments,
-                            (Event::empty_scalar(), mark),
+                            [(Event::empty_scalar(), mark)],
                         ));
                     }
                     self.pending_empty_scalar_span = Some(mark);

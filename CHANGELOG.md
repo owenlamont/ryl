@@ -10,6 +10,11 @@ summarize user-visible changes from the tagged commits and published release rec
 - Building ryl from source needs Rust 1.100 or newer, rather than 1.100.1.
   ([#1016](https://github.com/owenlamont/ryl/issues/1016))
 
+### Fixed
+
+- More than 1,024 consecutive comment lines before a nested block no longer make a valid
+  file a syntax error. ([#1025](https://github.com/owenlamont/ryl/issues/1025))
+
 ## v0.31.0
 
 ### Added

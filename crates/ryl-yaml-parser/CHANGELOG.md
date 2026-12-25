@@ -6,6 +6,11 @@
 
 - Lowered the minimum supported Rust version to 1.100.
 
+### Removed
+
+- `Options::max_buffered_comment_events` and `ErrorKind::TooManyComments`: comment runs
+  have no length limit.
+
 ## 0.1.5
 
 ### Added

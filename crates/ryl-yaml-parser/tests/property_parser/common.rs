@@ -152,11 +152,6 @@ pub fn check_comment_suppression(input: &str) {
 
 /// Comment suppression must preserve the trace and errors under the selected parsing options.
 pub fn check_comment_suppression_with_options(input: &str, mut options: Options) {
-    // Prevent the enabled parser from failing at the buffered-comment resource limit. That limit
-    // intentionally does not apply when comment emission is disabled.
-    {
-        options.max_buffered_comment_events = usize::MAX;
-    }
     options.emit_comments = true;
     let with_comments = options.clone();
     options.emit_comments = false;

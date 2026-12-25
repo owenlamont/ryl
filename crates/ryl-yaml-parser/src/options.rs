@@ -40,13 +40,7 @@ pub struct Options {
     /// The default is `true`. When this is `false`, comments are still recognized and validated as YAML syntax, but their
     /// text is not captured and no comment tokens or events are emitted.
     /// Comment bytes are still consumed, so this is not an input-size or processing-time limit.
-    /// [`Self::max_buffered_comment_events`] has no effect while comment emission is disabled.
     pub emit_comments: bool,
-    /// Maximum number of consecutive comment events buffered while resolving an ambiguous
-    /// collection entry.
-    ///
-    /// The default is 1024. A value of zero rejects the first comment that would need buffering.
-    pub max_buffered_comment_events: usize,
     /// Maximum number of characters inspected while resolving a simple key.
     ///
     /// The default is 1024, matching YAML's simple-key length restriction. A key at exactly this
@@ -94,7 +88,6 @@ impl Default for Options {
             strict_indentation: false,
             accept_misindented_quotes: false,
             emit_comments: true,
-            max_buffered_comment_events: 1024,
             simple_key_max_lookahead: 1024,
             flow_nesting_limit: 255,
             block_nesting_limit: 255,
