@@ -301,8 +301,9 @@ proptest! {
     fn key_ordering_fix_is_sound_and_explains_what_it_leaves(
         map in arb_map(),
         header in prop::sample::select(&["", "#cloud-config\n"][..]),
+        anchored in prop::sample::select(&["", "A: [&p 0, &q 1]\n"][..]),
     ) {
-        let input = format!("{header}{}", render(&map));
+        let input = format!("{header}{anchored}{}", render(&map));
         let Some(before) = parse_for_compare(&input) else {
             return Ok(());
         };
@@ -355,6 +356,11 @@ fn generator_reaches_both_sorted_and_declined_mappings() {
     assert_eq!(
         key_ordering::fix(sorted, &rule, &[]).as_deref(),
         Some("a: &p v\nb:\n  - c: 2\n    d: 1\n  # deep\n")
+    );
+    let aliases = "A: [&p 0, &q 1]\nb: *p\na: *p\n";
+    assert_eq!(
+        key_ordering::fix(aliases, &rule, &[]).as_deref(),
+        Some("A: [&p 0, &q 1]\na: *p\nb: *p\n")
     );
     let declined = "b: 1\n# loose\n\na: 2\n";
     assert_eq!(key_ordering::fix(declined, &rule, &[]), None);

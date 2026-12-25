@@ -15,9 +15,7 @@ use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 use crate::config::YamlLintConfig;
 use crate::directives::PerLineRuleApply;
-use crate::rules::support::entry_layout::{
-    Collection, Entry, Mover, UNVERIFIED, keep_relative_order,
-};
+use crate::rules::support::entry_layout::{Collection, Entry, Mover, UNVERIFIED};
 use crate::rules::support::key_path::{self, Selector, Step};
 use crate::rules::support::mapping_key_walker::Walker;
 use crate::text_version::{Analysis, TextVersion};
@@ -470,20 +468,18 @@ fn sorted(entries: &[Entry], order: Order<'_>) -> Vec<usize> {
 
 /// Keys that load as one key must keep their order, since the last one wins.
 fn keeps_last_key(entries: &[Entry], order: &[usize]) -> Result<(), &'static str> {
-    let mut identities: HashMap<Scalar<'_>, Vec<usize>> = HashMap::new();
-    let resolved = entries.iter().enumerate().filter_map(|(index, entry)| {
-        let key = entry.key.as_ref();
-        key.and_then(|key| {
+    let mut latest: HashMap<Scalar<'_>, usize> = HashMap::new();
+    for &index in order {
+        let identity = entries[index].key.as_ref().and_then(|key| {
             Scalar::resolve_scalar(Cow::Borrowed(&key.text), key.style, None)
-        })
-        .map(|identity| (identity, index))
-    });
-    for (identity, index) in resolved {
-        identities.entry(identity).or_default().push(index);
+        });
+        if let Some(identity) = identity
+            && latest
+                .insert(identity, index)
+                .is_some_and(|before| before > index)
+        {
+            return Err("two differently spelled keys load as the same key");
+        }
     }
-    if keep_relative_order(order, identities.into_values()) {
-        Ok(())
-    } else {
-        Err("two differently spelled keys load as the same key")
-    }
+    Ok(())
 }

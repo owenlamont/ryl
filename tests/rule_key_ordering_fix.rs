@@ -35,6 +35,10 @@ fn sorts_entries_with_their_comments() {
             "a: 1\nb:\n  - x\n  # about b\n",
         ),
         ("b: 1\na: 2", "a: 2\nb: 1"),
+        (
+            "a: &a 0\nc: *a\nb: *a\nd: &a 1\nf: *a\ne: *a\n",
+            "a: &a 0\nb: *a\nc: *a\nd: &a 1\ne: *a\nf: *a\n",
+        ),
         ("b: 1\r\na: 2\n", "a: 2\r\nb: 1\n"),
         ("b: 1\ra: 2\r", "a: 2\rb: 1\r"),
         ("\u{feff}b: 1\na: 2\n", "\u{feff}a: 2\nb: 1\n"),
@@ -209,7 +213,19 @@ fn leaves_unsafe_mappings_unsorted_with_a_reason() {
             "x: &a 1\nb: *a\na: 2\n",
             2,
             1,
-            "an alias would move before its anchor or a redefinition",
+            "an anchor or alias would cross a definition of its name",
+        ),
+        (
+            "- &x 0\n- b: *x\n  a: &x 1\n",
+            3,
+            3,
+            "an anchor or alias would cross a definition of its name",
+        ),
+        (
+            "b: &x 1\na: &x 2\n",
+            2,
+            1,
+            "an anchor or alias would cross a definition of its name",
         ),
         (
             "true: first\nTrue: last\n",
