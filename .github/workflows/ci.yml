@@ -199,11 +199,9 @@ jobs:
       - name: Install the declared minimum Rust version
         run: |-
           set -euo pipefail
-          minimum=$(sed -nE 's/^rust-version = "([0-9.]+)"$/\1/p' Cargo.toml crates/ryl-yaml-parser/Cargo.toml | uniq)
-          if [[ ! $minimum =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
-            echo "::error::expected one rust-version, found: ${minimum//$'\n'/, }"
-            exit 1
-          fi
+          minimum=$(cargo +stable metadata --no-deps --format-version 1 --locked |
+            jq -r '[.packages[].rust_version] | unique
+              | if length == 1 and .[0] then .[0] else error("expected one rust-version, found \(.)") end')
           [[ $minimum == *.*.* ]] || minimum+=.0
           rustup toolchain install "$minimum" --profile minimal
           echo "RUSTUP_TOOLCHAIN=$minimum" >> "$GITHUB_ENV"
