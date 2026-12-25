@@ -85,10 +85,8 @@ impl<'input> Scalar<'input> {
         if let Some(boolean) = parse_core_schema_bool(&v) {
             return Self::Boolean(boolean);
         }
-        parse_core_schema_fp(&v).map_or_else(
-            || Self::String(v),
-            |float| Self::FloatingPoint(float.into()),
-        )
+        parse_core_schema_fp(&v)
+            .map_or(Self::String(v), |float| Self::FloatingPoint(float.into()))
     }
 }
 

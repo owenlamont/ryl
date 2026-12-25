@@ -14,8 +14,10 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Changed
 
-- Building ryl from source needs Rust 1.100 or newer, rather than 1.100.1.
-  ([#1016](https://github.com/owenlamont/ryl/issues/1016))
+- Building ryl from source needs Rust 1.101 or newer, up from 1.100.1.
+  ([#1021](https://github.com/owenlamont/ryl/issues/1021))
+- Release binaries no longer contain paths from the machine that built them.
+  ([#1021](https://github.com/owenlamont/ryl/issues/1021))
 
 ### Fixed
 

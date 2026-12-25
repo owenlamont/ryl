@@ -55,7 +55,7 @@ ryl lints and formats YAML files
 - Lean on the linters and formatters — auto-fixing is far cheaper than correcting by
   hand, so only fix what they can't. prek won't scan a new module until it is `git
   add`ed, so stage new files first.
-- Declare only the minor version in `rust-version` (`1.100`, not `1.100.1`), the same in
+- Declare only the minor version in `rust-version` (`1.101`, not `1.101.1`), the same in
   both `Cargo.toml` files and the README, unless ryl needs a fix from a patch release:
   packagers can lag a patch behind. `rust-toolchain.toml` pins the exact version ryl is
   developed and released with. CI's `minimum-rust` job builds with the declared minimum.
