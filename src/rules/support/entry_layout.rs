@@ -761,23 +761,29 @@ impl<'a, 'r> Mover<'a, 'r> {
             Line::Comment(indent) => line[..indent].contains('\t'),
             Line::Other => false,
         };
-        let beside_hazard = |entry: &Entry| {
-            let (before, after) = self.layout.lines.split_at(entry.end + 1);
+        let lines = &self.layout.lines;
+        let followed = entries.iter().any(|entry| {
+            let (before, after) = lines.split_at(entry.end + 1);
             let trailing = before.iter().rev();
             trailing
                 .take_while(|(line, _)| !matches!(classify(line), Line::Other))
                 .chain(after.iter().find(|(line, _)| !line.is_empty()))
                 .any(hazard)
+        });
+        let led = |&entry: &usize| {
+            let Entry {
+                start, key_line, ..
+            } = entries[entry];
+            lines[start..key_line].iter().any(hazard)
         };
-        if entries.iter().any(beside_hazard)
-            && (order.iter().enumerate())
-                .filter(|&(slot, &from)| slot != from)
-                .flat_map(|(_, &from)| {
-                    &self.layout.events[entries[from].events.clone()]
-                })
-                .any(|(event, _)| is_block_scalar(event))
-        {
-            return Err("spaces or tabs after an entry could change a block scalar");
+        let unsafe_scalar = order.iter().enumerate().any(|(slot, &from)| {
+            (followed && slot != from || order.get(slot + 1).is_some_and(led))
+                && self.layout.events[entries[from].events.clone()]
+                    .iter()
+                    .any(|(event, _)| is_block_scalar(event))
+        });
+        if unsafe_scalar {
+            return Err("spaces or tabs beside an entry could change a block scalar");
         }
         Ok(())
     }

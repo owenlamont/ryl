@@ -123,9 +123,9 @@ with `not sorted automatically: <reason>`. That covers:
 - an alias that would move before its anchor, or two definitions of one anchor name that
   would swap;
 - an entry ending in a keep-chomping (`|+`, `>+`) block scalar;
-- a block scalar that would move while an entry is followed by a blank line holding spaces
-  or tabs, or by a comment indented with a tab, which could change its value or make the
-  file invalid;
+- a block scalar that would move while an entry sits beside a blank line holding spaces or
+  tabs, or a comment indented with a tab, which could change its value or make the file
+  invalid;
 - an own-line ytt `#@` directive inside the array;
 - a `# ryl disable`/`enable` directive inside it, or `sequence-ordering` disabled on any of
   its lines;

@@ -36,8 +36,8 @@ summarize user-visible changes from the tagged commits and published release rec
   hides. It now sorts a mapping whose value ends in a bare `-`, is only an anchor or tag,
   or holds an explicit key with nothing after its own `:`.
   ([#986](https://github.com/owenlamont/ryl/issues/986))
-- `key-ordering --fix` refuses a sort that moves a block scalar when an entry is followed
-  by a blank line holding spaces or tabs, or by a comment indented with a tab. The sort
+- `key-ordering --fix` refuses a sort that moves a block scalar when an entry sits
+  beside a blank line holding spaces or tabs, or a comment indented with a tab. The sort
   could change the scalar or make the file invalid.
   ([#986](https://github.com/owenlamont/ryl/issues/986))
 

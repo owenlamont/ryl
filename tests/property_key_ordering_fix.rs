@@ -91,7 +91,7 @@ fn arb_entry(map: BoxedStrategy<Map>) -> impl Strategy<Value = Entry> {
         2 => prop_oneof![Just("p"), Just("q")].prop_map(Value::Alias),
         1 => prop_oneof![Just("{a: 1, b: 2}"), Just("{b: 1, a: 2}")].prop_map(Value::Flow),
         1 => Just(Value::Keep),
-        2 => prop_oneof![Just(&[][..]), Just(&["t"][..])].prop_map(Value::Block),
+        5 => prop_oneof![Just(&[][..]), Just(&["t"][..])].prop_map(Value::Block),
         3 => map.clone().prop_map(Value::Map),
         2 => prop::collection::vec(map, 1..=2).prop_map(Value::Seq),
     ];
@@ -103,6 +103,7 @@ fn arb_entry(map: BoxedStrategy<Map>) -> impl Strategy<Value = Entry> {
                 1 => Just("# loose\n"),
                 3 => Just("\n"),
                 1 => prop_oneof![Just(" "), Just("     "), Just("\t")],
+                6 => Just("\t# tab"),
                 1 => Just("# ryl disable-line rule:key-ordering"),
                 1 => Just("# ryl disable rule:truthy"),
                 1 => Just("# ryl disable-line rule:truthy"),
@@ -168,8 +169,8 @@ fn render_map(map: &Map, indent: &str, first: &str, out: &mut Vec<String>) {
         let prefix = if index == 0 { first } else { indent };
         if let Some(above) = entry.above.filter(|_| index > 0 || first == indent) {
             out.extend(above.split('\n').map(|line| {
-                if line.is_empty() {
-                    String::new()
+                if line.is_empty() || line.starts_with('\t') {
+                    line.to_owned()
                 } else {
                     format!("{indent}{line}")
                 }
@@ -187,7 +188,7 @@ fn render_map(map: &Map, indent: &str, first: &str, out: &mut Vec<String>) {
             out.push(key.to_owned());
             head = format!("{indent}{colon}");
         }
-        let deeper = format!("{indent}  ");
+        let deeper = format!("{indent} ");
         match &entry.value {
             Value::Plain(text) => out.push(format!("{head} {text}{inline}")),
             Value::Anchored(name) => out.push(format!("{head} &{name} v{inline}")),
@@ -211,7 +212,7 @@ fn render_map(map: &Map, indent: &str, first: &str, out: &mut Vec<String>) {
                 for item in items.iter().filter(|item| !item.entries.is_empty()) {
                     render_map(
                         item,
-                        &format!("{indent}    "),
+                        &format!("{indent}   "),
                         &format!("{deeper}- "),
                         out,
                     );

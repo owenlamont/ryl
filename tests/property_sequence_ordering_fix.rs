@@ -266,7 +266,7 @@ impl Document {
             }
             Words::Items(items) => {
                 lines.push("words:".to_owned());
-                lines.extend(array_lines(items, "  ", item_lines));
+                lines.extend(array_lines(items, " ", item_lines));
             }
         }
         lines.push("users:".to_owned());
@@ -320,7 +320,7 @@ proptest! {
     }
 
     #[test]
-    fn spaces_or_tabs_after_an_entry_never_change_a_value(
+    fn spaces_or_tabs_beside_an_entry_never_change_a_value(
         document in arb_document(),
         blank in prop::sample::select(&[" ", "  ", "     ", "\t", "  \t"][..]),
     ) {
@@ -331,6 +331,8 @@ proptest! {
             .map(|line| line.replace("# after", "\t# after"))
             .collect::<Vec<_>>()
             .join(document.newline);
+        let words = format!("words:{}", document.newline);
+        let input = input.replacen(&format!("{words} #"), &format!("{words}\t#"), 1);
         let path = Path::new("t.yaml");
         let fixed = apply_safe_fixes(&input, &CONFIG, path, Path::new("."));
         if fixed != input && let Some(values) = sorted_values(&input) {

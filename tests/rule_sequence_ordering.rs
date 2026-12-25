@@ -447,19 +447,22 @@ fn an_item_with_an_alias_as_a_key_cannot_be_compared() {
 }
 
 #[test]
-fn spaces_or_tabs_after_an_entry_never_change_a_block_scalar() {
-    for input in [
-        "- b\n  \n- |\n",
-        "- b\n\t\n- |\n",
-        "- b\n- |\n  a\n\t# about a\n",
-        "- |\n  b\n- >\n  a\n   \n",
-        "- b\n- |\n  c\n-\n    \n",
+fn spaces_or_tabs_beside_an_entry_never_change_a_block_scalar() {
+    for (toml, input) in [
+        (ROOT, "- b\n  \n- |\n"),
+        (ROOT, "- b\n\t\n- |\n"),
+        (ROOT, "- b\n- |\n  a\n\t# about a\n"),
+        (ROOT, "- |\n  b\n- >\n  a\n   \n"),
+        (ROOT, "- b\n- |\n  c\n-\n    \n"),
+        (WORDS, "words:\n\t#\n - z\n - |\n  a\n"),
+        (WORDS, "words:\n\t#\n - z\n - |\n  b\n - a\n"),
     ] {
-        assert_eq!(fix(ROOT, input), None, "{input:?}");
-        let message = &findings(ROOT, input)[0].2;
+        assert_eq!(fix(toml, input), None, "{input:?}");
+        let message = &findings(toml, input)[0].2;
         assert!(
-            message
-                .ends_with("spaces or tabs after an entry could change a block scalar"),
+            message.ends_with(
+                "spaces or tabs beside an entry could change a block scalar"
+            ),
             "{input:?}: {message}"
         );
     }
