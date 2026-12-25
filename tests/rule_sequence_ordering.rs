@@ -447,10 +447,11 @@ fn an_item_with_an_alias_as_a_key_cannot_be_compared() {
 }
 
 #[test]
-fn a_blank_line_that_holds_spaces_never_joins_a_block_scalar() {
+fn spaces_or_tabs_after_an_entry_never_change_a_block_scalar() {
     for input in [
         "- b\n  \n- |\n",
         "- b\n\t\n- |\n",
+        "- b\n- |\n  a\n\t# about a\n",
         "- |\n  b\n- >\n  a\n   \n",
         "- b\n- |\n  c\n-\n    \n",
     ] {
@@ -458,7 +459,7 @@ fn a_blank_line_that_holds_spaces_never_joins_a_block_scalar() {
         let message = &findings(ROOT, input)[0].2;
         assert!(
             message
-                .ends_with("spaces or tabs on a blank line could join a block scalar"),
+                .ends_with("spaces or tabs after an entry could change a block scalar"),
             "{input:?}: {message}"
         );
     }

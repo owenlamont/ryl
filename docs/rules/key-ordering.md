@@ -168,8 +168,9 @@ gamma: 3  # Gamma-specific note.
   the later one wins;
 - an entry ends in a keep-chomping (`|+`, `>+`) block scalar, whose value
   absorbs the blank lines after it;
-- a block scalar would move while a blank line between or after the entries holds spaces
-  or tabs, which could become part of its value;
+- a block scalar would move while an entry is followed by a blank line holding spaces or
+  tabs, or by a comment indented with a tab, which could change its value or make the
+  file invalid;
 - an own-line ytt `#@` directive sits inside it, since moving one can break an
   `if`/`end` block or rebind an annotation;
 - a `# ryl disable`/`enable` directive sits inside it, or `key-ordering` is

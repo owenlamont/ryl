@@ -754,11 +754,22 @@ impl<'a, 'r> Mover<'a, 'r> {
         {
             return Err("a file-level comment would move to the first line");
         }
-        let mut blanks_after = entries.iter().flat_map(|entry| {
-            let after = self.layout.lines[entry.end + 1..].iter();
-            after.map(|line| line.0).take_while(|line| is_blank(line))
-        });
-        if blanks_after.any(|line| !line.is_empty())
+        // After a block scalar, the YAML reference parser can read such a blank line as
+        // content and rejects such a comment, while ryl's parser accepts both.
+        let hazard = |(line, _): &(&str, &str)| match classify(line) {
+            Line::Blank => !line.is_empty(),
+            Line::Comment(indent) => line[..indent].contains('\t'),
+            Line::Other => false,
+        };
+        let beside_hazard = |entry: &Entry| {
+            let (before, after) = self.layout.lines.split_at(entry.end + 1);
+            let trailing = before.iter().rev();
+            trailing
+                .take_while(|(line, _)| !matches!(classify(line), Line::Other))
+                .chain(after.iter().find(|(line, _)| !line.is_empty()))
+                .any(hazard)
+        };
+        if entries.iter().any(beside_hazard)
             && (order.iter().enumerate())
                 .filter(|&(slot, &from)| slot != from)
                 .flat_map(|(_, &from)| {
@@ -766,7 +777,7 @@ impl<'a, 'r> Mover<'a, 'r> {
                 })
                 .any(|(event, _)| is_block_scalar(event))
         {
-            return Err("spaces or tabs on a blank line could join a block scalar");
+            return Err("spaces or tabs after an entry could change a block scalar");
         }
         Ok(())
     }

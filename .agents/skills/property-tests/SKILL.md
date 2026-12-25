@@ -144,8 +144,9 @@ This is the one fix that changes loaded data, so the shared suites keep it off (
 model, sorts the model by plain string comparison and requires that exact text. An array
 the fix must decline is fixed text in `DECLINED`, paired with its reason. Add a new entry
 shape to `VALUES` and a new refusal to `DECLINED`. A second property puts spaces or tabs
-on every blank line and compares the scalar values the reference parser reads, since
-ryl's parser reads such lines beside a block scalar differently. The `key-ordering`
+on every blank line and before trailing comments, and compares the scalar values the
+reference parser reads, since ryl's parser reads such lines beside a block scalar
+differently. The `key-ordering`
 suite makes the same comparison.
 
 ## Property Tests For Fix Convergence

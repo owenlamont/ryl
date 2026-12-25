@@ -43,6 +43,10 @@ fn sorts_entries_with_their_comments() {
             "k:\n- b: [1,\n    2]\n  a: !t x\n",
             "k:\n- a: !t x\n  b: [1,\n    2]\n",
         ),
+        (
+            "m:\n  b: 1\n  a: |\n    t\n\n# c\n  \nz: 1\n",
+            "m:\n  a: |\n    t\n  b: 1\n\n# c\n  \nz: 1\n",
+        ),
         ("b: 1\n\na: |\n", "a: |\n\nb: 1\n"),
         ("b: 1\n  \na: 2\n", "a: 2\n  \nb: 1\n"),
         (
@@ -147,10 +151,16 @@ fn leaves_unsafe_mappings_unsorted_with_a_reason() {
             "an entry ends in a keep-chomping block scalar",
         ),
         (
+            "b: 1\na: |\n  t\n\t# about a\n",
+            2,
+            1,
+            "spaces or tabs after an entry could change a block scalar",
+        ),
+        (
             "b: 1\n  \na: |\n",
             3,
             1,
-            "spaces or tabs on a blank line could join a block scalar",
+            "spaces or tabs after an entry could change a block scalar",
         ),
         (
             "b: 1\n# ryl disable-line rule:truthy # ryl disable rule:commas\na: 2\n",
@@ -204,7 +214,7 @@ fn leaves_unsafe_mappings_unsorted_with_a_reason() {
             "b: |\n  t\n    \na: 1\n",
             4,
             1,
-            "spaces or tabs on a blank line could join a block scalar",
+            "spaces or tabs after an entry could change a block scalar",
         ),
     ];
     for (input, line, column, reason) in cases {
@@ -291,7 +301,7 @@ fn moves_a_mapping_entry_that_ends_in_a_bare_dash() {
 fn declines_a_sort_that_changes_a_shadowed_block_scalar() {
     let input = "b: |\n  t\na:\n    \nb: 1\n";
     assert_eq!(fix(input), None);
-    let reason = "spaces or tabs on a blank line could join a block scalar";
+    let reason = "spaces or tabs after an entry could change a block scalar";
     assert_eq!(reasons(input), [(3, 1, reason.to_owned())]);
 }
 

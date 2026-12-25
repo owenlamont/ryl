@@ -96,7 +96,7 @@ struct Item {
     dash: &'static str,
     value: (&'static [&'static str], &'static str),
     note: bool,
-    trail: Option<&'static str>,
+    trail: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -145,14 +145,14 @@ fn arb_item() -> impl Strategy<Value = Item> {
         prop::sample::select(&["- ", "-   "][..]),
         prop::sample::select(VALUES),
         prop::bool::weighted(0.2),
-        prop::option::weighted(0.2, prop::sample::select(&["  ", "\t", "  \t"][..])),
+        prop::bool::weighted(0.2),
     )
         .prop_map(|(lead, dash, value, note, trail)| Item {
             lead,
             dash,
             value,
             note,
-            trail: trail.filter(|_| value.0.len() == 1 && value.0 != ["|"]),
+            trail: trail && value.0.len() == 1 && value.0 != ["|"],
         })
 }
 
@@ -227,8 +227,8 @@ fn item_lines(item: &Item) -> Vec<String> {
     };
     lines.push(format!("{}{first}{note}", item.dash));
     lines.extend(value.map(ToString::to_string));
-    if let Some(indent) = item.trail {
-        lines.push(format!("{indent}# after {first}"));
+    if item.trail {
+        lines.push(format!("  # after {first}"));
     }
     lines
 }
@@ -320,7 +320,7 @@ proptest! {
     }
 
     #[test]
-    fn spaces_on_blank_lines_never_change_a_value(
+    fn spaces_or_tabs_after_an_entry_never_change_a_value(
         document in arb_document(),
         blank in prop::sample::select(&[" ", "  ", "     ", "\t", "  \t"][..]),
     ) {
@@ -328,6 +328,7 @@ proptest! {
             .render()
             .split(document.newline)
             .map(|line| if line.is_empty() { blank } else { line })
+            .map(|line| line.replace("# after", "\t# after"))
             .collect::<Vec<_>>()
             .join(document.newline);
         let path = Path::new("t.yaml");
