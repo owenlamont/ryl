@@ -1091,13 +1091,13 @@ not permit. ryl follows the spec, so the `anchors` rule can diverge:
 
 | Input (with `&x`/`&foo…` as noted) | ryl (spec-conformant) | yamllint (PyYAML) |
 | :--- | :--- | :--- |
-| `b: {*x: 2}` | `*x:` is an **undeclared** alias; `x` is **unused** | reads `{x: 2}` &mdash; no diagnostic |
+| `b: {*x: 2}` | a **syntax error**: `*x:` is an alias named `x:`, with no colon before `2` | reads `{x: 2}` &mdash; no diagnostic |
 | `&foo:bar` and `&foo:baz` | two **distinct** anchors | one anchor `foo`, reported **duplicated** |
 | `*foo:baz` | a valid alias named `foo:baz` | a **syntax error** (PyYAML cannot scan it) |
 
-The *unused* note in row 1 and the *duplicated* report in row 2 require the matching
-non-default `anchors` options (`forbid-unused-anchors`, `forbid-duplicated-anchors`); the
-colon-in-name parsing divergence the table illustrates is independent of them.
+The *duplicated* report in row 2 requires the non-default `anchors` option
+`forbid-duplicated-anchors`; the colon-in-name parsing divergence the table illustrates
+is independent of it.
 
 The `colons` rule follows the same reading. It checks the colons the parser sees as
 mapping indicators:

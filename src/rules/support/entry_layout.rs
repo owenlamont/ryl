@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use ryl_yaml_parser::{
-    ErrorKind, Event, Parser, Placement, ScalarStyle, Scanner, Span, StrInput,
-    StructureStyle, Tag, TokenType,
+    ErrorKind, Event, Placement, ScalarStyle, Scanner, Span, StrInput, StructureStyle,
+    Tag, TokenType,
 };
 
 use crate::directives::{Directives, PerLineRuleApply, directive_scope, disables_file};
@@ -17,7 +17,9 @@ use crate::rules::support::line_syntax::{
     is_magic_first_line, split_lines_inclusive, split_lines_preserve_endings,
 };
 use crate::rules::support::merge_key::is_merge_directive;
-use crate::text_version::{Analysis, TextVersion, lexical::document_options};
+use crate::text_version::{
+    Analysis, TextVersion, lexical::document_options, parser_past_undeclared_aliases,
+};
 use crate::yaml_dom::core_schema_suffix;
 
 pub(crate) struct Scalar {
@@ -121,11 +123,7 @@ impl<'a> Layout<'a> {
         let (undeclared_alias, events) = match &input.parsed().error {
             None => (false, data_events(input).collect()),
             Some(error) if matches!(error.kind(), ErrorKind::UnknownAnchor) => {
-                let options = ryl_yaml_parser::options! {
-                    emit_comments: false,
-                    accept_undeclared_aliases: true,
-                };
-                let parser = Parser::new_from_str_with_options(input.text(), options);
+                let parser = parser_past_undeclared_aliases(input.text());
                 (true, parser.collect::<Result<_, _>>().ok()?)
             }
             Some(_) => return None,
