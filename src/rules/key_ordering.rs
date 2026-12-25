@@ -5,6 +5,7 @@
 //! misattach a comment or change the loaded data.
 
 use std::borrow::Cow;
+use std::cell::LazyCell;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::path::Path;
@@ -15,7 +16,9 @@ use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 use crate::config::YamlLintConfig;
 use crate::directives::PerLineRuleApply;
-use crate::rules::support::entry_layout::{Collection, Entry, Mover, UNVERIFIED};
+use crate::rules::support::entry_layout::{
+    Collection, Entry, Layout, Mover, UNVERIFIED,
+};
 use crate::rules::support::key_path::{self, Selector, Step};
 use crate::rules::support::mapping_key_walker::Walker;
 use crate::text_version::{Analysis, TextVersion};
@@ -185,8 +188,21 @@ pub fn check(buffer: &str, cfg: &Config) -> Vec<Violation> {
 
 pub(crate) fn check_with_analysis(input: Analysis<'_>, cfg: &Config) -> Vec<Violation> {
     let mut receiver = KeyOrderingReceiver::new(cfg);
+    let layout = LazyCell::new(|| Layout::with_analysis(input));
+    let mut previous = Span::default();
     for (event, span) in input.event_iter() {
+        if matches!(event, Event::Comment(..)) {
+            continue;
+        }
+        let found = receiver.violations.len();
         receiver.on_event(event, span);
+        if span.is_empty()
+            && let Some(violation) = receiver.violations.get_mut(found)
+            && let Some(layout) = layout.as_ref()
+        {
+            (violation.line, violation.column) = layout.key_position(previous, span);
+        }
+        previous = span;
     }
     receiver.violations
 }

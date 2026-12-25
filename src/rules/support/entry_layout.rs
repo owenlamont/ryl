@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use ryl_yaml_parser::{
-    ErrorKind, Event, Placement, ScalarStyle, Scanner, Span, StrInput, StructureStyle,
-    Tag, TokenType,
+    ErrorKind, Event, Marker, Placement, ScalarStyle, Scanner, Span, StrInput,
+    StructureStyle, Tag, TokenType,
 };
 
 use crate::directives::{Directives, PerLineRuleApply, directive_scope, disables_file};
@@ -93,8 +93,8 @@ pub(crate) struct Layout<'a> {
     next: usize,
     /// The position of each block sequence entry's dash, in document order.
     dashes: std::vec::IntoIter<(usize, usize)>,
-    /// Every `?`, `:` and `-` indicator, in document order. The parser can place an absent
-    /// node at the next token, which may belong to another entry or lie past the last line.
+    /// Every `?`, `:` and `-` indicator, in document order. The parser places a node absent
+    /// after a `?` at the next token, which may belong to another entry or document.
     indicators: Vec<Indicator>,
     headers: std::slice::Iter<'a, Header>,
 }
@@ -230,38 +230,36 @@ impl<'a> Layout<'a> {
             Event::MappingStart(style, _, tag) => {
                 self.collection(path, within, style, tag.as_deref(), false)
             }
-            Event::Scalar(_, _, 0, None) if span.is_empty() => {
-                let (before, _) = self.indicators_around(span);
-                before.last().map(|last| (last.line, last.col + 1, false))
-            }
+            // Placed on its own indicator, which `entry` counts, or on the next token.
+            Event::Scalar(_, _, 0, None) if span.is_empty() => None,
             _ => at(false),
         }
     }
 
-    /// The indicators before the start of `span`, and those from it on.
-    fn indicators_around(&self, span: Span) -> (&[Indicator], &[Indicator]) {
-        let at = (span.start.line() - 1, span.start.col());
-        let next = self.indicators.partition_point(|i| (i.line, i.col) < at);
-        self.indicators.split_at(next)
+    /// The first `kind` indicator from the end of `previous` to the start of `node`, the
+    /// event after it.
+    fn indicator(&self, kind: char, previous: Span, node: Span) -> Option<&Indicator> {
+        let at = |mark: Marker| (mark.line() - 1, mark.col());
+        let (from, to) = (at(previous.end), at(node.start));
+        let first = self.indicators.partition_point(|i| (i.line, i.col) < from);
+        self.indicators[first..]
+            .iter()
+            .take_while(|i| (i.line, i.col) <= to)
+            .find(|i| i.kind == kind)
     }
 
     /// The line and column of the mapping key at the next event, or just past the `?` of
     /// a block scalar or an absent one.
     fn key_start(&self) -> (usize, usize) {
+        let (_, previous) = self.events[self.next - 1];
         let (event, span) = &self.events[self.next];
         if matches!(event, Event::Scalar(..))
             && (span.is_empty() || is_block_scalar(event))
-            && let Some(mark) = self.question_mark(*span)
+            && let Some(mark) = self.indicator('?', previous, *span)
         {
             return (mark.line, mark.col + 1);
         }
         (span.start.line() - 1, span.start.col())
-    }
-
-    /// The `?` of the explicit key starting at `span`.
-    fn question_mark(&self, span: Span) -> Option<&Indicator> {
-        let last = self.indicators_around(span).0.last();
-        last.filter(|indicator| indicator.kind == '?')
     }
 
     fn collection(
@@ -321,7 +319,7 @@ impl<'a> Layout<'a> {
         } else {
             self.key_start()
         };
-        let mut entry_end = Some((line, col, false));
+        let mut entry_end = Some((line, col + 1, false));
         let mut key = None;
         let mut step = Step::Item;
         if !item {
@@ -339,17 +337,14 @@ impl<'a> Layout<'a> {
                 key: true,
                 ..within
             };
-            let key_span = *span;
             entry_end = entry_end.max(self.node(&child(Step::Opaque), within));
-            // The value of an explicit key is placed on its own `:` when absent.
-            let at = self.events[self.next].1;
-            if at.is_empty()
-                && self.question_mark(key_span).is_some()
-                && let [own, ..] = self.indicators_around(at).1
-                && own.kind == ':'
-                && (own.line, own.col) == (at.start.line() - 1, at.start.col())
+            // A value with no `:` is placed at the next token, as is the event after it.
+            let [previous, value, after] =
+                [self.next - 1, self.next, self.next + 1].map(|at| self.events[at].1);
+            if value.start != after.start
+                && let Some(colon) = self.indicator(':', previous, value)
             {
-                entry_end = entry_end.max(Some((own.line, own.col + 1, false)));
+                entry_end = entry_end.max(Some((colon.line, colon.col + 1, false)));
             }
         }
         let (event, span) = self.events[self.next].clone();
@@ -526,11 +521,19 @@ impl Layout<'_> {
         matches!(self.events[entry.events.start].0, Event::Alias(_))
     }
 
-    /// Where diagnostics report the key of `entry`, which for a key with no text can be
-    /// another line than `key_line`.
+    /// Where diagnostics report the key of `entry`.
     pub(crate) fn reported_at(&self, entry: &Entry) -> (usize, usize) {
-        let start = self.events[entry.events.start].1.start;
-        (start.line(), start.col() + 1)
+        let key = entry.events.start;
+        self.key_position(self.events[key - 1].1, self.events[key].1)
+    }
+
+    /// Where diagnostics report the key at `key`, the event after the one at `previous`:
+    /// for a key with no text, its `?`.
+    pub(crate) fn key_position(&self, previous: Span, key: Span) -> (usize, usize) {
+        match self.indicator('?', previous, key) {
+            Some(mark) if key.is_empty() => (mark.line + 1, mark.col + 1),
+            _ => (key.start.line(), key.start.col() + 1),
+        }
     }
 
     /// The buffer with each listed collection's entries dealt into its slots: `order[slot]`

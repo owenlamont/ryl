@@ -106,6 +106,8 @@ struct User {
     id: (&'static str, &'static str),
     shared: &'static str,
     tags: Array<Item>,
+    /// Ends in a bare `:`, an absent key and value.
+    colon: bool,
 }
 
 /// Entries in order, and whether a blank line follows each slot.
@@ -165,8 +167,9 @@ fn arb_user() -> impl Strategy<Value = User> {
         any::<bool>(),
         prop::sample::select(IDS),
         arb_array(arb_item()),
+        prop::bool::weighted(0.2),
     )
-        .prop_map(|(lead, id_first, id, mut tags)| {
+        .prop_map(|(lead, id_first, id, mut tags, colon)| {
             // A blank line after a user's last line belongs to the slot of the user.
             tags.gaps.pop();
             tags.gaps.push(false);
@@ -176,6 +179,7 @@ fn arb_user() -> impl Strategy<Value = User> {
                 id,
                 shared: "0",
                 tags,
+                colon,
             }
         })
 }
@@ -273,6 +277,7 @@ fn user_lines(user: &User) -> Vec<String> {
         };
         lines.push(format!("{prefix}{field}"));
     }
+    lines.extend(user.colon.then(|| "  :".to_owned()));
     lines
 }
 
