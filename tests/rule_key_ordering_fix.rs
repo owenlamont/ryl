@@ -372,6 +372,7 @@ fn absent_and_block_scalar_keys_stay_in_place() {
 fn a_key_with_no_text_is_reported_at_its_indicator() {
     for (input, at) in [
         ("é: 1\n?\n---\nx\n", (2, 1)),
+        ("\u{feff}é: 1\n?\n---\nx\n", (2, 1)),
         ("é: 1\n?  # note\n\n---\nx\n", (2, 1)),
         ("a: 1\n? |\n: 1\n", (2, 1)),
         ("é: 1\n: x\n", (2, 1)),
