@@ -3473,6 +3473,39 @@ fn per_rule_fix_all_sorts_keys() {
     assert_eq!(text_edit.new_text, "a: 2\nb: 1\n");
 }
 
+#[test]
+fn sequence_ordering_explains_and_fixes_beside_a_clean_key_ordering() {
+    let dir = project(
+        "[lint.rules.key-ordering]\n[[lint.rules.sequence-ordering.orders]]\npath = '$.*'\n",
+    );
+    let (mut client, _init) = Client::launch(None, None);
+    let doc = file_uri(dir.path(), "x.yaml");
+    client.did_open(doc.clone(), "flow: [b, a]\nwords:\n- b\n- a\n");
+    let diagnostics = client.diagnostics();
+    assert_eq!(
+        diagnostics
+            .iter()
+            .map(|found| found.message.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "wrong ordering of entry \"a\" in sequence; \
+             not sorted automatically: flow sequences are not sorted",
+            "wrong ordering of entry \"a\" in sequence",
+        ]
+    );
+    let actions = client
+        .code_action_with_diagnostics(doc, diagnostics)
+        .expect("actions offered");
+    assert!(
+        action_edits(&actions).contains(&(
+            "Fix all sequence-ordering problems".to_owned(),
+            "source.fixAll.ryl.sequence-ordering".to_owned(),
+            "flow: [b, a]\nwords:\n- a\n- b\n".to_owned(),
+        )),
+        "{actions:?}"
+    );
+}
+
 /// Each offered action's title, kind and whole-document replacement text.
 fn action_edits(actions: &[CodeActionOrCommand]) -> Vec<(String, String, String)> {
     actions

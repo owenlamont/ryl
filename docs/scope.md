@@ -1,7 +1,8 @@
 # What ryl won't do
 
 ryl lints general YAML and can validate user-supplied JSON Schemas. Its fixes
-never change what a document means. Check the boundaries below before filing a request.
+never change what a document means, beyond the order of
+[arrays you name](rules/sequence-ordering.md). Check the boundaries below before filing a request.
 
 ## Rules for one YAML flavour
 
@@ -30,12 +31,15 @@ a truthy word, an implicit octal or a merge key overriding a value. They don't
 include built-in application policies. The optional [`schema`](rules/schema.md) rule
 checks allowed keys and value ranges against user-supplied JSON Schemas.
 Mapping key order is form,
-since YAML gives it no meaning, so `key-ordering` fits.
+since YAML gives it no meaning, so `key-ordering` fits. Sequence order is data, so
+[`sequence-ordering`](rules/sequence-ordering.md) touches only the arrays you name as
+ones whose order carries no meaning.
 
 ## Fixes that change meaning or reprint the document
 
 `--fix` edits the document in place rather than reprinting it, and keeps its
-resolved value, comments and anchors. That rules out:
+resolved value, comments and anchors; sorting an array you name is the one exception.
+That rules out:
 
 - **Fixes that guess intent**, such as rewriting `no` to `false`: the author may
   have meant the string. One would only ever sit behind an explicit opt-in.

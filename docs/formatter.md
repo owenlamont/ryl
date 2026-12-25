@@ -403,9 +403,9 @@ reference parser can still read the dedented text as scalar content. A sibling k
 at the same indent can trigger the same refusal when a sequence dash may move. The same
 protection applies when indented `#` text and blank lines form scalar content.
 `ryl check --fix` also reports the file, line and reason on stderr and leaves the
-file unchanged, apart from independently safe key ordering. In Markdown the refusal
-covers only the embedded YAML region that holds the scalar; other regions are still
-formatted and fixed.
+file unchanged, apart from independently safe `key-ordering` and `sequence-ordering`
+fixes. In Markdown the refusal covers only the embedded YAML region that holds the
+scalar; other regions are still formatted and fixed.
 Compact explicit-key sequences with blank scalar lines are refused when spacing the
 header would change the scalar's content indent.
 For other block scalars, re-indentation moves value-bearing blank-line spaces with
@@ -822,15 +822,16 @@ max-spaces-after = -1
 max-spaces-from-content = -1
 ```
 
-The other eleven rules check things `ryl format` never changes, so they never conflict
+The other twelve rules check things `ryl format` never changes, so they never conflict
 with it: [`anchors`](rules/anchors.md),
 [`block-scalar-chomping`](rules/block-scalar-chomping.md),
 [`empty-values`](rules/empty-values.md), [`float-values`](rules/float-values.md),
 [`key-duplicates`](rules/key-duplicates.md), [`key-ordering`](rules/key-ordering.md),
 [`merge-keys`](rules/merge-keys.md), [`octal-values`](rules/octal-values.md),
+[`sequence-ordering`](rules/sequence-ordering.md),
 [`tags`](rules/tags.md), [`truthy`](rules/truthy.md) and
-[`unicode-line-breaks`](rules/unicode-line-breaks.md). `truthy` and `key-ordering` keep
-their `ryl check --fix` fixes.
+[`unicode-line-breaks`](rules/unicode-line-breaks.md). `truthy`, `key-ordering`
+and `sequence-ordering` keep their `ryl check --fix` fixes.
 
 ## Recommended lint config
 

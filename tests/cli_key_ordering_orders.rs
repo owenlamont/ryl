@@ -162,6 +162,21 @@ fn values_of_non_scalar_keys_are_never_selected() {
 }
 
 #[test]
+fn a_tilde_path_selects_only_a_written_tilde_key() {
+    let config = "[lint.rules.key-ordering]\n\n[[lint.rules.key-ordering.orders]]\n\
+                  files = [\"*\"]\npath = \"$['~']\"\nkeys = [\"b\", \"a\"]\n";
+    let absent = "?\n:\n  a: 1\n  b: 2\n";
+    assert_eq!(
+        check(config, "x.yaml", absent, &[]),
+        (String::new(), absent.to_owned())
+    );
+    assert_eq!(
+        fixed(config, "x.yaml", "~:\n  a: 1\n  b: 2\n"),
+        "~:\n  b: 2\n  a: 1\n"
+    );
+}
+
+#[test]
 fn stdin_needs_a_filename_to_match_files() {
     let dir = tempdir().unwrap();
     let config_path = dir.path().join(".ryl.toml");

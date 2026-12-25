@@ -131,6 +131,7 @@ impl Passes<'static> {
             octal_values: None,
             schema_dependent_values: None,
             key_ordering: None,
+            sequence_ordering: None,
             yaml_directive: None,
             prose: Vec::new(),
             line_length: ((table.fold_long_lines.unwrap_or(false)

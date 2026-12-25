@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 use ryl::config::{Overrides, YamlLintConfig, discover_config};
 use ryl::rules::{
     block_scalar_chomping, key_ordering, merge_keys, new_line_at_end_of_file,
-    new_lines, trailing_spaces, unicode_line_breaks, yaml_directive,
+    new_lines, sequence_ordering, trailing_spaces, unicode_line_breaks, yaml_directive,
 };
 
 #[derive(Debug, Clone)]
@@ -73,7 +73,7 @@ allowed-tags = [\"!keep\"]
 
 // `orders` is TOML-only and compiled when a config file loads, so this config comes
 // from a file; its wildcards reach mapping values and sequence items at any depth.
-const KEY_ORDERS_TOML: &str = "[rules.key-ordering]
+const ORDERS_TOML: &str = "[rules.key-ordering]
 
 [[rules.key-ordering.orders]]
 files = ['*']
@@ -85,14 +85,21 @@ files = ['*']
 path = '$[*].*'
 keys = ['b', 'a']
 unlisted = 'keep'
+
+[[rules.sequence-ordering.orders]]
+path = '$[*]'
+by = 'a'
+
+[[rules.sequence-ordering.orders]]
+path = '$.*'
 ";
 
-fn key_orders_config() -> &'static YamlLintConfig {
+fn orders_config() -> &'static YamlLintConfig {
     static CONFIG: LazyLock<(tempfile::TempDir, YamlLintConfig)> =
         LazyLock::new(|| {
             let dir = tempfile::tempdir().expect("tempdir");
             let file = dir.path().join(".ryl.toml");
-            std::fs::write(&file, KEY_ORDERS_TOML).expect("write config");
+            std::fs::write(&file, ORDERS_TOML).expect("write config");
             let overrides = Overrides {
                 config_file: Some(file),
                 config_data: None,
@@ -266,7 +273,7 @@ pub fn collect_spans(content: &str, cfg: &YamlLintConfig) -> Vec<Span> {
         content,
         ryl::rules::key_duplicates
     );
-    for config in [cfg, key_orders_config()] {
+    for config in [cfg, orders_config()] {
         let resolved = key_ordering::Config::resolve(config, Path::new("t.yaml"));
         for violation in key_ordering::check(content, &resolved) {
             spans.push(Span {
@@ -275,6 +282,15 @@ pub fn collect_spans(content: &str, cfg: &YamlLintConfig) -> Vec<Span> {
                 column: violation.column,
             });
         }
+    }
+    let resolved =
+        sequence_ordering::Config::resolve(orders_config(), Path::new("t.yaml"));
+    for violation in sequence_ordering::check(content, &resolved) {
+        spans.push(Span {
+            rule: sequence_ordering::ID,
+            line: violation.line,
+            column: violation.column,
+        });
     }
     collect_standard!(spans, cfg, content, ryl::rules::line_length);
     collect_standard!(spans, cfg, content, ryl::rules::octal_values);

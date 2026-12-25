@@ -5,6 +5,13 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ## Unreleased
 
+### Added
+
+- The TOML-only `sequence-ordering` rule reports, and with `--fix` sorts, the arrays you
+  name under `orders`, by their text or by one key of each mapping. It is off without
+  `orders`, `ALL` included, since the order of a YAML sequence is data.
+  ([#986](https://github.com/owenlamont/ryl/issues/986))
+
 ### Changed
 
 - Building ryl from source needs Rust 1.100 or newer, rather than 1.100.1.
@@ -12,6 +19,27 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Fixed
 
+- `key-ordering --fix` no longer crashes on a mapping with an explicit key that has no
+  text, such as `?` alone. ([#986](https://github.com/owenlamont/ryl/issues/986))
+- `key-ordering --fix` no longer moves a comment to the first line where it would take
+  effect there: `# ryl disable-file`, a shebang or `#cloud-config`.
+  ([#986](https://github.com/owenlamont/ryl/issues/986))
+- `key-ordering --fix` keeps a line-1 `#!` shebang or `#cloud-config` header on line one
+  and sorts the entries below it. ([#986](https://github.com/owenlamont/ryl/issues/986))
+- `key-ordering --fix` moves a comment indented with a tab together with the entry above
+  it. ([#986](https://github.com/owenlamont/ryl/issues/986))
+- `key-ordering --fix` refuses a mapping holding an empty `|+` or `>+` block scalar, as
+  it does any other. ([#986](https://github.com/owenlamont/ryl/issues/986))
+- A `key-ordering` `orders` path naming the key `~` no longer selects the mapping under
+  an empty key. ([#986](https://github.com/owenlamont/ryl/issues/986))
+- `key-ordering --fix` no longer changes values under a key that a later duplicate
+  hides. It now sorts a mapping whose value ends in a bare `-`, is only an anchor or tag,
+  or holds an explicit key with nothing after its own `:`.
+  ([#986](https://github.com/owenlamont/ryl/issues/986))
+- `key-ordering --fix` refuses a sort that moves a block scalar when an entry sits
+  beside a blank line holding spaces or tabs, or a comment indented with a tab. The sort
+  could change the scalar or make the file invalid.
+  ([#986](https://github.com/owenlamont/ryl/issues/986))
 - More than 1,024 consecutive comment lines before a nested block no longer make a valid
   file a syntax error. ([#1025](https://github.com/owenlamont/ryl/issues/1025))
 

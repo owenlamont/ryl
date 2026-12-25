@@ -297,7 +297,8 @@ pub struct CliConfigFlags {
     pub format_only: bool,
     pub markdown: bool,
     pub enable: Option<Vec<&'static str>>,
-    pub enable_all: bool,
+    /// The rules in `enable` that only `ALL` selected.
+    pub from_all: Vec<&'static str>,
     pub disable: Vec<&'static str>,
     pub exclude: Option<Vec<String>>,
     pub unsafe_fixes: Option<bool>,
@@ -326,9 +327,9 @@ impl CliConfigFlags {
         if let Some(patterns) = &self.exclude {
             cfg.replace_exclude(patterns)?;
         }
-        // Finalize already rejected a config naming yaml-directive, so a conflict here
+        // Finalize already rejected a config naming a rule that cannot run, so one here
         // means the CLI enabled it, by name or through `ALL`.
-        cfg.resolve_rule_conflicts(self.enable_all)
+        cfg.resolve_rule_conflicts(&self.from_all)
     }
 }
 

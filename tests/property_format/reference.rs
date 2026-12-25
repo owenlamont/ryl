@@ -185,10 +185,26 @@ pub fn check_strict_events(input: &str, output: &str) -> Result<(), String> {
     compare_events(input, output, true)
 }
 
+thread_local! {
+    static PARSER: RefCell<ReferenceParser> = RefCell::new(ReferenceParser::new());
+}
+
+/// Every scalar's value in text order, or `None` when the YAML 1.2 reference parser
+/// rejects `content`. A sort keeps them all, whatever order it leaves them in.
+pub fn sorted_values(content: &str) -> Option<Vec<String>> {
+    let events = PARSER.with(|parser| parser.borrow_mut().events(content))?;
+    let mut values: Vec<String> = events
+        .iter()
+        .filter_map(|event| Some(event.split_once(" :")?.1))
+        // The parser reads two empty lines after a bare `|` as a line break, though the
+        // grammar (`l-literal-content`) and every loader read an empty value.
+        .map(|value| if value == "\\n" { "" } else { value }.to_owned())
+        .collect();
+    values.sort();
+    Some(values)
+}
+
 fn compare_events(input: &str, output: &str, strict: bool) -> Result<(), String> {
-    thread_local! {
-        static PARSER: RefCell<ReferenceParser> = RefCell::new(ReferenceParser::new());
-    }
     PARSER.with(|parser| {
         let mut parser = parser.borrow_mut();
         let Some(before) = parser.events(input) else {

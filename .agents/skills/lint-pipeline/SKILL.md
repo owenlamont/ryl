@@ -136,7 +136,8 @@ above the pre-fix count. After convergence,
 `key_ordering::unfixed` names each mapping its fix declined; `RewriteOutcome::skipped` and
 `DiffOutcome::skipped` carry those as `rule: Some("key-ordering")` problems, which the
 CLI prints as `<path>:L:C key-ordering not fixed: <reason>` (Markdown regions mapped to
-host lines like parse skips). Lint behavior is unchanged: an undefined
+host lines like parse skips). `sequence-ordering` has no such notice: its finding carries
+the reason, which also reaches the LSP. Lint behavior is unchanged: an undefined
 alias is still not a lint syntax error (the `anchors` rule reports it, matching
 yamllint); only rewrites require resolved aliases, through the in-place and per-region
 Markdown paths.
@@ -196,10 +197,11 @@ first re-indented (`fix::repair`) when that alone makes it strictly valid with t
 representation. `format::layout` then plans every rule in one candidate emission and
 writes it without parsing it again. `check --fix` lint passes instead replan
 their output until no edit remains, since lint options can contradict each other.
-`truthy` and `key-ordering` run after each settled layout as guarded text fixes; a
-change restarts the layout, bounded by `FIX_PIPELINE_MAX_PASSES`. An input with an
-ambiguous blank block-scalar body line gets key ordering only. A layout decline rolls
-back to the original bytes.
+`Passes::scalar_fixes` (`truthy`, `key-ordering`, `sequence-ordering` and others) run
+after each settled layout as guarded text fixes; a change restarts the layout, bounded by
+`FIX_PIPELINE_MAX_PASSES`. An input with an ambiguous blank block-scalar body line gets
+only `key-ordering` and `sequence-ordering`. A layout decline rolls back to the original
+bytes.
 `ryl check --fix`
 builds its `Passes` from the lint config (rule selection, per-rule `ignore`,
 per-file-ignores, `fixable`/`unfixable`, per-line-ignores); `ryl format` builds its own

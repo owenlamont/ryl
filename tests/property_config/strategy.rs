@@ -59,6 +59,7 @@ pub struct ConfigModel {
     pub per_line_ignores: Vec<PerLineModel>,
     pub per_file_ignores: Vec<(&'static str, Vec<&'static str>)>,
     pub key_orders: Vec<KeyOrderModel>,
+    pub sequence_orders: Vec<SequenceOrderModel>,
     pub schemas: Vec<(&'static str, Vec<&'static str>)>,
     /// TOML-only top-level `line-length` and `indent-width`, as raw TOML values.
     pub shared: (Option<&'static str>, Option<&'static str>),
@@ -75,7 +76,15 @@ pub struct KeyOrderModel {
     pub unlisted: Option<&'static str>,
 }
 
-const KEY_ORDER_PATHS: &[&str] = &[
+/// A generated `[[rules.sequence-ordering.orders]]` entry (TOML-only).
+#[derive(Debug, Clone)]
+pub struct SequenceOrderModel {
+    pub files: Option<Vec<&'static str>>,
+    pub path: &'static str,
+    pub by: Option<&'static str>,
+}
+
+const ORDER_PATHS: &[&str] = &[
     "$", "$.*", "$[*].b", "$['a.b']", "$[0]", "$..a", "a", "$['a", "$.1",
 ];
 
@@ -221,7 +230,7 @@ fn arb_per_line() -> impl Strategy<Value = PerLineModel> {
 fn arb_key_order() -> impl Strategy<Value = KeyOrderModel> {
     (
         prop::collection::vec(prop::sample::select(PER_LINE_PATHS), 0..3),
-        prop::sample::select(KEY_ORDER_PATHS),
+        prop::sample::select(ORDER_PATHS),
         prop::collection::vec(prop::sample::select(&["a", "b"][..]), 0..3),
         prop::option::of(prop::sample::select(&["sort", "keep", "bogus"][..])),
     )
@@ -231,6 +240,18 @@ fn arb_key_order() -> impl Strategy<Value = KeyOrderModel> {
             keys,
             unlisted,
         })
+}
+
+fn arb_sequence_order() -> impl Strategy<Value = SequenceOrderModel> {
+    (
+        prop::option::of(prop::collection::vec(
+            prop::sample::select(PER_LINE_PATHS),
+            0..3,
+        )),
+        prop::sample::select(ORDER_PATHS),
+        prop::option::of(prop::sample::select(&["a", ""][..])),
+    )
+        .prop_map(|(files, path, by)| SequenceOrderModel { files, path, by })
 }
 
 pub fn arb_config() -> impl Strategy<Value = ConfigModel> {
@@ -248,7 +269,10 @@ pub fn arb_config() -> impl Strategy<Value = ConfigModel> {
             prop::collection::vec(prop::sample::select(PER_LINE_RULES), 0..3),
             0..3,
         ),
-        prop::collection::vec(arb_key_order(), 0..3),
+        (
+            prop::collection::vec(arb_key_order(), 0..3),
+            prop::collection::vec(arb_sequence_order(), 0..3),
+        ),
         prop::collection::vec(
             (
                 prop::sample::select(&["schema.json", "../escape.json", "", "https://schemas.example.org/root.json", "http://schemas.example.org/root.json"][..]),
@@ -274,7 +298,7 @@ pub fn arb_config() -> impl Strategy<Value = ConfigModel> {
                 per_line_ignores,
                 all,
                 per_file,
-                key_orders,
+                (key_orders, sequence_orders),
                 schemas,
                 shared,
                 schema_pin,
@@ -291,6 +315,7 @@ pub fn arb_config() -> impl Strategy<Value = ConfigModel> {
                     per_line_ignores,
                     per_file_ignores: per_file.into_iter().collect(),
                     key_orders,
+                    sequence_orders,
                     schemas,
                     shared,
                     schema_pin,
@@ -428,6 +453,16 @@ pub fn render_toml(model: &ConfigModel, prefix: &str) -> String {
         out.push_str(&format!("keys = {}\n", quoted(&entry.keys)));
         if let Some(unlisted) = entry.unlisted {
             out.push_str(&format!("unlisted = \"{unlisted}\"\n"));
+        }
+    }
+    for entry in &model.sequence_orders {
+        out.push_str(&format!("[[{prefix}rules.sequence-ordering.orders]]\n"));
+        if let Some(files) = &entry.files {
+            out.push_str(&format!("files = {}\n", quoted(files)));
+        }
+        out.push_str(&format!("path = '{}'\n", entry.path));
+        if let Some(by) = entry.by {
+            out.push_str(&format!("by = '{by}'\n"));
         }
     }
     for (path, files) in &model.schemas {

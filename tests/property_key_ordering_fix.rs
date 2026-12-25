@@ -1,7 +1,7 @@
 //! Property tests for `key-ordering`'s `--fix` over the shapes its bail conditions
 //! guard: nested and sequence-item mappings, leading, trailing and loose comments,
 //! anchors and aliases, merge keys, same-key spellings, keep-chomping scalars, tags,
-//! explicit keys, flow mappings, suppression directives, and ytt `#@` directives.
+//! explicit, absent and alias keys, flow mappings, suppression directives, and ytt `#@` directives.
 //!
 //! Invariants, under a codepoint config, a locale-plus-`ignored-keys` config, and
 //! `orders` configs with either `unlisted` value:
@@ -9,6 +9,7 @@
 //!  * every line survives, so no text is lost or invented;
 //!  * each comment classified as leading (directly above a key at its column) or
 //!    trailing (indented deeper than the line above) keeps its anchor line;
+//!  * a line-1 `#cloud-config` header stays on line 1;
 //!  * every own-line ytt `#@` directive keeps its line, since ytt reads it in place;
 //!  * the fixer never needs its verification backstop: every mapping still out of
 //!    order is named by `unfixed` with a bail reason, and when `unfixed` names none,
@@ -63,6 +64,7 @@ enum Value {
     Alias(&'static str),
     Flow(&'static str),
     Keep,
+    Block(&'static [&'static str]),
     Map(Map),
     Seq(Vec<Map>),
 }
@@ -89,6 +91,7 @@ fn arb_entry(map: BoxedStrategy<Map>) -> impl Strategy<Value = Entry> {
         2 => prop_oneof![Just("p"), Just("q")].prop_map(Value::Alias),
         1 => prop_oneof![Just("{a: 1, b: 2}"), Just("{b: 1, a: 2}")].prop_map(Value::Flow),
         1 => Just(Value::Keep),
+        5 => prop_oneof![Just(&[][..]), Just(&["t"][..])].prop_map(Value::Block),
         3 => map.clone().prop_map(Value::Map),
         2 => prop::collection::vec(map, 1..=2).prop_map(Value::Seq),
     ];
@@ -99,6 +102,8 @@ fn arb_entry(map: BoxedStrategy<Map>) -> impl Strategy<Value = Entry> {
                 12 => Just("# lead"),
                 1 => Just("# loose\n"),
                 3 => Just("\n"),
+                1 => prop_oneof![Just(" "), Just("     "), Just("\t")],
+                6 => Just("\t# tab"),
                 1 => Just("# ryl disable-line rule:key-ordering"),
                 1 => Just("# ryl disable rule:truthy"),
                 1 => Just("# ryl disable-line rule:truthy"),
@@ -113,6 +118,11 @@ fn arb_entry(map: BoxedStrategy<Map>) -> impl Strategy<Value = Entry> {
             1 => Just("True"),
             1 => Just("<<"),
             1 => Just("? e"),
+            1 => Just("? e\n"),
+            1 => Just("?\n"),
+            1 => Just("? |\n"),
+            1 => Just(""),
+            1 => Just("*p "),
             1 => Just("&k f"),
         ],
         value,
@@ -124,7 +134,10 @@ fn arb_entry(map: BoxedStrategy<Map>) -> impl Strategy<Value = Entry> {
                 1 => Just("# ryl disable-line rule:key-ordering"),
             ],
         ),
-        prop::option::weighted(0.2, prop_oneof![Just("  # deep"), Just("# shallow")]),
+        prop::option::weighted(
+            0.2,
+            prop_oneof![Just("  # deep"), Just("  \t# deep"), Just("# shallow")],
+        ),
     )
         .prop_map(|(above, key, value, inline, below)| Entry {
             above,
@@ -156,16 +169,26 @@ fn render_map(map: &Map, indent: &str, first: &str, out: &mut Vec<String>) {
         let prefix = if index == 0 { first } else { indent };
         if let Some(above) = entry.above.filter(|_| index > 0 || first == indent) {
             out.extend(above.split('\n').map(|line| {
-                if line.is_empty() {
-                    String::new()
+                if line.is_empty() || line.starts_with('\t') {
+                    line.to_owned()
                 } else {
                     format!("{indent}{line}")
                 }
             }));
         }
         let inline = entry.inline.map_or(String::new(), |c| format!("  {c}"));
-        let head = format!("{prefix}{}:", entry.key);
-        let deeper = format!("{indent}  ");
+        if matches!(entry.value, Value::Plain("~"))
+            && let Some(key) = entry.key.strip_suffix('\n')
+        {
+            out.push(format!("{prefix}{key}"));
+            continue;
+        }
+        let mut head = format!("{prefix}{}:", entry.key);
+        if let Some((key, colon)) = head.split_once('\n') {
+            out.push(key.to_owned());
+            head = format!("{indent}{colon}");
+        }
+        let deeper = format!("{indent} ");
         match &entry.value {
             Value::Plain(text) => out.push(format!("{head} {text}{inline}")),
             Value::Anchored(name) => out.push(format!("{head} &{name} v{inline}")),
@@ -176,6 +199,10 @@ fn render_map(map: &Map, indent: &str, first: &str, out: &mut Vec<String>) {
                 out.push(format!("{deeper}t"));
                 out.push(String::new());
             }
+            Value::Block(body) => {
+                out.push(format!("{head} |{inline}"));
+                out.extend(body.iter().map(|line| format!("{deeper}{line}")));
+            }
             Value::Map(inner) if !inner.entries.is_empty() => {
                 out.push(format!("{head}{inline}"));
                 render_map(inner, &deeper, &deeper, out);
@@ -185,7 +212,7 @@ fn render_map(map: &Map, indent: &str, first: &str, out: &mut Vec<String>) {
                 for item in items.iter().filter(|item| !item.entries.is_empty()) {
                     render_map(
                         item,
-                        &format!("{indent}    "),
+                        &format!("{indent}   "),
                         &format!("{deeper}- "),
                         out,
                     );
@@ -206,14 +233,15 @@ fn render(map: &Map) -> String {
 }
 
 use crate::common::yaml_canonical;
+use crate::property::reference::sorted_values;
 use yaml_canonical::parse_for_compare;
 
 fn indent(line: &str) -> usize {
-    line.len() - line.trim_start_matches(' ').len()
+    line.len() - line.trim_start_matches([' ', '\t']).len()
 }
 
 fn anchor(line: &str) -> &str {
-    line.trim_start_matches([' ', '-'])
+    line.trim_start_matches([' ', '\t', '-'])
 }
 
 /// `(kind, comment, anchor)` for each own-line comment the fix must carry along: a
@@ -270,8 +298,11 @@ proptest! {
     })]
 
     #[test]
-    fn key_ordering_fix_is_sound_and_explains_what_it_leaves(map in arb_map()) {
-        let input = render(&map);
+    fn key_ordering_fix_is_sound_and_explains_what_it_leaves(
+        map in arb_map(),
+        header in prop::sample::select(&["", "#cloud-config\n"][..]),
+    ) {
+        let input = format!("{header}{}", render(&map));
         let Some(before) = parse_for_compare(&input) else {
             return Ok(());
         };
@@ -285,10 +316,14 @@ proptest! {
                 "not idempotent; input {:?}", input
             );
             prop_assert_eq!(parse_for_compare(&fixed), Some(before.clone()), "data changed; input {:?}", input);
+            if fixed != input && let Some(values) = sorted_values(&input) {
+                prop_assert_eq!(sorted_values(&fixed), Some(values), "a value changed; input {:?}; fixed {:?}", input, fixed);
+            }
             prop_assert_eq!(sorted_lines(&fixed), sorted_lines(&input), "lines changed; input {:?}", input);
+            prop_assert!(fixed.starts_with(header), "the header moved; input {:?}", input);
             prop_assert_eq!(
-                attachments(&fixed),
-                attachments(&input),
+                attachments(&fixed[header.len()..]),
+                attachments(&input[header.len()..]),
                 "a comment changed anchor; input {:?}; fixed {:?}", input, fixed
             );
             prop_assert_eq!(

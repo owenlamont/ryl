@@ -21,7 +21,8 @@ use ryl::fix::{
 use ryl::rules::{
     braces, brackets, colons, commas, comments, comments_indentation, document_end,
     document_start, empty_lines, hyphens, key_ordering, new_line_at_end_of_file,
-    new_lines, quoted_strings, trailing_spaces, truthy, yaml_directive,
+    new_lines, quoted_strings, sequence_ordering, trailing_spaces, truthy,
+    yaml_directive,
 };
 use ryl_yaml_parser::{Scanner, StrInput, TokenType};
 
@@ -31,12 +32,12 @@ use config::{
 };
 use stack::{Decoration, Filler, FollowOn, StackedDocument, arb_stacked_document};
 
-type RuleFix = (&'static str, Box<dyn Fn(&str) -> Option<String>>);
+type RuleFix<'a> = (&'static str, Box<dyn Fn(&str) -> Option<String> + 'a>);
 
 /// The safe-fix rules in the order whose sequential fixes `apply_safe_fixes` reproduces.
 /// Every matrix config
 /// enables `new-lines`, so the final newline is always the configured one.
-fn pipeline_rules(cfg: &YamlLintConfig) -> Vec<RuleFix> {
+fn pipeline_rules(cfg: &YamlLintConfig) -> Vec<RuleFix<'_>> {
     let newline = new_lines::expected_newline(
         new_lines::Config::resolve(cfg),
         new_lines::platform_newline(),
@@ -57,6 +58,8 @@ fn pipeline_rules(cfg: &YamlLintConfig) -> Vec<RuleFix> {
     let truthy_cfg = truthy::Config::resolve(cfg);
     let key_ordering_cfg =
         key_ordering::Config::resolve(cfg, std::path::Path::new("t.yaml"));
+    let sequence_ordering_cfg =
+        sequence_ordering::Config::resolve(cfg, std::path::Path::new("t.yaml"));
     let yaml_directive_cfg = yaml_directive::Config::resolve(cfg);
     vec![
         (
@@ -133,6 +136,12 @@ fn pipeline_rules(cfg: &YamlLintConfig) -> Vec<RuleFix> {
         (
             key_ordering::ID,
             Box::new(move |buffer| key_ordering::fix(buffer, &key_ordering_cfg, &[])),
+        ),
+        (
+            sequence_ordering::ID,
+            Box::new(move |buffer| {
+                sequence_ordering::fix(buffer, &sequence_ordering_cfg)
+            }),
         ),
         (
             yaml_directive::ID,
@@ -241,7 +250,7 @@ fn drop_contradicted_commas(
 /// unparsable input untouched.
 fn probe_pass(
     state: &str,
-    rules: &[RuleFix],
+    rules: &[RuleFix<'_>],
     cfg: &YamlLintConfig,
     cfg_name: &str,
 ) -> Result<String, TestCaseError> {
@@ -425,7 +434,7 @@ fn unterminated_keep_scalar_uses_reference_eof_value() {
 #[test]
 fn ambiguous_scalar_still_allows_verified_key_ordering() {
     let cfg = named_config("yamllint-default");
-    let input = "gt: [1]\r\ng_0:\r\n  - !!str |1\r\n \r\n\r\n...\r\na: 1\r\n";
+    let input = "gt: [1]\r\ng_0: 1\r\nz:\r\n  - !!str |1\r\n \r\n\r\n...\r\na: 1\r\n";
     let fixed = apply_safe_fixes(input, cfg, synthetic_path(), synthetic_base_dir());
     assert!(fixed.find("g_0:") < fixed.find("gt:"), "{fixed:?}");
     assert_converges(input, cfg, "yamllint-default").unwrap();

@@ -3,7 +3,8 @@ use globset::Glob;
 use super::{
     KeyOrderEntry, KeyOrderingOptions, PerLineIgnore, QuotedStringsOptions,
     QuotedStringsRequired, QuotedStringsRequiredMode, RuleEntry, RuleOptions,
-    RulesTable, TomlCommentsOptions, TomlKeyOrderingOptions, TomlQuotedStringsOptions,
+    RulesTable, SequenceOrderingOptions, TomlCommentsOptions, TomlKeyOrderingOptions,
+    TomlQuotedStringsOptions,
 };
 use crate::rules::support::key_path;
 
@@ -152,6 +153,7 @@ impl<Q: QuotedStringsOptionSet, K, A, C, H, M, O: KeyOrderingOptionSet>
     pub(super) fn validate(&self) -> Result<(), String> {
         validate_schema_rule(self.schema.as_ref())?;
         validate_key_ordering_rule(self.key_ordering.as_ref())?;
+        validate_sequence_ordering_rule(self.sequence_ordering.as_ref())?;
         validate_quoted_strings_rule(self.quoted_strings.as_ref())?;
         Ok(())
     }
@@ -222,30 +224,60 @@ fn validate_key_ordering_rule(
     let Some(options) = rule_options(entry) else {
         return Ok(());
     };
-    for (index, order) in options.specific.orders().iter().enumerate() {
-        validate_key_order(order).map_err(|problem| {
-            format!(
-                "invalid config: entry {} of option \"orders\" of \"key-ordering\" {problem}",
-                index + 1
-            )
-        })?;
-    }
+    validate_orders(
+        "key-ordering",
+        options.specific.orders(),
+        validate_key_order,
+    )?;
     options
         .specific
         .ignored_keys()
         .map_or(Ok(()), validate_key_ordering_patterns)
 }
 
-fn validate_key_order(order: &KeyOrderEntry) -> Result<(), String> {
-    if order.files.is_empty() {
+fn validate_sequence_ordering_rule(
+    entry: Option<&RuleEntry<SequenceOrderingOptions>>,
+) -> Result<(), String> {
+    let orders =
+        rule_options(entry).and_then(|options| options.specific.orders.as_ref());
+    validate_orders(
+        "sequence-ordering",
+        orders.map_or(&[], Vec::as_slice),
+        |order| validate_selection(order.files.as_deref(), &order.path),
+    )
+}
+
+fn validate_orders<T>(
+    rule: &str,
+    orders: &[T],
+    validate: impl Fn(&T) -> Result<(), String>,
+) -> Result<(), String> {
+    for (index, order) in orders.iter().enumerate() {
+        validate(order).map_err(|problem| {
+            format!(
+                "invalid config: entry {} of option \"orders\" of \"{rule}\" {problem}",
+                index + 1
+            )
+        })?;
+    }
+    Ok(())
+}
+
+fn validate_selection(files: Option<&[String]>, path: &str) -> Result<(), String> {
+    if files.is_some_and(<[String]>::is_empty) {
         return Err("has an empty `files` list".to_owned());
     }
-    for pattern in &order.files {
+    for pattern in files.into_iter().flatten() {
         Glob::new(pattern.trim_prefix('!'))
             .map_err(|err| format!("has an invalid `files` glob '{pattern}': {err}"))?;
     }
-    key_path::parse(&order.path)
-        .map_err(|err| format!("has an invalid `path` '{}': {err}", order.path))?;
+    key_path::parse(path)
+        .map_err(|err| format!("has an invalid `path` '{path}': {err}"))?;
+    Ok(())
+}
+
+fn validate_key_order(order: &KeyOrderEntry) -> Result<(), String> {
+    validate_selection(Some(&order.files), &order.path)?;
     if order.keys.is_empty() {
         return Err("has an empty `keys` list".to_owned());
     }

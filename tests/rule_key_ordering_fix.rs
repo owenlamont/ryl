@@ -43,6 +43,21 @@ fn sorts_entries_with_their_comments() {
             "k:\n- b: [1,\n    2]\n  a: !t x\n",
             "k:\n- a: !t x\n  b: [1,\n    2]\n",
         ),
+        (
+            "m:\n  b: 1\n  a: |\n    t\n\n# c\n  \nz: 1\n",
+            "m:\n  a: |\n    t\n  b: 1\n\n# c\n  \nz: 1\n",
+        ),
+        ("c: 1\nb: |\n  t\na: 1\n  \n", "a: 1\nb: |\n  t\nc: 1\n  \n"),
+        ("b: 1\n\na: |\n", "a: |\n\nb: 1\n"),
+        ("b: 1\n  \na: 2\n", "a: 2\n  \nb: 1\n"),
+        (
+            "b: 1\na: 2\nc: |\n  t\n    \n",
+            "a: 2\nb: 1\nc: |\n  t\n    \n",
+        ),
+        (
+            "m:\n  z: |\n    t\n  y: 1\nl: 1\n     \nk: 1\n",
+            "m:\n  y: 1\n  z: |\n    t\nl: 1\n     \nk: 1\n",
+        ),
         ("b: >\n  folded\n\n\na: 1\n", "a: 1\n\n\nb: >\n  folded\n"),
         ("c: 1\nb: 2\nb: 3\na: 4\n", "a: 4\nb: 2\nb: 3\nc: 1\n"),
         ("x: 0\n<<: {y: 1}\n", "<<: {y: 1}\nx: 0\n"),
@@ -137,6 +152,24 @@ fn leaves_unsafe_mappings_unsorted_with_a_reason() {
             "an entry ends in a keep-chomping block scalar",
         ),
         (
+            "b: 1\na: |\n  t\n\t# about a\n",
+            2,
+            1,
+            "spaces or tabs beside an entry could change a block scalar",
+        ),
+        (
+            "m:\n\t#\n b: 1\n a: |\n  t\n",
+            4,
+            2,
+            "spaces or tabs beside an entry could change a block scalar",
+        ),
+        (
+            "b: 1\n  \na: |\n",
+            3,
+            1,
+            "spaces or tabs beside an entry could change a block scalar",
+        ),
+        (
             "b: 1\n# ryl disable-line rule:truthy # ryl disable rule:commas\na: 2\n",
             3,
             1,
@@ -188,7 +221,7 @@ fn leaves_unsafe_mappings_unsorted_with_a_reason() {
             "b: |\n  t\n    \na: 1\n",
             4,
             1,
-            "the sorted output failed verification",
+            "spaces or tabs beside an entry could change a block scalar",
         ),
     ];
     for (input, line, column, reason) in cases {
@@ -233,10 +266,116 @@ fn declines_a_sort_that_moves_a_line_into_a_per_line_ignore() {
 }
 
 #[test]
+fn a_comment_never_becomes_a_first_line_header() {
+    for header in ["#cloud-config", "#!/usr/bin/env app"] {
+        let input = format!("z: 1\n{header}\na: 2\n");
+        assert_eq!(fix(&input), None, "{header}");
+    }
+}
+
+#[test]
+fn a_file_level_comment_never_moves_to_the_first_line() {
+    for comment in ["# ryl disable-file", "#!jinja|yaml"] {
+        let input = format!("b: 1\n{comment}\na: 2\n");
+        assert_eq!(fix(&input), None, "{comment}");
+        assert_eq!(
+            reasons(&input),
+            [(
+                3,
+                1,
+                "a file-level comment would move to the first line".to_owned()
+            )]
+        );
+        let below = format!("---\n{input}");
+        assert_eq!(fix(&below), Some(format!("---\n{comment}\na: 2\nb: 1\n")));
+    }
+}
+
+#[test]
+fn moves_a_mapping_entry_that_ends_in_a_bare_dash() {
+    assert_eq!(
+        fix("c: 1\na:\n  - x\n  -\nb: 2\n").as_deref(),
+        Some("a:\n  - x\n  -\nb: 2\nc: 1\n")
+    );
+    assert_eq!(
+        fix("x:\n  d: 1\n  b:\n    -\nx: 2\n").as_deref(),
+        Some("x:\n  b:\n    -\n  d: 1\nx: 2\n"),
+        "nothing moves between the key and its dash under a shadowed key"
+    );
+}
+
+#[test]
+fn declines_a_sort_that_changes_a_shadowed_block_scalar() {
+    let input = "b: |\n  t\na:\n    \nb: 1\n";
+    assert_eq!(fix(input), None);
+    let reason = "spaces or tabs beside an entry could change a block scalar";
+    assert_eq!(reasons(input), [(3, 1, reason.to_owned())]);
+}
+
+#[test]
 fn block_scalar_headers_ignore_indicators_inside_quoted_keys() {
     for header in ["|2- # note", ">-2 # note", "|2", ">2"] {
         let entry = format!("'b|+#>2#': {header}\n  body\n");
         let input = format!("{entry}a: 1\n");
         assert_eq!(fix(&input), Some(format!("a: 1\n{entry}")), "{header}");
     }
+}
+
+#[test]
+fn a_first_line_header_another_tool_reads_stays_put() {
+    for header in [
+        "#cloud-config",
+        "#!/usr/bin/env app",
+        "\u{feff}#cloud-config",
+    ] {
+        let input = format!("{header}\n# about users\nusers: []\nhostname: x\n");
+        let sorted = format!("{header}\nhostname: x\n# about users\nusers: []\n");
+        assert_eq!(fix(&input), Some(sorted), "{header}");
+    }
+    assert_eq!(
+        fix("# cloud notes\nb: 1\na: 2\n").as_deref(),
+        Some("a: 2\n# cloud notes\nb: 1\n"),
+        "any other comment moves with its entry"
+    );
+}
+
+#[test]
+fn absent_and_block_scalar_keys_stay_in_place() {
+    let reason = "a key is complex, explicit, or has an anchor or tag";
+    for tail in ["?\n", "? |\nb: x\n", "? |", "?\n:\n? |+\n\n: 1\n"] {
+        let input = format!("z: 1\na: 2\n{tail}");
+        assert_eq!(fix(&input), None, "{tail:?}");
+        assert_eq!(reasons(&input), [(2, 1, reason.to_owned())], "{tail:?}");
+    }
+    let block_keys = "? |\n  z\n: 1\n? |\n  a\n: 2\n";
+    assert_eq!(fix(block_keys), None);
+    assert_eq!(reasons(block_keys), [(5, 3, reason.to_owned())]);
+}
+
+#[test]
+fn the_reason_sits_on_the_line_of_the_finding() {
+    let input = "a: 1\n# ryl disable-line rule:key-ordering\n? |\n: 1\n";
+    let found: Vec<_> = key_ordering::check(input, &config(" enable"))
+        .into_iter()
+        .map(|violation| (violation.line, violation.column))
+        .collect();
+    let explained: Vec<_> = reasons(input).into_iter().map(|r| (r.0, r.1)).collect();
+    assert_eq!(found, [(4, 1)]);
+    assert_eq!(explained, found);
+}
+
+#[test]
+fn an_entry_ending_in_an_absent_node_moves_whole() {
+    assert_eq!(
+        fix("b:\n  ? e\n  :\n# about a\na: 1\n").as_deref(),
+        Some("# about a\na: 1\nb:\n  ? e\n  :\n")
+    );
+}
+
+#[test]
+fn a_comment_indented_with_a_tab_moves_with_the_entry_above() {
+    assert_eq!(
+        fix("z: 1\na: 2\n  \t# about a\n").as_deref(),
+        Some("a: 2\n  \t# about a\nz: 1\n")
+    );
 }

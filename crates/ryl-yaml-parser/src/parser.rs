@@ -1801,6 +1801,9 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
         {
             self.pop_state();
             return match self.anchors.get(&*name) {
+                None if self.scanner.options.accept_undeclared_aliases => {
+                    Ok((Event::Alias(0), span))
+                }
                 None => Err(ScanError::from_kind(span.start, ErrorKind::UnknownAnchor)),
                 Some(id) => Ok((Event::Alias(*id), span)),
             };

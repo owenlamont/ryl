@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- `Options::accept_undeclared_aliases`, off by default, parses an alias to an undeclared
+  anchor as `Event::Alias(0)`.
+
 ### Changed
 
 - Lowered the minimum supported Rust version to 1.100.

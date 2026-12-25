@@ -92,14 +92,15 @@ In GitHub Actions, use [ryl-action](https://github.com/marketplace/actions/ryl-a
 - [Protect formatting](docs/directives.md#formatter-only-suppression) with own-line
   `# ryl format-ignore` for the next node, or `format-disable` / `format-enable`
   for a region. Lint checks and `ryl check --fix` remain active.
-- ryl includes 30 rules, including `schema`, `tags`, `merge-keys`,
+- ryl includes 31 rules, including `schema`, `sequence-ordering`, `tags`, `merge-keys`,
   `block-scalar-chomping`, `unicode-line-breaks`, `yaml-directive` and
   `schema-dependent-values`. The rule reference
   and per-rule pages are at <https://ryl-docs.pages.dev/rules/>.
 - Auto-fixing (`--fix`) is supported for `braces`, `brackets`, `colons`,
   `commas`, `comments`, `comments-indentation`, `document-end`,
   `document-start`, `empty-lines`, `hyphens`, `key-ordering`,
-  `new-line-at-end-of-file`, `new-lines`, `quoted-strings`, `trailing-spaces`,
+  `new-line-at-end-of-file`, `new-lines`, `quoted-strings`, `sequence-ordering`,
+  `trailing-spaces`,
   `truthy` (case only, e.g. `True` to `true`), and `yaml-directive` (under
   `target-version = "1.2"`). The set of rules that may
   apply fixes is configurable via the TOML `lint.fixable`/`lint.unfixable`

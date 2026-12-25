@@ -26,7 +26,8 @@ use crate::rules::{
     braces, brackets, colons, commas, comments, comments_indentation, document_end,
     document_start, empty_lines, hyphens, indentation, key_ordering, line_length,
     new_line_at_end_of_file, new_lines, octal_values, quoted_strings,
-    schema_dependent_values, trailing_spaces, truthy, yaml_directive,
+    schema_dependent_values, sequence_ordering, trailing_spaces, truthy,
+    yaml_directive,
 };
 use crate::text_version::{Analysis, ParsedFacts, TextVersion};
 
@@ -54,7 +55,7 @@ pub fn suppressed_rules() -> &'static [&'static str] {
 /// Every rule with a safe `--fix`, in application order; extend together with `Passes::lint`,
 /// `Passes::scalar_fixes` and the layout planner. The LSP drives per-rule
 /// "Fix all `<rule>`" actions off this list.
-pub const SAFE_FIX_RULE_IDS: [&str; 17] = [
+pub const SAFE_FIX_RULE_IDS: [&str; 18] = [
     new_lines::ID,
     comments::ID,
     comments_indentation::ID,
@@ -71,6 +72,7 @@ pub const SAFE_FIX_RULE_IDS: [&str; 17] = [
     empty_lines::ID,
     truthy::ID,
     key_ordering::ID,
+    sequence_ordering::ID,
     yaml_directive::ID,
 ];
 
@@ -1892,7 +1894,8 @@ pub(crate) fn rewrite<'a>(
         let mut changed = false;
         for (rule, enabled, fix) in passes.scalar_fixes() {
             if enabled
-                && (!ambiguous || rule == key_ordering::ID)
+                && (!ambiguous
+                    || [key_ordering::ID, sequence_ordering::ID].contains(&rule))
                 && applicable(output.analysis(), rule)
             {
                 changed |=
@@ -2019,6 +2022,7 @@ pub(crate) struct Passes<'a> {
     pub(crate) octal_values: Option<octal_values::Config>,
     pub(crate) schema_dependent_values: Option<schema_dependent_values::Config>,
     pub(crate) key_ordering: Option<key_ordering::Config>,
+    pub(crate) sequence_ordering: Option<sequence_ordering::Config<'a>>,
     pub(crate) yaml_directive: Option<yaml_directive::Config>,
     pub(crate) line_length: Option<line_length::Fold>,
     pub(crate) prose: Vec<std::sync::Arc<crate::format::expression::Preference>>,
@@ -2031,7 +2035,7 @@ pub(crate) struct Passes<'a> {
 type ScalarFix = fn(Analysis<'_>, &Passes<'_>) -> Option<String>;
 
 impl<'a> Passes<'a> {
-    fn scalar_fixes(&self) -> [(&'static str, bool, ScalarFix); 5] {
+    fn scalar_fixes(&self) -> [(&'static str, bool, ScalarFix); 6] {
         macro_rules! entry {
             ($rule:ident, |$passes:ident| $cfg:expr $(, $lines:expr)?) => {
                 ($rule::ID, self.$rule.is_some(), |input, $passes| {
@@ -2046,6 +2050,7 @@ impl<'a> Passes<'a> {
                 .schema_dependent_values
                 .as_ref()?),
             entry!(key_ordering, |p| p.key_ordering.as_ref()?, &p.per_line),
+            entry!(sequence_ordering, |p| p.sequence_ordering.as_ref()?),
             entry!(yaml_directive, |p| p.yaml_directive?, &p.per_line),
         ]
     }
@@ -2135,6 +2140,8 @@ impl<'a> Passes<'a> {
             .then(|| schema_dependent_values::Config::resolve(cfg)),
             key_ordering: on(key_ordering::ID)
                 .then(|| key_ordering::Config::resolve(cfg, path)),
+            sequence_ordering: on(sequence_ordering::ID)
+                .then(|| sequence_ordering::Config::resolve(cfg, path)),
             yaml_directive: on(yaml_directive::ID)
                 .then(|| yaml_directive::Config::resolve(cfg)),
             line_length: None,

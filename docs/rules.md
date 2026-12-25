@@ -56,6 +56,7 @@ conflict with it.
 | [`key-duplicates`](rules/key-duplicates.md) | Duplicate keys in mappings. |  |
 | [`key-ordering`](rules/key-ordering.md) | Alphabetical or configured ordering of mapping keys. | :wrench: |
 | [`merge-keys`](rules/merge-keys.md) | The `<<` merge key (a YAML 1.1 feature removed in 1.2). |  |
+| [`sequence-ordering`](rules/sequence-ordering.md) | Sorted order for the arrays you name. | :wrench: |
 | [`tags`](rules/tags.md) | Unsafe and non-portable YAML tags. |  |
 | [`schema`](rules/schema.md) | Validate against user-supplied JSON Schemas, written in JSON or YAML. |  |
 | [`yaml-directive`](rules/yaml-directive.md) | A `%YAML` version directive on every document. | :wrench: |
@@ -117,7 +118,8 @@ truthy = "disable"
 max = 120
 ```
 
-Each rule then runs with its own defaults at level `error`. An explicit entry for
+Each rule then runs with its own defaults at level `error`, except
+[`sequence-ordering`](rules/sequence-ordering.md), which waits for `orders`. An explicit entry for
 a rule wins over `ALL` wherever it appears in the table. `ALL` is TOML-only;
 yamllint-compatible YAML config rejects it.
 
@@ -168,7 +170,8 @@ unfixable = ["comments"]
 
 ### Unsafe fixes
 
-A safe fix never changes what a value means. An **unsafe** fix may: it picks one
+A safe fix never changes what a value means, and only
+[`sequence-ordering`](rules/sequence-ordering.md) reorders data, in arrays you name. An **unsafe** fix may: it picks one
 meaning where readers disagree, so it applies only when you opt in, as with ruff.
 `truthy`, `octal-values` and `schema-dependent-values` offer one for a plain scalar
 that YAML 1.1 and 1.2 readers load differently (see
