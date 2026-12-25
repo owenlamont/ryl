@@ -345,7 +345,7 @@ pub fn normalize_toml_config(config: &TomlConfig) -> NormalizedConfig {
         .rules
         .as_ref()
         .map_or_else(std::collections::BTreeMap::new, normalized_rules_from_table);
-    let yaml_directive_from_all = expand_all_rules(&mut rules);
+    let rules_from_all = expand_all_rules(&mut rules);
     NormalizedConfig {
         strict: lint.strict,
         cache_dir: config.cache_dir.clone(),
@@ -377,22 +377,28 @@ pub fn normalize_toml_config(config: &TomlConfig) -> NormalizedConfig {
         },
         fix: normalize_fix_policy(&lint),
         rules,
-        yaml_directive_from_all,
+        rules_from_all,
     }
 }
 
-/// Whether `ALL` added `yaml-directive`, rather than the table naming it.
-fn expand_all_rules(rules: &mut std::collections::BTreeMap<String, YamlOwned>) -> bool {
+/// Expands `ALL`, returning the rules it added rather than the table naming them.
+fn expand_all_rules(
+    rules: &mut std::collections::BTreeMap<String, YamlOwned>,
+) -> Vec<&'static str> {
     if rules.remove("ALL").as_ref().and_then(YamlOwned::as_str) != Some("enable") {
-        return false;
+        return Vec::new();
     }
-    let from_all = !rules.contains_key(crate::rules::yaml_directive::ID);
-    for id in crate::rules::ALL_RULE_IDS {
-        rules
-            .entry(id.to_string())
-            .or_insert_with(|| YamlOwned::Value(ScalarOwned::String("enable".into())));
+    let added: Vec<&'static str> = crate::rules::ALL_RULE_IDS
+        .into_iter()
+        .filter(|id| !rules.contains_key(*id))
+        .collect();
+    for id in &added {
+        rules.insert(
+            (*id).to_string(),
+            YamlOwned::Value(ScalarOwned::String("enable".into())),
+        );
     }
-    from_all
+    added
 }
 
 fn normalize_markdown_table(table: &MarkdownTable) -> NormalizedMarkdown {
@@ -424,7 +430,7 @@ pub fn normalize_yaml_config(config: &YamlConfig) -> NormalizedConfig {
             .rules
             .as_ref()
             .map_or_else(std::collections::BTreeMap::new, normalized_rules_from_table),
-        yaml_directive_from_all: false,
+        rules_from_all: Vec::new(),
     }
 }
 

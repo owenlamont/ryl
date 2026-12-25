@@ -9,7 +9,7 @@ use crate::rules::{
     comments_indentation, document_end, document_start, empty_lines, empty_values,
     float_values, hyphens, indentation, key_duplicates, key_ordering, line_length,
     merge_keys, new_line_at_end_of_file, new_lines, octal_values, quoted_strings,
-    schema, schema_dependent_values, tags, trailing_spaces, truthy,
+    schema, schema_dependent_values, sequence_ordering, tags, trailing_spaces, truthy,
     unicode_line_breaks, yaml_directive,
 };
 use crate::text_version::{Analysis, ParsedFacts, TextVersion};
@@ -235,6 +235,7 @@ fn collect_block_diagnostics(
     lint_rules!(diagnostics, cfg, path, base_dir;
         input => key_duplicates, analysis, value;
         input => key_ordering, analysis, path;
+        input => sequence_ordering, analysis, path;
         input => hyphens, analysis;
         input => comments_indentation, analysis, message;
         input => indentation, analysis;

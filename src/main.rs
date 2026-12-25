@@ -650,18 +650,20 @@ fn parse_rule_selector(value: &str) -> Result<&'static str, String> {
 
 fn cli_config_flags(args: &LintArgs) -> CliConfigFlags {
     let enable = &args.lint.enable;
+    let all = enable.contains(&"ALL");
     CliConfigFlags {
         format_only: args.format_only,
         markdown: args.lint.markdown,
         enable: (!enable.is_empty()).then(|| {
-            if enable.contains(&"ALL") {
+            if all {
                 ALL_RULE_IDS.to_vec()
             } else {
                 enable.clone()
             }
         }),
-        enable_all: enable.contains(&"ALL")
-            && !enable.contains(&ryl::rules::yaml_directive::ID),
+        from_all: (ALL_RULE_IDS.into_iter())
+            .filter(|rule| all && !enable.contains(rule))
+            .collect(),
         disable: if args.source.disable.contains(&"ALL") {
             ALL_RULE_IDS.to_vec()
         } else {

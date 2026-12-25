@@ -767,6 +767,8 @@ pub enum FixableRuleSelector {
     QuotedStrings,
     #[serde(rename = "schema-dependent-values")]
     SchemaDependentValues,
+    #[serde(rename = "sequence-ordering")]
+    SequenceOrdering,
     #[serde(rename = "trailing-spaces")]
     TrailingSpaces,
     #[serde(rename = "truthy")]
@@ -810,6 +812,8 @@ pub enum FixRuleName {
     QuotedStrings,
     #[serde(rename = "schema-dependent-values")]
     SchemaDependentValues,
+    #[serde(rename = "sequence-ordering")]
+    SequenceOrdering,
     #[serde(rename = "trailing-spaces")]
     TrailingSpaces,
     #[serde(rename = "truthy")]
@@ -871,6 +875,8 @@ pub enum RuleSelector {
     QuotedStrings,
     #[serde(rename = "schema-dependent-values")]
     SchemaDependentValues,
+    #[serde(rename = "sequence-ordering")]
+    SequenceOrdering,
     #[serde(rename = "tags")]
     Tags,
     #[serde(rename = "schema")]
@@ -914,6 +920,7 @@ impl RuleSelector {
             Self::OctalValues => "octal-values",
             Self::QuotedStrings => "quoted-strings",
             Self::SchemaDependentValues => "schema-dependent-values",
+            Self::SequenceOrdering => "sequence-ordering",
             Self::Tags => "tags",
             Self::Schema => "schema",
             Self::TrailingSpaces => "trailing-spaces",
@@ -990,6 +997,8 @@ pub struct RulesTable<
     pub quoted_strings: Option<RuleEntry<Q>>,
     #[serde(rename = "schema-dependent-values")]
     pub schema_dependent_values: Option<RuleEntry<SchemaDependentValuesOptions>>,
+    #[serde(rename = "sequence-ordering")]
+    pub sequence_ordering: Option<RuleEntry<SequenceOrderingOptions>>,
     pub tags: Option<RuleEntry<TagsOptions>>,
     pub schema: Option<RuleEntry<SchemaOptions>>,
     #[serde(rename = "trailing-spaces")]
@@ -1267,6 +1276,24 @@ pub struct KeyOrderEntry {
 pub enum Unlisted {
     Sort,
     Keep,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SequenceOrderingOptions {
+    pub orders: Option<Vec<SequenceOrderEntry>>,
+}
+
+/// Sorts the sequences that `path` selects, in every file or those `files` match.
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SequenceOrderEntry {
+    /// Globs matched like `per-file-ignores` keys; `!` excludes.
+    pub files: Option<Vec<String>>,
+    /// `JSONPath` subset: `$`, `.name`, `['name']`, `[*]`, `.*`.
+    pub path: String,
+    /// The key whose value sorts a sequence of mappings.
+    pub by: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
@@ -1795,7 +1822,7 @@ pub struct NormalizedConfig {
     pub unsafe_fix: UnsafeFixConfig,
     pub fix: Option<NormalizedFixConfig>,
     pub rules: BTreeMap<String, YamlOwned>,
-    pub yaml_directive_from_all: bool,
+    pub rules_from_all: Vec<&'static str>,
 }
 
 /// Which unsafe fixes apply, and which reading of an undeclared document they keep.

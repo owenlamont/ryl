@@ -9,6 +9,7 @@ use std::sync::{Arc, OnceLock};
 use crate::cli_support::lexical_abspath;
 use crate::directives::PerLineRuleApply;
 use crate::rules::key_ordering::{self, KeyOrder};
+use crate::rules::sequence_ordering::{self, SequenceOrder};
 use crate::yaml_dom::{ScalarOwned, YamlOwned};
 use globset::{GlobBuilder, GlobMatcher, escape as glob_escape};
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
@@ -232,7 +233,6 @@ impl Env for ClosureEnv<'_> {
 }
 
 #[derive(Debug, Clone)]
-#[expect(clippy::struct_excessive_bools, reason = "independent config flags")]
 pub struct YamlLintConfig {
     cache_dir: Option<PathBuf>,
     path_case: PathCase,
@@ -248,7 +248,8 @@ pub struct YamlLintConfig {
     /// `--migrate-configs`.
     per_line_ignores: Vec<NormalizedPerLineIgnore>,
     per_line_ignore_matchers: Vec<PerLineIgnoreMatcher>,
-    key_orders: Vec<(Vec<PathGlob>, KeyOrder)>,
+    key_orders: FileOrders<KeyOrder>,
+    sequence_orders: FileOrders<SequenceOrder>,
     prose: Vec<std::sync::Arc<crate::format::expression::Preference>>,
     rule_names: Vec<String>,
     rules: std::collections::BTreeMap<String, RuleConfig>,
@@ -273,13 +274,24 @@ pub struct YamlLintConfig {
     locale: Option<String>,
     fix: FixConfig,
     deprecated_keys: Vec<DeprecatedKeyUse>,
-    yaml_directive_from_all: bool,
+    rules_from_all: Vec<&'static str>,
     resolved: resolved::Resolved,
 }
 
 const DEFAULT_YAML_FILE_PATTERNS: [&str; 3] = ["*.yaml", "*.yml", ".yamllint"];
 const DEFAULT_MARKDOWN_FILE_PATTERNS: [&str; 5] =
     ["*.md", "*.markdown", "*.mdx", "*.qmd", "*.Rmd"];
+
+/// A rule's `orders` entries, each with its `files` globs; none match every file.
+type FileOrders<T> = Vec<(Vec<PathGlob>, T)>;
+
+fn orders_for<T: Clone>(orders: &FileOrders<T>, path: &Path) -> Vec<T> {
+    orders
+        .iter()
+        .filter(|(files, _)| PathGlob::selects(files, path))
+        .map(|(_, order)| order.clone())
+        .collect()
+}
 
 #[derive(Debug, Clone, Default)]
 struct RuleFilter {
@@ -581,6 +593,7 @@ impl FixRule {
             "quoted-strings" => Some(Self::QuotedStrings),
             "schema-dependent-values" => Some(Self::SchemaDependentValues),
             "trailing-spaces" => Some(Self::TrailingSpaces),
+            "sequence-ordering" => Some(Self::SequenceOrdering),
             "truthy" => Some(Self::Truthy),
             "yaml-directive" => Some(Self::YamlDirective),
             _ => None,
@@ -649,6 +662,7 @@ impl Default for YamlLintConfig {
             per_line_ignores: Vec::new(),
             per_line_ignore_matchers: Vec::new(),
             key_orders: Vec::new(),
+            sequence_orders: Vec::new(),
             prose: Vec::new(),
             rule_names: Vec::new(),
             rules: std::collections::BTreeMap::new(),
@@ -674,7 +688,7 @@ impl Default for YamlLintConfig {
             locale: None,
             fix: FixConfig::default(),
             deprecated_keys: Vec::new(),
-            yaml_directive_from_all: false,
+            rules_from_all: Vec::new(),
             resolved: resolved::Resolved::default(),
         }
     }
@@ -839,6 +853,7 @@ impl YamlLintConfig {
         self.resolved.reset_rule_facts();
         self.per_file_ignore_matchers.clear();
         self.key_orders.clear();
+        self.sequence_orders.retain(|(files, _)| files.is_empty());
         if let Some(prepared) = &mut self.resolved.schema {
             std::sync::Arc::make_mut(prepared)
                 .associations
@@ -885,11 +900,13 @@ impl YamlLintConfig {
     /// `key-ordering`'s `orders` entries whose `files` match `path`, in config order.
     #[must_use]
     pub(crate) fn key_orders_for(&self, path: &Path) -> Vec<KeyOrder> {
-        self.key_orders
-            .iter()
-            .filter(|(globs, _)| PathGlob::selects(globs, path))
-            .map(|(_, order)| order.clone())
-            .collect()
+        orders_for(&self.key_orders, path)
+    }
+
+    /// `sequence-ordering`'s `orders` entries that apply to `path`, in config order.
+    #[must_use]
+    pub(crate) fn sequence_orders_for(&self, path: &Path) -> Vec<SequenceOrder> {
+        orders_for(&self.sequence_orders, path)
     }
 
     pub(crate) fn prose_for(
@@ -1096,16 +1113,32 @@ impl YamlLintConfig {
         }
     }
 
-    /// Drops a `yaml-directive` requiring directives, with a warning, when only `ALL`
-    /// enabled it beside `document-start`'s `present = false`: the explicit option wins.
+    /// Drops a rule that only `ALL` enabled (listed in `from_all`) where it cannot run:
+    /// `sequence-ordering` without `orders`, and, with a warning, a `yaml-directive`
+    /// requiring directives beside `document-start`'s `present = false`.
     ///
     /// # Errors
-    /// Returns an error when a named `yaml-directive` meets that `present = false`.
+    /// Returns an error when the config or CLI named such a rule.
     pub fn resolve_rule_conflicts(
         &mut self,
-        yaml_directive_from_all: bool,
+        from_all: &[&str],
     ) -> Result<Option<String>, String> {
         use crate::rules::{document_start, yaml_directive};
+        if self.rule_level(sequence_ordering::ID).is_some()
+            && self
+                .rule_option(sequence_ordering::ID, "orders")
+                .and_then(YamlOwned::as_sequence)
+                .is_none_or(std::vec::Vec::is_empty)
+        {
+            if !from_all.contains(&sequence_ordering::ID) {
+                return Err(
+                    "invalid config: sequence-ordering needs at least one `orders` entry \
+                     naming the arrays to sort"
+                        .to_string(),
+                );
+            }
+            self.disable_rules(&[sequence_ordering::ID]);
+        }
         if self.rule_level(yaml_directive::ID).is_none()
             || self.rule_level(document_start::ID).is_none()
             || document_start::Config::resolve(self).requires_marker()
@@ -1113,7 +1146,7 @@ impl YamlLintConfig {
         {
             return Ok(None);
         }
-        if !yaml_directive_from_all {
+        if !from_all.contains(&yaml_directive::ID) {
             return Err(
                 "invalid config: yaml-directive needs the document start \"---\" \
                  that document-start forbids with present: false"
@@ -1377,7 +1410,7 @@ impl YamlLintConfig {
             self.fix = typed_fix_config(fix);
         }
 
-        self.yaml_directive_from_all = normalized.yaml_directive_from_all;
+        self.rules_from_all = normalized.rules_from_all;
         for (name, value) in &normalized.rules {
             self.merge_rule(name, value);
         }
@@ -1416,6 +1449,31 @@ impl YamlLintConfig {
         Ok(())
     }
 
+    /// The validated `orders` entries of `rule`, each with its compiled `files`.
+    fn file_orders<T>(
+        &self,
+        rule: &str,
+        base_dir: &Path,
+        order: fn(&YamlOwned) -> T,
+    ) -> FileOrders<T> {
+        let entries = self
+            .rule_option(rule, "orders")
+            .and_then(YamlOwned::as_sequence);
+        (entries.into_iter().flatten())
+            .map(|entry| {
+                let files = entry
+                    .as_mapping_get("files")
+                    .and_then(YamlOwned::as_sequence);
+                let globs = (files.into_iter().flatten().filter_map(YamlOwned::as_str))
+                    .map(|glob| {
+                        PathGlob::new(glob, base_dir, self.path_case.is_insensitive())
+                            .expect("validated `files` glob")
+                    });
+                (globs.collect(), order(entry))
+            })
+            .collect()
+    }
+
     pub(crate) fn finalize(
         &mut self,
         envx: &dyn Env,
@@ -1432,7 +1490,8 @@ impl YamlLintConfig {
         {
             return Err(format!("invalid config: {}", unknown_rule_error(unknown)));
         }
-        let notice = self.resolve_rule_conflicts(self.yaml_directive_from_all)?;
+        let from_all = self.rules_from_all.clone();
+        let notice = self.resolve_rule_conflicts(&from_all)?;
 
         let (matcher, extra_patterns) = build_ignore_matcher(
             &self.ignore_patterns,
@@ -1455,23 +1514,9 @@ impl YamlLintConfig {
             base_dir,
             self.path_case.is_insensitive(),
         );
-        let orders = self.rule_option(key_ordering::ID, "orders");
-        self.key_orders = (orders
-            .and_then(YamlOwned::as_sequence)
-            .into_iter()
-            .flatten())
-        .map(|entry| {
-            let files = entry
-                .as_mapping_get("files")
-                .and_then(YamlOwned::as_sequence);
-            let globs = (files.into_iter().flatten().filter_map(YamlOwned::as_str))
-                .map(|glob| {
-                    PathGlob::new(glob, base_dir, self.path_case.is_insensitive())
-                        .expect("validated `files` glob")
-                });
-            (globs.collect(), KeyOrder::new(entry))
-        })
-        .collect();
+        self.key_orders = self.file_orders(key_ordering::ID, base_dir, KeyOrder::new);
+        self.sequence_orders =
+            self.file_orders(sequence_ordering::ID, base_dir, SequenceOrder::new);
 
         self.build_file_kind_matchers(base_dir);
         self.prose = self
@@ -1795,6 +1840,9 @@ fn normalized_fix_selector(selector: FixRuleSelector) -> TomlFixableRuleSelector
         FixRuleSelector::Rule(FixRule::QuotedStrings) => {
             TomlFixableRuleSelector::QuotedStrings
         }
+        FixRuleSelector::Rule(FixRule::SequenceOrdering) => {
+            TomlFixableRuleSelector::SequenceOrdering
+        }
         FixRuleSelector::Rule(FixRule::TrailingSpaces) => {
             TomlFixableRuleSelector::TrailingSpaces
         }
@@ -1839,7 +1887,7 @@ fn normalized_config_from_runtime(config: &YamlLintConfig) -> NormalizedConfig {
             .iter()
             .map(|(name, rule)| (name.clone(), rule.value.clone()))
             .collect(),
-        yaml_directive_from_all: false,
+        rules_from_all: Vec::new(),
     }
 }
 
@@ -1879,6 +1927,9 @@ fn typed_fix_selector(selector: TomlFixableRuleSelector) -> FixRuleSelector {
         }
         TomlFixableRuleSelector::QuotedStrings => {
             FixRuleSelector::Rule(FixRule::QuotedStrings)
+        }
+        TomlFixableRuleSelector::SequenceOrdering => {
+            FixRuleSelector::Rule(FixRule::SequenceOrdering)
         }
         TomlFixableRuleSelector::TrailingSpaces => {
             FixRuleSelector::Rule(FixRule::TrailingSpaces)
