@@ -122,7 +122,7 @@ repos:
 ## Automatic fixing
 
 `ryl check --fix` sorts each block mapping, nested ones included, and leaves
-sequence order alone. Each entry moves with its comments:
+sequence order to [`sequence-ordering`](sequence-ordering.md). Each entry moves with its comments:
 
 - a comment block at the key's column, directly above the key, moves with it;
 - an inline comment moves with its line;
@@ -160,6 +160,7 @@ gamma: 3  # Gamma-specific note.
 - an own-line comment between two entries attaches to neither, such as one
   followed by a blank line or one at another column;
 - an entry would carry its leading comment onto a `- ` line;
+- a file-level comment, such as `# ryl disable-file`, would move to the first line;
 - sorting would move an alias before its anchor, or reorder two definitions of
   one anchor name;
 - two keys spelled differently load as the same key (`true` and `True`), since
@@ -178,3 +179,4 @@ to the `[lint]` table.
 
 - [`key-duplicates`](key-duplicates.md) &mdash; ordering and uniqueness
   are commonly enforced together.
+- [`sequence-ordering`](sequence-ordering.md) &mdash; sorts the arrays you name.

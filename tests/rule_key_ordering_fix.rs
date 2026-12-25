@@ -233,6 +233,42 @@ fn declines_a_sort_that_moves_a_line_into_a_per_line_ignore() {
 }
 
 #[test]
+fn a_file_level_comment_never_moves_to_the_first_line() {
+    for comment in ["# ryl disable-file", "#!jinja|yaml"] {
+        let input = format!("b: 1\n{comment}\na: 2\n");
+        assert_eq!(fix(&input), None, "{comment}");
+        assert_eq!(
+            reasons(&input),
+            [(
+                3,
+                1,
+                "a file-level comment would move to the first line".to_owned()
+            )]
+        );
+        let below = format!("---\n{input}");
+        assert_eq!(fix(&below), Some(format!("---\n{comment}\na: 2\nb: 1\n")));
+    }
+}
+
+#[test]
+fn moves_a_mapping_entry_that_ends_in_a_bare_dash() {
+    assert_eq!(
+        fix("c: 1\na:\n  - x\n  -\nb: 2\n").as_deref(),
+        Some("a:\n  - x\n  -\nb: 2\nc: 1\n")
+    );
+}
+
+#[test]
+fn declines_a_sort_that_changes_a_shadowed_block_scalar() {
+    let input = "b: |\n  t\na:\n    \nb: 1\n";
+    assert_eq!(fix(input), None);
+    assert_eq!(
+        reasons(input),
+        [(3, 1, "the sorted output failed verification".to_owned())]
+    );
+}
+
+#[test]
 fn block_scalar_headers_ignore_indicators_inside_quoted_keys() {
     for header in ["|2- # note", ">-2 # note", "|2", ">2"] {
         let entry = format!("'b|+#>2#': {header}\n  body\n");

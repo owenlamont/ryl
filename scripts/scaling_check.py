@@ -238,6 +238,20 @@ def series(binary: str) -> Iterator[Series]:
         "all-rules-dense": sized(lambda size: repeat(every_rule, size)),
         **{name: sized(make) for name, make in STRUCTURE.items()},
     }
+    orders = (
+        '[[lint.rules.sequence-ordering.orders]]\npath = "$"\n'
+        '[[lint.rules.sequence-ordering.orders]]\npath = "$[*]"\n'
+    )
+    for name, snippet in {
+        "one array": "- v{i}\n",
+        "many arrays": "- - b{i}\n  - a{i}\n",
+    }.items():
+        yield Series(
+            name=f"rule sequence-ordering {name}",
+            command=(*check, "--fix"),
+            inputs=sized(lambda size, s=snippet: repeat(s, size)),
+            config=orders,
+        )
     for family, inputs in families.items():
         yield Series(
             name=f"check ALL {family}",

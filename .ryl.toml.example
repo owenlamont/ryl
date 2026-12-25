@@ -155,6 +155,10 @@ forbid-underscored-numbers = true
 forbid-leading-zero-decimals = true
 forbid-single-letter-booleans = false
 
+[[lint.rules.sequence-ordering.orders]]
+files = ["cspell.yaml"]
+path = "$.words"
+
 [lint.rules.tags]
 level = "warning"
 forbid-unsafe-tags = true

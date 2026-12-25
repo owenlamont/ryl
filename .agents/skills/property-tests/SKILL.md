@@ -137,6 +137,14 @@ reason. It runs under `orders` configs too (loaded from a file, since `orders` c
 only then), so a path-selection change is covered by the same invariants. Extend that
 generator, not the shared one, when adding a bail condition.
 
+## Property Tests For `sequence-ordering`'s Fix
+
+This is the one fix that changes loaded data, so the shared suites keep it off (no
+`orders`) and stay strict. `tests/property_sequence_ordering_fix.rs` renders a document
+model, sorts the model by plain string comparison and requires that exact text. An array
+the fix must decline is fixed text in `DECLINED`, paired with its reason. Add a new entry
+shape to `VALUES` and a new refusal to `DECLINED`.
+
 ## Property Tests For Fix Convergence
 
 `tests/property_fix_convergence.rs` asserts the `--fix` pipeline converges: each

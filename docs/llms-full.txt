@@ -1020,7 +1020,8 @@ Block strings converted to flow still receive compatibility quotes.
 
 ### Rules with no yamllint equivalent
 
-`block-scalar-chomping`, `merge-keys`, `schema`, `schema-dependent-values`, `tags`,
+`block-scalar-chomping`, `merge-keys`, `schema`, `schema-dependent-values`,
+`sequence-ordering`, `tags`,
 `unicode-line-breaks` and `yaml-directive` are ryl's own rules. They are configurable only in TOML; a YAML config that names one is rejected.
 
 ### No implicit default configuration
@@ -2375,6 +2376,7 @@ conflict with it.
 | [`key-duplicates`](https://ryl-docs.pages.dev/rules/key-duplicates/) | Duplicate keys in mappings. |  |
 | [`key-ordering`](https://ryl-docs.pages.dev/rules/key-ordering/) | Alphabetical or configured ordering of mapping keys. | :wrench: |
 | [`merge-keys`](https://ryl-docs.pages.dev/rules/merge-keys/) | The `<<` merge key (a YAML 1.1 feature removed in 1.2). |  |
+| [`sequence-ordering`](https://ryl-docs.pages.dev/rules/sequence-ordering/) | Sorted order for the arrays you name. | :wrench: |
 | [`tags`](https://ryl-docs.pages.dev/rules/tags/) | Unsafe and non-portable YAML tags. |  |
 | [`schema`](https://ryl-docs.pages.dev/rules/schema/) | Validate against user-supplied JSON Schemas, written in JSON or YAML. |  |
 | [`yaml-directive`](https://ryl-docs.pages.dev/rules/yaml-directive/) | A `%YAML` version directive on every document. | :wrench: |
@@ -2436,7 +2438,8 @@ truthy = "disable"
 max = 120
 ```
 
-Each rule then runs with its own defaults at level `error`. An explicit entry for
+Each rule then runs with its own defaults at level `error`, except
+[`sequence-ordering`](https://ryl-docs.pages.dev/rules/sequence-ordering/), which waits for `orders`. An explicit entry for
 a rule wins over `ALL` wherever it appears in the table. `ALL` is TOML-only;
 yamllint-compatible YAML config rejects it.
 
@@ -2487,7 +2490,8 @@ unfixable = ["comments"]
 
 ### Unsafe fixes
 
-A safe fix never changes what a value means. An **unsafe** fix may: it picks one
+A safe fix never changes what a value means, and only
+[`sequence-ordering`](https://ryl-docs.pages.dev/rules/sequence-ordering/) reorders data, in arrays you name. An **unsafe** fix may: it picks one
 meaning where readers disagree, so it applies only when you opt in, as with ruff.
 `truthy`, `octal-values` and `schema-dependent-values` offer one for a plain scalar
 that YAML 1.1 and 1.2 readers load differently (see
@@ -3617,15 +3621,16 @@ max-spaces-after = -1
 max-spaces-from-content = -1
 ```
 
-The other eleven rules check things `ryl format` never changes, so they never conflict
+The other twelve rules check things `ryl format` never changes, so they never conflict
 with it: [`anchors`](https://ryl-docs.pages.dev/rules/anchors/),
 [`block-scalar-chomping`](https://ryl-docs.pages.dev/rules/block-scalar-chomping/),
 [`empty-values`](https://ryl-docs.pages.dev/rules/empty-values/), [`float-values`](https://ryl-docs.pages.dev/rules/float-values/),
 [`key-duplicates`](https://ryl-docs.pages.dev/rules/key-duplicates/), [`key-ordering`](https://ryl-docs.pages.dev/rules/key-ordering/),
 [`merge-keys`](https://ryl-docs.pages.dev/rules/merge-keys/), [`octal-values`](https://ryl-docs.pages.dev/rules/octal-values/),
+[`sequence-ordering`](https://ryl-docs.pages.dev/rules/sequence-ordering/),
 [`tags`](https://ryl-docs.pages.dev/rules/tags/), [`truthy`](https://ryl-docs.pages.dev/rules/truthy/) and
-[`unicode-line-breaks`](https://ryl-docs.pages.dev/rules/unicode-line-breaks/). `truthy` and `key-ordering` keep
-their `ryl check --fix` fixes.
+[`unicode-line-breaks`](https://ryl-docs.pages.dev/rules/unicode-line-breaks/). `truthy`, `key-ordering`
+and `sequence-ordering` keep their `ryl check --fix` fixes.
 
 ## Recommended lint config
 
@@ -4803,7 +4808,7 @@ matches at any depth, and a leading `!` negates an earlier pattern.
 
 On Windows and macOS, path globs and config filename comparisons ignore ASCII
 case. The policy applies to `exclude`, `[files]`, rule ignores, per-line path
-filters and key-ordering file selectors, including stdin filenames and the language
+filters and the `files` of `key-ordering` and `sequence-ordering` orders, including stdin filenames and the language
 server. Other platforms keep case-sensitive matching.
 
 A pattern with a directory in it is anchored at the directory holding the config
@@ -5994,7 +5999,8 @@ Source: https://ryl-docs.pages.dev/scope/
 # What ryl won't do
 
 ryl lints general YAML and can validate user-supplied JSON Schemas. Its fixes
-never change what a document means. Check the boundaries below before filing a request.
+never change what a document means, beyond the order of
+[arrays you name](https://ryl-docs.pages.dev/rules/sequence-ordering/). Check the boundaries below before filing a request.
 
 ## Rules for one YAML flavour
 
@@ -6023,12 +6029,15 @@ a truthy word, an implicit octal or a merge key overriding a value. They don't
 include built-in application policies. The optional [`schema`](https://ryl-docs.pages.dev/rules/schema/) rule
 checks allowed keys and value ranges against user-supplied JSON Schemas.
 Mapping key order is form,
-since YAML gives it no meaning, so `key-ordering` fits.
+since YAML gives it no meaning, so `key-ordering` fits. Sequence order is data, so
+[`sequence-ordering`](https://ryl-docs.pages.dev/rules/sequence-ordering/) touches only the arrays you name as
+ones whose order carries no meaning.
 
 ## Fixes that change meaning or reprint the document
 
 `--fix` edits the document in place rather than reprinting it, and keeps its
-resolved value, comments and anchors. That rules out:
+resolved value, comments and anchors; sorting an array you name is the one exception.
+That rules out:
 
 - **Fixes that guess intent**, such as rewriting `no` to `false`: the author may
   have meant the string. One would only ever sit behind an explicit opt-in.
@@ -6139,6 +6148,7 @@ flowchart LR
 | **Truthy fixes do not guess intent.** A safe fix changes only case variants of the same YAML boolean, never `yes`, `no`, `on`, or `off`. | Re-casing an existing boolean preserves its value; rewriting YAML 1.1 words would assume the author’s intent. | [Decision](https://github.com/owenlamont/ryl/pull/493) |
 | **Key ordering remains a lint rule.** Its safe fix carries attached comments with a block mapping entry and leaves ambiguous cases unchanged. | Moving a key without its comments can attach commentary to the wrong entry; ambiguous mappings must remain unchanged. | [Decision](https://github.com/owenlamont/ryl/pull/492) |
 | **Key orders may depend on file and mapping.** TOML can place listed keys first and choose whether unlisted keys sort or stay in place. | Different files and mapping paths need different key orders, and unlisted keys need an explicit policy. | [Decision](https://github.com/owenlamont/ryl/pull/494) |
+| **Arrays sort only where the user names them.** `sequence-ordering` needs an `orders` entry, so `ALL` skips it without one, and it declines an array whose order can change other values. | Sequence order is data in YAML; only the user knows which arrays carry none. | [Decision](https://github.com/owenlamont/ryl/issues/986) |
 | **Layout diagnostics stay in `ryl check`.** The formatter also enforces layout and warns if an enabled lint tolerance rejects its target. | Keeping layout findings in `check` follows Ruff and lets users lint without running the formatter. | [Maintainer re-review](https://github.com/owenlamont/ryl/issues/374), [Re-review](https://github.com/owenlamont/ryl/issues/374) |
 
 ## Formatter
@@ -7919,7 +7929,7 @@ repos:
 ## Automatic fixing
 
 `ryl check --fix` sorts each block mapping, nested ones included, and leaves
-sequence order alone. Each entry moves with its comments:
+sequence order to [`sequence-ordering`](https://ryl-docs.pages.dev/rules/sequence-ordering/). Each entry moves with its comments:
 
 - a comment block at the key's column, directly above the key, moves with it;
 - an inline comment moves with its line;
@@ -7957,6 +7967,7 @@ gamma: 3  # Gamma-specific note.
 - an own-line comment between two entries attaches to neither, such as one
   followed by a blank line or one at another column;
 - an entry would carry its leading comment onto a `- ` line;
+- a file-level comment, such as `# ryl disable-file`, would move to the first line;
 - sorting would move an alias before its anchor, or reorder two definitions of
   one anchor name;
 - two keys spelled differently load as the same key (`true` and `True`), since
@@ -7975,6 +7986,7 @@ to the `[lint]` table.
 
 - [`key-duplicates`](https://ryl-docs.pages.dev/rules/key-duplicates/) &mdash; ordering and uniqueness
   are commonly enforced together.
+- [`sequence-ordering`](https://ryl-docs.pages.dev/rules/sequence-ordering/) &mdash; sorts the arrays you name.
 
 ---
 
@@ -8663,6 +8675,144 @@ Under `"1.1"` a timestamp has no YAML 1.2 type, and YAML 1.1 readers disagree on
   [`float-values`](https://ryl-docs.pages.dev/rules/float-values/) &mdash; the other spellings that differ.
 - [`yaml-directive`](https://ryl-docs.pages.dev/rules/yaml-directive/) &mdash; requires a directive, after which
   each document names its own version.
+
+---
+
+Source: https://ryl-docs.pages.dev/rules/sequence-ordering/
+
+# sequence-ordering
+
+## What this rule does
+
+Requires the arrays you name to be in text order, or in order of one key's text.
+It is off until you give it at least one `orders` entry, and it never looks at an
+array no entry selects.
+
+!!! warning "Sequence order is data"
+
+    YAML keeps the order of a sequence, so sorting one changes what the file loads as.
+    Name only arrays whose order carries no meaning, such as a word list. Leave out
+    steps, arguments, search paths, and anything else where position matters.
+
+## Why this matters
+
+- **Predictable diffs.** New entries land in one place, so two branches that add
+  different entries conflict less often.
+- **Reviewability.** A sorted list makes a missing or repeated entry easy to spot.
+
+## Configuration
+
+This is a ryl-only rule, configured in TOML:
+
+```toml
+[lint.rules.sequence-ordering]
+level = "error"
+
+[[lint.rules.sequence-ordering.orders]]
+files = ["cspell.yaml"]
+path = "$.words"
+
+[[lint.rules.sequence-ordering.orders]]
+path = "$.users"
+by = "id"
+```
+
+| Field | Description |
+| :--- | :--- |
+| `files` | Optional globs, matched like [`key-ordering`'s](https://ryl-docs.pages.dev/rules/key-ordering/#custom-orders). Without it, the entry applies to every file and to stdin. |
+| `path` | The arrays to sort, as a JSONPath subset: `$` (each document's root), `.name`, `['name']`, and `[*]` or `.*` (any key or sequence item). |
+| `by` | Sort mappings by the text of this key. Without it, every item must be a plain or quoted value or a block scalar. |
+
+Where several entries match one array, the first wins.
+
+Enabling the rule by name without `orders` is a config error. `ALL` skips the rule until
+`orders` exist.
+
+## Examples
+
+With the configuration above:
+
+### :white_check_mark: Allowed
+
+```yaml
+words:
+  - Zensical
+  - lychee
+  - rumdl
+```
+
+### :x: Reported
+
+```yaml
+words:
+  # The formatter this repository uses.
+  - rumdl
+  - Zensical
+  - lychee  # link checker
+```
+
+```text
+cspell.yaml
+  4:3       error    wrong ordering of entry "Zensical" in sequence  (sequence-ordering)
+  5:3       error    wrong ordering of entry "lychee" in sequence  (sequence-ordering)
+```
+
+## How entries compare
+
+Entries compare as text, whatever their type, so `10` sorts before `9`. Quotes and
+escapes don't count, and an empty item sorts first. The order is by codepoint, which puts
+uppercase before lowercase. A non-C/POSIX `locale` compares case- and
+accent-normalized text instead, as in [`key-ordering`](https://ryl-docs.pages.dev/rules/key-ordering/).
+
+An array with an entry that cannot be compared is reported once, with the reason: a
+mapping or nested array among plain values, an alias, or an item whose `by` key is
+missing, repeated, tagged, or anything but a plain or quoted value.
+
+## Automatic fixing
+
+`ryl check --fix` sorts each selected block array, nested ones included. The example above
+becomes:
+
+```yaml
+words:
+  - Zensical
+  - lychee  # link checker
+  # The formatter this repository uses.
+  - rumdl
+```
+
+Comments move with their entry as they do in
+[`key-ordering`](https://ryl-docs.pages.dev/rules/key-ordering/#automatic-fixing), and blank lines stay where they are.
+Equal entries keep their relative order, and duplicates are never removed.
+`ryl format` never sorts.
+
+Where a fix could change anything else, the array stays as written and the finding ends
+with `not sorted automatically: <reason>`. That covers:
+
+- a flow array (`[b, a]`), or one that has a tag, is part of a key, or starts on the
+  line of a `:` indicator;
+- an entry with a tag;
+- an array under a merge key (`<<`) or inside an anchored node, whose order can change
+  values elsewhere;
+- an own-line comment between two entries that attaches to neither;
+- an entry that would carry its leading comment onto a `- ` line;
+- a file-level comment, such as `# ryl disable-file`, that would move to the first line;
+- a schema modeline inside the array, while the [`schema`](https://ryl-docs.pages.dev/rules/schema/) rule's `directives`
+  option is on;
+- an alias that would move before its anchor, or two definitions of one anchor name that
+  would swap;
+- an entry ending in a keep-chomping (`|+`, `>+`) block scalar;
+- an own-line ytt `#@` directive inside the array;
+- a `# ryl disable`/`enable` directive inside it, or `sequence-ordering` disabled on any of
+  its lines;
+- a sorted result that would load as anything but the same entries in the new order.
+
+To report without sorting, add `unfixable = ["sequence-ordering"]` to the `[lint]` table.
+
+## Related rules
+
+- [`key-ordering`](https://ryl-docs.pages.dev/rules/key-ordering/) &mdash; the order of mapping keys, which carries no
+  meaning in YAML.
 
 ---
 

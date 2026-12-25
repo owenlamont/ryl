@@ -822,15 +822,16 @@ max-spaces-after = -1
 max-spaces-from-content = -1
 ```
 
-The other eleven rules check things `ryl format` never changes, so they never conflict
+The other twelve rules check things `ryl format` never changes, so they never conflict
 with it: [`anchors`](rules/anchors.md),
 [`block-scalar-chomping`](rules/block-scalar-chomping.md),
 [`empty-values`](rules/empty-values.md), [`float-values`](rules/float-values.md),
 [`key-duplicates`](rules/key-duplicates.md), [`key-ordering`](rules/key-ordering.md),
 [`merge-keys`](rules/merge-keys.md), [`octal-values`](rules/octal-values.md),
+[`sequence-ordering`](rules/sequence-ordering.md),
 [`tags`](rules/tags.md), [`truthy`](rules/truthy.md) and
-[`unicode-line-breaks`](rules/unicode-line-breaks.md). `truthy` and `key-ordering` keep
-their `ryl check --fix` fixes.
+[`unicode-line-breaks`](rules/unicode-line-breaks.md). `truthy`, `key-ordering`
+and `sequence-ordering` keep their `ryl check --fix` fixes.
 
 ## Recommended lint config
 

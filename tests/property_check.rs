@@ -187,6 +187,7 @@ const RULE_TRIGGERS: &[(&str, &str)] = &[
     ("octal-values", "a: 010\n"),
     ("quoted-strings", "a: 'plain'\n"),
     ("schema-dependent-values", "a: 22:22\n"),
+    ("sequence-ordering", "a: [b, a]\n"),
     ("tags", "a: !!omap []\n"),
     ("trailing-spaces", "a: 1   \n"),
     ("truthy", "a: Yes\n"),

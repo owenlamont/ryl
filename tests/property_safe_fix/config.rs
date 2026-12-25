@@ -112,6 +112,7 @@ pub const SAFE_FIX_RULES: &[&str] = &[
     "empty-lines",
     "truthy",
     "key-ordering",
+    "sequence-ordering",
     "yaml-directive",
 ];
 

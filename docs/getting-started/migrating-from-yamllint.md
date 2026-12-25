@@ -265,7 +265,8 @@ Block strings converted to flow still receive compatibility quotes.
 
 ### Rules with no yamllint equivalent
 
-`block-scalar-chomping`, `merge-keys`, `schema`, `schema-dependent-values`, `tags`,
+`block-scalar-chomping`, `merge-keys`, `schema`, `schema-dependent-values`,
+`sequence-ordering`, `tags`,
 `unicode-line-breaks` and `yaml-directive` are ryl's own rules. They are configurable only in TOML; a YAML config that names one is rejected.
 
 ### No implicit default configuration

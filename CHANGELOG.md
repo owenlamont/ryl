@@ -5,10 +5,26 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ## Unreleased
 
+### Added
+
+- The TOML-only `sequence-ordering` rule reports, and with `--fix` sorts, the arrays you
+  name under `orders`, by their text or by one key of each mapping. It is off without
+  `orders`, `ALL` included, since the order of a YAML sequence is data.
+  ([#986](https://github.com/owenlamont/ryl/issues/986))
+
 ### Changed
 
 - Building ryl from source needs Rust 1.100 or newer, rather than 1.100.1.
   ([#1016](https://github.com/owenlamont/ryl/issues/1016))
+
+### Fixed
+
+- `key-ordering --fix` no longer moves a `# ryl disable-file` or Jinja comment to the
+  first line, where it would turn off linting for the file.
+  ([#986](https://github.com/owenlamont/ryl/issues/986))
+- `key-ordering --fix` sorts a mapping whose value ends in a bare `-`, and refuses a sort
+  that would change a block scalar hidden by a later duplicate key.
+  ([#986](https://github.com/owenlamont/ryl/issues/986))
 
 ## v0.31.0
 

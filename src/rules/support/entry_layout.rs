@@ -266,7 +266,7 @@ impl<'a> Layout<'a> {
         } else {
             (start.line() - 1, start.col())
         };
-        let mut entry_end = Some((line, col, false));
+        let mut entry_end = Some((line, col + usize::from(dashed), false));
         let mut key = None;
         let mut step = Step::Item;
         if !item {

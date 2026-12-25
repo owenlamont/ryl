@@ -88,6 +88,7 @@
         "octal-values",
         "quoted-strings",
         "schema-dependent-values",
+        "sequence-ordering",
         "trailing-spaces",
         "truthy",
         "yaml-directive"
@@ -139,6 +140,7 @@
         "octal-values",
         "quoted-strings",
         "schema-dependent-values",
+        "sequence-ordering",
         "trailing-spaces",
         "truthy",
         "yaml-directive"
@@ -907,6 +909,20 @@
         },
         {
           "$ref": "#/$defs/RuleOptionsForSchemaOptions"
+        }
+      ],
+      "description": "Common rule entry shape used by TOML config."
+    },
+    "RuleEntryForSequenceOrderingOptions": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/$defs/RuleSwitch"
+        },
+        {
+          "$ref": "#/$defs/RuleOptionsForSequenceOrderingOptions"
         }
       ],
       "description": "Common rule entry shape used by TOML config."
@@ -1855,6 +1871,52 @@
       },
       "type": "object"
     },
+    "RuleOptionsForSequenceOrderingOptions": {
+      "additionalProperties": false,
+      "description": "Common rule fields plus rule-specific options.",
+      "properties": {
+        "ignore": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StringOrVec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ignore-from-file": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StringOrVec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "level": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuleLevel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "orders": {
+          "items": {
+            "$ref": "#/$defs/SequenceOrderEntry"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "RuleOptionsForTagsOptions": {
       "additionalProperties": false,
       "description": "Common rule fields plus rule-specific options.",
@@ -2391,6 +2453,7 @@
         "octal-values",
         "quoted-strings",
         "schema-dependent-values",
+        "sequence-ordering",
         "tags",
         "schema",
         "trailing-spaces",
@@ -2671,6 +2734,16 @@
             }
           ]
         },
+        "sequence-ordering": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuleEntryForSequenceOrderingOptions"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "tags": {
           "anyOf": [
             {
@@ -2765,6 +2838,37 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "SequenceOrderEntry": {
+      "additionalProperties": false,
+      "description": "Sorts the sequences that `path` selects, in every file or those `files` match.",
+      "properties": {
+        "by": {
+          "description": "The key whose value sorts a sequence of mappings.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "files": {
+          "description": "Globs matched like `per-file-ignores` keys; `!` excludes.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "path": {
+          "description": "`JSONPath` subset: `$`, `.name`, `['name']`, `[*]`, `.*`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
       "type": "object"
     },
     "SourceVersion": {

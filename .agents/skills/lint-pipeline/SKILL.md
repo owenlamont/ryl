@@ -136,7 +136,8 @@ above the pre-fix count. After convergence,
 `key_ordering::unfixed` names each mapping its fix declined; `RewriteOutcome::skipped` and
 `DiffOutcome::skipped` carry those as `rule: Some("key-ordering")` problems, which the
 CLI prints as `<path>:L:C key-ordering not fixed: <reason>` (Markdown regions mapped to
-host lines like parse skips). Lint behavior is unchanged: an undefined
+host lines like parse skips). `sequence-ordering` has no such notice: its finding carries
+the reason, which also reaches the LSP. Lint behavior is unchanged: an undefined
 alias is still not a lint syntax error (the `anchors` rule reports it, matching
 yamllint); only rewrites require resolved aliases, through the in-place and per-region
 Markdown paths.

@@ -231,7 +231,7 @@ fn sort_text<'l>(
         };
     };
     let Value::Mapping(mapping) = entry.value else {
-        return Err(format!("it is not a mapping with a `{by}` key"));
+        return Err(format!("it is not a mapping with the key `{by}`"));
     };
     let named = |field: &&Entry| field.key.as_ref().is_some_and(|key| key.text == by);
     let mut fields = layout.collections[mapping].entries.iter().filter(named);
