@@ -4,7 +4,7 @@ use std::process::Command;
 use tempfile::tempdir;
 
 use crate::common;
-use common::cli::{run, run_with_stdin};
+use common::cli::{run, ryl_on};
 
 #[test]
 fn comments_rule_emits_diagnostics() {
@@ -102,18 +102,22 @@ fn fix_trims_to_max_spaces_but_honours_disable_line() {
 }
 
 #[test]
-fn long_commented_out_block_under_a_key_is_not_a_syntax_error() {
-    let yaml = format!("affinity:\n{}next: 1\n", "  # x\n".repeat(1024));
+fn long_comment_run_before_a_nested_block_is_checked_and_formatted() {
+    let comments: String = (0..2_000).map(|index| format!("  # {index}\n")).collect();
 
-    let (code, stdout, stderr) = run_with_stdin(
-        Command::new(env!("CARGO_BIN_EXE_ryl")).args([
-            "check",
-            "-d",
-            "rules: {comments: enable}",
-            "-",
-        ]),
-        yaml.as_bytes(),
-    );
+    for block in ["b: ", "- ", "- b: "] {
+        let dirty = format!("a:\n{comments}  {block}'1 2'\n");
 
-    assert_eq!(code, 0, "stdout={stdout} stderr={stderr}");
+        let (code, stdout, stderr, _) = ryl_on(
+            Some("[lint.rules]\ncomments = 'enable'\n"),
+            &dirty,
+            &["check", "--no-cache"],
+        );
+        assert_eq!(code, 0, "{block}: stdout={stdout} stderr={stderr}");
+
+        let (code, _, stderr, formatted) =
+            ryl_on(None, &dirty, &["format", "--no-cache"]);
+        assert_eq!(code, 0, "{block}: {stderr}");
+        assert_eq!(formatted, format!("a:\n{comments}  {block}1 2\n"));
+    }
 }

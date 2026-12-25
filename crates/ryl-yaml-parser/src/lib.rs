@@ -61,13 +61,13 @@
 //! defaults to `false` for compatibility with `PyYAML` and ruamel.yaml, accepting under-indented
 //! flow entries and delimiters; with it off, [`Parser::strict_indentation_error`] still reports
 //! the error strict indentation would have stopped at. [`Options`] also controls comment
-//! emission and limits on buffered comments, simple-key lookahead, directive retention, and
-//! flow- and block-collection nesting.
+//! emission and limits on simple-key lookahead, directive retention, and flow- and
+//! block-collection nesting.
 //! Comment tokens and events are emitted by default; setting `Options::emit_comments` to `false`
 //! recognizes and validates comments without capturing their text or emitting them. The defaults
-//! allow 1024 buffered comment events, 1024 characters of simple-key lookahead, 1024 bytes of
-//! retained directive data, 16 reserved-directive parameters, 255 nested flow collections, and 255
-//! nested block collections. Existing constructors use these defaults.
+//! allow 1024 characters of simple-key lookahead, 1024 bytes of retained directive data, 16
+//! reserved-directive parameters, 255 nested flow collections, and 255 nested block collections.
+//! Existing constructors use these defaults.
 //! [`Parser::new_from_str_with_options`], [`Parser::new_from_iter_with_options`],
 //! [`Parser::new_from_fallible_iter_with_options`], [`Parser::with_options`],
 //! [`Scanner::with_options`], and [`ParserStack::with_options`] accept customized options created

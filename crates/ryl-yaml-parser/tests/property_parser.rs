@@ -85,7 +85,6 @@ fn error_path_inputs_keep_backends_in_agreement_under_every_option_set() {
         Options::default(),
         ryl_yaml_parser::options! { strict_indentation: true },
         ryl_yaml_parser::options! {
-            max_buffered_comment_events: 1,
             simple_key_max_lookahead: 16,
             flow_nesting_limit: 2,
             block_nesting_limit: 3,
@@ -236,7 +235,7 @@ proptest! {
 
     #[test]
     fn resource_options_reject_exactly_past_their_limits(
-        data in seeded(vec(any::<u8>(), 5), 256)
+        data in seeded(vec(any::<u8>(), 4), 256)
     ) {
         options::check_input(&data);
     }
