@@ -136,7 +136,7 @@ pub fn seeds(target: &str) -> Vec<Vec<u8>> {
         "options" => {
             for mode in [0, 1, 2, 252, 253, 254] {
                 for selector in [0, 1, 2, 3, 7, 8, 9, 10, 11] {
-                    headers.push(vec![mode, 1, 6, selector, 4]);
+                    headers.push(vec![mode, 1, selector, 4]);
                 }
             }
         }
@@ -164,7 +164,7 @@ pub fn seeds(target: &str) -> Vec<Vec<u8>> {
             for mode in 0..3 {
                 for flags in [0, 1, 0x80, 0x81] {
                     // Keep resource limits high enough to reach indentation checks.
-                    let mut seed = vec![mode, flags, 6, 8, 4];
+                    let mut seed = vec![mode, flags, 8, 4];
                     seed.extend_from_slice(input.as_bytes());
                     headers.push(seed);
                 }

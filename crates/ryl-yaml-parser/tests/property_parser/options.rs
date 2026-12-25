@@ -7,7 +7,6 @@ use common::{
 };
 use ryl_yaml_parser::{ErrorKind, Options, Parser, Scanner, StrInput};
 
-const COMMENT_LIMITS: &[usize] = &[0, 1, 31, 32, 33, 255, 1023, 1024, 1025];
 const KEY_LIMITS: &[usize] = &[0, 1, 15, 16, 17, 127, 128, 129, 1023, 1024, 1025, 4096];
 const FLOW_LIMITS: &[usize] = &[0, 1, 2, 254, 255, 256, 512];
 // A zero selector keeps the previously implicit default for each newly generated option.
@@ -95,13 +94,12 @@ fn check_generated_boundary(mode: u8, flags: u8, selector: u8) {
 // Exercise option boundaries independently of the grammar-specific targets. Bytes before the
 // UTF-8 payload choose the oracle and values around meaningful resource-limit boundaries.
 pub fn check_input(data: &[u8]) {
-    let [mode, flags, comment, key, flow, input @ ..] = data else {
+    let [mode, flags, key, flow, input @ ..] = data else {
         return;
     };
     if input.len() > 64 * 1024 {
         return;
     }
-    // Keep the original five-byte header and raw mode dispatch for existing corpus entries.
     // Only these three selectors construct a small exact-limit/over-limit pair per iteration.
     if matches!(mode, 252..=254) {
         check_generated_boundary(*mode, *flags, *key);
@@ -112,7 +110,7 @@ pub fn check_input(data: &[u8]) {
     };
 
     // The high flag bit selects strict indentation for every raw oracle, including comment
-    // suppression. Lower flags and the five-byte header keep their existing meanings.
+    // suppression.
     let mut options =
         ryl_yaml_parser::options! { strict_indentation: flags & 0x80 != 0 };
     if mode % 3 == 2 {
@@ -122,10 +120,6 @@ pub fn check_input(data: &[u8]) {
 
     {
         options.emit_comments = flags & 1 != 0;
-    }
-    {
-        options.max_buffered_comment_events =
-            COMMENT_LIMITS[*comment as usize % COMMENT_LIMITS.len()];
     }
     options.simple_key_max_lookahead = KEY_LIMITS[*key as usize % KEY_LIMITS.len()];
     options.flow_nesting_limit = FLOW_LIMITS[*flow as usize % FLOW_LIMITS.len()];

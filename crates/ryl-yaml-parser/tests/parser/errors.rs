@@ -84,10 +84,6 @@ fn public_constructor_copies_custom_message() {
 fn every_error_kind_renders_its_message() {
     for (kind, message) in [
         (
-            ErrorKind::TooManyComments,
-            "too many consecutive comments before resolving collection entry",
-        ),
-        (
             ErrorKind::InputIo {
                 error: InputIoError::from_message("disk full"),
             },

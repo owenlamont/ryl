@@ -120,8 +120,6 @@ impl core::error::Error for InputIoError {
 #[derive(Clone, PartialEq, Debug, Eq, Hash)]
 #[non_exhaustive]
 pub enum ErrorKind {
-    /// Too many consecutive comments were buffered before a collection entry.
-    TooManyComments,
     /// Reading from the input source failed.
     InputIo {
         /// The message and, when constructed from one, the retained I/O error.
@@ -325,9 +323,6 @@ impl fmt::Display for ErrorKind {
     #[allow(clippy::too_many_lines)]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::TooManyComments => {
-                f.write_str("too many consecutive comments before resolving collection entry")
-            }
             Self::AnchorCountOverflow => {
                 f.write_str("while parsing anchor, anchor count exceeded supported limit")
             }

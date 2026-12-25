@@ -40,6 +40,8 @@ summarize user-visible changes from the tagged commits and published release rec
   beside a blank line holding spaces or tabs, or a comment indented with a tab. The sort
   could change the scalar or make the file invalid.
   ([#986](https://github.com/owenlamont/ryl/issues/986))
+- More than 1,024 consecutive comment lines before a nested block no longer make a valid
+  file a syntax error. ([#1025](https://github.com/owenlamont/ryl/issues/1025))
 
 ## v0.31.0
 

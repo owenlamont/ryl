@@ -1369,8 +1369,6 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
     /// Create a scanner over the given input source with configurable resource limits.
     ///
     /// [`Options::emit_comments`] controls comment emission.
-    /// [`Options::max_buffered_comment_events`] has no effect when using a scanner directly,
-    /// because comment-event buffering is performed by [`crate::Parser`].
     #[must_use]
     pub fn with_options(input: T, options: Options) -> Self {
         let initial_byte_offset = input.byte_offset();

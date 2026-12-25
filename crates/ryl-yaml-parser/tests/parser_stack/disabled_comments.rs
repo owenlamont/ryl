@@ -9,7 +9,6 @@ type Stack = ParserStack<'static, std::vec::IntoIter<char>, StrInput<'static>>;
 fn no_comment_options() -> Options {
     ryl_yaml_parser::options! {
         emit_comments: false,
-        max_buffered_comment_events: 0,
     }
 }
 

@@ -22,7 +22,6 @@ fn options_macro_starts_with_defaults_and_applies_fields() {
     assert!(!defaults.accept_misindented_quotes);
     assert!(!defaults.accept_undeclared_aliases);
     assert!(defaults.emit_comments);
-    assert_eq!(defaults.max_buffered_comment_events, 1024);
     assert_eq!(defaults.simple_key_max_lookahead, 1024);
     assert_eq!(defaults.flow_nesting_limit, 255);
     assert_eq!(defaults.block_nesting_limit, 255);
@@ -34,7 +33,6 @@ fn options_macro_starts_with_defaults_and_applies_fields() {
         strict_indentation: true,
         accept_misindented_quotes: true,
         emit_comments: false,
-        max_buffered_comment_events: 7,
         simple_key_max_lookahead: 11,
         flow_nesting_limit: 13,
         block_nesting_limit: 17,
@@ -45,7 +43,6 @@ fn options_macro_starts_with_defaults_and_applies_fields() {
     assert!(options.strict_indentation);
     assert!(options.accept_misindented_quotes);
     assert!(!options.emit_comments);
-    assert_eq!(options.max_buffered_comment_events, 7);
     assert_eq!(options.simple_key_max_lookahead, 11);
     assert_eq!(options.flow_nesting_limit, 13);
     assert_eq!(options.block_nesting_limit, 17);
@@ -175,92 +172,6 @@ fn common_input_constructors_accept_options() {
             .collect::<Result<Vec<_>, _>>()
             .expect("fallible iterator constructor should parse with custom options");
     assert_comment_free_value(&fallible_events);
-}
-
-#[test]
-fn buffered_comment_limit_can_be_raised() {
-    let default_limit = Options::default().max_buffered_comment_events;
-    let raised_limit = default_limit + 1;
-    let mut yaml = String::from("key: # c0\n");
-    for index in 1..=default_limit {
-        yaml.push_str("# c");
-        yaml.push_str(&index.to_string());
-        yaml.push('\n');
-    }
-    yaml.push_str("next: value\n");
-
-    let error = Parser::new(StrInput::new(&yaml))
-        .find_map(Result::err)
-        .expect("default options should reject the comment above their limit");
-    assert_eq!(error.kind(), &ErrorKind::TooManyComments);
-
-    let options = ryl_yaml_parser::options! {
-        max_buffered_comment_events: raised_limit,
-    };
-    let events = Parser::with_options(StrInput::new(&yaml), options)
-        .collect::<Result<Vec<_>, _>>()
-        .expect("custom options should accept the raised buffered-comment limit");
-
-    assert_eq!(
-        events
-            .iter()
-            .filter(|(event, _)| support::is_comment_event(event))
-            .count(),
-        raised_limit
-    );
-}
-
-#[test]
-fn buffered_comment_limit_honors_lower_and_zero_boundaries() {
-    let one_comment = "key: # one\nnext: value\n";
-    let options = ryl_yaml_parser::options! {
-        max_buffered_comment_events: 1,
-    };
-    Parser::with_options(StrInput::new(one_comment), options)
-        .collect::<Result<Vec<_>, _>>()
-        .expect("one buffered comment should be accepted at limit one");
-
-    let two_comments = "key: # one\n# two\nnext: value\n";
-    let options = ryl_yaml_parser::options! {
-        max_buffered_comment_events: 1,
-    };
-    let error = Parser::with_options(StrInput::new(two_comments), options)
-        .find_map(Result::err)
-        .expect("the second buffered comment should exceed limit one");
-    assert_eq!(error.kind(), &ErrorKind::TooManyComments);
-
-    let options = ryl_yaml_parser::options! {
-        max_buffered_comment_events: 0,
-    };
-    let error = Parser::with_options(StrInput::new(one_comment), options)
-        .find_map(Result::err)
-        .expect("the first buffered comment should exceed limit zero");
-    assert_eq!(error.kind(), &ErrorKind::TooManyComments);
-}
-
-#[test]
-fn zero_comment_limit_still_precedes_indentless_sequence_start() {
-    let options = ryl_yaml_parser::options! {
-        max_buffered_comment_events: 0,
-    };
-    let mut events = Vec::new();
-    let error = Parser::with_options(StrInput::new("a:\n- # one\n"), options)
-        .find_map(|result| match result {
-            Ok((event, _)) => {
-                events.push(event);
-                None
-            }
-            Err(error) => Some(error),
-        })
-        .expect("the first buffered comment should exceed limit zero");
-
-    assert_eq!(error.kind(), &ErrorKind::TooManyComments);
-    assert!(
-        events
-            .iter()
-            .all(|event| !matches!(event, Event::SequenceStart(..))),
-        "the resource-limit error must not be deferred behind the sequence start"
-    );
 }
 
 #[test]

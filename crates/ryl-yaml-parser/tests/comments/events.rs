@@ -41,25 +41,6 @@ where
     }
 }
 
-fn chars_pulled_until_error(source: &str, options: Options) -> (usize, ScanError) {
-    let read = Rc::new(Cell::new(0));
-    let iter = CountingChars {
-        iter: source.chars(),
-        read: Rc::clone(&read),
-    };
-    let mut parser = Parser::new_from_iter_with_options(iter, options);
-
-    loop {
-        match parser
-            .next_event()
-            .expect("parser should emit an event before EOF")
-        {
-            Ok(_) => {}
-            Err(error) => return (read.get(), error),
-        }
-    }
-}
-
 fn chars_pulled_before_first_comment(source: &str, options: Options) -> usize {
     let read = Rc::new(Cell::new(0));
     let iter = CountingChars {
@@ -77,16 +58,6 @@ fn chars_pulled_before_first_comment(source: &str, options: Options) -> usize {
             return read.get();
         }
     }
-}
-
-fn long_comment_run(start: usize, count: usize) -> String {
-    let mut comments = String::new();
-    for index in start..start + count {
-        comments.push_str("# c");
-        comments.push_str(&index.to_string());
-        comments.push('\n');
-    }
-    comments
 }
 
 fn long_indented_comment_run(start: usize, count: usize) -> String {
@@ -954,20 +925,29 @@ fn empty_flow_mapping_value_after_comment_preserves_span_order() {
 }
 
 #[test]
-fn max_buffered_empty_node_comment_runs_preserve_span_order() {
-    let default_limit = Options::default().max_buffered_comment_events;
-    let trailing_comments = long_comment_run(1, default_limit - 1);
+fn long_comment_runs_after_an_entry_indicator_are_kept_in_span_order() {
+    const COMMENTS: usize = 2_000;
+    let comments = long_indented_comment_run(1, COMMENTS);
     let cases = [
-        format!("key: # c0\n{trailing_comments}next: value\n"),
-        format!("- # c0\n{trailing_comments}- value\n"),
-        format!("key:\n- # c0\n{trailing_comments}next: value\n"),
-        format!("root: {{key: # c0\n{trailing_comments}}}\n"),
+        format!("key:\n{comments}  nested: value\n"),
+        format!("key:\n{comments}  - value\n"),
+        format!("key:\n{comments}next: value\n"),
+        format!("-\n{comments}  - value\n"),
+        format!("-\n{comments}- value\n"),
+        format!("key:\n-\n{comments}  - value\n"),
+        format!("key:\n-\n{comments}next: value\n"),
+        format!("{{key:\n{comments}  value}}\n"),
+        format!("{{key:\n{comments}}}\n"),
     ];
 
     for yaml in cases {
-        let events =
-            parser_events(&yaml).expect("parser should accept capped comment run");
+        let events = parser_events(&yaml).expect("a comment run has no length limit");
         assert_monotonic_spans(&events);
+        let kept = events
+            .iter()
+            .filter(|(event, _)| matches!(event, Event::Comment(..)))
+            .count();
+        assert_eq!(kept, COMMENTS);
     }
 }
 
@@ -997,7 +977,6 @@ fn parser_streams_tab_prefixed_comment_runs_before_reading_tail() {
         for (name, yaml) in &cases {
             let options = ryl_yaml_parser::options! {
                 strict_indentation: strict_indentation,
-                max_buffered_comment_events: 4,
             };
             let total = yaml.chars().count();
             let pulled = chars_pulled_before_first_comment(yaml, options);
@@ -1006,37 +985,6 @@ fn parser_streams_tab_prefixed_comment_runs_before_reading_tail() {
                 pulled < total / 2,
                 "{name}, strict_indentation={strict_indentation}: parser read {pulled} of \
                  {total} chars before first tab-prefixed comment event",
-            );
-        }
-    }
-}
-
-#[test]
-fn parser_rejects_ambiguous_tab_prefixed_comment_runs_before_reading_tail() {
-    let comments = "\t# comment\n".repeat(128);
-    let cases = [
-        ("top-level", format!("key: {{a:\n{comments} 1}}\n")),
-        ("nested", format!("outer:\n  key: {{a:\n{comments}   1}}\n")),
-    ];
-
-    for strict_indentation in [false, true] {
-        for (name, yaml) in &cases {
-            let options = ryl_yaml_parser::options! {
-                strict_indentation: strict_indentation,
-                max_buffered_comment_events: 4,
-            };
-            let total = yaml.chars().count();
-            let (pulled, error) = chars_pulled_until_error(yaml, options);
-
-            assert_eq!(
-                error.kind(),
-                &ErrorKind::TooManyComments,
-                "{name}, strict_indentation={strict_indentation}: unexpected parser error",
-            );
-            assert!(
-                pulled < total / 2,
-                "{name}, strict_indentation={strict_indentation}: parser read {pulled} of \
-                 {total} chars before rejecting tab-prefixed comments",
             );
         }
     }
@@ -1062,45 +1010,6 @@ fn explicit_key_comment_run_does_not_hide_tab_indentation_error() {
         .expect("parser should reject tab indentation after explicit key comment run");
 
     assert_eq!(err.kind(), &ErrorKind::TabNotAllowed);
-}
-
-#[test]
-fn parser_rejects_ambiguous_large_comment_runs_before_reading_tail() {
-    let default_limit = Options::default().max_buffered_comment_events;
-    let trailing_comments = long_comment_run(1, default_limit * 4);
-    let cases = [
-        (
-            "block mapping value",
-            format!("key: # c0\n{trailing_comments}next: value\n"),
-        ),
-        (
-            "block sequence entry",
-            format!("- # c0\n{trailing_comments}- value\n"),
-        ),
-        (
-            "indentless sequence entry",
-            format!("key:\n- # c0\n{trailing_comments}next: value\n"),
-        ),
-        (
-            "flow mapping value",
-            format!("root: {{key: # c0\n{trailing_comments}}}\n"),
-        ),
-    ];
-
-    for (name, yaml) in cases {
-        let total = yaml.chars().count();
-        let (pulled, error) = chars_pulled_until_error(&yaml, Options::default());
-
-        assert_eq!(
-            error.kind(),
-            &ErrorKind::TooManyComments,
-            "{name}: unexpected parser error",
-        );
-        assert!(
-            pulled < total / 2,
-            "{name}: parser read {pulled} of {total} chars before rejecting",
-        );
-    }
 }
 
 #[test]

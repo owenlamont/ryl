@@ -13,13 +13,6 @@ fn no_comments() -> Options {
     }
 }
 
-fn no_comments_with_zero_buffer() -> Options {
-    ryl_yaml_parser::options! {
-        emit_comments: false,
-        max_buffered_comment_events: 0,
-    }
-}
-
 fn parse_str(source: &str, options: Options) -> Result<Vec<Event<'_>>, ScanError> {
     Parser::with_options(StrInput::new(source), options)
         .map(|result| result.map(|(event, _)| event))
@@ -694,7 +687,7 @@ fn disabled_comments_preserve_events_and_errors_for_invalid_yaml() {
 }
 
 #[test]
-fn disabled_comments_bypass_zero_buffer_limit_in_every_ambiguous_entry() {
+fn disabled_comments_are_suppressed_in_every_ambiguous_entry() {
     let comments = comment_run(64);
     let cases = [
         (
@@ -714,11 +707,11 @@ fn disabled_comments_bypass_zero_buffer_limit_in_every_ambiguous_entry() {
     ];
 
     for (name, yaml) in cases {
-        let str_events = parse_str(&yaml, no_comments_with_zero_buffer())
+        let str_events = parse_str(&yaml, no_comments())
             .unwrap_or_else(|error| panic!("{name}, string input: {error}"));
         assert_no_comment_events(&str_events);
 
-        let iter_events = parse_iter(&yaml, no_comments_with_zero_buffer())
+        let iter_events = parse_iter(&yaml, no_comments())
             .unwrap_or_else(|error| panic!("{name}, iterator input: {error}"));
         assert_no_comment_events(&iter_events);
     }
