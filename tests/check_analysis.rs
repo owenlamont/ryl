@@ -79,6 +79,53 @@ fn strict_syntax_errors_override_rules_and_disable_directives() {
 }
 
 #[test]
+fn syntax_errors_after_an_undeclared_alias_match_those_after_a_scalar() {
+    let cfg = YamlLintConfig::from_toml_str("[lint.rules.anchors]\n").unwrap();
+    let lint =
+        |content: &str| lint_str(content, Path::new("in.yaml"), &cfg, Path::new("."));
+    for (content, line, column) in [
+        ("k: *x\n- y\n", 2, 3),
+        ("*x : 1\n- y\n", 2, 3),
+        ("k: [*x, *x\nj: 1\n", 2, 1),
+        ("- *x\n- *x\nk: 1\n", 3, 1),
+        ("k: 1\n---\nk: *x\n- y\n", 4, 3),
+        ("k: *x\n---\nk: 1\n- y\n", 4, 3),
+        ("k: *x\nj: !e!t v\n", 2, 4),
+        ("k: *x\nj: 'open\n", 3, 1),
+        ("k: *x\nj: [a,\nb]\n", 3, 1),
+        ("k: *x\n- y\nj: 'open\n", 2, 3),
+    ] {
+        let problems = lint(content);
+        assert_eq!(problems, lint(&content.replace("*x", "''")), "{content:?}");
+        let [problem] = &problems[..] else {
+            panic!("{content:?}: {problems:?}");
+        };
+        assert_eq!(
+            (problem.line, problem.column),
+            (line, column),
+            "{content:?}"
+        );
+        assert_eq!(problem.rule, None, "{content:?}");
+    }
+}
+
+#[test]
+fn an_undeclared_alias_alone_is_no_syntax_error() {
+    let cfg = YamlLintConfig::from_toml_str("[lint.rules.anchors]\n").unwrap();
+    let long_comment_run = format!("k: *x\nj:\n{}  - y\n", "# c\n".repeat(1100));
+    for (content, aliases) in [
+        ("k: *x\n", 1),
+        ("*x : {*y : [*z]}\n? *x\n: 1\n", 4),
+        ("k: &x 1\n---\nk: *x\n", 1),
+        (&long_comment_run, 1),
+    ] {
+        let problems = lint_str(content, Path::new("in.yaml"), &cfg, Path::new("."));
+        assert_eq!(problems.len(), aliases, "{content:?}: {problems:?}");
+        assert!(problems.iter().all(|hit| hit.rule == Some("anchors")));
+    }
+}
+
+#[test]
 fn direct_helpers_keep_relaxed_input_diagnostics() {
     let cfg = YamlLintConfig::from_yaml_str("extends: default").unwrap();
     let content = "café: [True,\nFalse]\n";

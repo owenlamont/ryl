@@ -572,6 +572,20 @@ impl ParsedFacts {
     }
 }
 
+/// A strict parser of `text` that reads an alias to an undeclared anchor as a node.
+pub(crate) fn parser_past_undeclared_aliases(
+    text: &str,
+) -> Parser<'_, ryl_yaml_parser::StrInput<'_>> {
+    Parser::new_from_str_with_options(
+        text,
+        ryl_yaml_parser::options! {
+            strict_indentation: true,
+            emit_comments: false,
+            accept_undeclared_aliases: true,
+        },
+    )
+}
+
 fn prefetch_enabled(text: &str) -> bool {
     text.len() >= 1_048_576
         && std::thread::available_parallelism().is_ok_and(|cpus| cpus.get() > 1)

@@ -100,6 +100,20 @@ proptest! {
         }
     }
 
+    /// An undeclared alias in an earlier document must not change the syntax error found.
+    #[test]
+    fn undeclared_alias_keeps_the_later_syntax_error(document in arb_document()) {
+        let content = document.render();
+        let syntax_error = |content: &str| {
+            lint(content)
+                .into_iter()
+                .find(|problem| problem.rule.is_none())
+                .map(|problem| (problem.line, problem.column, problem.message))
+        };
+        let after = |first: &str| syntax_error(&format!("{first}\n...\n{content}"));
+        prop_assert_eq!(after("*undeclared"), after("scalar"), "{:?}", content);
+    }
+
     /// Block-disabling a rule that fires on a document removes every diagnostic for
     /// that rule (others may shift by one line but are not asserted here).
     #[test]

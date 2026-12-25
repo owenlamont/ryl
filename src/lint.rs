@@ -12,7 +12,7 @@ use crate::rules::{
     schema, schema_dependent_values, sequence_ordering, tags, trailing_spaces, truthy,
     unicode_line_breaks, yaml_directive,
 };
-use crate::text_version::{Analysis, ParsedFacts, TextVersion};
+use crate::text_version::{self, Analysis, ParsedFacts, TextVersion};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
@@ -449,8 +449,10 @@ fn syntax_diagnostic(
         Some(err)
             if matches!(err.kind(), ryl_yaml_parser::ErrorKind::UnknownAnchor) =>
         {
-            // Scanning still finds lexical errors after an undefined alias halts parsing.
-            scanner_error(content).map(|err| syntax_problem(&err))
+            text_version::parser_past_undeclared_aliases(content)
+                .find_map(Result::err)
+                .as_ref()
+                .map(syntax_problem)
         }
         Some(err) => Some(syntax_problem(err)),
     }
@@ -503,15 +505,4 @@ pub(crate) fn lint_analysis_with_repair_help(
         problem.message.push_str(" can repair it");
     }
     vec![problem]
-}
-
-/// The first lexical scan error in `content`, or `None`. [`syntax_diagnostic`] uses it to
-/// find a malformed-token error the parser cannot reach, having halted on an earlier
-/// (tolerated) undefined alias.
-fn scanner_error(content: &str) -> Option<ryl_yaml_parser::ScanError> {
-    ryl_yaml_parser::Scanner::with_options(
-        ryl_yaml_parser::StrInput::new(content),
-        ryl_yaml_parser::options! { strict_indentation: true },
-    )
-    .find_map(Result::err)
 }

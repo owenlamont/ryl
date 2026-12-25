@@ -42,6 +42,10 @@ summarize user-visible changes from the tagged commits and published release rec
   ([#986](https://github.com/owenlamont/ryl/issues/986))
 - More than 1,024 consecutive comment lines before a nested block no longer make a valid
   file a syntax error. ([#1025](https://github.com/owenlamont/ryl/issues/1025))
+- `ryl check` reports a syntax error that follows an alias to an undeclared anchor, such
+  as a `- y` line after `k: *x`, instead of only the alias. `{*x: 2}` is now a syntax
+  error too, since YAML reads the alias name as `x:`.
+  ([#1023](https://github.com/owenlamont/ryl/issues/1023))
 
 ## v0.31.0
 
