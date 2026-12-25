@@ -22,7 +22,7 @@ keywords = [ "yaml", "parser", "cst" ]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/owenlamont/ryl"
 
-rust-version = "1.100.1"
+rust-version = "1.100"
 version = "0.1.5"
 # Cargo skips dot-directories unless listed, and the license requires `.licenses/`.
 include = [

@@ -5,6 +5,11 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ## Unreleased
 
+### Changed
+
+- Building ryl from source needs Rust 1.100 or newer, rather than 1.100.1.
+  ([#1016](https://github.com/owenlamont/ryl/issues/1016))
+
 ## v0.31.0
 
 ### Added

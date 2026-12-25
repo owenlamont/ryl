@@ -55,9 +55,10 @@ ryl lints and formats YAML files
 - Lean on the linters and formatters — auto-fixing is far cheaper than correcting by
   hand, so only fix what they can't. prek won't scan a new module until it is `git
   add`ed, so stage new files first.
-- Keep `Cargo.toml`'s `rust-version` in step with the channel in `rust-toolchain.toml`
-  whenever the toolchain is bumped. Nothing checks it: a stale, lower `rust-version` still
-  satisfies both clippy gates, so it fails silently.
+- Declare only the minor version in `rust-version` (`1.100`, not `1.100.1`), the same in
+  both `Cargo.toml` files and the README, unless ryl needs a fix from a patch release:
+  packagers can lag a patch behind. `rust-toolchain.toml` pins the exact version ryl is
+  developed and released with. CI's `minimum-rust` job builds with the declared minimum.
 - Don't rely on your memory of libraries and APIs; consult current documentation or the
   dependency's own repo.
 - Verify behaviour against an authoritative source before asserting it, to the maintainer

@@ -184,6 +184,38 @@ jobs:
           PROPTEST_CASES: '0'
         run: cargo nextest run --workspace ${{ matrix.cargo-args }}
 
+  minimum-rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      # Rustup resolves `1.100` to its newest patch, so the floor must be spelled `1.100.0`.
+      - name: Install the declared minimum Rust version
+        run: |-
+          set -euo pipefail
+          minimum=$(sed -nE 's/^rust-version = "([0-9.]+)"$/\1/p' Cargo.toml crates/ryl-yaml-parser/Cargo.toml | uniq)
+          if [[ ! $minimum =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::expected one rust-version, found: ${minimum//$'\n'/, }"
+            exit 1
+          fi
+          [[ $minimum == *.*.* ]] || minimum+=.0
+          rustup toolchain install "$minimum" --profile minimal
+          echo "RUSTUP_TOOLCHAIN=$minimum" >> "$GITHUB_ENV"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+
+      - name: Check the workspace with the minimum Rust version
+        run: |-
+          rustc --version
+          cargo check --workspace --locked
+          cargo check --workspace --locked --no-default-features
+
   coverage-comment:
     # Posting the coverage comment needs `pull-requests: write`, so it is isolated here,
     # keeping the `checks` job (and every prek hook it runs) read-only. Runs even when
