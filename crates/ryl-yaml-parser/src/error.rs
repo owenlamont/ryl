@@ -572,9 +572,10 @@ impl ScanError {
         Self::from_kind(loc, ErrorKind::Custom(message.into()))
     }
 
+    /// Create an error of `kind` at a location.
     #[must_use]
     #[cold]
-    pub(crate) fn from_kind(loc: Marker, kind: ErrorKind) -> ScanError {
+    pub fn from_kind(loc: Marker, kind: ErrorKind) -> ScanError {
         ScanError {
             mark: loc,
             kind,

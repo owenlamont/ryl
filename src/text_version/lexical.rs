@@ -276,9 +276,13 @@ fn decode(code: u32) -> Kind<'static> {
     }
 }
 
-/// How ryl reads the documents it checks, accepting what a repair can indent.
+/// How ryl reads the documents it checks, accepting what a repair can indent and, as an
+/// alias with ID zero, one to an undeclared anchor.
 pub(crate) fn document_options() -> ryl_yaml_parser::Options {
-    ryl_yaml_parser::options! { accept_misindented_quotes: true }
+    ryl_yaml_parser::options! {
+        accept_misindented_quotes: true,
+        accept_undeclared_aliases: true,
+    }
 }
 
 pub(super) fn scan(text: &str) -> Tokens {

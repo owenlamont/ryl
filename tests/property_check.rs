@@ -3,6 +3,7 @@ use crate::property::{check_harness as harness, check_strategy as strategy};
 use std::path::Path;
 
 use proptest::prelude::*;
+use ryl::fix::apply_safe_fixes;
 use ryl::lint::lint_str;
 
 use harness::{
@@ -100,18 +101,32 @@ proptest! {
         }
     }
 
-    /// An undeclared alias in an earlier document must not change the syntax error found.
+    /// What follows an undeclared alias is reported as it is after any other node, and
+    /// the file is never rewritten.
     #[test]
-    fn undeclared_alias_keeps_the_later_syntax_error(document in arb_document()) {
+    fn undeclared_alias_changes_no_later_finding(
+        document in arb_document(),
+        first in prop::sample::select(&["NODE\n...\n", "first: NODE\n", "NODE : 1\n"][..]),
+    ) {
         let content = document.render();
-        let syntax_error = |content: &str| {
-            lint(content)
+        let after = |node: &str| format!("{}{content}", first.replace("NODE", node));
+        let later = |text: &str| -> Vec<_> {
+            lint(text)
                 .into_iter()
-                .find(|problem| problem.rule.is_none())
-                .map(|problem| (problem.line, problem.column, problem.message))
+                .filter(|problem| problem.line > 1)
+                .map(|problem| {
+                    // Only a file with no such alias can be repaired.
+                    let message = problem.message.split("; help: ").next().unwrap().to_owned();
+                    (problem.line, problem.column, problem.rule, message)
+                })
+                .collect()
         };
-        let after = |first: &str| syntax_error(&format!("{first}\n...\n{content}"));
-        prop_assert_eq!(after("*undeclared"), after("scalar"), "{:?}", content);
+        let aliased = after("*undeclared");
+        prop_assert_eq!(later(&aliased), later(&after("[]")), "{:?}", aliased);
+        let fixed = apply_safe_fixes(
+            &aliased, trigger_all_config(), Path::new("in.yaml"), Path::new("."),
+        );
+        prop_assert_eq!(fixed, aliased);
     }
 
     /// Block-disabling a rule that fires on a document removes every diagnostic for

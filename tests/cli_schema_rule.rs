@@ -238,7 +238,7 @@ fn yaml_projection_refuses_ambiguous_or_unrepresentable_nodes() {
         ("!Foo value\n", "tag !Foo"),
         ("!!int nope\n", "invalid scalar tag"),
         ("!Foo [a]\n", "tag !Foo"),
-        ("a: *missing\n", "incomplete YAML document"),
+        ("a: *missing\n", "unresolved alias"),
         (
             "%YAML 1.1\n---\n2001-01-01\n",
             "unsupported YAML 1.1 scalar",
@@ -251,6 +251,25 @@ fn yaml_projection_refuses_ambiguous_or_unrepresentable_nodes() {
             "{input:?}: {hits:?}"
         );
     }
+}
+
+#[test]
+fn a_document_after_an_undeclared_alias_is_validated() {
+    let hits = findings(
+        &json!({"properties":{"b":{"type":"string"}}}),
+        "a: *missing\n---\nb: 1\n",
+    );
+    let found: Vec<_> = hits
+        .iter()
+        .map(|hit| (hit.line, hit.column, hit.message.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (1, 4, "cannot validate: unresolved alias"),
+            (3, 4, "value is not of type \"string\"")
+        ]
+    );
 }
 
 #[test]

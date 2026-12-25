@@ -137,10 +137,11 @@ above the pre-fix count. After convergence,
 `DiffOutcome::skipped` carry those as `rule: Some("key-ordering")` problems, which the
 CLI prints as `<path>:L:C key-ordering not fixed: <reason>` (Markdown regions mapped to
 host lines like parse skips). `sequence-ordering` has no such notice: its finding carries
-the reason, which also reaches the LSP. Lint behavior is unchanged: an undefined
-alias is still not a lint syntax error (the `anchors` rule reports it, matching
-yamllint); only rewrites require resolved aliases, through the in-place and per-region
-Markdown paths.
+the reason, which also reaches the LSP. The one parse reads an alias to an undeclared
+anchor as `Event::Alias(0)`, so rules see the rest of the file and
+`ParsedFacts::syntax_error` ignores it (the `anchors` rule reports it, matching
+yamllint). `ParsedFacts::error` and `strict_error` include it, so every rewrite, in place
+or per Markdown region, refuses the file.
 
 Every multi-file pass (`lint_files_cached`, `fix::check_files`, `fix::rewrite_files`
 and `fix::diff_files` through `read_in_order`) runs on

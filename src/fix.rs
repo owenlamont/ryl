@@ -199,8 +199,7 @@ pub(crate) fn rewrite_parse_gate(
     } else {
         ParsedFacts::parse_for_format(content)
     };
-    if let Some(problem) = lint::parse_error_from_result(content, facts.error.as_ref())
-    {
+    if let Some(problem) = lint::parse_error_from_result(content, facts.error()) {
         return Err(problem);
     }
     let strict_error = lint::parse_error_from_result(content, facts.strict_error());

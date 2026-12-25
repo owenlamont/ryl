@@ -12,7 +12,7 @@ use crate::rules::{
     schema, schema_dependent_values, sequence_ordering, tags, trailing_spaces, truthy,
     unicode_line_breaks, yaml_directive,
 };
-use crate::text_version::{self, Analysis, ParsedFacts, TextVersion};
+use crate::text_version::{Analysis, ParsedFacts, TextVersion};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
@@ -328,8 +328,8 @@ pub(crate) fn lint_with_analysis(
 ) -> Result<Vec<LintProblem>, (LintProblem, bool)> {
     let content = input.text();
     let facts = input.parsed();
-    if let Some(syntax) = syntax_diagnostic(content, facts.strict_error()) {
-        let repairable = facts.strict_error().is_some_and(|error| {
+    if let Some(syntax) = parse_error_from_result(content, facts.syntax_error()) {
+        let repairable = facts.syntax_error().is_some_and(|error| {
             matches!(
                 error.kind(),
                 ryl_yaml_parser::ErrorKind::InvalidIndentation
@@ -359,6 +359,12 @@ pub(crate) fn lint_with_analysis(
             .is_some_and(|rule| directives.is_disabled(rule, problem.line))
     });
 
+    if facts.has_undeclared_alias() {
+        for problem in &mut diagnostics {
+            // No fix runs in such a file, so do not offer one.
+            problem.hidden_unsafe_fix = false;
+        }
+    }
     if let Some(warning) = higher_minor_version_warning(content) {
         diagnostics.push(warning);
     }
@@ -432,30 +438,6 @@ fn higher_minor_version_warning(content: &str) -> Option<LintProblem> {
         rule: None,
         hidden_unsafe_fix: false,
     })
-}
-
-/// The syntax error ryl reports for `content` during linting, or `None` if it lints
-/// cleanly. Suppresses the parser's undefined-alias error (ryl reports that via the
-/// `anchors` rule, matching yamllint).
-fn syntax_diagnostic(
-    content: &str,
-    error: Option<&ryl_yaml_parser::ScanError>,
-) -> Option<LintProblem> {
-    if let Some(problem) = unsupported_version_error(content) {
-        return Some(problem);
-    }
-    match error {
-        None => None,
-        Some(err)
-            if matches!(err.kind(), ryl_yaml_parser::ErrorKind::UnknownAnchor) =>
-        {
-            text_version::parser_past_undeclared_aliases(content)
-                .find_map(Result::err)
-                .as_ref()
-                .map(syntax_problem)
-        }
-        Some(err) => Some(syntax_problem(err)),
-    }
 }
 
 /// [`lint_str`], naming the rewrites that repair a syntax error ryl can repair.

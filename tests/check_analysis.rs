@@ -110,6 +110,41 @@ fn syntax_errors_after_an_undeclared_alias_match_those_after_a_scalar() {
 }
 
 #[test]
+fn rules_report_past_an_undeclared_alias() {
+    let cfg = YamlLintConfig::from_toml_str(
+        "[lint.rules]\nempty-values = 'enable'\nkey-duplicates = 'enable'\n\
+         key-ordering = 'enable'\noctal-values = 'enable'\ntruthy = 'enable'\n",
+    )
+    .unwrap();
+    for (content, expected) in [
+        (
+            "a: *missing\nc: yes\nb:\nb: 010\n",
+            &[
+                (2, 4, "truthy"),
+                (3, 1, "key-ordering"),
+                (3, 3, "empty-values"),
+                (4, 1, "key-duplicates"),
+                (4, 1, "key-ordering"),
+                (4, 7, "octal-values"),
+            ][..],
+        ),
+        ("a: *missing\n---\nb: yes\n", &[(3, 4, "truthy")]),
+        ("*missing : 1\nb: yes\n", &[(2, 4, "truthy")]),
+    ] {
+        let problems = lint_str(content, Path::new("in.yaml"), &cfg, Path::new("."));
+        let found: Vec<_> = problems
+            .iter()
+            .map(|hit| (hit.line, hit.column, hit.rule.unwrap()))
+            .collect();
+        assert_eq!(found, expected, "{content:?}");
+        assert!(
+            problems.iter().all(|hit| !hit.hidden_unsafe_fix),
+            "no fix is offered, since none runs: {content:?}"
+        );
+    }
+}
+
+#[test]
 fn an_undeclared_alias_alone_is_no_syntax_error() {
     let cfg = YamlLintConfig::from_toml_str("[lint.rules.anchors]\n").unwrap();
     let long_comment_run = format!("k: *x\nj:\n{}  - y\n", "# c\n".repeat(1100));
