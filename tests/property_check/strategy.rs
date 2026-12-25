@@ -167,6 +167,8 @@ fn arb_multibyte() -> impl Strategy<Value = char> {
 fn arb_key() -> impl Strategy<Value = String> {
     prop_oneof![
         Just(String::new()),
+        prop::sample::select(vec!["?", "&key", "!!str", "&key !!str"])
+            .prop_map(str::to_owned),
         Just("a".to_string()),
         Just("b".to_string()),
         Just("c".to_string()),
@@ -634,6 +636,53 @@ fn arb_fragment() -> impl Strategy<Value = Vec<(Line, Newline)>> {
             lines.into_iter().map(|line| (line, newline)).collect()
         }),
     ]
+}
+
+/// Block mapping entries, each with the line and column of its empty key, if any, counted
+/// from the entry's start.
+const KEY_FORMS: &[(&str, Option<(usize, usize)>)] = &[
+    (": v", Some((0, 1))),
+    ("?\n:", Some((0, 1))),
+    ("? # 世\n: v", Some((0, 1))),
+    ("? &a\n: v", Some((0, 1))),
+    ("? : v\n: w", Some((0, 3))),
+    ("&a : v", Some((0, 1))),
+    ("!!str &a :", Some((0, 1))),
+    ("世: {a: !!str b, : v}", Some((0, 17))),
+    ("世: {a: , !!str : v}", Some((0, 10))),
+    ("世: [&a b, ? : v]", Some((0, 11))),
+    ("世:\n  - &a : v", Some((1, 5))),
+    ("世:\n  - ? &a", Some((1, 5))),
+    ("世: |\n  : v", None),
+    ("世: &a", None),
+    ("? !!str a\n: v", None),
+    ("? {a: b}\n: v", None),
+    ("'': v", None),
+    ("~ : v", None),
+];
+
+/// Valid documents of `KEY_FORMS` entries, with the position of each empty key.
+pub fn arb_empty_keys() -> impl Strategy<Value = (String, Vec<(usize, usize)>)> {
+    let entries = prop::collection::vec(prop::sample::select(KEY_FORMS), 1..=5);
+    let documents = prop::collection::vec((any::<bool>(), entries), 1..=3);
+    (documents, arb_newline()).prop_map(|(documents, newline)| {
+        let mut lines = Vec::new();
+        let mut expected = Vec::new();
+        for (nested, entries) in documents {
+            lines.push("---".to_owned());
+            if nested {
+                lines.push("世:".to_owned());
+            }
+            let indent = if nested { "  " } else { "" };
+            for (entry, key) in entries {
+                expected.extend(key.map(|(line, column)| {
+                    (lines.len() + line + 1, indent.len() + column)
+                }));
+                lines.extend(entry.lines().map(|line| format!("{indent}{line}")));
+            }
+        }
+        (lines.join(newline.as_str()), expected)
+    })
 }
 
 pub fn arb_document() -> impl Strategy<Value = Document> {

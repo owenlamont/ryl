@@ -731,6 +731,20 @@ items:
 With the option off (the default) ryl matches yamllint exactly. Being ryl-only, the
 option is configured in TOML and rejected in yamllint-compatible YAML config.
 
+### Empty mapping keys
+
+yamllint's `empty-values` rule reports missing values only. ryl adds a ryl-only,
+off-by-default [`empty-values: forbid-empty-keys`](../rules/empty-values.md) option that
+reports an entry with no key, which YAML loads as a `null` key:
+
+```yaml
+: value        # flagged under the option
+"": value      # accepted: the empty key is written out
+```
+
+With the option off (the default) ryl reports no empty key. Being ryl-only, the option is
+configured in TOML and rejected in yamllint-compatible YAML config.
+
 ### Maximum spaces before an inline comment
 
 yamllint's `comments` rule only sets a minimum gap between content and an inline
