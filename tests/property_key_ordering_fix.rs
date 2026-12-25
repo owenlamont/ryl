@@ -9,6 +9,7 @@
 //!  * every line survives, so no text is lost or invented;
 //!  * each comment classified as leading (directly above a key at its column) or
 //!    trailing (indented deeper than the line above) keeps its anchor line;
+//!  * a line-1 `#cloud-config` header stays on line 1;
 //!  * every own-line ytt `#@` directive keeps its line, since ytt reads it in place;
 //!  * the fixer never needs its verification backstop: every mapping still out of
 //!    order is named by `unfixed` with a bail reason, and when `unfixed` names none,
@@ -270,8 +271,11 @@ proptest! {
     })]
 
     #[test]
-    fn key_ordering_fix_is_sound_and_explains_what_it_leaves(map in arb_map()) {
-        let input = render(&map);
+    fn key_ordering_fix_is_sound_and_explains_what_it_leaves(
+        map in arb_map(),
+        header in prop::sample::select(&["", "#cloud-config\n"][..]),
+    ) {
+        let input = format!("{header}{}", render(&map));
         let Some(before) = parse_for_compare(&input) else {
             return Ok(());
         };
@@ -286,9 +290,10 @@ proptest! {
             );
             prop_assert_eq!(parse_for_compare(&fixed), Some(before.clone()), "data changed; input {:?}", input);
             prop_assert_eq!(sorted_lines(&fixed), sorted_lines(&input), "lines changed; input {:?}", input);
+            prop_assert!(fixed.starts_with(header), "the header moved; input {:?}", input);
             prop_assert_eq!(
-                attachments(&fixed),
-                attachments(&input),
+                attachments(&fixed[header.len()..]),
+                attachments(&input[header.len()..]),
                 "a comment changed anchor; input {:?}; fixed {:?}", input, fixed
             );
             prop_assert_eq!(

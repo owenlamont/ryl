@@ -129,7 +129,7 @@ sequence order to [`sequence-ordering`](sequence-ordering.md). Each entry moves 
 - comments indented deeper than the key, directly after its value, move with it.
 
 Blank lines stay where they are, as do comments before the first entry's own
-comment block. Keys matched by `ignored-keys` keep their positions, and keys
+comment block and a line-1 `#!` shebang or `#cloud-config` header. Keys matched by `ignored-keys` keep their positions, and keys
 that compare equal keep their relative order.
 
 ```yaml

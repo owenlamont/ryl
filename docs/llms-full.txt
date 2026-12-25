@@ -7936,7 +7936,7 @@ sequence order to [`sequence-ordering`](https://ryl-docs.pages.dev/rules/sequenc
 - comments indented deeper than the key, directly after its value, move with it.
 
 Blank lines stay where they are, as do comments before the first entry's own
-comment block. Keys matched by `ignored-keys` keep their positions, and keys
+comment block and a line-1 `#!` shebang or `#cloud-config` header. Keys matched by `ignored-keys` keep their positions, and keys
 that compare equal keep their relative order.
 
 ```yaml
@@ -8782,7 +8782,8 @@ words:
 ```
 
 Comments move with their entry as they do in
-[`key-ordering`](https://ryl-docs.pages.dev/rules/key-ordering/#automatic-fixing), and blank lines stay where they are.
+[`key-ordering`](https://ryl-docs.pages.dev/rules/key-ordering/#automatic-fixing). Blank lines and a line-1 `#!` shebang
+or `#cloud-config` header stay where they are.
 Equal entries keep their relative order, and duplicates are never removed.
 `ryl format` never sorts.
 
@@ -8805,6 +8806,7 @@ with `not sorted automatically: <reason>`. That covers:
 - an own-line ytt `#@` directive inside the array;
 - a `# ryl disable`/`enable` directive inside it, or `sequence-ordering` disabled on any of
   its lines;
+- any array in a file with an undeclared alias;
 - a sorted result that would load as anything but the same entries in the new order.
 
 To report without sorting, add `unfixable = ["sequence-ordering"]` to the `[lint]` table.

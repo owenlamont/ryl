@@ -5,15 +5,15 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use ryl_yaml_parser::{
-    Event, Placement, ScalarStyle, Scanner, Span, StrInput, StructureStyle, Tag,
-    TokenType,
+    ErrorKind, Event, Parser, Placement, ScalarStyle, Scanner, Span, StrInput,
+    StructureStyle, Tag, TokenType,
 };
 
 use crate::directives::{Directives, PerLineRuleApply, directive_scope, disables_file};
 use crate::rules::comments::is_ytt_directive;
 use crate::rules::support::key_path::Step;
 use crate::rules::support::line_syntax::{
-    split_lines_inclusive, split_lines_preserve_endings,
+    is_magic_first_line, split_lines_inclusive, split_lines_preserve_endings,
 };
 use crate::rules::support::merge_key::is_merge_directive;
 use crate::text_version::{Analysis, TextVersion};
@@ -88,6 +88,7 @@ pub(crate) struct Layout<'a> {
     /// an own-line `disable-line` (which targets the line below).
     directives: Vec<(usize, bool)>,
     own_line_ytt_directives: Vec<usize>,
+    undeclared_alias: bool,
     events: Vec<(Event<'a>, Span)>,
     next: usize,
     /// The position of each block sequence entry's dash, in document order.
@@ -98,9 +99,18 @@ type End = Option<(usize, usize, bool)>;
 
 impl<'a> Layout<'a> {
     pub(crate) fn with_analysis(input: Analysis<'a>) -> Option<Self> {
-        if !input.parsed().valid {
-            return None;
-        }
+        let (undeclared_alias, events) = match &input.parsed().error {
+            None => (false, data_events(input).collect()),
+            Some(error) if matches!(error.kind(), ErrorKind::UnknownAnchor) => {
+                let options = ryl_yaml_parser::options! {
+                    emit_comments: false,
+                    accept_undeclared_aliases: true,
+                };
+                let parser = Parser::new_from_str_with_options(input.text(), options);
+                (true, parser.collect::<Result<_, _>>().ok()?)
+            }
+            Some(_) => return None,
+        };
         let mut layout = Self {
             lines: split_lines_preserve_endings(input.text())
                 .map(|(_, content, ending)| (content, ending))
@@ -108,7 +118,8 @@ impl<'a> Layout<'a> {
             collections: Vec::new(),
             directives: Vec::new(),
             own_line_ytt_directives: Vec::new(),
-            events: data_events(input).collect(),
+            undeclared_alias,
+            events,
             next: 0,
             dashes: Vec::new().into_iter(),
         };
@@ -434,13 +445,15 @@ fn classify(line: &str) -> Line {
 
 /// Extend each entry over the comments attached to it: a run at the key column directly
 /// above the key leads it, a run indented deeper directly after its content trails it.
-/// Anything else between two entries marks the collection `loose_comment`.
+/// Anything else between two entries marks the collection `loose_comment`. A line-1
+/// header another tool reads belongs to no entry.
 fn layout_block(lines: &[(&str, &str)], collection: &mut Collection) {
     let count = collection.entries.len();
+    let header = is_magic_first_line(lines[0].0.trim_prefix('\u{feff}'));
     for index in 0..count {
         let col = collection.entries[index].key_col;
         let floor = if index == 0 {
-            0
+            usize::from(header)
         } else {
             collection.entries[index - 1].end + 1
         };
@@ -566,6 +579,9 @@ impl<'a, 'r> Mover<'a, 'r> {
         let Self {
             layout, directives, ..
         } = self;
+        if layout.undeclared_alias {
+            return Err("the file has an undeclared alias");
+        }
         let entries = &collection.entries;
         let by_kind = |mapping, sequence| {
             Err(if collection.sequence {

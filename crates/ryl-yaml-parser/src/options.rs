@@ -18,6 +18,7 @@
 /// ```
 #[non_exhaustive]
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[expect(clippy::struct_excessive_bools, reason = "independent parser options")]
 pub struct Options {
     /// Whether to enforce strict YAML indentation rules for flow collections, scalar
     /// continuations, and content following explicit-key anchor or tag properties.
@@ -35,6 +36,10 @@ pub struct Options {
     /// [`crate::Parser::strict_indentation_error`] reports such a line, and
     /// [`Self::strict_indentation`] still rejects it.
     pub accept_misindented_quotes: bool,
+    /// Whether an alias to an undeclared anchor parses as [`crate::Event::Alias`] with ID zero.
+    ///
+    /// The default is `false`, which rejects it.
+    pub accept_undeclared_aliases: bool,
     /// Whether scanners emit comment tokens and parsers emit comment events.
     ///
     /// The default is `true`. When this is `false`, comments are still recognized and validated as YAML syntax, but their
@@ -93,6 +98,7 @@ impl Default for Options {
         Self {
             strict_indentation: false,
             accept_misindented_quotes: false,
+            accept_undeclared_aliases: false,
             emit_comments: true,
             max_buffered_comment_events: 1024,
             simple_key_max_lookahead: 1024,

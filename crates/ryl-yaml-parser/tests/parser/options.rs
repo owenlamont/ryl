@@ -20,6 +20,7 @@ fn options_macro_starts_with_defaults_and_applies_fields() {
     let defaults = Options::default();
     assert!(!defaults.strict_indentation);
     assert!(!defaults.accept_misindented_quotes);
+    assert!(!defaults.accept_undeclared_aliases);
     assert!(defaults.emit_comments);
     assert_eq!(defaults.max_buffered_comment_events, 1024);
     assert_eq!(defaults.simple_key_max_lookahead, 1024);
@@ -50,6 +51,22 @@ fn options_macro_starts_with_defaults_and_applies_fields() {
     assert_eq!(options.block_nesting_limit, 17);
     assert_eq!(options.max_directive_bytes, 19);
     assert_eq!(options.max_reserved_directive_params, 23);
+}
+
+#[test]
+fn accept_undeclared_aliases_parses_past_an_unknown_anchor() {
+    let options = ryl_yaml_parser::options! { accept_undeclared_aliases: true };
+    let events: Vec<_> = Parser::new_from_str_with_options("[*x, &y a, *y]", options)
+        .map(|item| item.expect("undeclared alias is accepted").0)
+        .collect();
+    let aliases: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Alias(id) => Some(*id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(aliases, [0, 1]);
 }
 
 #[test]

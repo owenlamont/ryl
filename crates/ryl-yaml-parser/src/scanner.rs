@@ -820,7 +820,7 @@ pub struct Scanner<'input, T> {
     /// This must implement [`Input`].
     input: T,
     /// Resource limits used while scanning.
-    options: Options,
+    pub(crate) options: Options,
     /// The position of the cursor within the reader.
     mark: Marker,
     /// Buffer for tokens to be returned.

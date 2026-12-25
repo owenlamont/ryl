@@ -100,7 +100,8 @@ words:
 ```
 
 Comments move with their entry as they do in
-[`key-ordering`](key-ordering.md#automatic-fixing), and blank lines stay where they are.
+[`key-ordering`](key-ordering.md#automatic-fixing). Blank lines and a line-1 `#!` shebang
+or `#cloud-config` header stay where they are.
 Equal entries keep their relative order, and duplicates are never removed.
 `ryl format` never sorts.
 
@@ -123,6 +124,7 @@ with `not sorted automatically: <reason>`. That covers:
 - an own-line ytt `#@` directive inside the array;
 - a `# ryl disable`/`enable` directive inside it, or `sequence-ordering` disabled on any of
   its lines;
+- any array in a file with an undeclared alias;
 - a sorted result that would load as anything but the same entries in the new order.
 
 To report without sorting, add `unfixable = ["sequence-ordering"]` to the `[lint]` table.

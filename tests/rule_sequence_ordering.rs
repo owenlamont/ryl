@@ -382,3 +382,41 @@ fn sorts_text_the_truthy_fix_rewrites_in_the_same_run() {
         "words:\n- apple\n- true\n"
     );
 }
+
+#[test]
+fn a_first_line_header_another_tool_reads_stays_put() {
+    assert_sorts(
+        ROOT,
+        "#cloud-config\n# about b\n- b\n- a\n",
+        "#cloud-config\n- a\n# about b\n- b\n",
+    );
+}
+
+#[test]
+fn reports_without_sorting_in_a_file_with_an_undeclared_alias() {
+    let unsorted = "wrong ordering of entry \"a\" in sequence; \
+                    not sorted automatically: the file has an undeclared alias";
+    let cases = [
+        ("words:\n  - b\n  - a\nk: *x\n", 3, unsorted),
+        ("k: *x\nwords:\n  - b\n  - a\n", 4, unsorted),
+        (
+            "words:\n  - b\n  - *x\n  - a\n",
+            3,
+            "sequence entry cannot be compared; not sorted automatically: it is an alias",
+        ),
+    ];
+    for (input, line, message) in cases {
+        assert_eq!(findings(WORDS, input), [(line, 3, message.to_owned())]);
+        assert_eq!(fix(WORDS, input), None, "{input:?}");
+    }
+}
+
+#[test]
+fn leaves_a_syntax_error_to_the_parser() {
+    for input in [
+        "words:\n  - b\n  - a\nk: [1\n",
+        "words:\n  - b\n  - a\nk: *x\n- y\n",
+    ] {
+        assert_eq!(findings(WORDS, input), [], "{input:?}");
+    }
+}

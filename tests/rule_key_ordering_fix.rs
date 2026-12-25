@@ -281,3 +281,21 @@ fn block_scalar_headers_ignore_indicators_inside_quoted_keys() {
         assert_eq!(fix(&input), Some(format!("a: 1\n{entry}")), "{header}");
     }
 }
+
+#[test]
+fn a_first_line_header_another_tool_reads_stays_put() {
+    for header in [
+        "#cloud-config",
+        "#!/usr/bin/env app",
+        "\u{feff}#cloud-config",
+    ] {
+        let input = format!("{header}\n# about users\nusers: []\nhostname: x\n");
+        let sorted = format!("{header}\nhostname: x\n# about users\nusers: []\n");
+        assert_eq!(fix(&input), Some(sorted), "{header}");
+    }
+    assert_eq!(
+        fix("# cloud notes\nb: 1\na: 2\n").as_deref(),
+        Some("a: 2\n# cloud notes\nb: 1\n"),
+        "any other comment moves with its entry"
+    );
+}
