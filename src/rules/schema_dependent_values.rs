@@ -160,7 +160,7 @@ fn walk<'a>(
                 let kind = Kind::classify(&value)
                     .filter(|kind| cfg.forbidden.contains(kind))?;
                 let (yaml12, yaml11) = kind.readings();
-                let edit = respelling.edit(input.text(), span, &value);
+                let edit = respelling.edit(input, span, &value);
                 let note = edit.as_ref().map_or_default(|(_, _, spelling)| {
                     respelling.note(&value, spelling)
                 });

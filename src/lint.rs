@@ -359,12 +359,6 @@ pub(crate) fn lint_with_analysis(
             .is_some_and(|rule| directives.is_disabled(rule, problem.line))
     });
 
-    if facts.has_undeclared_alias() {
-        for problem in &mut diagnostics {
-            // No fix runs in such a file, so do not offer one.
-            problem.hidden_unsafe_fix = false;
-        }
-    }
     if let Some(warning) = higher_minor_version_warning(content) {
         diagnostics.push(warning);
     }

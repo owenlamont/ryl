@@ -18,6 +18,7 @@ use crate::rules::support::span_utils::{
 use crate::rules::support::yaml_version::{
     Readers, Respelling, Version, event_version,
 };
+use crate::text_version::Analysis;
 
 pub const ID: &str = "truthy";
 
@@ -145,7 +146,7 @@ impl<'cfg> TruthyState<'cfg> {
 
     fn handle_scalar(
         &mut self,
-        buffer: &str,
+        input: Analysis<'_>,
         plain_untagged: bool,
         value: &str,
         span: Span,
@@ -168,7 +169,7 @@ impl<'cfg> TruthyState<'cfg> {
                 let end = BytePos::new(start.get() + value.len());
                 replacements.push((start, end, target.to_owned()));
             } else if let Some((start, end, spelling)) = (self.readers == Readers::Both)
-                .then(|| respelling.edit(buffer, span, value))
+                .then(|| respelling.edit(input, span, value))
                 .flatten()
                 .and_then(|(start, end, spelling)| {
                     let spelling = match self.config.fix_target(&spelling) {
@@ -200,7 +201,7 @@ impl<'cfg> TruthyState<'cfg> {
 type Replacement = (BytePos, BytePos, String);
 
 struct TruthyReceiver<'cfg, 'text> {
-    buffer: &'text str,
+    input: Analysis<'text>,
     state: TruthyState<'cfg>,
     diagnostics: Vec<Violation>,
     replacements: Vec<Replacement>,
@@ -208,9 +209,9 @@ struct TruthyReceiver<'cfg, 'text> {
 
 #[allow(clippy::missing_const_for_fn)]
 impl<'cfg, 'text> TruthyReceiver<'cfg, 'text> {
-    fn new(cfg: &'cfg Config, buffer: &'text str) -> Self {
+    fn new(cfg: &'cfg Config, input: Analysis<'text>) -> Self {
         Self {
-            buffer,
+            input,
             state: TruthyState::new(cfg),
             diagnostics: Vec::new(),
             replacements: Vec::new(),
@@ -233,7 +234,7 @@ impl SpannedEventReceiver<'_> for TruthyReceiver<'_, '_> {
             Event::MappingStart(_, _, _) => self.state.walker.enter_mapping((), ()),
             Event::Scalar(value, style, _, tag) => {
                 self.state.handle_scalar(
-                    self.buffer,
+                    self.input,
                     tag.is_none() && style == ScalarStyle::Plain,
                     value.as_ref(),
                     span,
@@ -248,10 +249,10 @@ impl SpannedEventReceiver<'_> for TruthyReceiver<'_, '_> {
 }
 
 fn walk<'cfg, 'text>(
-    input: crate::text_version::Analysis<'text>,
+    input: Analysis<'text>,
     cfg: &'cfg Config,
 ) -> TruthyReceiver<'cfg, 'text> {
-    let mut receiver = TruthyReceiver::new(cfg, input.text());
+    let mut receiver = TruthyReceiver::new(cfg, input);
     for (event, span) in input.event_iter() {
         receiver.on_event(event, span);
     }

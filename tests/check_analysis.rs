@@ -111,9 +111,10 @@ fn syntax_errors_after_an_undeclared_alias_match_those_after_a_scalar() {
 
 #[test]
 fn rules_report_past_an_undeclared_alias() {
-    let cfg = YamlLintConfig::from_toml_str(
+    let mut cfg = YamlLintConfig::from_toml_str(
         "[lint.rules]\nempty-values = 'enable'\nkey-duplicates = 'enable'\n\
-         key-ordering = 'enable'\noctal-values = 'enable'\ntruthy = 'enable'\n",
+         key-ordering = 'enable'\noctal-values = 'enable'\ntruthy = 'enable'\n\
+         schema-dependent-values = 'enable'\n",
     )
     .unwrap();
     for (content, expected) in [
@@ -130,17 +131,27 @@ fn rules_report_past_an_undeclared_alias() {
         ),
         ("a: *missing\n---\nb: yes\n", &[(3, 4, "truthy")]),
         ("*missing : 1\nb: yes\n", &[(2, 4, "truthy")]),
+        (
+            "a: 22:22\nb: *missing\n",
+            &[(1, 4, "schema-dependent-values")],
+        ),
     ] {
-        let problems = lint_str(content, Path::new("in.yaml"), &cfg, Path::new("."));
-        let found: Vec<_> = problems
-            .iter()
-            .map(|hit| (hit.line, hit.column, hit.rule.unwrap()))
-            .collect();
-        assert_eq!(found, expected, "{content:?}");
-        assert!(
-            problems.iter().all(|hit| !hit.hidden_unsafe_fix),
-            "no fix is offered, since none runs: {content:?}"
-        );
+        for unsafe_fixes in [false, true] {
+            cfg.set_unsafe_fixes(unsafe_fixes);
+            let problems =
+                lint_str(content, Path::new("in.yaml"), &cfg, Path::new("."));
+            let found: Vec<_> = problems
+                .iter()
+                .map(|hit| (hit.line, hit.column, hit.rule.unwrap()))
+                .collect();
+            assert_eq!(found, expected, "{content:?}");
+            assert!(
+                problems.iter().all(|hit| {
+                    !hit.hidden_unsafe_fix && !hit.message.contains("unsafe fix")
+                }),
+                "no fix is offered, since none runs: {problems:?}"
+            );
+        }
     }
 }
 

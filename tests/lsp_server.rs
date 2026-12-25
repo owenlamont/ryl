@@ -3589,6 +3589,13 @@ fn unsafe_fixes_are_quickfixes_until_the_config_applies_them() {
         None,
         "no unsafe action that only repeats the safe one: {actions:?}"
     );
+    let actions = offered(rules, "a: yes\nb: 0777\nc: *undeclared\n");
+    assert!(
+        actions
+            .iter()
+            .all(|(title, ..)| title.starts_with("Disable ")),
+        "no fix beside an undeclared alias: {actions:?}"
+    );
     let actions = offered(&format!("unsafe-fixes = true\n{rules}"), text);
     assert_eq!(
         edit(&actions, "Fix all octal-values problems"),
