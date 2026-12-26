@@ -143,8 +143,8 @@ anchor as `Event::Alias(0)`, so rules see the rest of the file and
 yamllint). `ParsedFacts::error` and `strict_error` include it, so every rewrite, in place
 or per Markdown region, refuses the file.
 
-Every multi-file pass (`lint_files_cached`, `fix::check_files`, `fix::rewrite_files`
-and `fix::diff_files` through `read_in_order`) runs on
+Every multi-file pass (`lint_files_cached`, `fix::files::check_files`,
+`fix::rewrite_files` and `fix::diff_files` through `read_in_order`) runs on
 `cli_support::try_for_each_ordered`.
 The calling thread spawns chunks of files on the rayon pool, at most `8 × threads` chunks
 past the oldest unemitted one, and hands each result to its `emit` callback in input
@@ -188,7 +188,7 @@ the header path is sanitized and relativized to CWD (like ruff) so it applies vi
 `git apply -p0`. A bare
 `\r` is rendered as diff *content* (`render_unified_diff` splits hunk lines on `\n`
 only), so a mid-line/mixed `\r` round-trips; content that *ends* in a bare `\r` is
-skipped (`fix::ends_in_bare_cr` — `similar` can't render it; use `--fix`).
+skipped (`fix::diff::ends_in_bare_cr` — `similar` can't render it; use `--fix`).
 
 ## `ryl format`
 
@@ -318,7 +318,7 @@ it keeps every document's events. `fix::repair` reuses the input's relaxed parse
 parses its result once, strictly, to compare representations.
 
 - `--check`/`--diff` attach one `unformatted` problem per changed file to `DiffOutcome`,
-  at the first change in its diff (`fix::would_reformat`), as ruff does. `--check`
+  at the first change in its diff (`fix::diff::would_reformat`), as ruff does. `--check`
   sends it through config `[output]`, with the diff under it in `standard`/`colored`;
   `--diff` prints only the patch. Both end with a stderr summary
   (`format_summary`). A ragged Markdown region that would change is a refusal, like one
