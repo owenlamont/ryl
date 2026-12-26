@@ -167,21 +167,20 @@ description: >-
     docs/packaging/bugfix patch with no perf delta, leaving the committed
     `img/benchmark.svg` in place. Do this **in the version-bump PR, before
     squash-merge, and after the performance gate**. Bump the pins in
-    `scripts/benchmark_tool_versions.toml` (or pass `--tool-versions latest`); the
-    script installs every tool under its output directory, never globally. Smoke-test
-    the release candidate, then take the full run while no build or other benchmark
-    runs:
+    `scripts/benchmark_tool_versions.toml`; the
+    script installs every tool under its output directory, never globally. Push the
+    branch, then run the benchmark on a GitHub runner, never locally:
 
     ```sh
-    uv run scripts/benchmark_yaml_tools.py run --ryl-bin target/release/ryl \
-      --runs 2 --sizes-kib 1 --counts 1,10 --max-load 100
-    uv run scripts/benchmark_yaml_tools.py run --ryl-bin target/release/ryl
-    uv run scripts/benchmark_yaml_tools.py plot manual_outputs/benchmarks/<ts>
-    cp manual_outputs/benchmarks/<ts>/benchmark.svg img/benchmark.svg
+    gh workflow run benchmark.yml --ref <release-branch>
+    gh run download <run-id> --name readme-benchmark --dir manual_outputs/benchmarks/<run-id>
+    cp manual_outputs/benchmarks/<run-id>/benchmark.svg img/benchmark.svg
     ```
 
-    The full run takes about 80 minutes and retries a case whose load average passed
-    `--max-load`; `meta.json` records the load, versions, binaries, inputs, output
+    The run takes about 1 h 40 min, plus any wait for an overloaded corpus host, and
+    commits nothing. Take every README number from one run: runner hardware varies, so
+    numbers from two runs do not compare. Name the runner, its processor and its core
+    count in the README from `lscpu.txt`. `meta.json` records the versions, inputs, output
     agreement and lint diagnostics. Update the README tables, agreement figures and
     "where ryl does not win" list from `summary.csv` and `meta.json`, and its profile
     descriptions from `PROFILE_CONFIGS`.

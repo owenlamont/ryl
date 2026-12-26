@@ -247,6 +247,7 @@ Each size point is a different file, so content varies along that axis.
 The [benchmark script](scripts/benchmark_yaml_tools.py) reruns everything and draws
 the chart; `--tool-versions latest` uses the newest release of each tool instead of
 the pins in `scripts/benchmark_tool_versions.toml`, and records the versions used.
+The [benchmark workflow](.github/workflows/benchmark.yml) runs it on a GitHub runner.
 
 ## Acknowledgements
 
