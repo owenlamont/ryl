@@ -602,7 +602,7 @@ struct Analyzer<'a> {
 
 /// The line after a block scalar whose body ends before it, with the body's shift and a
 /// lower bound on its content column.
-pub(crate) type BlockTail = (usize, isize, Option<usize>);
+pub(crate) type BlockTail = (usize, isize, isize);
 
 #[derive(Debug, Clone, Copy)]
 enum Shift {
@@ -1118,9 +1118,12 @@ impl<'a> Analyzer<'a> {
             })
         };
         if block && token.end_column == 0 {
-            // A blank-only body has no content column to bound; the refusal then treats
-            // any move right of the comment's own column as entering it.
-            let content = self.body_indents(token).next().map(|(_, indent)| indent);
+            let content = match self.body_indents(token).next() {
+                Some((_, indent)) => to_isize(indent),
+                None => self
+                    .block_parent()
+                    .map_or(0, |parent| self.initial.block_column(parent.origin) + 1),
+            };
             self.block_tails.push((token.end_line, delta, content));
         }
         let last = last_line(token);

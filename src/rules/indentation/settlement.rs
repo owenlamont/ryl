@@ -78,12 +78,12 @@ impl<'a> Refusals<'a> {
         comment: RetainedLine,
         delta: isize,
         body: isize,
-        content: Option<usize>,
+        content: isize,
     ) {
         if let Some(column) = comment.column() {
             let column = super::to_isize(column);
-            let content = content.map_or(column + 1, super::to_isize);
-            if column + delta >= content + body {
+            // An indentation indicator can put blank content further right than `content`.
+            if column + delta >= content.max(column + 1) + body {
                 self.refuse(line, Cause::Changed(line + 1));
             }
         }
