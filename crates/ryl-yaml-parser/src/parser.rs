@@ -17,7 +17,7 @@ use std::collections::VecDeque;
 use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},
-    string::{String, ToString},
+    string::String,
     vec::Vec,
 };
 
@@ -184,15 +184,15 @@ pub struct Tag {
     /// Resolved tag handle or prefix.
     ///
     /// Examples include `tag:yaml.org,2002:` for core-schema tags and `!` for local tags.
-    handle: String,
+    handle: Cow<'static, str>,
     /// Tag suffix following the resolved handle or prefix.
-    suffix: String,
+    suffix: Cow<'static, str>,
     /// Tag handle as written in the source before `%TAG` directive resolution.
     ///
     /// For example, with `%TAG !e! tag:example.com,2000:`, a source tag `!e!keep` is resolved
     /// as `handle = "tag:example.com,2000:"` and `suffix = "keep"`, while
     /// `original_handle = "!e!"`.
-    original_handle: String,
+    original_handle: Cow<'static, str>,
 }
 
 const YAML_CORE_SCHEMA_PREFIX: &str = "tag:yaml.org,2002:";
@@ -223,6 +223,15 @@ fn known_yaml_core_schema_suffix_from_split(
     })
 }
 
+/// `component`, borrowed where it is a common one.
+fn own_tag_component(component: Cow<'_, str>) -> Cow<'static, str> {
+    ["", "!", "!!", YAML_CORE_SCHEMA_PREFIX]
+        .into_iter()
+        .chain(YAML_CORE_SCHEMA_SUFFIXES)
+        .find(|known| *known == component)
+        .map_or_else(|| Cow::Owned(component.into_owned()), Cow::Borrowed)
+}
+
 impl Tag {
     /// Create a tag from resolved parts.
     ///
@@ -232,9 +241,9 @@ impl Tag {
     pub fn new(handle: impl Into<String>, suffix: impl Into<String>) -> Self {
         let handle = handle.into();
         Self {
-            original_handle: handle.clone(),
-            handle,
-            suffix: suffix.into(),
+            original_handle: Cow::Owned(handle.clone()),
+            handle: Cow::Owned(handle),
+            suffix: Cow::Owned(suffix.into()),
         }
     }
 
@@ -246,9 +255,9 @@ impl Tag {
         original_handle: impl Into<String>,
     ) -> Self {
         Self {
-            handle: handle.into(),
-            suffix: suffix.into(),
-            original_handle: original_handle.into(),
+            handle: Cow::Owned(handle.into()),
+            suffix: Cow::Owned(suffix.into()),
+            original_handle: Cow::Owned(original_handle.into()),
         }
     }
 
@@ -283,7 +292,7 @@ impl Tag {
         // The handle ends at or before the namespace boundary. The remaining namespace
         // prefix and the complete type name are both contained in `suffix`.
         if let Some(remaining_prefix) =
-            YAML_CORE_SCHEMA_PREFIX.strip_prefix(self.handle.as_str())
+            YAML_CORE_SCHEMA_PREFIX.strip_prefix(&*self.handle)
         {
             let suffix = self.suffix.strip_prefix(remaining_prefix)?;
             return known_yaml_core_schema_suffix(suffix);
@@ -310,7 +319,7 @@ impl Tag {
             // Handle spans the whole prefix; the name is its tail plus the suffix (the tail
             // is empty unless a `%TAG` split pushed part of the name into the handle).
             return Some(if handle_tail.is_empty() {
-                Cow::Borrowed(self.suffix.as_str())
+                Cow::Borrowed(&*self.suffix)
             } else {
                 let mut name =
                     String::with_capacity(handle_tail.len() + self.suffix.len());
@@ -323,7 +332,7 @@ impl Tag {
         // Handle stops inside the prefix; the suffix supplies the rest of the prefix
         // and then the name.
         prefix
-            .strip_prefix(self.handle.as_str())
+            .strip_prefix(&*self.handle)
             .and_then(|prefix_tail| self.suffix.strip_prefix(prefix_tail))
             .map(Cow::Borrowed)
     }
@@ -1803,7 +1812,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                     self.take_peeked_if(|token| matches!(token, TokenType::Tag(..)))
                 {
                     tag_start = Some(tag_span.start);
-                    tag = Some(self.resolve_tag(tag_span, &handle, suffix)?);
+                    tag = Some(self.resolve_tag(tag_span, handle, suffix)?);
                     property_end = Some(tag_span.end);
                 }
             }
@@ -1822,7 +1831,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
         {
             tag_start = Some(mark.start);
             property_end = Some(mark.end);
-            tag = Some(self.resolve_tag(mark, &handle, suffix)?);
+            tag = Some(self.resolve_tag(mark, handle, suffix)?);
             if anchor_id == 0 {
                 self.peek_token()?;
                 if let Some(Token(mark, TokenType::Anchor(name))) =
@@ -2491,46 +2500,34 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     fn resolve_tag(
         &self,
         span: Span,
-        handle: &Cow<'input, str>,
+        handle: Cow<'input, str>,
         suffix: Cow<'input, str>,
     ) -> Result<Cow<'input, Tag>, ScanError> {
-        let original_handle = handle.to_string();
-        let suffix = suffix.into_owned();
-        let tag = if handle == "!!" {
-            // "!!" is a shorthand for "tag:yaml.org,2002:". However, that default can be
-            // overridden.
-            Tag::with_original_handle(
-                self.tags.get("!!").map_or_else(
-                    || "tag:yaml.org,2002:".to_string(),
-                    ToString::to_string,
-                ),
-                suffix,
-                original_handle,
-            )
-        } else if handle.is_empty() && suffix == "!" {
+        let original_handle = own_tag_component(handle);
+        let suffix = own_tag_component(suffix);
+        let handle = if original_handle.is_empty() && suffix == "!" {
             // Bare "!" is a non-specific tag, not a primary handle to expand with %TAG.
-            Tag::with_original_handle(String::new(), suffix, original_handle)
+            Cow::Borrowed("")
+        } else if let Some(prefix) = self.tags.get(&*original_handle) {
+            own_tag_component(Cow::Borrowed(prefix.as_ref()))
+        } else if original_handle == "!!" {
+            Cow::Borrowed(YAML_CORE_SCHEMA_PREFIX)
+        } else if original_handle.len() >= 2
+            && original_handle.starts_with('!')
+            && original_handle.ends_with('!')
+        {
+            return Err(ScanError::from_kind(
+                span.start,
+                ErrorKind::UndeclaredTagHandle,
+            ));
         } else {
-            // Lookup handle in our tag directives.
-            let prefix = self.tags.get(&**handle);
-            if let Some(prefix) = prefix {
-                Tag::with_original_handle(prefix.to_string(), suffix, original_handle)
-            } else {
-                // Otherwise, it may be a local handle. With a local handle, the handle is set to
-                // "!" and the suffix to whatever follows it ("!foo" -> ("!", "foo")).
-                // If the handle is of the form "!foo!", this cannot be a local handle and we need
-                // to error.
-                if handle.len() >= 2 && handle.starts_with('!') && handle.ends_with('!')
-                {
-                    return Err(ScanError::from_kind(
-                        span.start,
-                        ErrorKind::UndeclaredTagHandle,
-                    ));
-                }
-                Tag::with_original_handle(handle.to_string(), suffix, original_handle)
-            }
+            original_handle.clone()
         };
-        Ok(Cow::Owned(tag))
+        Ok(Cow::Owned(Tag {
+            handle,
+            suffix,
+            original_handle,
+        }))
     }
 }
 
