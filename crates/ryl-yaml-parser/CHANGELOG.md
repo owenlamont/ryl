@@ -10,6 +10,7 @@
 ### Changed
 
 - Raised the minimum supported Rust version to 1.101.
+- Common tags, block scalars and quoted scalars spanning lines allocate less.
 
 ### Removed
 
