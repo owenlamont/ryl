@@ -147,8 +147,8 @@ impl KeyOrderingOptionSet for TomlKeyOrderingOptions {
     }
 }
 
-impl<Q: QuotedStringsOptionSet, K, A, C, H, M, O: KeyOrderingOptionSet>
-    RulesTable<Q, K, A, C, H, M, O>
+impl<Q: QuotedStringsOptionSet, K, A, C, H, M, O: KeyOrderingOptionSet, E>
+    RulesTable<Q, K, A, C, H, M, O, E>
 {
     pub(super) fn validate(&self) -> Result<(), String> {
         validate_schema_rule(self.schema.as_ref())?;

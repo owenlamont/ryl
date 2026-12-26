@@ -101,6 +101,11 @@ fn moves_each_entry_with_its_comments_and_dash() {
         "users:\n- {id: a, v: &x 0}\n- {id: c, v: *x}\n- {id: b, v: *x}\n",
         "users:\n- {id: a, v: &x 0}\n- {id: b, v: *x}\n- {id: c, v: *x}\n",
     );
+    assert_sorts(
+        USERS,
+        "users:\n- id: b\n  :\n- id: a\n",
+        "users:\n- id: a\n- id: b\n  :\n",
+    );
     assert_sorts(ROOT, "\u{feff}- b\n- a\n", "\u{feff}- a\n- b\n");
 }
 

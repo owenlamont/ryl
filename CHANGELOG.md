@@ -11,6 +11,9 @@ summarize user-visible changes from the tagged commits and published release rec
   name under `orders`, by their text or by one key of each mapping. It is off without
   `orders`, `ALL` included, since the order of a YAML sequence is data.
   ([#986](https://github.com/owenlamont/ryl/issues/986))
+- The TOML-only `forbid-empty-keys` option of `empty-values` reports mapping entries with
+  no key, such as `: value`. It is off by default.
+  ([#1017](https://github.com/owenlamont/ryl/issues/1017))
 
 ### Changed
 
@@ -43,6 +46,12 @@ summarize user-visible changes from the tagged commits and published release rec
 - `key-ordering --fix` reorders entries that use the same anchor, when no definition of
   that anchor's name lies between them.
   ([#1026](https://github.com/owenlamont/ryl/issues/1026))
+- `key-ordering` and `key-duplicates` report a key with no text at its `?`, not at the
+  next token, which could be in the next document.
+  ([#1027](https://github.com/owenlamont/ryl/issues/1027),
+  [#1033](https://github.com/owenlamont/ryl/issues/1033))
+- `key-ordering --fix` sorts entries around a value that ends in a bare `:`.
+  ([#1027](https://github.com/owenlamont/ryl/issues/1027))
 - More than 1,024 consecutive comment lines before a nested block no longer make a valid
   file a syntax error. ([#1025](https://github.com/owenlamont/ryl/issues/1025))
 - `ryl check` reports a syntax error that follows an alias to an undeclared anchor, such

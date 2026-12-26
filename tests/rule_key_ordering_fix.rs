@@ -369,23 +369,40 @@ fn absent_and_block_scalar_keys_stay_in_place() {
 }
 
 #[test]
-fn the_reason_sits_on_the_line_of_the_finding() {
-    let input = "a: 1\n# ryl disable-line rule:key-ordering\n? |\n: 1\n";
-    let found: Vec<_> = key_ordering::check(input, &config(" enable"))
-        .into_iter()
-        .map(|violation| (violation.line, violation.column))
-        .collect();
-    let explained: Vec<_> = reasons(input).into_iter().map(|r| (r.0, r.1)).collect();
-    assert_eq!(found, [(4, 1)]);
-    assert_eq!(explained, found);
+fn a_key_with_no_text_is_reported_at_its_indicator() {
+    for (input, at) in [
+        ("é: 1\n?\n---\nx\n", (2, 1)),
+        ("\u{feff}é: 1\n?\n---\nx\n", (2, 1)),
+        ("é: 1\n?  # note\n\n---\nx\n", (2, 1)),
+        ("a: 1\n? |\n: 1\n", (2, 1)),
+        ("é: 1\n: x\n", (2, 1)),
+        ("{é: 1, ? é, : x}\n", (1, 13)),
+    ] {
+        let found: Vec<_> = key_ordering::check(input, &config(" enable"))
+            .into_iter()
+            .map(|violation| (violation.line, violation.column))
+            .collect();
+        assert_eq!(found, [at], "input: {input:?}");
+        let explained: Vec<_> =
+            reasons(input).into_iter().map(|r| (r.0, r.1)).collect();
+        assert_eq!(explained, found, "input: {input:?}");
+    }
+    let suppressed = "é: 1\n# ryl disable-line rule:key-ordering\n?\n---\nx\n";
+    assert_eq!(reasons(suppressed), []);
 }
 
 #[test]
 fn an_entry_ending_in_an_absent_node_moves_whole() {
-    assert_eq!(
-        fix("b:\n  ? e\n  :\n# about a\na: 1\n").as_deref(),
-        Some("# about a\na: 1\nb:\n  ? e\n  :\n")
-    );
+    for (input, expected) in [
+        (
+            "b:\n  ? e\n  :\n# about a\na: 1\n",
+            "# about a\na: 1\nb:\n  ? e\n  :\n",
+        ),
+        ("b:\n  :\na: 1\n", "a: 1\nb:\n  :\n"),
+        ("c:\n  ? a\n: x\nb: 1\n", "b: 1\nc:\n  ? a\n: x\n"),
+    ] {
+        assert_eq!(fix(input).as_deref(), Some(expected), "input: {input:?}");
+    }
 }
 
 #[test]

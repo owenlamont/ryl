@@ -59,6 +59,7 @@ const VERIFY: &str = "the sorted output failed verification";
 
 #[derive(Debug, Clone)]
 enum Value {
+    Absent,
     Plain(&'static str),
     Anchored(&'static str),
     Alias(&'static str),
@@ -86,6 +87,7 @@ struct Map {
 
 fn arb_entry(map: BoxedStrategy<Map>) -> impl Strategy<Value = Entry> {
     let value = prop_oneof![
+        1 => Just(Value::Absent),
         10 => prop_oneof![Just("1"), Just("x"), Just("~")].prop_map(Value::Plain),
         2 => prop_oneof![Just("p"), Just("q")].prop_map(Value::Anchored),
         2 => prop_oneof![Just("p"), Just("q")].prop_map(Value::Alias),
@@ -114,6 +116,7 @@ fn arb_entry(map: BoxedStrategy<Map>) -> impl Strategy<Value = Entry> {
         ),
         prop_oneof![
             24 => prop_oneof![Just("a"), Just("b"), Just("c"), Just("d")],
+            6 => Just("é"),
             1 => Just("true"),
             1 => Just("True"),
             1 => Just("<<"),
@@ -190,6 +193,7 @@ fn render_map(map: &Map, indent: &str, first: &str, out: &mut Vec<String>) {
         }
         let deeper = format!("{indent} ");
         match &entry.value {
+            Value::Absent => out.push(format!("{head}{inline}")),
             Value::Plain(text) => out.push(format!("{head} {text}{inline}")),
             Value::Anchored(name) => out.push(format!("{head} &{name} v{inline}")),
             Value::Alias(name) => out.push(format!("{head} *{name}{inline}")),
@@ -302,8 +306,9 @@ proptest! {
         map in arb_map(),
         header in prop::sample::select(&["", "#cloud-config\n"][..]),
         anchored in prop::sample::select(&["", "A: [&p 0, &q 1]\n"][..]),
+        tail in prop::sample::select(&["", "---\nx\n"][..]),
     ) {
-        let input = format!("{header}{anchored}{}", render(&map));
+        let input = format!("{header}{anchored}{}{tail}", render(&map));
         let Some(before) = parse_for_compare(&input) else {
             return Ok(());
         };
@@ -338,11 +343,23 @@ proptest! {
                 unfixed.iter().all(|notice| notice.message != VERIFY),
                 "the verification backstop fired; input {:?}; fixed {:?}", input, fixed
             );
-            let remaining = lint_str(&fixed, path, cfg, Path::new("."))
-                .iter()
-                .any(|problem| problem.rule == Some(key_ordering::ID));
+            let mut remaining = lint_str(&fixed, path, cfg, Path::new("."));
+            remaining.retain(|problem| problem.rule == Some(key_ordering::ID));
+            for problem in remaining.iter().filter(|p| p.message.contains("\"~\"")) {
+                let line = fixed.lines().nth(problem.line - 1).unwrap_or_default();
+                prop_assert!(
+                    matches!(line.chars().nth(problem.column - 1), Some('?' | ':')),
+                    "a key with no text is not reported at its indicator; input {:?}", input
+                );
+            }
             prop_assert!(
-                !remaining || !unfixed.is_empty(),
+                unfixed.iter().all(|notice| remaining.iter().any(|problem| {
+                    (problem.line, problem.column) == (notice.line, notice.column)
+                })),
+                "a refusal is not at its finding; input {:?}; fixed {:?}", input, fixed
+            );
+            prop_assert!(
+                remaining.is_empty() || !unfixed.is_empty(),
                 "unsorted with no notice; input {:?}; fixed {:?}", input, fixed
             );
         }

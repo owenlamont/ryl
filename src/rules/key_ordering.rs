@@ -16,6 +16,7 @@ use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 use crate::config::YamlLintConfig;
 use crate::directives::PerLineRuleApply;
 use crate::rules::support::entry_layout::{Collection, Entry, Mover, UNVERIFIED};
+use crate::rules::support::key_marks::receive_placed_keys;
 use crate::rules::support::key_path::{self, Selector, Step};
 use crate::rules::support::mapping_key_walker::Walker;
 use crate::text_version::{Analysis, TextVersion};
@@ -185,9 +186,7 @@ pub fn check(buffer: &str, cfg: &Config) -> Vec<Violation> {
 
 pub(crate) fn check_with_analysis(input: Analysis<'_>, cfg: &Config) -> Vec<Violation> {
     let mut receiver = KeyOrderingReceiver::new(cfg);
-    for (event, span) in input.event_iter() {
-        receiver.on_event(event, span);
-    }
+    receive_placed_keys(input, &mut receiver, |r| r.state.walker.expects_key());
     receiver.violations
 }
 
