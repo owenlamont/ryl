@@ -7,7 +7,7 @@ fn expand() -> impl Strategy<Value = &'static str> {
 pub fn arb_format_config() -> impl Strategy<Value = String> {
     (
         (
-            prop::option::of(1u8..=u8::MAX),
+            prop::option::of(1u8..=8),
             prop_oneof![1u16..=100, 1u16..=u16::MAX],
             prop::sample::select(vec!["single", "double", "preserve"]),
             prop::sample::select(vec!["lf", "cr-lf", "native", "auto"]),

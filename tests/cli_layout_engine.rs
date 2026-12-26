@@ -1344,15 +1344,28 @@ fn a_lint_fix_replans_its_output_until_it_settles() {
 fn a_check_reports_each_line_a_refused_document_leaves_wrongly_indented() {
     let (code, _, diagnostics, _) = common::cli::ryl_on(
         Some("[format]\nindent-sequences = false\n"),
-        "a:\n  - |\n#a\nb:\n  - |\n",
+        "a:\n  - 1\nb:\n  -  d: |1\n    \n     # c\n",
         &["format", "--check", "--output-format", "parsable"],
     );
     assert_eq!(code, 1, "{diagnostics}");
-    for line in [2, 5] {
+    for line in [2, 4] {
         let notice = format!(
             ":{line}:3: [error] cannot re-indent this document safely (indentation)"
         );
         assert!(diagnostics.contains(&notice), "{notice}: {diagnostics}");
+    }
+}
+
+#[test]
+fn a_comment_after_an_empty_block_scalar_does_not_stop_a_reindent() {
+    for (input, expected) in [
+        ("a:\n    - >+\n\n# c\nb: 1\n", "a:\n  - >+\n\n# c\nb: 1\n"),
+        ("a:\n    b: |1\n# c\nd: 1\n", "a:\n  b: |1\n# c\nd: 1\n"),
+    ] {
+        let (code, _, stderr, formatted) =
+            common::cli::ryl_on(Some("[format]\n"), input, &["format"]);
+        assert_eq!((code, formatted.as_str()), (0, expected), "{stderr}");
+        assert!(!stderr.contains("not fixed"), "{stderr}");
     }
 }
 
