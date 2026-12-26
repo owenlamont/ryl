@@ -293,7 +293,8 @@ Refusal reporting stores the emit plan's refusals, kept dashes and width violati
 mapped to output lines, as epoch-bound evidence, with whether a block scalar header
 could make the output ambiguous and whether a flow collection stays where `block` is
 configured (`collection_style::Plan::settles`); only then do notices parse the output.
-A preview skips notices outright when that evidence is quiet (`FormatCache::quiet`).
+A preview skips notices outright when that evidence is quiet (`FormatCache::quiet`), which
+an input block scalar opening on a blank line prevents.
 A tab in a document where no line moves and no dash is reshaped is the quiet
 `indentation::Cause::Unmoved`.
 Markdown notices come from each region's own rewrite in `fix_markdown_cached`.

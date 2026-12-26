@@ -216,14 +216,30 @@ fn select_preserved(
     Some(Preserved(protected))
 }
 
-pub(crate) fn may_turn_ambiguous(source: Analysis<'_>) -> bool {
-    ambiguity(&Blocks::new(source))
+/// How much of a document its block scalars leave a notice to read again.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum BlockScalars {
+    Settled,
+    /// One opens on a blank line: a preview reads its input's own refusals.
+    OpensBlank,
+    /// The output may hold an ambiguous one.
+    MayTurnAmbiguous,
 }
 
-fn ambiguity(blocks: &Blocks<'_>) -> bool {
-    blocks
+pub(crate) fn block_scalars(source: Analysis<'_>) -> BlockScalars {
+    Blocks::new(source)
         .blocks()
-        .any(|block| block.chomp() == Some('+') || block.leading_blank_has_whitespace())
+        .map(|block| {
+            if block.chomp() == Some('+') || block.leading_blank_has_whitespace() {
+                BlockScalars::MayTurnAmbiguous
+            } else if block.next_line_blank() {
+                BlockScalars::OpensBlank
+            } else {
+                BlockScalars::Settled
+            }
+        })
+        .max()
+        .unwrap_or(BlockScalars::Settled)
 }
 
 pub(crate) fn drops_final_break(source: Analysis<'_>) -> bool {

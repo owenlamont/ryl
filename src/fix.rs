@@ -18,6 +18,7 @@ use crate::markdown_embed::{
     EmbeddedRegion, MarkdownSources, RegionKind, extract_regions,
     markdown_region_problems,
 };
+use crate::rules::quoted_strings::protection::BlockScalars;
 use crate::rules::support::collection_style;
 use crate::rules::support::line_syntax::{buffer_newline, first_line_break};
 use crate::rules::support::span_utils::{BytePos, marker_byte_offset};
@@ -2151,8 +2152,7 @@ pub(crate) struct ReindentEvidence {
     pub(crate) kept_dash_lines: Vec<(usize, usize)>,
     /// The 1-based line and column of each consistent-width violation, when known.
     pub(crate) inconsistent: Option<Vec<(usize, usize)>>,
-    /// Whether the plan showed the text holds no ambiguous block scalar.
-    pub(crate) unambiguous: bool,
+    pub(crate) block_scalars: BlockScalars,
     /// Whether the plan left every collection in its configured style.
     pub(crate) settled: bool,
     pub(crate) quotes_refused: bool,
@@ -2165,7 +2165,7 @@ impl ReindentEvidence {
         refused: Vec<indentation::Refusal>,
         kept_dash_lines: Vec<(usize, usize)>,
         inconsistent: Option<Vec<(usize, usize)>>,
-        (unambiguous, settled): (bool, bool),
+        (block_scalars, settled): (BlockScalars, bool),
     ) -> Self {
         Self {
             epoch: input.epoch(),
@@ -2173,7 +2173,7 @@ impl ReindentEvidence {
             refused,
             kept_dash_lines,
             inconsistent,
-            unambiguous,
+            block_scalars,
             settled,
             quotes_refused: false,
         }
@@ -2194,7 +2194,7 @@ impl ReindentEvidence {
     /// Whether the plan refused nothing, kept no dash, and left no ambiguous scalar or
     /// unconverted collection.
     pub(crate) fn is_quiet(&self) -> bool {
-        self.unambiguous
+        self.block_scalars == BlockScalars::Settled
             && self.settled
             && !self.quotes_refused
             && self.kept_dash_lines.is_empty()

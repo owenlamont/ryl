@@ -12,6 +12,7 @@ use crate::fix::{
 };
 use crate::lint::{LintProblem, Severity, lint_str};
 use crate::rules::braces::Forbid;
+use crate::rules::quoted_strings::protection::BlockScalars;
 use crate::rules::support::collection_style;
 use crate::rules::{
     braces, brackets, colons, commas, comments, comments_indentation, document_end,
@@ -520,7 +521,7 @@ pub(crate) fn unfixed(
             result.refused,
             result.kept_dash_lines,
             None,
-            (false, false),
+            (BlockScalars::MayTurnAmbiguous, false),
         );
         &computed
     };
@@ -578,7 +579,10 @@ pub(crate) fn unfixed(
         input,
         cfg,
         indent,
-        (!reindented.unambiguous, !reindented.settled),
+        (
+            reindented.block_scalars == BlockScalars::MayTurnAmbiguous,
+            !reindented.settled,
+        ),
     ));
     problems.sort_by_key(|problem| (problem.line, problem.column));
     problems.dedup();
