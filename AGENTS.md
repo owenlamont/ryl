@@ -145,8 +145,9 @@ user skills; `.agents/skills/` is in-repo contributor tooling and is never publi
   unused when the feature is off.
 - Whenever source files are edited, run the tests the change touches
   (`cargo test --test integration <suite>::`). CI runs the full suite on Linux
-  and Windows plus coverage, so leave those to CI; `coverage-missing.py` reproduces
-  its gap list.
+  and Windows plus coverage, so leave those to CI. The exception is a change that adds
+  branches or deletes tests: run `coverage-missing.py` (`coverage` skill) before calling
+  the PR ready. It takes 5 to 10 minutes.
 - After lint and tests are green, review code size changes with
   `uv run scripts/source_size.py --compare-to <branch-or-ref>` (the branch point or
   `HEAD`); it reports bytes/lines plus a per-root code/doc/comment split via `tokei`. If
