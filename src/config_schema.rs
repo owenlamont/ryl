@@ -1033,7 +1033,7 @@ pub struct NormalizedMarkdown {
 }
 
 /// Post-parse form of one `per-line-ignores` entry. `rules` holds rule ids or the literal
-/// `"ALL"`; the regex/glob are compiled later in `config.rs`.
+/// `"ALL"`; the regex/glob are compiled later in `config/paths.rs`.
 #[derive(Debug, Clone, Default)]
 pub struct NormalizedPerLineIgnore {
     pub regex: Option<String>,

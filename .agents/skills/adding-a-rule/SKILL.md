@@ -29,10 +29,10 @@ rather than shipping silently. Work this checklist (the `property-tests` and
    `collect_value_diagnostics` /
    `collect_block_diagnostics`). Pick the arm matching the rule's shape (config or not,
    `Vec`/`Option`, per-violation or fixed `MESSAGE`).
-4. **TOML config wiring** (`src/config_schema.rs` + `config_schema/serialization.rs`):
-   a `RuleSelector` line in `config_schema/rule_names.rs` and a `RulesTable` field with
-   its `…Options` type; `rules_table_to_value` serializes the table generically.
-   These lists have no compile-time cross-check; the
+4. **TOML config wiring** (`src/config_schema/`):
+   a `RuleSelector` line in `rule_names.rs` and a `RulesTable` field with its
+   `…Options` type in `rule_options.rs`; `rules_table_to_value` serializes the
+   table generically. These lists have no compile-time cross-check; the
    `every_rule_round_trips_through_toml_serialization` guard test catches a forgotten
    field. Regenerate the committed
    `ryl.{toml,yaml}.schema.json` (see the `testing-traps` dev skill) and run `prek`.
