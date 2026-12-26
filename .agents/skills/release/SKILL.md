@@ -177,13 +177,12 @@ description: >-
     cp manual_outputs/benchmarks/<run-id>/benchmark.svg img/benchmark.svg
     ```
 
-    The run takes about 1 h 40 min and commits nothing. Take every README number from
-    one run: runner hardware varies, so numbers from two runs do not compare. Name the
-    runner, its processor and its core count in the README from `lscpu.txt`. `meta.json`
-    records the versions, inputs, output agreement and lint diagnostics. Update the
-    README tables, agreement figures and
-    "where ryl does not win" list from `summary.csv` and `meta.json`, and its profile
-    descriptions from `PROFILE_CONFIGS`.
+    The run takes 1 h 15 min to 1 h 40 min and commits nothing. Take every README number
+    from one run: runner hardware varies, so numbers from two runs do not compare. Name
+    the runner, its processor and its core count in the README from `lscpu.txt`.
+    `meta.json` records the versions, inputs, output agreement and lint diagnostics.
+    Update the README tables, agreement figures and "where ryl does not win" list from
+    `summary.csv` and `meta.json`, and its profile descriptions from `PROFILE_CONFIGS`.
 - Tag and push (when releasing):
   - `git tag -a vX.Y.Z -m "vX.Y.Z"`
   - `git push && git push --tags`
