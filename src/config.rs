@@ -16,11 +16,11 @@ use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use regex::Regex;
 
 use crate::config_schema::{
-    DeprecatedKey, DeprecatedKeyUse, FixableRuleSelector as TomlFixableRuleSelector,
-    LEGACY_YAML_SOURCES, LegacyYamlSource, NormalizedConfig, NormalizedFixConfig,
-    NormalizedMarkdown, NormalizedPerLineIgnore, OutputTable, TomlConfig, format_keys,
-    normalize_toml_config, normalized_config_to_toml_value, parse_toml_config_str,
-    validate_toml_config, yaml_rule_filter_patterns, yaml_rule_level,
+    DeprecatedKey, DeprecatedKeyUse, LEGACY_YAML_SOURCES, LegacyYamlSource,
+    NormalizedConfig, NormalizedMarkdown, NormalizedPerLineIgnore, OutputTable,
+    TomlConfig, format_keys, normalize_toml_config, normalized_config_to_toml_value,
+    parse_toml_config_str, validate_toml_config, yaml_rule_filter_patterns,
+    yaml_rule_level,
 };
 use crate::decoder;
 use crate::format::FormatSettings;
@@ -30,7 +30,8 @@ pub(crate) mod legacy_yaml;
 mod resolved;
 
 pub use crate::config_schema::{
-    FixRuleName as FixRule, RuleLevel, SourceVersion, TargetVersion, UnsafeFixConfig,
+    FixConfig, FixRuleName, FixableRuleSelector, RuleLevel, SourceVersion,
+    TargetVersion, UnsafeFixConfig,
 };
 
 #[doc(hidden)]
@@ -565,87 +566,6 @@ fn rule_filter_from_node(node: &YamlOwned) -> Option<RuleFilter> {
         from_files,
         matcher: None,
     })
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FixConfig {
-    fixable: Vec<FixRuleSelector>,
-    unfixable: Vec<FixRule>,
-}
-
-impl FixRule {
-    fn parse(value: &str) -> Option<Self> {
-        match value {
-            "braces" => Some(Self::Braces),
-            "brackets" => Some(Self::Brackets),
-            "colons" => Some(Self::Colons),
-            "commas" => Some(Self::Commas),
-            "comments" => Some(Self::Comments),
-            "comments-indentation" => Some(Self::CommentsIndentation),
-            "document-end" => Some(Self::DocumentEnd),
-            "document-start" => Some(Self::DocumentStart),
-            "empty-lines" => Some(Self::EmptyLines),
-            "hyphens" => Some(Self::Hyphens),
-            "key-ordering" => Some(Self::KeyOrdering),
-            "new-line-at-end-of-file" => Some(Self::NewLineAtEndOfFile),
-            "new-lines" => Some(Self::NewLines),
-            "octal-values" => Some(Self::OctalValues),
-            "quoted-strings" => Some(Self::QuotedStrings),
-            "schema-dependent-values" => Some(Self::SchemaDependentValues),
-            "trailing-spaces" => Some(Self::TrailingSpaces),
-            "sequence-ordering" => Some(Self::SequenceOrdering),
-            "truthy" => Some(Self::Truthy),
-            "yaml-directive" => Some(Self::YamlDirective),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FixRuleSelector {
-    All,
-    Rule(FixRule),
-}
-
-impl Default for FixConfig {
-    fn default() -> Self {
-        Self {
-            fixable: vec![FixRuleSelector::All],
-            unfixable: Vec::new(),
-        }
-    }
-}
-
-impl FixConfig {
-    #[must_use]
-    pub fn fixable(&self) -> &[FixRuleSelector] {
-        &self.fixable
-    }
-
-    #[must_use]
-    pub fn unfixable(&self) -> &[FixRule] {
-        &self.unfixable
-    }
-
-    #[must_use]
-    pub fn allows_rule(&self, rule: &str) -> bool {
-        let Some(rule) = FixRule::parse(rule) else {
-            return false;
-        };
-        if self.unfixable.contains(&rule) {
-            return false;
-        }
-
-        self.fixable.iter().any(|entry| match entry {
-            FixRuleSelector::All => true,
-            FixRuleSelector::Rule(candidate) => *candidate == rule,
-        })
-    }
-
-    #[must_use]
-    fn is_default(&self) -> bool {
-        self == &Self::default()
-    }
 }
 
 impl Default for YamlLintConfig {
@@ -1280,7 +1200,7 @@ impl YamlLintConfig {
                     .unsafe_fix
                     .extend_safe_fixes
                     .iter()
-                    .any(|promoted| promoted.id() == rule))
+                    .any(|promoted| promoted.as_str() == rule))
     }
 
     /// Whether `ryl check` advertises unsafe fixes it did not apply; an explicit
@@ -1407,7 +1327,7 @@ impl YamlLintConfig {
         self.unsafe_fix = normalized.unsafe_fix;
 
         if let Some(fix) = normalized.fix.as_ref() {
-            self.fix = typed_fix_config(fix);
+            self.fix = fix.clone();
         }
 
         self.rules_from_all = normalized.rules_from_all;
@@ -1776,83 +1696,6 @@ fn deep_merge_yaml_owned(dst: &mut YamlOwned, src: &YamlOwned) {
     }
 }
 
-fn typed_fix_config(fix: &NormalizedFixConfig) -> FixConfig {
-    let fixable = fix
-        .fixable
-        .iter()
-        .copied()
-        .map(typed_fix_selector)
-        .collect();
-    let unfixable = fix.unfixable.clone();
-    FixConfig { fixable, unfixable }
-}
-
-fn normalized_fix_config(fix: &FixConfig) -> Option<NormalizedFixConfig> {
-    if fix.is_default() {
-        return None;
-    }
-
-    Some(NormalizedFixConfig {
-        fixable: fix
-            .fixable
-            .iter()
-            .copied()
-            .map(normalized_fix_selector)
-            .collect(),
-        unfixable: fix.unfixable.clone(),
-    })
-}
-
-fn normalized_fix_selector(selector: FixRuleSelector) -> TomlFixableRuleSelector {
-    match selector {
-        FixRuleSelector::All => TomlFixableRuleSelector::All,
-        FixRuleSelector::Rule(FixRule::Braces) => TomlFixableRuleSelector::Braces,
-        FixRuleSelector::Rule(FixRule::Brackets) => TomlFixableRuleSelector::Brackets,
-        FixRuleSelector::Rule(FixRule::Colons) => TomlFixableRuleSelector::Colons,
-        FixRuleSelector::Rule(FixRule::Hyphens) => TomlFixableRuleSelector::Hyphens,
-        FixRuleSelector::Rule(FixRule::Commas) => TomlFixableRuleSelector::Commas,
-        FixRuleSelector::Rule(FixRule::Comments) => TomlFixableRuleSelector::Comments,
-        FixRuleSelector::Rule(FixRule::CommentsIndentation) => {
-            TomlFixableRuleSelector::CommentsIndentation
-        }
-        FixRuleSelector::Rule(FixRule::NewLineAtEndOfFile) => {
-            TomlFixableRuleSelector::NewLineAtEndOfFile
-        }
-        FixRuleSelector::Rule(FixRule::DocumentEnd) => {
-            TomlFixableRuleSelector::DocumentEnd
-        }
-        FixRuleSelector::Rule(FixRule::DocumentStart) => {
-            TomlFixableRuleSelector::DocumentStart
-        }
-        FixRuleSelector::Rule(FixRule::EmptyLines) => {
-            TomlFixableRuleSelector::EmptyLines
-        }
-        FixRuleSelector::Rule(FixRule::KeyOrdering) => {
-            TomlFixableRuleSelector::KeyOrdering
-        }
-        FixRuleSelector::Rule(FixRule::NewLines) => TomlFixableRuleSelector::NewLines,
-        FixRuleSelector::Rule(FixRule::OctalValues) => {
-            TomlFixableRuleSelector::OctalValues
-        }
-        FixRuleSelector::Rule(FixRule::SchemaDependentValues) => {
-            TomlFixableRuleSelector::SchemaDependentValues
-        }
-        FixRuleSelector::Rule(FixRule::QuotedStrings) => {
-            TomlFixableRuleSelector::QuotedStrings
-        }
-        FixRuleSelector::Rule(FixRule::SequenceOrdering) => {
-            TomlFixableRuleSelector::SequenceOrdering
-        }
-        FixRuleSelector::Rule(FixRule::TrailingSpaces) => {
-            TomlFixableRuleSelector::TrailingSpaces
-        }
-        FixRuleSelector::Rule(FixRule::Truthy) => TomlFixableRuleSelector::Truthy,
-        FixRuleSelector::Rule(FixRule::YamlDirective) => {
-            TomlFixableRuleSelector::YamlDirective
-        }
-    }
-}
-
 fn normalized_config_from_runtime(config: &YamlLintConfig) -> NormalizedConfig {
     NormalizedConfig {
         strict: config.strict,
@@ -1881,63 +1724,13 @@ fn normalized_config_from_runtime(config: &YamlLintConfig) -> NormalizedConfig {
         indent_width: config.indent_width,
         target_version: config.target_version,
         unsafe_fix: config.unsafe_fix.clone(),
-        fix: normalized_fix_config(&config.fix),
+        fix: (config.fix != FixConfig::default()).then(|| config.fix.clone()),
         rules: config
             .rules
             .iter()
             .map(|(name, rule)| (name.clone(), rule.value.clone()))
             .collect(),
         rules_from_all: Vec::new(),
-    }
-}
-
-fn typed_fix_selector(selector: TomlFixableRuleSelector) -> FixRuleSelector {
-    match selector {
-        TomlFixableRuleSelector::All => FixRuleSelector::All,
-        TomlFixableRuleSelector::Braces => FixRuleSelector::Rule(FixRule::Braces),
-        TomlFixableRuleSelector::Brackets => FixRuleSelector::Rule(FixRule::Brackets),
-        TomlFixableRuleSelector::Colons => FixRuleSelector::Rule(FixRule::Colons),
-        TomlFixableRuleSelector::Hyphens => FixRuleSelector::Rule(FixRule::Hyphens),
-        TomlFixableRuleSelector::Commas => FixRuleSelector::Rule(FixRule::Commas),
-        TomlFixableRuleSelector::Comments => FixRuleSelector::Rule(FixRule::Comments),
-        TomlFixableRuleSelector::CommentsIndentation => {
-            FixRuleSelector::Rule(FixRule::CommentsIndentation)
-        }
-        TomlFixableRuleSelector::NewLineAtEndOfFile => {
-            FixRuleSelector::Rule(FixRule::NewLineAtEndOfFile)
-        }
-        TomlFixableRuleSelector::DocumentEnd => {
-            FixRuleSelector::Rule(FixRule::DocumentEnd)
-        }
-        TomlFixableRuleSelector::DocumentStart => {
-            FixRuleSelector::Rule(FixRule::DocumentStart)
-        }
-        TomlFixableRuleSelector::EmptyLines => {
-            FixRuleSelector::Rule(FixRule::EmptyLines)
-        }
-        TomlFixableRuleSelector::KeyOrdering => {
-            FixRuleSelector::Rule(FixRule::KeyOrdering)
-        }
-        TomlFixableRuleSelector::NewLines => FixRuleSelector::Rule(FixRule::NewLines),
-        TomlFixableRuleSelector::OctalValues => {
-            FixRuleSelector::Rule(FixRule::OctalValues)
-        }
-        TomlFixableRuleSelector::SchemaDependentValues => {
-            FixRuleSelector::Rule(FixRule::SchemaDependentValues)
-        }
-        TomlFixableRuleSelector::QuotedStrings => {
-            FixRuleSelector::Rule(FixRule::QuotedStrings)
-        }
-        TomlFixableRuleSelector::SequenceOrdering => {
-            FixRuleSelector::Rule(FixRule::SequenceOrdering)
-        }
-        TomlFixableRuleSelector::TrailingSpaces => {
-            FixRuleSelector::Rule(FixRule::TrailingSpaces)
-        }
-        TomlFixableRuleSelector::Truthy => FixRuleSelector::Rule(FixRule::Truthy),
-        TomlFixableRuleSelector::YamlDirective => {
-            FixRuleSelector::Rule(FixRule::YamlDirective)
-        }
     }
 }
 

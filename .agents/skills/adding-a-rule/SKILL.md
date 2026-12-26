@@ -30,19 +30,19 @@ rather than shipping silently. Work this checklist (the `property-tests` and
    `collect_block_diagnostics`). Pick the arm matching the rule's shape (config or not,
    `Vec`/`Option`, per-violation or fixed `MESSAGE`).
 4. **TOML config wiring** (`src/config_schema.rs` + `config_schema/serialization.rs`):
-   a `RuleSelector` variant + `as_str` arm and a `RulesTable` field with its `…Options`
-   type; `rules_table_to_value` serializes the table generically. These lists have no
-   compile-time cross-check; the `every_rule_round_trips_through_toml_serialization`
-   guard test catches a forgotten field. Regenerate the committed
+   a `RuleSelector` line in `config_schema/rule_names.rs` and a `RulesTable` field with
+   its `…Options` type; `rules_table_to_value` serializes the table generically.
+   These lists have no compile-time cross-check; the
+   `every_rule_round_trips_through_toml_serialization` guard test catches a forgotten
+   field. Regenerate the committed
    `ryl.{toml,yaml}.schema.json` (see the `testing-traps` dev skill) and run `prek`.
-   A safe `--fix` also needs: `FixRuleName` and `FixableRuleSelector` variants, the
-   `FixRule` name map and both selector conversions in `src/config.rs`, the rule in
+   A safe `--fix` also needs: a `fixable_rules!` line in `rule_names.rs`, the rule in
    `fix.rs`'s `SAFE_FIX_RULE_IDS`, a `Passes` field (and the `Passes` literal in
    `format.rs`), and `SUPPRESSED` when the rule shapes a whole file. Scalar fixes join
    `Passes::scalar_fixes`; layout fixes join the layout planner. Candidate detection
    shares the lint dispatcher; `Passes::layout_needed` retains any non-diagnostic
    rewrite triggers.
-   An unsafe fix needs the same config variants, `UNSAFE_FIX_RULE_IDS` instead of
+   An unsafe fix needs the same `fixable_rules!` line, `UNSAFE_FIX_RULE_IDS` instead of
    `SAFE_FIX_RULE_IDS`, `UnsafeFixRule`, a `Passes` field gated on
    `applies_unsafe_fix`, and a `hidden_unsafe_fix` on its `Violation` (the `unsafe_fix`
    `lint_rule!` arm) for the hint.

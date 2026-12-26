@@ -5,10 +5,9 @@ use std::fmt;
 use std::marker::PhantomData;
 
 use super::{
-    LintTable, MarkdownTable, NormalizedConfig, NormalizedFixConfig,
-    NormalizedMarkdown, NormalizedPerLineIgnore, PerLineIgnore, RuleEntry, RuleOptions,
-    RuleSelector, RuleSwitch, RulesTable, StringOrVec, TomlConfig, UnsafeFixConfig,
-    YamlConfig,
+    FixConfig, LintTable, MarkdownTable, NormalizedConfig, NormalizedMarkdown,
+    NormalizedPerLineIgnore, PerLineIgnore, RuleEntry, RuleOptions, RuleSelector,
+    RuleSwitch, RulesTable, StringOrVec, TomlConfig, UnsafeFixConfig, YamlConfig,
 };
 
 macro_rules! option_union {
@@ -225,8 +224,8 @@ fn ignore_patterns_from_string_or_vec(value: &StringOrVec) -> Vec<String> {
     }
 }
 
-fn normalize_fix_policy(lint: &LintTable) -> Option<NormalizedFixConfig> {
-    (lint.fixable.is_some() || lint.unfixable.is_some()).then(|| NormalizedFixConfig {
+fn normalize_fix_policy(lint: &LintTable) -> Option<FixConfig> {
+    (lint.fixable.is_some() || lint.unfixable.is_some()).then(|| FixConfig {
         fixable: lint
             .fixable
             .clone()

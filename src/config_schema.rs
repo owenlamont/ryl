@@ -1,3 +1,4 @@
+mod rule_names;
 mod serialization;
 mod validation;
 
@@ -9,6 +10,7 @@ use schemars::{JsonSchema, Schema, schema_for};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+pub use rule_names::{FixRuleName, FixableRuleSelector, RuleSelector, UnsafeFixRule};
 pub(crate) use serialization::yaml_owned_to_toml_value;
 pub use serialization::{
     normalize_toml_config, normalized_config_to_toml_value, toml_config_to_value,
@@ -254,28 +256,6 @@ pub enum SourceVersion {
     #[default]
     #[serde(rename = "1.2")]
     Yaml12,
-}
-
-/// A rule with an unsafe fix, accepted by `lint.extend-safe-fixes`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
-pub enum UnsafeFixRule {
-    #[serde(rename = "octal-values")]
-    OctalValues,
-    #[serde(rename = "schema-dependent-values")]
-    SchemaDependentValues,
-    #[serde(rename = "truthy")]
-    Truthy,
-}
-
-impl UnsafeFixRule {
-    #[must_use]
-    pub const fn id(self) -> &'static str {
-        match self {
-            Self::OctalValues => "octal-values",
-            Self::SchemaDependentValues => "schema-dependent-values",
-            Self::Truthy => "truthy",
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
@@ -729,207 +709,6 @@ pub struct NoOptions {}
 pub struct FixTable {
     pub fixable: Option<Vec<FixableRuleSelector>>,
     pub unfixable: Option<Vec<FixRuleName>>,
-}
-
-/// A rule selector accepted by `lint.fixable`.
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, JsonSchema)]
-pub enum FixableRuleSelector {
-    #[serde(rename = "ALL")]
-    All,
-    #[serde(rename = "braces")]
-    Braces,
-    #[serde(rename = "brackets")]
-    Brackets,
-    #[serde(rename = "colons")]
-    Colons,
-    #[serde(rename = "commas")]
-    Commas,
-    #[serde(rename = "comments")]
-    Comments,
-    #[serde(rename = "comments-indentation")]
-    CommentsIndentation,
-    #[serde(rename = "document-end")]
-    DocumentEnd,
-    #[serde(rename = "document-start")]
-    DocumentStart,
-    #[serde(rename = "empty-lines")]
-    EmptyLines,
-    #[serde(rename = "hyphens")]
-    Hyphens,
-    #[serde(rename = "key-ordering")]
-    KeyOrdering,
-    #[serde(rename = "new-line-at-end-of-file")]
-    NewLineAtEndOfFile,
-    #[serde(rename = "new-lines")]
-    NewLines,
-    #[serde(rename = "octal-values")]
-    OctalValues,
-    #[serde(rename = "quoted-strings")]
-    QuotedStrings,
-    #[serde(rename = "schema-dependent-values")]
-    SchemaDependentValues,
-    #[serde(rename = "sequence-ordering")]
-    SequenceOrdering,
-    #[serde(rename = "trailing-spaces")]
-    TrailingSpaces,
-    #[serde(rename = "truthy")]
-    Truthy,
-    #[serde(rename = "yaml-directive")]
-    YamlDirective,
-}
-
-/// A fixable rule name accepted by `lint.unfixable`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
-pub enum FixRuleName {
-    #[serde(rename = "braces")]
-    Braces,
-    #[serde(rename = "brackets")]
-    Brackets,
-    #[serde(rename = "colons")]
-    Colons,
-    #[serde(rename = "commas")]
-    Commas,
-    #[serde(rename = "comments")]
-    Comments,
-    #[serde(rename = "comments-indentation")]
-    CommentsIndentation,
-    #[serde(rename = "document-end")]
-    DocumentEnd,
-    #[serde(rename = "document-start")]
-    DocumentStart,
-    #[serde(rename = "empty-lines")]
-    EmptyLines,
-    #[serde(rename = "hyphens")]
-    Hyphens,
-    #[serde(rename = "key-ordering")]
-    KeyOrdering,
-    #[serde(rename = "new-line-at-end-of-file")]
-    NewLineAtEndOfFile,
-    #[serde(rename = "new-lines")]
-    NewLines,
-    #[serde(rename = "octal-values")]
-    OctalValues,
-    #[serde(rename = "quoted-strings")]
-    QuotedStrings,
-    #[serde(rename = "schema-dependent-values")]
-    SchemaDependentValues,
-    #[serde(rename = "sequence-ordering")]
-    SequenceOrdering,
-    #[serde(rename = "trailing-spaces")]
-    TrailingSpaces,
-    #[serde(rename = "truthy")]
-    Truthy,
-    #[serde(rename = "yaml-directive")]
-    YamlDirective,
-}
-
-/// A rule id, or `ALL` for every rule.
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, JsonSchema)]
-pub enum RuleSelector {
-    #[serde(rename = "ALL")]
-    All,
-    #[serde(rename = "anchors")]
-    Anchors,
-    #[serde(rename = "block-scalar-chomping")]
-    BlockScalarChomping,
-    #[serde(rename = "braces")]
-    Braces,
-    #[serde(rename = "brackets")]
-    Brackets,
-    #[serde(rename = "colons")]
-    Colons,
-    #[serde(rename = "commas")]
-    Commas,
-    #[serde(rename = "comments")]
-    Comments,
-    #[serde(rename = "comments-indentation")]
-    CommentsIndentation,
-    #[serde(rename = "document-end")]
-    DocumentEnd,
-    #[serde(rename = "document-start")]
-    DocumentStart,
-    #[serde(rename = "empty-lines")]
-    EmptyLines,
-    #[serde(rename = "empty-values")]
-    EmptyValues,
-    #[serde(rename = "float-values")]
-    FloatValues,
-    #[serde(rename = "hyphens")]
-    Hyphens,
-    #[serde(rename = "indentation")]
-    Indentation,
-    #[serde(rename = "key-duplicates")]
-    KeyDuplicates,
-    #[serde(rename = "key-ordering")]
-    KeyOrdering,
-    #[serde(rename = "line-length")]
-    LineLength,
-    #[serde(rename = "merge-keys")]
-    MergeKeys,
-    #[serde(rename = "new-line-at-end-of-file")]
-    NewLineAtEndOfFile,
-    #[serde(rename = "new-lines")]
-    NewLines,
-    #[serde(rename = "octal-values")]
-    OctalValues,
-    #[serde(rename = "quoted-strings")]
-    QuotedStrings,
-    #[serde(rename = "schema-dependent-values")]
-    SchemaDependentValues,
-    #[serde(rename = "sequence-ordering")]
-    SequenceOrdering,
-    #[serde(rename = "tags")]
-    Tags,
-    #[serde(rename = "schema")]
-    Schema,
-    #[serde(rename = "trailing-spaces")]
-    TrailingSpaces,
-    #[serde(rename = "truthy")]
-    Truthy,
-    #[serde(rename = "unicode-line-breaks")]
-    UnicodeLineBreaks,
-    #[serde(rename = "yaml-directive")]
-    YamlDirective,
-}
-
-impl RuleSelector {
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::All => "ALL",
-            Self::Anchors => "anchors",
-            Self::BlockScalarChomping => "block-scalar-chomping",
-            Self::Braces => "braces",
-            Self::Brackets => "brackets",
-            Self::Colons => "colons",
-            Self::Commas => "commas",
-            Self::Comments => "comments",
-            Self::CommentsIndentation => "comments-indentation",
-            Self::DocumentEnd => "document-end",
-            Self::DocumentStart => "document-start",
-            Self::EmptyLines => "empty-lines",
-            Self::EmptyValues => "empty-values",
-            Self::FloatValues => "float-values",
-            Self::Hyphens => "hyphens",
-            Self::Indentation => "indentation",
-            Self::KeyDuplicates => "key-duplicates",
-            Self::KeyOrdering => "key-ordering",
-            Self::LineLength => "line-length",
-            Self::MergeKeys => "merge-keys",
-            Self::NewLineAtEndOfFile => "new-line-at-end-of-file",
-            Self::NewLines => "new-lines",
-            Self::OctalValues => "octal-values",
-            Self::QuotedStrings => "quoted-strings",
-            Self::SchemaDependentValues => "schema-dependent-values",
-            Self::SequenceOrdering => "sequence-ordering",
-            Self::Tags => "tags",
-            Self::Schema => "schema",
-            Self::TrailingSpaces => "trailing-spaces",
-            Self::Truthy => "truthy",
-            Self::UnicodeLineBreaks => "unicode-line-breaks",
-            Self::YamlDirective => "yaml-directive",
-        }
-    }
 }
 
 /// A single `per-line-ignores` entry. Suppresses `rules` on source lines matching
@@ -1799,10 +1578,29 @@ fn reject_both(
     Ok(())
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct NormalizedFixConfig {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FixConfig {
     pub fixable: Vec<FixableRuleSelector>,
     pub unfixable: Vec<FixRuleName>,
+}
+
+impl Default for FixConfig {
+    fn default() -> Self {
+        Self {
+            fixable: vec![FixableRuleSelector::All],
+            unfixable: Vec::new(),
+        }
+    }
+}
+
+impl FixConfig {
+    #[must_use]
+    pub fn allows_rule(&self, rule: &str) -> bool {
+        FixRuleName::parse(rule).is_some_and(|rule| {
+            !self.unfixable.contains(&rule)
+                && self.fixable.iter().any(|selector| selector.selects(rule))
+        })
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -1822,7 +1620,7 @@ pub struct NormalizedConfig {
     pub indent_width: Option<NonZeroU8>,
     pub target_version: Option<TargetVersion>,
     pub unsafe_fix: UnsafeFixConfig,
-    pub fix: Option<NormalizedFixConfig>,
+    pub fix: Option<FixConfig>,
     pub rules: BTreeMap<String, YamlOwned>,
     pub rules_from_all: Vec<&'static str>,
 }
