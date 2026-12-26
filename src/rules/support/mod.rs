@@ -2,6 +2,7 @@ pub(crate) mod collection_style;
 pub(crate) mod comments_scan;
 pub(crate) mod entry_layout;
 pub(crate) mod flow_collection;
+pub(crate) mod key_marks;
 pub(crate) mod key_path;
 pub(crate) mod line_syntax;
 pub(crate) mod mapping_key_walker;

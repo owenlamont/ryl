@@ -74,3 +74,18 @@ fn complex_keys_are_ignored_without_panicking() {
         "complex keys should not produce diagnostics: {hits:?}"
     );
 }
+
+#[test]
+fn a_key_with_no_text_is_reported_at_its_indicator() {
+    let cfg = build_config("rules:\n  key-duplicates: enable\n");
+    for (input, at) in [
+        ("?\n?\n---\nx: 1\n", (2, 1)),
+        ("? # a\n\n? # b\n\n---\nx: 1\n", (3, 1)),
+        ("{? , ? }\n", (1, 6)),
+        ("?\n: 1\n: 2\n", (3, 1)),
+    ] {
+        let hits = key_duplicates::check(input, &cfg);
+        let found: Vec<_> = hits.iter().map(|hit| (hit.line, hit.column)).collect();
+        assert_eq!(found, [at], "input: {input:?}");
+    }
+}
