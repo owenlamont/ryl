@@ -2,9 +2,10 @@ use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-use super::{
-    SystemEnv, TOML_PROJECT_CONFIG_CANDIDATES, YAML_PROJECT_CONFIG_CANDIDATES,
-    candidate_path, find_project_config_core,
+use super::SystemEnv;
+use super::discovery::{
+    TOML_PROJECT_CONFIG_CANDIDATES, YAML_PROJECT_CONFIG_CANDIDATES, candidate_path,
+    find_project_config_core,
 };
 
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
