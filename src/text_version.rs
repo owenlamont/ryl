@@ -5,7 +5,7 @@ use std::ops::Deref;
 use std::rc::Rc;
 
 use crate::rules::support::{line_syntax, punctuation, token_spacing};
-use ryl_yaml_parser::{Event, Parser, ScalarStyle, ScanError, Span};
+use ryl_yaml_parser::{ErrorKind, Event, Parser, ScalarStyle, ScanError, Span};
 pub(crate) mod edits;
 mod events;
 pub(crate) mod lexical;
@@ -417,8 +417,10 @@ pub(crate) struct ParsedFacts {
     pub(crate) root_scalars: HashMap<usize, usize>,
     pub(crate) document_starts: Vec<usize>,
     pub(crate) has_flow_collections: bool,
+    /// Whether the events run to the end of the text, undeclared aliases included.
     pub(crate) valid: bool,
-    pub(crate) error: Option<ScanError>,
+    error: Option<ScanError>,
+    undeclared_alias: Option<ScanError>,
     strict_indentation_error: Option<ScanError>,
     events: Vec<(StoredEvent, spans::StoredSpan)>,
     spans: spans::Spans,
@@ -480,6 +482,10 @@ impl ParsedFacts {
                         .insert(span.start.index(), span.end.index());
                 }
             }
+            Event::Alias(0) if self.undeclared_alias.is_none() => {
+                self.undeclared_alias =
+                    Some(ScanError::from_kind(span.start, ErrorKind::UnknownAnchor));
+            }
             _ => {}
         }
     }
@@ -499,8 +505,22 @@ impl ParsedFacts {
         ));
     }
 
-    /// The error a parse with strict indentation stops at.
+    pub(crate) fn has_undeclared_alias(&self) -> bool {
+        self.undeclared_alias.is_some()
+    }
+
+    /// The error that rules out a rewrite, an undeclared alias included.
+    pub(crate) fn error(&self) -> Option<&ScanError> {
+        self.undeclared_alias.as_ref().or(self.error.as_ref())
+    }
+
+    /// [`Self::error`] for a parse with strict indentation.
     pub(crate) fn strict_error(&self) -> Option<&ScanError> {
+        self.strict_indentation_error.as_ref().or(self.error())
+    }
+
+    /// [`Self::strict_error`] past any undeclared alias, which only `anchors` reports.
+    pub(crate) fn syntax_error(&self) -> Option<&ScanError> {
         self.strict_indentation_error
             .as_ref()
             .or(self.error.as_ref())
@@ -570,20 +590,6 @@ impl ParsedFacts {
         facts.compact();
         facts
     }
-}
-
-/// A strict parser of `text` that reads an alias to an undeclared anchor as a node.
-pub(crate) fn parser_past_undeclared_aliases(
-    text: &str,
-) -> Parser<'_, ryl_yaml_parser::StrInput<'_>> {
-    Parser::new_from_str_with_options(
-        text,
-        ryl_yaml_parser::options! {
-            strict_indentation: true,
-            emit_comments: false,
-            accept_undeclared_aliases: true,
-        },
-    )
 }
 
 fn prefetch_enabled(text: &str) -> bool {

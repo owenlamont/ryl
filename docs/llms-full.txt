@@ -1486,6 +1486,20 @@ items:
 With the option off (the default) ryl matches yamllint exactly. Being ryl-only, the
 option is configured in TOML and rejected in yamllint-compatible YAML config.
 
+### Empty mapping keys
+
+yamllint's `empty-values` rule reports missing values only. ryl adds a ryl-only,
+off-by-default [`empty-values: forbid-empty-keys`](https://ryl-docs.pages.dev/rules/empty-values/) option that
+reports an entry with no key, which YAML loads as a `null` key:
+
+```yaml
+: value        # flagged under the option
+"": value      # accepted: the empty key is written out
+```
+
+With the option off (the default) ryl reports no empty key. Being ryl-only, the option is
+configured in TOML and rejected in yamllint-compatible YAML config.
+
 ### Maximum spaces before an inline comment
 
 yamllint's `comments` rule only sets a minimum gap between content and an inline
@@ -2773,6 +2787,7 @@ does not load lint schemas.
   sequences and mappings as ordinary collections.
 - Integers in the combined i64/u64 range and finite floats are supported.
 - Aliases expand within the projection budget. Findings blame the alias use site.
+  A document with an alias to an undeclared anchor gets one `cannot validate` finding.
 - Merge keys, including aliased merge keys, expand before validation; explicit keys override inherited keys, and
   earlier mappings in merge sequences win. Malformed merges are refused.
 - Duplicate decoded keys, non-string or complex keys and custom tags produce
@@ -7327,7 +7342,8 @@ Source: https://ryl-docs.pages.dev/rules/empty-values/
 ## What this rule does
 
 Reports keys whose value is missing (empty), separately for block
-mappings, flow mappings, and block sequences.
+mappings, flow mappings, and block sequences. With `forbid-empty-keys`, also
+reports mapping entries that have no key.
 
 ## Why this matters
 
@@ -7335,6 +7351,8 @@ mappings, flow mappings, and block sequences.
   often unintentional and can mask typos in the value.
 - **Schema validation.** Some downstream consumers treat missing values
   differently from explicit `null`, leading to surprising bugs.
+- **Lost names.** An entry without a key, such as `: value`, is valid YAML whose
+  key is `null`, usually because its name was deleted or forgotten.
 
 ## Configuration
 
@@ -7344,6 +7362,7 @@ level = "error"
 forbid-in-block-mappings = true
 forbid-in-flow-mappings = true
 forbid-in-block-sequences = true
+forbid-empty-keys = false
 ```
 
 | Option | Default | Description |
@@ -7351,6 +7370,10 @@ forbid-in-block-sequences = true
 | `forbid-in-block-mappings` | `true` | Forbid empty values in block-style mappings. |
 | `forbid-in-flow-mappings` | `true` | Forbid empty values in flow-style mappings. |
 | `forbid-in-block-sequences` | `true` | Forbid empty list items in block-style sequences. |
+| `forbid-empty-keys` | `false` | Forbid entries with no key, in block and flow mappings (ryl-only; TOML config only). |
+
+`forbid-empty-keys` is configured in TOML only; YAML config rejects it. A key that is
+only a tag or an anchor counts as empty; `""`, `~`, `null` and an alias do not.
 
 ## Examples
 
@@ -7386,10 +7409,28 @@ items:
   - value
 ```
 
+### :x: Reported (with `forbid-empty-keys = true`)
+
+```yaml
+---
+: value
+flow: {: value}
+!!str : tag only
+&a : anchor only
+```
+
+### :white_check_mark: Allowed (with `forbid-empty-keys = true`)
+
+```yaml
+---
+"": value
+~: other
+```
+
 ## Automatic fixing
 
-This rule does not auto-fix; supplying a value (including an explicit
-`null`) is a content change that requires intent from the author.
+This rule does not auto-fix; supplying a key or a value (including an
+explicit `null`) is a content change that requires intent from the author.
 
 ## Related rules
 

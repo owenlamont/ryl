@@ -197,6 +197,17 @@ pub fn hyphens_dash_on_own_line_config() -> &'static YamlLintConfig {
     &CONFIG
 }
 
+#[must_use]
+pub fn empty_values_keys_config() -> &'static YamlLintConfig {
+    static CONFIG: LazyLock<YamlLintConfig> = LazyLock::new(|| {
+        YamlLintConfig::from_toml_str(
+            "[lint.rules.empty-values]\nforbid-empty-keys = true\n",
+        )
+        .expect("property-check empty-values keys config must parse")
+    });
+    &CONFIG
+}
+
 // The trigger-all config pins `spaces: 2`; this one fuzzes step latching.
 const INDENTATION_CONSISTENT_YAML: &str = "rules:
   indentation:
@@ -251,6 +262,12 @@ pub fn collect_spans(content: &str, cfg: &YamlLintConfig) -> Vec<Span> {
     collect_standard!(spans, cfg, content, ryl::rules::document_start);
     collect_standard!(spans, cfg, content, ryl::rules::empty_lines);
     collect_standard!(spans, cfg, content, ryl::rules::empty_values);
+    collect_standard!(
+        spans,
+        empty_values_keys_config(),
+        content,
+        ryl::rules::empty_values
+    );
     collect_standard!(spans, cfg, content, ryl::rules::float_values);
     collect_standard!(spans, cfg, content, ryl::rules::hyphens);
     collect_standard!(

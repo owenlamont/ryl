@@ -3193,20 +3193,23 @@ fn disable_line_is_not_offered_where_it_would_extend_a_blank_only_root_scalar() 
 fn disable_line_is_offered_for_a_sibling_after_a_nested_block_scalar() {
     let dir = project(TRAILING);
     let (mut client, _init) = Client::launch(None, None);
-    let doc = file_uri(dir.path(), "sibling.yaml");
-    client.did_open(doc.clone(), "a:\n  a: |\n    x\n  b: b \n");
-    let diagnostics = client.diagnostics();
-    let actions = client
-        .code_action_with_diagnostics(doc, diagnostics)
-        .expect("actions are offered");
-    assert!(
-        actions.iter().any(|action| matches!(
-            action,
-            CodeActionOrCommand::CodeAction(action)
-                if action.title == "Disable trailing-spaces for this line"
-        )),
-        "disable-line is offered outside scalar content: {actions:?}"
-    );
+    for (name, first) in [("sibling.yaml", "a"), ("undeclared.yaml", "*undeclared ")] {
+        let doc = file_uri(dir.path(), name);
+        let text = format!("a:\n  {first}: |\n    x\n  b: b \n");
+        client.did_open(doc.clone(), &text);
+        let diagnostics = client.diagnostics();
+        let actions = client
+            .code_action_with_diagnostics(doc, diagnostics)
+            .expect("actions are offered");
+        assert!(
+            actions.iter().any(|action| matches!(
+                action,
+                CodeActionOrCommand::CodeAction(action)
+                    if action.title == "Disable trailing-spaces for this line"
+            )),
+            "disable-line is offered outside the scalar of {text:?}: {actions:?}"
+        );
+    }
 }
 
 #[test]
@@ -3241,10 +3244,8 @@ fn disable_line_is_suppressed_when_the_document_cannot_parse() {
     let dir = project(TRAILING);
     let (mut client, _init) = Client::launch(None, None);
     let doc = file_uri(dir.path(), "x.yaml");
-    // The undefined alias makes the document unparsable, so block-scalar detection fails
-    // and a disable-line could land in the literal block's content. Suppress it (but the
-    // line-0 disable-file prepend is always safe).
-    client.did_open(doc.clone(), "a: |\n  text \nb: *undefined\n");
+    // Unparsable, so the directive could land in the literal block's content.
+    client.did_open(doc.clone(), "a: |\n  text \nb: [\n");
     let _ = client.diagnostics();
     let actions = client
         .code_action_with_diagnostics(doc, vec![diag("trailing-spaces", 1, 6)])
@@ -3587,6 +3588,13 @@ fn unsafe_fixes_are_quickfixes_until_the_config_applies_them() {
         edit(&actions, "Fix all truthy problems (unsafe fix)"),
         None,
         "no unsafe action that only repeats the safe one: {actions:?}"
+    );
+    let actions = offered(rules, "a: yes\nb: 0777\nc: *undeclared\n");
+    assert!(
+        actions
+            .iter()
+            .all(|(title, ..)| title.starts_with("Disable ")),
+        "no fix beside an undeclared alias: {actions:?}"
     );
     let actions = offered(&format!("unsafe-fixes = true\n{rules}"), text);
     assert_eq!(

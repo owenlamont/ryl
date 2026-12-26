@@ -35,6 +35,7 @@ use std::hash::{Hash, Hasher};
 use ryl_yaml_parser::{Event, ScalarStyle, Span, SpannedEventReceiver, Tag};
 
 use crate::config::YamlLintConfig;
+use crate::rules::support::key_marks::receive_placed_keys;
 use crate::rules::support::mapping_key_walker::Walker;
 use crate::yaml_dom::{Scalar, ScalarOwned, canonical_core_schema_int, is_core_schema};
 
@@ -95,9 +96,7 @@ pub(crate) fn check_with_analysis(
     cfg: Config,
 ) -> Vec<Violation> {
     let mut receiver = KeyDuplicatesReceiver::new(&cfg);
-    for (event, span) in input.event_iter() {
-        receiver.on_event(event, span);
-    }
+    receive_placed_keys(input, &mut receiver, |r| r.state.walker.expects_key());
     let mut violations = receiver.violations;
     violations.sort_by_key(|v| (v.line, v.column));
     // One key colliding across several merge sources reports once: the repeated

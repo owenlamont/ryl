@@ -333,6 +333,7 @@ pub type TomlRulesTable = RulesTable<
     TomlHyphensOptions,
     TomlCommentsOptions,
     TomlKeyOrderingOptions,
+    TomlEmptyValuesOptions,
 >;
 
 /// A ryl-native TOML key at a deprecated location, and the key that replaces it.
@@ -954,6 +955,7 @@ pub struct RulesTable<
     H = HyphensOptions,
     M = CommentsOptions,
     O = KeyOrderingOptions,
+    E = EmptyValuesOptions,
 > {
     #[serde(rename = "ALL")]
     pub all: Option<RuleSwitch>,
@@ -974,7 +976,7 @@ pub struct RulesTable<
     #[serde(rename = "empty-lines")]
     pub empty_lines: Option<RuleEntry<EmptyLinesOptions>>,
     #[serde(rename = "empty-values")]
-    pub empty_values: Option<RuleEntry<EmptyValuesOptions>>,
+    pub empty_values: Option<RuleEntry<E>>,
     #[serde(rename = "float-values")]
     pub float_values: Option<RuleEntry<FloatValuesOptions>>,
     pub hyphens: Option<RuleEntry<H>>,
@@ -1148,6 +1150,20 @@ pub struct EmptyValuesOptions {
     pub forbid_in_flow_mappings: Option<bool>,
     #[serde(rename = "forbid-in-block-sequences")]
     pub forbid_in_block_sequences: Option<bool>,
+}
+
+/// TOML-only `empty-values` options: the yamllint three plus ryl's `forbid-empty-keys`.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TomlEmptyValuesOptions {
+    #[serde(rename = "forbid-in-block-mappings")]
+    pub forbid_in_block_mappings: Option<bool>,
+    #[serde(rename = "forbid-in-flow-mappings")]
+    pub forbid_in_flow_mappings: Option<bool>,
+    #[serde(rename = "forbid-in-block-sequences")]
+    pub forbid_in_block_sequences: Option<bool>,
+    #[serde(rename = "forbid-empty-keys")]
+    pub forbid_empty_keys: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
@@ -1737,11 +1753,11 @@ pub fn validate_toml_config(config: &TomlConfig) -> Result<(), String> {
             .and_then(|rules| rules.comments.as_ref()),
     )?;
     let (exclude, exclude_from_file) = config.merged_exclude();
-    validate_common_config(
+    reject_both(
         ("exclude", exclude),
         ("exclude-from-file", exclude_from_file),
-        lint.rules.as_ref(),
-    )
+    )?;
+    lint.rules.as_ref().map_or(Ok(()), RulesTable::validate)
 }
 
 /// Reject an empty `path` in an `[output.<format>]` table: it is neither a file
@@ -1764,36 +1780,22 @@ fn validate_output_table(output: &OutputTable) -> Result<(), String> {
 /// Returns an error if the typed YAML config violates semantic rules not captured by
 /// deserialization alone.
 pub fn validate_yaml_config(config: &YamlConfig) -> Result<(), String> {
-    validate_common_config(
+    reject_both(
         ("ignore", config.ignore.as_ref()),
         ("ignore-from-file", config.ignore_from_file.as_ref()),
-        config.rules.as_ref(),
-    )
+    )?;
+    config.rules.as_ref().map_or(Ok(()), RulesTable::validate)
 }
 
-fn validate_common_config<
-    Q: validation::QuotedStringsOptionSet,
-    K,
-    A,
-    C,
-    H,
-    M,
-    O: validation::KeyOrderingOptionSet,
->(
+fn reject_both(
     (patterns_key, patterns): (&str, Option<&StringOrVec>),
     (from_file_key, from_file): (&str, Option<&StringOrVec>),
-    rules: Option<&RulesTable<Q, K, A, C, H, M, O>>,
 ) -> Result<(), String> {
     if patterns.is_some() && from_file.is_some() {
         return Err(format!(
             "invalid config: {patterns_key} and {from_file_key} keys cannot be used together"
         ));
     }
-
-    if let Some(rules) = rules {
-        rules.validate()?;
-    }
-
     Ok(())
 }
 

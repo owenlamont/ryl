@@ -5,21 +5,20 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use ryl_yaml_parser::{
-    ErrorKind, Event, Placement, ScalarStyle, Scanner, Span, StrInput, StructureStyle,
-    Tag, TokenType,
+    Event, Placement, ScalarStyle, Scanner, Span, StrInput, StructureStyle, Tag,
+    TokenType,
 };
 
 use crate::directives::{Directives, PerLineRuleApply, directive_scope, disables_file};
 use crate::rules::block_scalar_chomping::Header;
 use crate::rules::comments::is_ytt_directive;
+use crate::rules::support::key_marks::Marks;
 use crate::rules::support::key_path::Step;
 use crate::rules::support::line_syntax::{
     is_magic_first_line, split_lines_inclusive, split_lines_preserve_endings,
 };
 use crate::rules::support::merge_key::is_merge_directive;
-use crate::text_version::{
-    Analysis, TextVersion, lexical::document_options, parser_past_undeclared_aliases,
-};
+use crate::text_version::{Analysis, TextVersion, lexical::document_options};
 use crate::yaml_dom::core_schema_suffix;
 
 pub(crate) struct Scalar {
@@ -93,30 +92,18 @@ pub(crate) struct Layout<'a> {
     next: usize,
     /// The position of each block sequence entry's dash, in document order.
     dashes: std::vec::IntoIter<(usize, usize)>,
-    /// Every `?`, `:` and `-` indicator, in document order. The parser can place an absent
-    /// node at the next token, which may belong to another entry or lie past the last line.
-    indicators: Vec<Indicator>,
+    question_marks: Marks,
+    colons: Marks,
     headers: std::slice::Iter<'a, Header>,
-}
-
-struct Indicator {
-    kind: char,
-    line: usize,
-    col: usize,
 }
 
 type End = Option<(usize, usize, bool)>;
 
 impl<'a> Layout<'a> {
     pub(crate) fn with_analysis(input: Analysis<'a>) -> Option<Self> {
-        let (undeclared_alias, events) = match &input.parsed().error {
-            None => (false, data_events(input).collect()),
-            Some(error) if matches!(error.kind(), ErrorKind::UnknownAnchor) => {
-                let parser = parser_past_undeclared_aliases(input.text());
-                (true, parser.collect::<Result<_, _>>().ok()?)
-            }
-            Some(_) => return None,
-        };
+        if !input.parsed().valid {
+            return None;
+        }
         let mut layout = Self {
             lines: split_lines_preserve_endings(input.text())
                 .map(|(_, content, ending)| (content, ending))
@@ -124,11 +111,12 @@ impl<'a> Layout<'a> {
             collections: Vec::new(),
             directives: Vec::new(),
             own_line_ytt_directives: Vec::new(),
-            undeclared_alias,
-            events,
+            undeclared_alias: input.parsed().has_undeclared_alias(),
+            events: data_events(input).collect(),
             next: 0,
             dashes: Vec::new().into_iter(),
-            indicators: Vec::new(),
+            question_marks: Marks::default(),
+            colons: Marks::default(),
             headers: input.headers().iter(),
         };
         let names = layout.scan_tokens(input.text());
@@ -169,11 +157,11 @@ impl<'a> Layout<'a> {
                 .peekable();
         while let Some((span, token)) = tokens.next() {
             let line = span.start.line() - 1;
-            let mut indicator =
-                |kind, col| self.indicators.push(Indicator { kind, line, col });
             match token {
-                TokenType::Key if !span.is_empty() => indicator('?', span.start.col()),
-                TokenType::Value => indicator(':', span.start.col()),
+                TokenType::Key if !span.is_empty() => {
+                    self.question_marks.0.push(span.start);
+                }
+                TokenType::Value => self.colons.0.push(span.start),
                 TokenType::Anchor(name) => names.push((line, name.into_owned(), true)),
                 TokenType::Alias(name) => names.push((line, name.into_owned(), false)),
                 // The token sits past the dash's blanks and inline comment.
@@ -191,7 +179,6 @@ impl<'a> Layout<'a> {
                         .trim_end_matches([' ', '\t'])
                         .trim_start_matches('\u{feff}');
                     let col = dash.chars().count() - 1;
-                    indicator('-', col);
                     dashes.push((line, col));
                 }
                 TokenType::Comment(comment) => {
@@ -230,38 +217,24 @@ impl<'a> Layout<'a> {
             Event::MappingStart(style, _, tag) => {
                 self.collection(path, within, style, tag.as_deref(), false)
             }
-            Event::Scalar(_, _, 0, None) if span.is_empty() => {
-                let (before, _) = self.indicators_around(span);
-                before.last().map(|last| (last.line, last.col + 1, false))
-            }
+            // Placed on its own indicator, which `entry` counts, or on the next token.
+            Event::Scalar(_, _, 0, None) if span.is_empty() => None,
             _ => at(false),
         }
-    }
-
-    /// The indicators before the start of `span`, and those from it on.
-    fn indicators_around(&self, span: Span) -> (&[Indicator], &[Indicator]) {
-        let at = (span.start.line() - 1, span.start.col());
-        let next = self.indicators.partition_point(|i| (i.line, i.col) < at);
-        self.indicators.split_at(next)
     }
 
     /// The line and column of the mapping key at the next event, or just past the `?` of
     /// a block scalar or an absent one.
     fn key_start(&self) -> (usize, usize) {
+        let (_, previous) = self.events[self.next - 1];
         let (event, span) = &self.events[self.next];
         if matches!(event, Event::Scalar(..))
             && (span.is_empty() || is_block_scalar(event))
-            && let Some(mark) = self.question_mark(*span)
+            && let Some(mark) = self.question_marks.between(previous, *span)
         {
-            return (mark.line, mark.col + 1);
+            return (mark.line() - 1, mark.col() + 1);
         }
         (span.start.line() - 1, span.start.col())
-    }
-
-    /// The `?` of the explicit key starting at `span`.
-    fn question_mark(&self, span: Span) -> Option<&Indicator> {
-        let last = self.indicators_around(span).0.last();
-        last.filter(|indicator| indicator.kind == '?')
     }
 
     fn collection(
@@ -321,7 +294,7 @@ impl<'a> Layout<'a> {
         } else {
             self.key_start()
         };
-        let mut entry_end = Some((line, col, false));
+        let mut entry_end = Some((line, col + 1, false));
         let mut key = None;
         let mut step = Step::Item;
         if !item {
@@ -339,17 +312,15 @@ impl<'a> Layout<'a> {
                 key: true,
                 ..within
             };
-            let key_span = *span;
             entry_end = entry_end.max(self.node(&child(Step::Opaque), within));
-            // The value of an explicit key is placed on its own `:` when absent.
-            let at = self.events[self.next].1;
-            if at.is_empty()
-                && self.question_mark(key_span).is_some()
-                && let [own, ..] = self.indicators_around(at).1
-                && own.kind == ':'
-                && (own.line, own.col) == (at.start.line() - 1, at.start.col())
+            // A value with no `:` is placed at the next token, as is the event after it.
+            let [previous, value, after] =
+                [self.next - 1, self.next, self.next + 1].map(|at| self.events[at].1);
+            if value.start != after.start
+                && let Some(colon) = self.colons.between(previous, value)
             {
-                entry_end = entry_end.max(Some((own.line, own.col + 1, false)));
+                entry_end =
+                    entry_end.max(Some((colon.line() - 1, colon.col() + 1, false)));
             }
         }
         let (event, span) = self.events[self.next].clone();
@@ -526,10 +497,11 @@ impl Layout<'_> {
         matches!(self.events[entry.events.start].0, Event::Alias(_))
     }
 
-    /// Where diagnostics report the key of `entry`, which for a key with no text can be
-    /// another line than `key_line`.
+    /// Where diagnostics report the key of `entry`.
     pub(crate) fn reported_at(&self, entry: &Entry) -> (usize, usize) {
-        let start = self.events[entry.events.start].1.start;
+        let key = entry.events.start;
+        let [previous, key] = [key - 1, key].map(|at| self.events[at].1);
+        let start = self.question_marks.place(previous, key).start;
         (start.line(), start.col() + 1)
     }
 

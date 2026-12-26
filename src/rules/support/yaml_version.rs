@@ -17,6 +17,7 @@ use ryl_yaml_parser::{Scanner, Span, StrInput, TokenType, YamlVersion};
 use crate::config::{SourceVersion, TargetVersion, YamlLintConfig};
 use crate::rules::quoted_strings;
 use crate::rules::support::span_utils::{BytePos, marker_byte_offset};
+use crate::text_version::Analysis;
 use crate::yaml_dom::{
     core_schema_int, is_core_schema_null, parse_core_schema_bool, parse_core_schema_fp,
 };
@@ -234,19 +235,21 @@ impl Respelling {
         !self.enabled && self.hinted
     }
 
-    /// The edit respelling the single-line plain scalar `text` at `span` of `buffer`.
+    /// The edit respelling the single-line plain scalar `text` at `span` of `input`, or
+    /// `None` in a file with an undeclared alias, which no fix rewrites.
     pub(crate) fn edit(
         self,
-        buffer: &str,
+        input: Analysis<'_>,
         span: Span,
         text: &str,
     ) -> Option<(BytePos, BytePos, String)> {
         let start = marker_byte_offset(span.start);
         let end = BytePos::new(start.get() + text.len());
-        (buffer.get(start.get()..end.get()) == Some(text))
-            .then(|| self.respell(text))
-            .flatten()
-            .map(|spelling| (start, end, spelling))
+        (!input.parsed().has_undeclared_alias()
+            && input.text().get(start.get()..end.get()) == Some(text))
+        .then(|| self.respell(text))
+        .flatten()
+        .map(|spelling| (start, end, spelling))
     }
 
     /// `None` where `PyYAML` reads a string other 1.1 readers do not, a timestamp, or a
