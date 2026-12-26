@@ -58,6 +58,9 @@ summarize user-visible changes from the tagged commits and published release rec
   as a `- y` line after `k: *x`, instead of only the alias. `{*x: 2}` is now a syntax
   error too, since YAML reads the alias name as `x:`.
   ([#1023](https://github.com/owenlamont/ryl/issues/1023))
+- Rules report findings after an alias to an undeclared anchor, later documents
+  included. `--fix` and `ryl format` still leave such a file unchanged.
+  ([#1034](https://github.com/owenlamont/ryl/issues/1034))
 
 ## v0.31.0
 

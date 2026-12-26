@@ -237,6 +237,7 @@ does not load lint schemas.
   sequences and mappings as ordinary collections.
 - Integers in the combined i64/u64 range and finite floats are supported.
 - Aliases expand within the projection budget. Findings blame the alias use site.
+  A document with an alias to an undeclared anchor gets one `cannot validate` finding.
 - Merge keys, including aliased merge keys, expand before validation; explicit keys override inherited keys, and
   earlier mappings in merge sequences win. Malformed merges are refused.
 - Duplicate decoded keys, non-string or complex keys and custom tags produce

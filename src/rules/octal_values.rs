@@ -87,7 +87,7 @@ fn walk(input: Analysis<'_>, cfg: &Config) -> (Vec<Violation>, Vec<Replacement>)
                     continue;
                 };
                 let edit = (readers == Readers::Both)
-                    .then(|| respelling.edit(input.text(), span, &value))
+                    .then(|| respelling.edit(input, span, &value))
                     .flatten();
                 if let Some((_, _, spelling)) = &edit {
                     message.push_str(&respelling.note(&value, spelling));

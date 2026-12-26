@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use ryl_yaml_parser::{
-    ErrorKind, Event, Placement, ScalarStyle, Scanner, Span, StrInput, StructureStyle,
-    Tag, TokenType,
+    Event, Placement, ScalarStyle, Scanner, Span, StrInput, StructureStyle, Tag,
+    TokenType,
 };
 
 use crate::directives::{Directives, PerLineRuleApply, directive_scope, disables_file};
@@ -18,9 +18,7 @@ use crate::rules::support::line_syntax::{
     is_magic_first_line, split_lines_inclusive, split_lines_preserve_endings,
 };
 use crate::rules::support::merge_key::is_merge_directive;
-use crate::text_version::{
-    Analysis, TextVersion, lexical::document_options, parser_past_undeclared_aliases,
-};
+use crate::text_version::{Analysis, TextVersion, lexical::document_options};
 use crate::yaml_dom::core_schema_suffix;
 
 pub(crate) struct Scalar {
@@ -103,14 +101,9 @@ type End = Option<(usize, usize, bool)>;
 
 impl<'a> Layout<'a> {
     pub(crate) fn with_analysis(input: Analysis<'a>) -> Option<Self> {
-        let (undeclared_alias, events) = match &input.parsed().error {
-            None => (false, data_events(input).collect()),
-            Some(error) if matches!(error.kind(), ErrorKind::UnknownAnchor) => {
-                let parser = parser_past_undeclared_aliases(input.text());
-                (true, parser.collect::<Result<_, _>>().ok()?)
-            }
-            Some(_) => return None,
-        };
+        if !input.parsed().valid {
+            return None;
+        }
         let mut layout = Self {
             lines: split_lines_preserve_endings(input.text())
                 .map(|(_, content, ending)| (content, ending))
@@ -118,8 +111,8 @@ impl<'a> Layout<'a> {
             collections: Vec::new(),
             directives: Vec::new(),
             own_line_ytt_directives: Vec::new(),
-            undeclared_alias,
-            events,
+            undeclared_alias: input.parsed().has_undeclared_alias(),
+            events: data_events(input).collect(),
             next: 0,
             dashes: Vec::new().into_iter(),
             question_marks: Marks::default(),

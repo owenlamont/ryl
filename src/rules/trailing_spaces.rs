@@ -45,20 +45,17 @@ pub(crate) fn check_with_analysis(input: Analysis<'_>) -> Vec<Violation> {
     }
     if !violations.is_empty() {
         let mut content = input.content_blank_lines().clone();
-        if let Some(protected) =
-            protected_scalar_lines_with_analysis(input, |style, _span| {
-                matches!(style, ScalarStyle::Literal | ScalarStyle::Folded)
-            })
-        {
-            let headers: HashSet<_> =
-                input.headers().iter().map(|header| header.line).collect();
-            content.extend(protected.into_iter().filter(|line| {
-                input
-                    .get_line(line - 1)
-                    .is_some_and(|text| !text.trim().is_empty())
-                    && !headers.contains(line)
-            }));
-        }
+        let protected = protected_scalar_lines_with_analysis(input, |style, _span| {
+            matches!(style, ScalarStyle::Literal | ScalarStyle::Folded)
+        });
+        let headers: HashSet<_> =
+            input.headers().iter().map(|header| header.line).collect();
+        content.extend(protected.into_iter().flatten().filter(|line| {
+            input
+                .get_line(line - 1)
+                .is_some_and(|text| !text.trim().is_empty())
+                && !headers.contains(line)
+        }));
         violations.retain(|violation| !content.contains(&violation.line));
     }
     violations
