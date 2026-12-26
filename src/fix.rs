@@ -1127,15 +1127,29 @@ pub(crate) fn format_events_match_with_analysis(
     !non_ascii_marker(formatted.text()) && representation_matches(original, formatted)
 }
 
+/// Whether non-ASCII whitespace follows a document marker, which the reference parser's
+/// marker lookahead accepts.
 pub(crate) fn non_ascii_marker(formatted: &str) -> bool {
-    // The reference parser's marker lookahead includes non-ASCII whitespace.
-    crate::rules::support::line_syntax::split_lines_preserve_endings(formatted).any(
-        |(_, line, _)| {
-            let line = line.trim_prefix('\u{feff}');
-            crate::rules::support::line_syntax::starts_with_document_marker(line)
-                && line.as_bytes().get(3).is_some_and(|byte| !byte.is_ascii())
-        },
-    )
+    const BLOCK: usize = 256;
+    let bytes = formatted.as_bytes();
+    let follows_marker = |at: usize| {
+        ["---", "..."]
+            .iter()
+            .find_map(|marker| bytes[..at].strip_suffix(marker.as_bytes()))
+            .map(|before| before.trim_suffix("\u{feff}".as_bytes()))
+            .is_some_and(|before| matches!(before.last(), None | Some(b'\n' | b'\r')))
+            && formatted[at..]
+                .starts_with(|ch: char| ch.is_whitespace() || ch == '\u{feff}')
+    };
+    bytes
+        .chunks(BLOCK)
+        .enumerate()
+        .filter(|(_, block)| !block.is_ascii())
+        .any(|(index, block)| {
+            (index * BLOCK..)
+                .zip(block)
+                .any(|(at, byte)| !byte.is_ascii() && follows_marker(at))
+        })
 }
 
 fn representation_matches(before: Analysis<'_>, after: Analysis<'_>) -> bool {
