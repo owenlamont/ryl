@@ -2,7 +2,6 @@ use std::collections::{HashMap, HashSet};
 
 use crate::config_schema::ExpandTarget;
 use crate::fix::{PassTracking, Passes};
-use crate::rules::quoted_strings::protection::BlockScalars;
 use crate::rules::support::collection_style;
 use crate::rules::support::span_utils::BytePos;
 use crate::rules::{
@@ -452,13 +451,7 @@ fn format_document_refused<'a>(
     let (prepared, kept) =
         prepare_candidate(source.analysis(), passes, tracking, &mut quotes)?;
     let Some(text) = prepared else {
-        remember(
-            tracking,
-            source,
-            passes.indentation,
-            kept,
-            BlockScalars::MayTurnAmbiguous,
-        );
+        remember(tracking, source, passes.indentation, kept, false);
         source.release_tokens();
         source.mark_strict_valid();
         return Ok((
@@ -471,7 +464,8 @@ fn format_document_refused<'a>(
     if crate::fix::non_ascii_marker(&text) {
         return Err(Fallback::Verification);
     }
-    let block_scalars = quoted_strings::protection::block_scalars(source.analysis());
+    let unambiguous =
+        !quoted_strings::protection::may_turn_ambiguous(source.analysis());
     source.release_layout();
     let mut output = TextVersion::new(text);
     stats::count(stats::Counter::Emit);
@@ -485,7 +479,7 @@ fn format_document_refused<'a>(
             .then_some((output, false))
             .ok_or(Fallback::DryEdits);
     }
-    remember(tracking, &output, passes.indentation, kept, block_scalars);
+    remember(tracking, &output, passes.indentation, kept, unambiguous);
     output.release_tokens();
     *source = TextVersion::new(String::new());
     Ok((output, true))
@@ -596,7 +590,7 @@ fn remember(
     text: &TextVersion<'_>,
     target: Option<indentation::Config>,
     (kept_dash_lines, refused, inconsistent, settled, quotes_refused): Kept,
-    block_scalars: BlockScalars,
+    unambiguous: bool,
 ) {
     if let (Some(slot), Some(target)) = (tracking.reindented.as_deref_mut(), target) {
         *slot = Some(crate::fix::ReindentEvidence::new(
@@ -605,7 +599,7 @@ fn remember(
             refused,
             kept_dash_lines,
             Some(inconsistent),
-            (block_scalars, settled),
+            (unambiguous, settled),
         ));
         slot.as_mut()
             .expect("evidence was just stored")

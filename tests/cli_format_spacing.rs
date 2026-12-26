@@ -141,18 +141,88 @@ fn a_tab_in_a_document_nothing_moves_in_is_not_refused() {
 }
 
 #[test]
-fn a_preview_reports_a_tab_before_a_block_scalar_that_opens_blank() {
-    for tail in ["", "\n  x\n"] {
+fn a_preview_does_not_refuse_a_tab_that_a_write_replaces() {
+    for scalar in ["|\n", "|\n\n  x\n", "x\nb: |+\n  y\n\n"] {
+        let input = format!("a:\n -\t{scalar}");
+        let (code, stderr, after) = run_on(&input, &["format", "--no-cache"]);
+        assert_eq!(code, 0, "{stderr}");
+        assert!(after.starts_with("a:\n  - "), "{after}");
         for mode in ["--check", "--diff"] {
-            let (_, stderr, _) = run_on(
-                &format!("a:\n -\t|\n{tail}"),
-                &["format", "--no-cache", mode],
-            );
+            let (code, stderr, _) = run_on(&input, &["format", "--no-cache", mode]);
+            assert_eq!(code, 1, "{mode}: {stderr}");
+            assert!(!stderr.contains(TAB), "{mode}: {stderr}");
+        }
+    }
+}
+
+#[test]
+fn a_preview_places_a_refusal_on_the_line_its_input_holds() {
+    let refused = "b: |\n  \tx\n# ryl format-ignore\nc:\n z\n";
+    for (changed, written, previewed) in [
+        ("a: 'x\n  y'\n", "3:3", "4:3"),
+        ("a: 'x\n  y'\n\n\n\n\n", "5:3", "8:3"),
+    ] {
+        let input = format!("{changed}{refused}");
+        for (mode, position) in [(None, written), (Some("--check"), previewed)] {
+            let args: Vec<_> =
+                ["format", "--no-cache"].into_iter().chain(mode).collect();
+            let (_, stderr, _) = run_on(&input, &args);
+            let notice = stderr.lines().find(|line| line.contains(TAB));
             assert!(
-                stderr.contains("2:3") && stderr.contains(TAB),
-                "{mode} {tail:?}: {stderr}"
+                notice.is_some_and(|line| line.contains(position)),
+                "{mode:?} {position}: {stderr}"
             );
         }
+    }
+}
+
+#[test]
+fn a_preview_places_a_refusal_past_what_a_write_removes_or_moves() {
+    let own_line = "[format]\ndash-on-own-line = true\nindent-sequences = false\n";
+    let expanded = "line-length = 1\n[format]\ndocument-start = 'add'\n\
+                    document-end = 'add'\nmapping-style = 'block'\n";
+    for (config, input, position, message) in [
+        ("[format]\n", "a:\n    -\t\n      \tx\n", "3:7", TAB),
+        (
+            "[format]\n",
+            "|\n\t\n    \n\t\n---\na:\n  b:\n     c: 1\n",
+            "2:1",
+            TAB,
+        ),
+        ("[format]\n", "|\nx\n\t", "3:1", TAB),
+        ("[format]\n", "-\r  \tx\r", "2:3", TAB),
+        (
+            "[format]\ndash-on-own-line = true\ndocument-start = 'remove'\n",
+            "---\n- k: v  # c\n",
+            "2:1",
+            "a comment follows the `-`",
+        ),
+        (
+            "[format]\ndash-on-own-line = true\ndocument-start = 'add'\n",
+            "- '-a': v  # c\n",
+            "1:1",
+            "a comment follows the `-`",
+        ),
+        (
+            expanded,
+            "f: {a: 1, b: 2}\n---\nb: |\n  \tx\na:\n -\tx\n",
+            "4:3",
+            TAB,
+        ),
+        (
+            own_line,
+            "k:\n  - z: 1 # t\n",
+            "2:3",
+            "a comment follows the `-`",
+        ),
+    ] {
+        let args = ["format", "--check", "--no-cache", "-d", config];
+        let (_, stderr, _) = run_on(input, &args);
+        let notice = stderr.lines().find(|line| line.contains(message));
+        assert!(
+            notice.is_some_and(|line| line.contains(position)),
+            "{input:?}: {stderr}"
+        );
     }
 }
 

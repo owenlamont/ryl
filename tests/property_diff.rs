@@ -277,6 +277,109 @@ proptest! {
     }
 }
 
+fn arb_refusal_prone_document() -> impl Strategy<Value = String> {
+    let part = prop::sample::select(vec![
+        "k:   1\n",
+        "k: 1\n\n\n\n",
+        "q: 'x\n  y'\n",
+        "f: [1,\n  2]\n",
+        "f: {a: 1,  b: [x,y]}\n",
+        "a:\n -\tx\n",
+        "a:\n    -\tx\n",
+        "b: |\n  \tx\n",
+        "b: |+\n  y\n\n",
+        "b: |\n\n  y\n",
+        "l:\n-   # c\n  k: 1\n",
+        "l:\n -  k: 1\n    m: 2\n",
+        "- '-a': 1  # c\n",
+        "|\nx\n\t\n",
+        "# ryl format-ignore\n",
+        "---\n",
+    ]);
+    (prop::collection::vec(part, 1..6), any::<bool>()).prop_map(|(parts, ended)| {
+        let text = parts.concat();
+        text[..text.len() - usize::from(!ended)].to_owned()
+    })
+}
+
+/// Fences of each document in turn, the first repeated last, the second one's first line
+/// dedented where `ragged`.
+fn fenced(documents: &[String; 2], ragged: bool) -> String {
+    let fence = |document: &String, ragged: bool| {
+        let body = document.replace('\n', "\n ");
+        let lead = if ragged { "" } else { " " };
+        format!(
+            " ~~~yaml\n{lead}{}\n ~~~\n\n",
+            body.trim_end_matches(' ').trim_end()
+        )
+    };
+    let [first, second] = documents;
+    [
+        fence(first, false),
+        fence(second, ragged),
+        fence(first, false),
+    ]
+    .concat()
+}
+
+/// A format preview names what the write names, each tab at a tab of the input.
+fn assert_format_notices(
+    input: &str,
+    cfg: &YamlLintConfig,
+    kind: SourceKind,
+) -> Result<(), TestCaseError> {
+    let (path, base) = (synthetic_path(), synthetic_base_dir());
+    let (_, written) =
+        ryl::fix::rewrite_str(input, cfg, path, base, kind, Rewrite::Format);
+    let outcome = diff_outcome(input, cfg, path, base, kind, Rewrite::Format);
+    let previewed: Vec<_> = outcome
+        .problems
+        .iter()
+        .chain(&outcome.skipped)
+        .filter(|problem| problem.rule != Some("unformatted"))
+        .collect();
+    let named = |problem: &ryl::LintProblem| (problem.rule, problem.message.clone());
+    let mut expected: Vec<_> = written.iter().map(named).collect();
+    let mut actual: Vec<_> = previewed.iter().map(|problem| named(problem)).collect();
+    expected.sort();
+    actual.sort();
+    prop_assert_eq!(actual, expected, "{:?}", input);
+    for problem in previewed {
+        let line = input.split('\n').nth(problem.line - 1);
+        prop_assert!(line.is_some(), "{:?}: {:?}", problem, input);
+        if problem.message.ends_with("a tab indents this line") {
+            let found = line.and_then(|line| line.chars().nth(problem.column - 1));
+            prop_assert_eq!(found, Some('\t'), "{:?}: {:?}", problem, input);
+        }
+        if problem.message.ends_with("a comment follows the `-`") {
+            let entry = line.and_then(|line| line.get(problem.column - 1..));
+            let entry = entry.is_some_and(|entry| entry.starts_with("- "));
+            prop_assert!(entry, "{:?}: {:?}", problem, input);
+        }
+    }
+    Ok(())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        failure_persistence: crate::property::failure_persistence!("property_diff"),
+        ..ProptestConfig::default()
+    })]
+
+    #[test]
+    fn a_format_preview_reports_what_the_write_reports(
+        first in arb_refusal_prone_document(),
+        second in arb_refusal_prone_document(),
+        ragged in any::<bool>(),
+        config in crate::property::settings::arb_format_config(),
+    ) {
+        let cfg = YamlLintConfig::from_toml_str(&config).unwrap();
+        assert_format_notices(&first, &cfg, SourceKind::Yaml)?;
+        let host = fenced(&[first, second], ragged);
+        assert_format_notices(&host, &cfg, SourceKind::Markdown)?;
+    }
+}
+
 #[test]
 fn known_dirty_yaml_diff_round_trips() {
     // commas (space before `,`) and trailing-spaces both fire, so the "diff present"

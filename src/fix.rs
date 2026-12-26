@@ -12,13 +12,12 @@ use crate::cli_support::LintFile;
 use crate::config::{SourceKind, YamlLintConfig};
 use crate::decoder;
 use crate::directives::{Directives, PerLineRuleApply};
-use crate::format::FormatCache;
+use crate::format::{FormatCache, positions};
 use crate::lint::{self, LintProblem};
 use crate::markdown_embed::{
     EmbeddedRegion, MarkdownSources, RegionKind, extract_regions,
     markdown_region_problems,
 };
-use crate::rules::quoted_strings::protection::BlockScalars;
 use crate::rules::support::collection_style;
 use crate::rules::support::line_syntax::{buffer_newline, first_line_break};
 use crate::rules::support::span_utils::{BytePos, marker_byte_offset};
@@ -335,12 +334,12 @@ fn rewrite_checked(
             let mut cache = FormatCache::default();
             let place = (path, base_dir);
             rewrite.apply(content, cfg, place, &[], &mut cache, &mut events);
-            let fixed = rewritten(content, &cache, &events);
-            let changed = fixed != content;
             let mut skipped = events.output.as_ref().map_or_else(
-                || unfixed_notices(fixed, cfg, path, base_dir, rewrite, &cache),
+                || cache.unfixed(content),
                 |output| unfixed_with_analysis(output.analysis(), cfg, path, base_dir),
             );
+            let fixed = rewritten(content, &cache, &events);
+            let changed = fixed != content;
             if let Some(problem) = rewrite_parse_notice(&events, changed) {
                 if !changed {
                     skipped.clear();
@@ -895,21 +894,23 @@ fn diff_and_skips(
             let mut cache = FormatCache::default();
             let place = (path, base_dir);
             rewrite.apply(content, cfg, place, &[], &mut cache, &mut events);
+            let mut skipped = events.output.as_ref().map_or_else(
+                || cache.unfixed(content),
+                |output| unfixed_with_analysis(output.analysis(), cfg, path, base_dir),
+            );
             let fixed = rewritten(content, &cache, &events);
             let changed = fixed != content;
+            if rewrite == Rewrite::Format {
+                positions::in_input(content, fixed, &mut skipped);
+            }
             if changed && ends_in_bare_cr(content, fixed) {
+                skipped.push(bare_cr_diff_skip(rewrite));
                 return DiffOutcome {
                     changed: rewrite == Rewrite::Format,
-                    diff: None,
-                    skipped: vec![bare_cr_diff_skip(rewrite)],
+                    skipped,
                     ..DiffOutcome::default()
                 };
             }
-            let mut skipped = if let Some(output) = &events.output {
-                unfixed_with_analysis(output.analysis(), cfg, path, base_dir)
-            } else {
-                unfixed_notices(content, cfg, path, base_dir, rewrite, &cache)
-            };
             if let Some(problem) = rewrite_parse_notice(&events, changed) {
                 if !changed {
                     skipped.clear();
@@ -942,14 +943,7 @@ fn markdown_diff(
     let skips = |markdown| {
         markdown_region_problems(markdown, cfg, |region| {
             let strict = lint::strict_parse_error(&region.content);
-            region_skips(
-                &region.content,
-                strict,
-                (cfg, path, base_dir),
-                rewrite,
-                &FormatCache::default(),
-                None,
-            )
+            region_skips(&region.content, strict, (cfg, path, base_dir), None)
         })
     };
     // A format preview gets its region notices from `fix_markdown_cached`.
@@ -993,22 +987,7 @@ fn markdown_diff(
     }
 }
 
-/// Each refusal or unfixed key-ordering finding left in fixed `content`.
-fn unfixed_notices(
-    content: &str,
-    cfg: &YamlLintConfig,
-    path: &Path,
-    base_dir: &Path,
-    rewrite: Rewrite,
-    cache: &FormatCache<'_>,
-) -> Vec<LintProblem> {
-    if rewrite == Rewrite::Format {
-        return crate::format::unfixed(content, cfg, cache);
-    }
-    let source = TextVersion::new(content);
-    unfixed_with_analysis(source.analysis(), cfg, path, base_dir)
-}
-
+/// Each ambiguous scalar or unsorted mapping `--fix` leaves in `input`.
 fn unfixed_with_analysis(
     input: Analysis<'_>,
     cfg: &YamlLintConfig,
@@ -1056,25 +1035,25 @@ fn unfixed_with_analysis(
     notices
 }
 
-/// A Markdown region's skips: its `strict` parse error, else unsafe scalar or unsorted
-/// mappings.
+/// What `--fix` leaves in a Markdown region: its `strict` parse error, else its
+/// [`unfixed_with_analysis`] notices.
 fn region_skips(
     region: &str,
     strict: Option<LintProblem>,
     (cfg, path, base_dir): (&YamlLintConfig, &Path, &Path),
-    rewrite: Rewrite,
-    cache: &FormatCache<'_>,
     output: Option<&TextVersion<'_>>,
 ) -> Vec<LintProblem> {
-    strict.map_or_else(
-        || {
-            output.filter(|output| &***output == region).map_or_else(
-                || unfixed_notices(region, cfg, path, base_dir, rewrite, cache),
-                |output| unfixed_with_analysis(output.analysis(), cfg, path, base_dir),
-            )
-        },
-        |problem| vec![problem],
-    )
+    if let Some(problem) = strict {
+        return vec![problem];
+    }
+    let local;
+    let version = if let Some(output) = output.filter(|output| &***output == region) {
+        output
+    } else {
+        local = TextVersion::new(region);
+        &local
+    };
+    unfixed_with_analysis(version.analysis(), cfg, path, base_dir)
 }
 
 fn rewrite_parse_notice(
@@ -1546,24 +1525,16 @@ fn rewrite_regions<'a>(
                 shift_notices(&mut notices, &mut refusals, *line_delta);
             }
             let mode = (rewrite, refusal_lines_in_output);
-            if let Some((host, shown, strict)) =
-                notice_source(markdown, region, &parsed, written.as_ref(), mode)
-            {
-                let output = parsed
-                    .as_ref()
-                    .ok()
-                    .and_then(|parsed| parsed.output.as_ref());
-                let skips = region_skips(
-                    &shown.content,
-                    strict,
-                    (cfg, path, base_dir),
-                    rewrite,
-                    cache,
-                    output,
-                );
-                notices
-                    .splice(0..0, crate::markdown_embed::in_host(host, shown, skips));
-            }
+            let place = (cfg, path, base_dir);
+            let found = region_notices(
+                (markdown, region),
+                &parsed,
+                written.as_ref(),
+                place,
+                mode,
+                cache,
+            );
+            notices.splice(0..0, found);
         }
         let (Some((replacement, updated, line_delta)), Ok(parsed)) = (written, &parsed)
         else {
@@ -1620,34 +1591,45 @@ fn shift_notices(
     }
 }
 
-/// The host and region `region`'s notices are read from, with the strict parse error that
-/// replaces them; `None` where a preview reports a repaired region through its repair
-/// notice alone.
-fn notice_source<'a>(
-    markdown: &'a str,
-    region: &'a EmbeddedRegion,
+/// What rewriting `region` left, positioned in the document it leaves where `in_output`, else
+/// in `markdown`.
+fn region_notices(
+    (markdown, region): (&str, &EmbeddedRegion),
     parsed: &Result<ParsedInput<'_>, LintProblem>,
-    written: Option<&'a (String, EmbeddedRegion, isize)>,
+    written: Option<&(String, EmbeddedRegion, isize)>,
+    place: (&YamlLintConfig, &Path, &Path),
     (rewrite, in_output): (Rewrite, bool),
-) -> Option<(&'a str, &'a EmbeddedRegion, Option<LintProblem>)> {
-    let input_strict = || {
-        parsed.as_ref().map_or_else(
-            |_| lint::strict_parse_error(&region.content),
-            |parsed| parsed.strict_error.clone(),
-        )
+    cache: &FormatCache<'_>,
+) -> Vec<LintProblem> {
+    let (host, shown) = written
+        .filter(|_| in_output)
+        .map_or((markdown, region), |(candidate, updated, _)| {
+            (candidate, updated)
+        });
+    // Rewritten YAML parses strictly by construction, so only `--fix` re-checks it.
+    let strict = match (written, parsed) {
+        (None, Ok(parsed)) => parsed.strict_error.clone(),
+        (Some(_), _) if rewrite == Rewrite::Format => None,
+        _ => lint::strict_parse_error(&shown.content),
     };
-    match written {
-        // Rewritten YAML parses strictly by construction, so only `--fix` re-checks it.
-        Some((candidate, updated, _)) if in_output => Some((
-            candidate.as_str(),
-            updated,
-            (rewrite == Rewrite::Fix)
-                .then(|| lint::strict_parse_error(&updated.content))
-                .flatten(),
-        )),
-        Some(_) => input_strict().is_none().then_some((markdown, region, None)),
-        None => Some((markdown, region, input_strict())),
-    }
+    let output = parsed.as_ref().ok().map(|parsed| {
+        let fixed = rewritten(&region.content, cache, parsed);
+        (fixed, parsed.output.as_ref())
+    });
+    let notices = match (strict, output) {
+        (None, Some((fixed, None))) => {
+            let mut notices = cache.unfixed(&region.content);
+            if shown == region {
+                positions::in_input(&region.content, fixed, &mut notices);
+            }
+            notices
+        }
+        (strict, output) => {
+            let output = output.and_then(|(_, output)| output);
+            region_skips(&shown.content, strict, place, output)
+        }
+    };
+    crate::markdown_embed::in_host(host, shown, notices)
 }
 
 /// `out` with `region` rewritten to `fixed`, the rewritten region, and the lines it adds;
@@ -1668,6 +1650,12 @@ fn write_region(
                 region,
                 "mixes CRLF and LF line endings; cannot write it back safely",
                 rewrite == Rewrite::Format,
+            ));
+        } else if rewrite == Rewrite::Format {
+            refusals.push(markdown_refusal(
+                region,
+                "has unevenly indented lines; cannot write it back safely",
+                true,
             ));
         }
         return None;
@@ -2152,7 +2140,8 @@ pub(crate) struct ReindentEvidence {
     pub(crate) kept_dash_lines: Vec<(usize, usize)>,
     /// The 1-based line and column of each consistent-width violation, when known.
     pub(crate) inconsistent: Option<Vec<(usize, usize)>>,
-    pub(crate) block_scalars: BlockScalars,
+    /// Whether the plan showed the text holds no ambiguous block scalar.
+    pub(crate) unambiguous: bool,
     /// Whether the plan left every collection in its configured style.
     pub(crate) settled: bool,
     pub(crate) quotes_refused: bool,
@@ -2165,7 +2154,7 @@ impl ReindentEvidence {
         refused: Vec<indentation::Refusal>,
         kept_dash_lines: Vec<(usize, usize)>,
         inconsistent: Option<Vec<(usize, usize)>>,
-        (block_scalars, settled): (BlockScalars, bool),
+        (unambiguous, settled): (bool, bool),
     ) -> Self {
         Self {
             epoch: input.epoch(),
@@ -2173,7 +2162,7 @@ impl ReindentEvidence {
             refused,
             kept_dash_lines,
             inconsistent,
-            block_scalars,
+            unambiguous,
             settled,
             quotes_refused: false,
         }
@@ -2194,7 +2183,7 @@ impl ReindentEvidence {
     /// Whether the plan refused nothing, kept no dash, and left no ambiguous scalar or
     /// unconverted collection.
     pub(crate) fn is_quiet(&self) -> bool {
-        self.block_scalars == BlockScalars::Settled
+        self.unambiguous
             && self.settled
             && !self.quotes_refused
             && self.kept_dash_lines.is_empty()
