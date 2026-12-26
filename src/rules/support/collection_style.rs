@@ -579,15 +579,21 @@ fn select(
     if !cfg.restyles() {
         return Plan::default();
     }
-    if !input.event_iter().any(|(event, _)| match event {
-        Event::SequenceStart(style, ..) => {
-            changes_style(cfg.sequences, cfg.shape.sequences, style)
-        }
-        Event::MappingStart(style, ..) => {
-            changes_style(cfg.mappings, cfg.shape.mappings, style)
-        }
-        _ => false,
-    }) {
+    let mut events = input.event_values().peekable();
+    let mut restyles = false;
+    while !restyles && let Some(event) = events.next() {
+        let (target, expand, style) = match event {
+            Event::SequenceStart(style, ..) => {
+                (cfg.sequences, cfg.shape.sequences, style)
+            }
+            Event::MappingStart(style, ..) => (cfg.mappings, cfg.shape.mappings, style),
+            _ => continue,
+        };
+        let empty =
+            matches!(events.peek(), Some(Event::SequenceEnd | Event::MappingEnd));
+        restyles = changes_style(target, expand, style, empty);
+    }
+    if !restyles {
         return Plan::default();
     }
     if crate::fix::non_ascii_marker(buffer) {
@@ -735,11 +741,14 @@ fn changes_style(
     target: CollectionStyleTarget,
     expand: ExpandTarget,
     style: StructureStyle,
+    empty: bool,
 ) -> bool {
     match (target, style) {
         (CollectionStyleTarget::Block, StructureStyle::Flow)
         | (CollectionStyleTarget::Flow, _) => true,
-        _ => expand != ExpandTarget::Preserve && style == StructureStyle::Flow,
+        _ => {
+            expand != ExpandTarget::Preserve && style == StructureStyle::Flow && !empty
+        }
     }
 }
 
