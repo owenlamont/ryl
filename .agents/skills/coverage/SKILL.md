@@ -2,7 +2,8 @@
 name: coverage
 description: >-
   Use when chasing missed lines/regions to satisfy CI's zero-missed-coverage
-  gate, or writing tests to close uncovered ranges. Covers the
+  gate, writing tests to close uncovered ranges, or before calling a PR ready
+  when it adds branches or deletes tests. Covers the
   coverage-missing.py workflow, coverage-friendly Rust idioms, and the common
   uncovered hotspots.
 ---
@@ -23,7 +24,8 @@ replay; add named example tests for uncovered regions instead of relying on prop
 
 1. First run `prek run --all-files` and rerun it until all automatic fixes have
    stabilised and a full pass succeeds without modifying files.
-2. When CI reports missed coverage, or a change adds branches: run
+2. When CI reports missed coverage, or before calling a PR ready when it adds branches or
+   deletes tests (a deleted test can be the only one reaching a branch): run
    `uv run .agents/skills/coverage/coverage-missing.py` (cross-platform; needs `uv`
    and a Rust toolchain with `cargo-llvm-cov`). It reruns the coverage suite and prints
    any uncovered ranges, or explicitly confirms when coverage is complete.
