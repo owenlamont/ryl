@@ -61,7 +61,6 @@ struct DocumentPlan<'a> {
     boundaries: Vec<Edit>,
     styles: quoted_strings::Styles,
     magic: comments::Magic,
-    rules: Vec<&'static str>,
     endings: line_endings::Target,
     dirty: bool,
     removed: Vec<std::ops::Range<usize>>,
@@ -612,7 +611,7 @@ struct Presentation {
     edits: Vec<PlanEdit>,
     styles: quoted_strings::Styles,
     magic: comments::Magic,
-    rules: Vec<&'static str>,
+    dirty: bool,
     guard: Option<Box<Guard>>,
     retained: Option<frame::RetainedRanges>,
     quotes_refused: bool,
@@ -628,9 +627,7 @@ impl Presentation {
             passes.comments.as_ref(),
             Guard::permission(self.guard.as_deref(), comments::ID),
         );
-        if comments_changed {
-            self.rules.push(comments::ID);
-        }
+        self.dirty |= comments_changed;
         let flow_changed = collections.flow_spacing(
             &braces::closing_policy(
                 passes.braces.as_ref(),
@@ -837,9 +834,7 @@ impl Presentation {
         if let Some(retained) = &self.retained {
             edits.retain(|(start, end, _)| retained.keeps(*start, *end));
         }
-        if !edits.is_empty() {
-            self.rules.push(rule);
-        }
+        self.dirty |= !edits.is_empty();
     }
 
     fn extend(&mut self, rule: &'static str, mut edits: Vec<Edit>) {
@@ -893,9 +888,7 @@ impl Presentation {
                     guard.allows(comments_indentation::ID, *start, *end)
                 });
             }
-            if !prefixes.is_empty() {
-                self.rules.push(comments_indentation::ID);
-            }
+            self.dirty |= !prefixes.is_empty();
             for (start, end, text) in prefixes {
                 let original = input
                     .byte_line_starts()
@@ -968,7 +961,7 @@ impl Presentation {
                     .as_ref()
                     .is_none_or(|guard| guard.allows(hyphens::ID, from, to))
                 {
-                    self.rules.push(hyphens::ID);
+                    self.dirty = true;
                     self.edits
                         .push((from, to, pieces::Replacement::Spaces(spaces)));
                 }
@@ -1017,13 +1010,6 @@ impl Presentation {
                         || (pair[0].0 == pair[1].0 && pair[1].0 == pair[1].1)
                 })
             };
-
-        self.rules.sort_by_key(|rule| {
-            super::FORMAT_RULE_IDS
-                .iter()
-                .position(|candidate| candidate == rule)
-        });
-        self.rules.dedup();
         disjoint.then_some(()).ok_or(Fallback::Overlap)
     }
 
@@ -1099,9 +1085,7 @@ impl Presentation {
                     {
                         continue;
                     }
-                    if !join {
-                        presentation.rules.push(rule);
-                    }
+                    presentation.dirty |= !join;
                     presentation.edits.push((
                         from,
                         to,
@@ -1201,21 +1185,14 @@ impl Presentation {
                 }
             })
         });
-        result.map(|()| {
-            let rules = if edits.is_empty() {
-                Vec::new()
-            } else {
-                vec![quoted_strings::ID]
-            };
-            Self {
-                edits: edits.into_iter().map(plan_edit).collect(),
-                styles,
-                magic: comments::Magic::default(),
-                rules,
-                guard,
-                retained: projected.map(frame::View::retained_ranges),
-                quotes_refused,
-            }
+        result.map(|()| Self {
+            dirty: !edits.is_empty(),
+            edits: edits.into_iter().map(plan_edit).collect(),
+            styles,
+            magic: comments::Magic::default(),
+            guard,
+            retained: projected.map(frame::View::retained_ranges),
+            quotes_refused,
         })
     }
 }
@@ -1304,17 +1281,14 @@ impl<'a> DocumentPlan<'a> {
             edits,
             styles,
             magic,
-            mut rules,
+            mut dirty,
             guard,
             quotes_refused,
             ..
         } = presentation;
-        if targets.deltas().iter().any(|&delta| delta != 0)
+        dirty |= targets.deltas().iter().any(|&delta| delta != 0)
             || !targets.gaps().is_empty()
-            || layout.shaped
-        {
-            rules.push(indentation::ID);
-        }
+            || layout.shaped;
         let endings = match passes.new_lines {
             Some(cfg) => line_endings::Candidate::Configured(cfg),
             None => line_endings::Candidate::Retained(
@@ -1323,7 +1297,6 @@ impl<'a> DocumentPlan<'a> {
         }
         .resolve();
         if endings.normalizes() {
-            let mut changed = false;
             for line in &mut layout.lines {
                 let allowed = guard.as_ref().is_none_or(|guard| {
                     guard.allows_line(new_lines::ID, line.source_anchor(input.text()))
@@ -1331,11 +1304,8 @@ impl<'a> DocumentPlan<'a> {
                 let target = endings.line(line.ending, allowed);
                 if target != line.ending {
                     line.ending = target;
-                    changed = true;
+                    dirty = true;
                 }
-            }
-            if changed {
-                rules.push(new_lines::ID);
             }
         }
         let plan = Self {
@@ -1346,9 +1316,8 @@ impl<'a> DocumentPlan<'a> {
             boundaries: Vec::new(),
             styles,
             magic,
-            rules,
             endings,
-            dirty: false,
+            dirty,
             removed: Vec::new(),
             folds: Vec::new(),
             refused,
@@ -1394,7 +1363,6 @@ impl<'a> DocumentPlan<'a> {
         let layout = &mut self.layout;
         let edits = &mut self.edits;
         let boundaries = &mut self.boundaries;
-        let rules = &mut self.rules;
         let scalar_owners: Vec<_> = layout
             .lines
             .iter()
@@ -1412,9 +1380,7 @@ impl<'a> DocumentPlan<'a> {
                     guard.allows(trailing_spaces::ID, *start, *end)
                 });
             }
-            if !next.is_empty() {
-                rules.push(trailing_spaces::ID);
-            }
+            self.dirty |= !next.is_empty();
             for edit in next {
                 let owner = scalar_owners
                     .get(scalar_owners.partition_point(|(_, end)| *end < edit.0.get()));
@@ -1469,9 +1435,7 @@ impl<'a> DocumentPlan<'a> {
             if let Some(guard) = &self.guard {
                 next.retain(|(start, end, _)| guard.allows(rule, *start, *end));
             }
-            if !next.is_empty() {
-                self.rules.push(rule);
-            }
+            self.dirty |= !next.is_empty();
             for mut edit in next {
                 match (edit.0 != edit.1, rule) {
                     (true, document_start::ID) => {
@@ -1590,9 +1554,7 @@ impl<'a> DocumentPlan<'a> {
             runs.finish(boundary < self.boundaries.len()),
             self.guard.as_deref(),
         );
-        if !self.removed.is_empty() {
-            self.rules.push(empty_lines::ID);
-        }
+        self.dirty |= !self.removed.is_empty();
         self.removed.extend(removed);
     }
 }
@@ -2614,7 +2576,7 @@ impl<'a> LayoutTargets<'a> {
                     .allows_line(new_lines::ID, last.source_anchor(self.0.input.text()))
             });
             last.ending = self.0.endings.line(last.ending, allowed);
-            self.0.rules.push(crate::rules::new_line_at_end_of_file::ID);
+            self.0.dirty = true;
         }
         self.0.trim(passes);
         self.0.markers(passes);
@@ -2625,14 +2587,12 @@ impl<'a> LayoutTargets<'a> {
         self.0.removed.sort_by_key(|range| range.start);
         let edits = &mut self.0.edits;
         let boundaries = &mut self.0.boundaries;
-        let rules = &mut self.0.rules;
         edits.sort_by_key(|(start, end, _)| (start.get(), end.get()));
         edits.dedup();
         let disjoint = !edits.windows(2).any(|pair| {
             pair[0].1 > pair[1].0 || (pair[0].0 == pair[1].0 && pair[1].0 == pair[1].1)
         });
         boundaries.sort_by_key(|(start, _, _)| start.get());
-        self.0.dirty = !rules.is_empty();
         self.0.finish_endings();
         disjoint
             .then_some(LineTargets(self.0))
@@ -2649,10 +2609,7 @@ impl<'a> LineTargets<'a> {
                     .plan_folds(cfg, passes.indentation.is_some(), &passes.prose)
             })
             .map(|()| {
-                if !self.0.folds.is_empty() {
-                    self.0.rules.push(crate::rules::line_length::ID);
-                    self.0.dirty = true;
-                }
+                self.0.dirty |= !self.0.folds.is_empty();
                 EmitPlan(self.0)
             })
     }
