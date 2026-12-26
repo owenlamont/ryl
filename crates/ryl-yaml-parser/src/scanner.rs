@@ -477,7 +477,7 @@ pub enum TokenType<'input> {
 
 /// A scanner token.
 #[derive(Clone, PartialEq, Debug, Eq)]
-pub struct Token<'input>(Span, TokenType<'input>);
+pub struct Token<'input>(pub(crate) Span, pub(crate) TokenType<'input>);
 
 impl<'input> Token<'input> {
     /// Create a scanner token from its source span and payload.
@@ -502,162 +502,6 @@ impl<'input> Token<'input> {
     #[must_use]
     pub fn into_parts(self) -> (Span, TokenType<'input>) {
         (self.0, self.1)
-    }
-}
-
-/// Token payload used in the scanner's internal queue.
-///
-/// Public [`Token`] values are reconstructed when the scanner emits them.
-#[derive(Clone, PartialEq, Debug, Eq)]
-pub(crate) enum QueuedTokenType<'input> {
-    StreamStart,
-    StreamEnd,
-    VersionDirective(u32, u32),
-    TagDirective(Cow<'input, str>, Cow<'input, str>),
-    DocumentStart,
-    DocumentEnd,
-    BlockSequenceStart,
-    BlockMappingStart,
-    BlockEnd,
-    FlowSequenceStart,
-    FlowSequenceEnd,
-    FlowMappingStart,
-    FlowMappingEnd,
-    BlockEntry,
-    FlowEntry,
-    Key,
-    Value,
-    Alias(Cow<'input, str>),
-    Anchor(Cow<'input, str>),
-    Tag(Cow<'input, str>, Cow<'input, str>),
-    Scalar(ScalarStyle, Cow<'input, str>),
-    Comment(Comment<'input>),
-    ReservedDirective(String, Vec<String>),
-}
-
-impl<'input> QueuedTokenType<'input> {
-    #[inline]
-    pub(crate) fn kind(&self) -> crate::TokenKind<'_> {
-        match self {
-            Self::StreamStart => crate::TokenKind::StreamStart,
-            Self::StreamEnd => crate::TokenKind::StreamEnd,
-            Self::VersionDirective(..) => crate::TokenKind::VersionDirective,
-            Self::TagDirective(..) => crate::TokenKind::TagDirective,
-            Self::DocumentStart => crate::TokenKind::DocumentStart,
-            Self::DocumentEnd => crate::TokenKind::DocumentEnd,
-            Self::BlockSequenceStart => crate::TokenKind::BlockSequenceStart,
-            Self::BlockMappingStart => crate::TokenKind::BlockMappingStart,
-            Self::BlockEnd => crate::TokenKind::BlockEnd,
-            Self::FlowSequenceStart => crate::TokenKind::FlowSequenceStart,
-            Self::FlowSequenceEnd => crate::TokenKind::FlowSequenceEnd,
-            Self::FlowMappingStart => crate::TokenKind::FlowMappingStart,
-            Self::FlowMappingEnd => crate::TokenKind::FlowMappingEnd,
-            Self::BlockEntry => crate::TokenKind::BlockEntry,
-            Self::FlowEntry => crate::TokenKind::FlowEntry,
-            Self::Key => crate::TokenKind::Key,
-            Self::Value => crate::TokenKind::Value,
-            Self::Alias(..) => crate::TokenKind::Alias,
-            Self::Anchor(..) => crate::TokenKind::Anchor,
-            Self::Tag(..) => crate::TokenKind::Tag,
-            Self::ReservedDirective(..) => crate::TokenKind::ReservedDirective,
-            Self::Scalar(style, value) => crate::TokenKind::Scalar {
-                style: *style,
-                value: value.as_ref(),
-            },
-            Self::Comment(comment) => crate::TokenKind::Comment {
-                text: comment.text(),
-                placement: comment.placement(),
-            },
-        }
-    }
-
-    fn into_public(self) -> TokenType<'input> {
-        match self {
-            Self::StreamStart => TokenType::StreamStart,
-            Self::StreamEnd => TokenType::StreamEnd,
-            Self::VersionDirective(major, minor) => {
-                TokenType::VersionDirective(major, minor)
-            }
-            Self::TagDirective(handle, prefix) => {
-                TokenType::TagDirective(handle, prefix)
-            }
-            Self::DocumentStart => TokenType::DocumentStart,
-            Self::DocumentEnd => TokenType::DocumentEnd,
-            Self::BlockSequenceStart => TokenType::BlockSequenceStart,
-            Self::BlockMappingStart => TokenType::BlockMappingStart,
-            Self::BlockEnd => TokenType::BlockEnd,
-            Self::FlowSequenceStart => TokenType::FlowSequenceStart,
-            Self::FlowSequenceEnd => TokenType::FlowSequenceEnd,
-            Self::FlowMappingStart => TokenType::FlowMappingStart,
-            Self::FlowMappingEnd => TokenType::FlowMappingEnd,
-            Self::BlockEntry => TokenType::BlockEntry,
-            Self::FlowEntry => TokenType::FlowEntry,
-            Self::Key => TokenType::Key,
-            Self::Value => TokenType::Value,
-            Self::Alias(name) => TokenType::Alias(name),
-            Self::Anchor(name) => TokenType::Anchor(name),
-            Self::Tag(handle, suffix) => TokenType::Tag(handle, suffix),
-            Self::Scalar(style, value) => TokenType::Scalar(style, value),
-            Self::Comment(comment) => TokenType::Comment(comment),
-            Self::ReservedDirective(name, params) => {
-                TokenType::ReservedDirective(name, params)
-            }
-        }
-    }
-}
-
-impl<'input> From<TokenType<'input>> for QueuedTokenType<'input> {
-    fn from(token: TokenType<'input>) -> Self {
-        match token {
-            TokenType::StreamStart => Self::StreamStart,
-            TokenType::StreamEnd => Self::StreamEnd,
-            TokenType::VersionDirective(major, minor) => {
-                Self::VersionDirective(major, minor)
-            }
-            TokenType::TagDirective(handle, prefix) => {
-                Self::TagDirective(handle, prefix)
-            }
-            TokenType::DocumentStart => Self::DocumentStart,
-            TokenType::DocumentEnd => Self::DocumentEnd,
-            TokenType::BlockSequenceStart => Self::BlockSequenceStart,
-            TokenType::BlockMappingStart => Self::BlockMappingStart,
-            TokenType::BlockEnd => Self::BlockEnd,
-            TokenType::FlowSequenceStart => Self::FlowSequenceStart,
-            TokenType::FlowSequenceEnd => Self::FlowSequenceEnd,
-            TokenType::FlowMappingStart => Self::FlowMappingStart,
-            TokenType::FlowMappingEnd => Self::FlowMappingEnd,
-            TokenType::BlockEntry => Self::BlockEntry,
-            TokenType::FlowEntry => Self::FlowEntry,
-            TokenType::Key => Self::Key,
-            TokenType::Value => Self::Value,
-            TokenType::Alias(name) => Self::Alias(name),
-            TokenType::Anchor(name) => Self::Anchor(name),
-            TokenType::Tag(handle, suffix) => Self::Tag(handle, suffix),
-            TokenType::Scalar(style, value) => Self::Scalar(style, value),
-            TokenType::Comment(comment) => Self::Comment(comment),
-            TokenType::ReservedDirective(name, params) => {
-                Self::ReservedDirective(name, params)
-            }
-        }
-    }
-}
-
-/// A compact token stored by the scanner before it is emitted publicly.
-#[derive(Clone, PartialEq, Debug, Eq)]
-pub(crate) struct QueuedToken<'input>(
-    pub(crate) Span,
-    pub(crate) QueuedTokenType<'input>,
-);
-
-impl<'input> QueuedToken<'input> {
-    fn into_public(self) -> Token<'input> {
-        Token(self.0, self.1.into_public())
-    }
-}
-
-impl<'input> From<Token<'input>> for QueuedToken<'input> {
-    fn from(token: Token<'input>) -> Self {
-        Self(token.0, token.1.into())
     }
 }
 
@@ -829,7 +673,7 @@ pub struct Scanner<'input, T> {
     /// instance, if we just read a scalar, it can be a value or a key if an implicit mapping
     /// follows. In this case, the token stays in the `VecDeque` but cannot be returned from
     /// [`Self::next`] until we have more context.
-    tokens: VecDeque<QueuedToken<'input>>,
+    tokens: VecDeque<Token<'input>>,
     /// Whether a terminal error has been emitted by the iterator.
     failed: bool,
     /// Error found after one or more already-scanned comment tokens.
@@ -1438,14 +1282,26 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         ScanError::from_kind(mark, ErrorKind::UnclosedFlowCollection { open: bracket })
     }
 
+    /// Move the mark past `chars` characters of one line that the input has consumed.
+    #[inline]
+    fn advance(&mut self, chars: usize) {
+        self.mark.offsets.chars += chars;
+        self.mark.col += chars;
+        self.mark.offsets.bytes = self.input.byte_offset();
+    }
+
+    #[inline]
+    fn skip_spaces(&mut self) {
+        let (spaces, _) = self.input.skip_ws_to_eol_blanks(SkipTabs::No);
+        self.advance(spaces);
+    }
+
     /// Consume the next character. It is assumed the next character is a blank.
     #[inline]
     fn skip_blank(&mut self) {
         self.input.skip();
 
-        self.mark.offsets.chars += 1;
-        self.mark.col += 1;
-        self.mark.offsets.bytes = self.input.byte_offset();
+        self.advance(1);
     }
 
     /// Consume the next character. It is assumed the next character is not a blank.
@@ -1453,9 +1309,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
     fn skip_non_blank(&mut self) {
         self.input.skip();
 
-        self.mark.offsets.chars += 1;
-        self.mark.col += 1;
-        self.mark.offsets.bytes = self.input.byte_offset();
+        self.advance(1);
         self.leading_whitespace = false;
     }
 
@@ -1480,9 +1334,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
     fn skip_comment_char(&mut self) {
         self.input.skip();
 
-        self.mark.offsets.chars += 1;
-        self.mark.col += 1;
-        self.mark.offsets.bytes = self.input.byte_offset();
+        self.advance(1);
     }
 
     /// Consume the next characters. It is assumed none of the next characters are blanks.
@@ -1522,7 +1374,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         }
     }
 
-    fn scan_comment_queued_token(&mut self) -> Result<QueuedToken<'input>, ScanError> {
+    fn scan_comment_queued_token(&mut self) -> Result<Token<'input>, ScanError> {
         let start_mark = self.mark;
         debug_assert_eq!(self.input.peek(), '#');
         let placement = if self.leading_whitespace {
@@ -1571,7 +1423,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
 
         let end_mark = self.mark;
         let span = Span::new(start_mark, end_mark);
-        Ok(Token(span, TokenType::Comment(Comment { text, placement })).into())
+        Ok(Token(span, TokenType::Comment(Comment { text, placement })))
     }
 
     fn push_comment_token(&mut self) -> ScanResult {
@@ -1595,9 +1447,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
 
         self.skip_comment_char();
         let n = self.input.skip_while_non_breakz();
-        self.mark.offsets.chars += n;
-        self.mark.col += n;
-        self.mark.offsets.bytes = self.input.byte_offset();
+        self.advance(n);
         self.ensure_current_char_is_printable()
     }
 
@@ -1714,7 +1564,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
     fn insert_token(&mut self, pos: usize, tok: Token<'input>) {
         let old_len = self.tokens.len();
         assert!(pos <= old_len);
-        self.tokens.insert(pos, tok.into());
+        self.tokens.insert(pos, tok);
     }
 
     /// The queue position of a possible simple key's token, which stays queued until the key
@@ -1864,13 +1714,11 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         }
     }
 
-    /// Return the next compact queued token, scanning more input when needed.
+    /// Return the next queued token, scanning more input when needed.
     ///
     /// # Errors
     /// Returns `ScanError` when scanning fails to find an expected next token.
-    pub(crate) fn next_queued_token(
-        &mut self,
-    ) -> Result<Option<QueuedToken<'input>>, ScanError> {
+    pub(crate) fn next_token(&mut self) -> Result<Option<Token<'input>>, ScanError> {
         // An error is deferred only behind the one comment queued with it, which was returned.
         if let Some(error) = self.deferred_error.take() {
             return error.into_result();
@@ -1885,33 +1733,18 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         {
             if matches!(
                 self.tokens.front().map(|token| &token.1),
-                Some(QueuedTokenType::Comment(_))
+                Some(TokenType::Comment(_))
             ) {
                 self.deferred_error = Some(error);
             } else {
                 return Err(error);
             }
         }
-        let t = self
-            .tokens
-            .pop_front()
-            .expect("fetch_more_tokens succeeded without producing a token");
         self.token_available = false;
         self.tokens_parsed += 1;
-
-        let is_stream_end = matches!(t.1, QueuedTokenType::StreamEnd);
-        if is_stream_end {
-            self.stream_end_produced = true;
-        }
-        Ok(Some(t))
-    }
-
-    /// Return the next queued token, scanning more input when needed.
-    ///
-    /// # Errors
-    /// Returns `ScanError` when scanning fails to find an expected next token.
-    fn next_token(&mut self) -> Result<Option<Token<'input>>, ScanError> {
-        Ok(self.next_queued_token()?.map(QueuedToken::into_public))
+        self.stream_end_produced =
+            matches!(self.tokens.front(), Some(Token(_, TokenType::StreamEnd)));
+        Ok(self.tokens.pop_front())
     }
 
     /// Only the oldest possible simple key can refer to the next token to emit.
@@ -1935,17 +1768,14 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                 self.stale_simple_keys()?;
                 need_more = !matches!(
                     self.tokens.front().map(|token| &token.1),
-                    Some(QueuedTokenType::Comment(_))
+                    Some(TokenType::Comment(_))
                 ) && self.oldest_simple_key_is_next_token();
             }
 
             // Stop fetching immediately after document end/start markers
             // to allow the parser to emit the event before reading more content.
             if let Some(token) = self.tokens.back()
-                && matches!(
-                    token.1,
-                    QueuedTokenType::DocumentEnd | QueuedTokenType::DocumentStart
-                )
+                && matches!(token.1, TokenType::DocumentEnd | TokenType::DocumentStart)
             {
                 break;
             }
@@ -2017,9 +1847,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         }
         let relaxed_rejects = (self.mark.col as isize) < self.indent;
         let (chars_consumed, _) = self.input.skip_ws_to_eol_blanks(SkipTabs::Yes);
-        self.mark.col += chars_consumed;
-        self.mark.offsets.chars += chars_consumed;
-        self.mark.offsets.bytes = self.input.byte_offset();
+        self.advance(chars_consumed);
 
         // A comment is left for the caller's comment branch to record.
         if self.input.look_ch() == '#' {
@@ -2065,7 +1893,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             match ch {
                 '\t' => self.skip_tab()?,
 
-                ' ' => self.skip_blank(),
+                ' ' => self.skip_spaces(),
 
                 '\n' | '\r' => self.consume_linebreak(),
 
@@ -2131,9 +1959,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             let tab_mark = self.mark;
             let relaxed_rejects = (self.mark.col as isize) < self.indent;
             let (chars_consumed, _) = self.input.skip_ws_to_eol_blanks(SkipTabs::Yes);
-            self.mark.col += chars_consumed;
-            self.mark.offsets.chars += chars_consumed;
-            self.mark.offsets.bytes = self.input.byte_offset();
+            self.advance(chars_consumed);
             // Blank and comment-only lines do not require key-node indentation. Relaxed
             // scanning lets a tab indent a scalar key after node properties.
             if self.input.look_ch() != '#' && !self.input.next_is_breakz() {
@@ -2190,16 +2016,12 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
     ) -> Result<WhitespaceResult, ScanError> {
         if !self.comments_possible {
             let (chars_consumed, result) = self.input.skip_ws_to_eol(skip_tabs);
-            self.mark.col += chars_consumed;
-            self.mark.offsets.chars += chars_consumed;
-            self.mark.offsets.bytes = self.input.byte_offset();
+            self.advance(chars_consumed);
             return result.map_err(|kind| self.scan_error(kind));
         }
 
         let (chars_consumed, whitespace) = self.input.skip_ws_to_eol_blanks(skip_tabs);
-        self.mark.col += chars_consumed;
-        self.mark.offsets.chars += chars_consumed;
-        self.mark.offsets.bytes = self.input.byte_offset();
+        self.advance(chars_consumed);
 
         if self.input.look_ch() != '#' {
             return Ok(whitespace);
@@ -2219,7 +2041,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         self.stream_start_produced = true;
         self.allow_simple_key();
         self.tokens
-            .push_back(Token(Span::empty(mark), TokenType::StreamStart).into());
+            .push_back(Token(Span::empty(mark), TokenType::StreamStart));
         self.simple_keys.push(SimpleKey::new(Marker::new(0, 0, 0)));
     }
 
@@ -2245,7 +2067,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         self.disallow_simple_key();
 
         self.tokens
-            .push_back(Token(Span::empty(self.mark), TokenType::StreamEnd).into());
+            .push_back(Token(Span::empty(self.mark), TokenType::StreamEnd));
         Ok(())
     }
 
@@ -2271,9 +2093,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         let mut params = Vec::new();
         while self.input.next_is_blank() {
             let n_blanks = self.input.skip_while_blank();
-            self.mark.offsets.chars += n_blanks;
-            self.mark.col += n_blanks;
-            self.mark.offsets.bytes = self.input.byte_offset();
+            self.advance(n_blanks);
 
             if self.input.peek() == '#' {
                 return Ok((params, true));
@@ -2295,9 +2115,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             let Some(n_chars) = self.fetch_directive_word(&mut param, budget) else {
                 return Err(self.directive_byte_limit(start_mark));
             };
-            self.mark.offsets.chars += n_chars;
-            self.mark.col += n_chars;
-            self.mark.offsets.bytes = self.input.byte_offset();
+            self.advance(n_chars);
             params.push(param);
         }
         Ok((params, false))
@@ -2351,9 +2169,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         mark: &Marker,
     ) -> Result<Token<'input>, ScanError> {
         let n_blanks = self.input.skip_while_blank();
-        self.mark.offsets.chars += n_blanks;
-        self.mark.col += n_blanks;
-        self.mark.offsets.bytes = self.input.byte_offset();
+        self.advance(n_blanks);
 
         let major = self.scan_version_directive_number(mark)?;
 
@@ -2437,9 +2253,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         let Some(n_chars) = self.fetch_directive_word(&mut string, budget) else {
             return Err(self.directive_byte_limit(start_mark));
         };
-        self.mark.offsets.chars += n_chars;
-        self.mark.col += n_chars;
-        self.mark.offsets.bytes = self.input.byte_offset();
+        self.advance(n_chars);
 
         if string.is_empty() {
             return Err(ScanError::from_kind(
@@ -2486,17 +2300,13 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         budget: &mut usize,
     ) -> Result<Token<'input>, ScanError> {
         let n_blanks = self.input.skip_while_blank();
-        self.mark.offsets.chars += n_blanks;
-        self.mark.col += n_blanks;
-        self.mark.offsets.bytes = self.input.byte_offset();
+        self.advance(n_blanks);
         self.spend_directive_bytes(budget, n_blanks, *mark)?;
 
         let handle = self.scan_tag_handle_directive_cow(mark, budget)?;
 
         let n_blanks = self.input.skip_while_blank();
-        self.mark.offsets.chars += n_blanks;
-        self.mark.col += n_blanks;
-        self.mark.offsets.bytes = self.input.byte_offset();
+        self.advance(n_blanks);
         self.spend_directive_bytes(budget, n_blanks, *mark)?;
 
         let prefix = self.scan_tag_prefix_directive_cow(mark, budget)?;
@@ -2521,7 +2331,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         self.disallow_simple_key();
 
         let tok = self.scan_tag()?;
-        self.tokens.push_back(tok.into());
+        self.tokens.push_back(tok);
         Ok(())
     }
 
@@ -2796,9 +2606,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         self.skip_non_blank();
 
         let n_chars = self.input.fetch_while_is_alpha(&mut string);
-        self.mark.offsets.chars += n_chars;
-        self.mark.col += n_chars;
-        self.mark.offsets.bytes = self.input.byte_offset();
+        self.advance(n_chars);
 
         // Check if the trailing character is '!' and copy it.
         // Without a trailing '!', the scanned word is the start of a local tag's suffix.
@@ -2952,7 +2760,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
 
         let tok = self.scan_anchor(alias)?;
 
-        self.tokens.push_back(tok.into());
+        self.tokens.push_back(tok);
 
         Ok(())
     }
@@ -3217,8 +3025,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         self.skip_n_non_blank(3);
 
         self.document_prefix_allowed = matches!(t, TokenType::DocumentEnd);
-        self.tokens
-            .push_back(Token(Span::new(mark, self.mark), t).into());
+        self.tokens.push_back(Token(Span::new(mark, self.mark), t));
         Ok(())
     }
 
@@ -3460,9 +3267,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
     /// Callers handle indentation and line breaks and refresh lookahead after this operation.
     fn scan_block_scalar_content_line(&mut self, string: &mut String) {
         let chars_consumed = self.input.fetch_block_scalar_line(string);
-        self.mark.col += chars_consumed;
-        self.mark.offsets.chars += chars_consumed;
-        self.mark.offsets.bytes = self.input.byte_offset();
+        self.advance(chars_consumed);
         // Preserve leading_whitespace, as the per-character skip_blank path did. Reading the
         // following line break resets it before the scanner uses it again.
     }
@@ -3732,9 +3537,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         }
 
         // The input already consumed the run; all its characters are ASCII.
-        self.mark.offsets.chars += consumed;
-        self.mark.col += consumed;
-        self.mark.offsets.bytes = self.input.byte_offset();
+        self.advance(consumed);
         self.leading_whitespace = false;
         buf.end = self.mark.offsets.bytes.unwrap_or(buf.end);
         true
@@ -3997,9 +3800,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                 self.input
                     .skip_plain_scalar_chunk(chunk_len, self.flow_level > 0)
             };
-            self.mark.offsets.chars += chars_consumed;
-            self.mark.col += chars_consumed;
-            self.mark.offsets.bytes = self.input.byte_offset();
+            self.advance(chars_consumed);
             if stop {
                 break;
             }
@@ -4038,6 +3839,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                 }
             } else {
                 self.skip_blank();
+                self.skip_spaces();
             }
             self.input.lookahead(2);
         }
@@ -4356,9 +4158,10 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             self.disallow_simple_key();
         } else {
             if is_implicit_flow_mapping {
-                self.tokens.push_back(
-                    Token(Span::empty(start_mark), TokenType::FlowMappingStart).into(),
-                );
+                self.tokens.push_back(Token(
+                    Span::empty(start_mark),
+                    TokenType::FlowMappingStart,
+                ));
             }
             // The ':' indicator follows a complex key.
             if self.flow_level == 0 {
@@ -4387,7 +4190,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             }
         }
         self.tokens
-            .push_back(Token(Span::empty(start_mark), TokenType::Value).into());
+            .push_back(Token(Span::empty(start_mark), TokenType::Value));
         self.tokens.append(&mut trailing_tokens);
 
         Ok(())
@@ -4412,14 +4215,11 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             .iter()
             .any(|&col| (col as isize) <= block_indent);
         for token in self.tokens.iter().skip(token_index) {
-            if matches!(token.1, QueuedTokenType::Comment(_)) {
+            if matches!(token.1, TokenType::Comment(_)) {
                 continue;
             }
             under_indented |= (token.0.start.col as isize) <= block_indent;
-            if !matches!(
-                token.1,
-                QueuedTokenType::Anchor(_) | QueuedTokenType::Tag(..)
-            ) {
+            if !matches!(token.1, TokenType::Anchor(_) | TokenType::Tag(..)) {
                 break;
             }
         }
@@ -4485,7 +4285,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                 Some(n) => {
                     self.insert_token(n - tokens_parsed, Token(Span::empty(mark), tok));
                 }
-                None => self.tokens.push_back(Token(Span::empty(mark), tok).into()),
+                None => self.tokens.push_back(Token(Span::empty(mark), tok)),
             }
         }
         Ok(())
@@ -4506,9 +4306,8 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             if indent.needs_block_end {
                 debug_assert!(self.block_level > 0);
                 self.block_level -= 1;
-                self.tokens.push_back(
-                    Token(Span::empty(self.mark), TokenType::BlockEnd).into(),
-                );
+                self.tokens
+                    .push_back(Token(Span::empty(self.mark), TokenType::BlockEnd));
             }
         }
     }
@@ -4600,7 +4399,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                 ImplicitMappingState::Possible;
             self.set_current_flow_mapping_started(false);
             self.tokens
-                .push_back(Token(Span::empty(mark), TokenType::FlowMappingEnd).into());
+                .push_back(Token(Span::empty(mark), TokenType::FlowMappingEnd));
         }
     }
 

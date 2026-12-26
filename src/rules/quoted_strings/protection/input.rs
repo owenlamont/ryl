@@ -234,6 +234,12 @@ impl Block<'_> {
             .get_line(self.header.line)
             .is_none_or(|line| line.trim().is_empty())
     }
+    pub(super) fn leading_blank_has_whitespace(&self) -> bool {
+        self.source
+            .line_contents_from(self.header.line)
+            .take_while(|line| line.trim().is_empty())
+            .any(|line| !line.is_empty())
+    }
     pub(super) fn break_indicator(&self) -> Option<usize> {
         self.source
             .line_content(self.header.line - 1)

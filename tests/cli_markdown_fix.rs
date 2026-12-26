@@ -4,7 +4,7 @@ use std::process::Command;
 use tempfile::tempdir;
 
 use crate::common;
-use common::cli::run;
+use common::cli::{run, ryl_on};
 
 fn project(
     config: &str,
@@ -527,5 +527,34 @@ fn diff_reports_embedded_not_fixed_notice_against_fixed_text() {
         err.contains("doc.md:7:8 key-ordering not fixed: flow mappings are not sorted")
             && err.contains("doc.md:11:4 skipped by --diff"),
         "both notices: {err}"
+    );
+}
+
+#[test]
+fn a_repeated_region_reports_its_own_notice_on_the_lines_written() {
+    let ambiguous = "```yaml\n-\n  a: |+\n\n  # x\n```\n";
+    let joined = ambiguous.replace("-\n  a", "- a");
+    let host = |region: &str, spaces: &str| {
+        format!("{region}\n```yaml\nb:{spaces}1\n```\n\n{region}")
+    };
+    let input = host(ambiguous, "   ");
+    let args = ["format", "--markdown", "--output-format", "parsable"];
+    let (_, _, notices, output) = ryl_on(Some("[format]\n"), &input, &args);
+    assert_eq!(output, host(&joined, " "));
+    for line in [2, 12] {
+        let notice = format!("a.md:{line}:1 indentation not fixed: cannot format");
+        assert!(notices.contains(&notice), "{notices}");
+    }
+    let args = [
+        "format",
+        "--check",
+        "--markdown",
+        "--output-format",
+        "parsable",
+    ];
+    let (_, stdout, stderr, _) = ryl_on(Some("[format]\n"), &input, &args);
+    assert!(
+        !format!("{stdout}{stderr}").contains("block scalar value"),
+        "{stdout}{stderr}"
     );
 }

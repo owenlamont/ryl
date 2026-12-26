@@ -1951,7 +1951,7 @@ fn has_jinja_header(path: &Path) -> bool {
     std::fs::read(path)
         .ok()
         .and_then(|bytes| {
-            decoder::decode_bytes_with_override(&bytes, encoding.as_deref()).ok()
+            decoder::decode_bytes_with_override(bytes, encoding.as_deref()).ok()
         })
         .is_some_and(|text| starts_with_jinja_header(&text))
 }
@@ -2376,7 +2376,11 @@ fn run_stdin_format(
         eprint_skip_notice(&path, problem, Rewrite::Format.flag());
     }
     std::io::stdout()
-        .write_all(&formatted.map_or(raw, |formatted| content.encode(&formatted)))
+        .write_all(
+            &formatted
+                .as_ref()
+                .map_or_else(|| raw.into(), |formatted| content.encode(formatted)),
+        )
         .expect("stdout accepts the output, as `print!` assumes");
     Ok(ExitCode::SUCCESS)
 }

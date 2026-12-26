@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::char;
 use std::env;
 use std::path::Path;
@@ -22,9 +23,9 @@ enum FileEncoding {
 
 impl FileEncoding {
     #[must_use]
-    fn encode(&self, content: &str) -> Vec<u8> {
-        match *self {
-            Self::Utf8 => content.as_bytes().to_vec(),
+    fn encode<'a>(&self, content: &'a str) -> Cow<'a, [u8]> {
+        let encoded = match *self {
+            Self::Utf8 => return Cow::Borrowed(content.as_bytes()),
             Self::Utf8WithBom => {
                 let mut out = Vec::with_capacity(content.len() + 3);
                 out.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
@@ -67,11 +68,9 @@ impl FileEncoding {
                 out
             }
             Self::Latin1 => content.chars().map(|ch| ch as u8).collect(),
-            Self::Custom(encoding) => {
-                let (bytes, _encoding_used, _had_errors) = encoding.encode(content);
-                bytes.into_owned()
-            }
-        }
+            Self::Custom(encoding) => return encoding.encode(content).0,
+        };
+        Cow::Owned(encoded)
     }
 }
 
@@ -101,7 +100,7 @@ impl DecodedFile {
 
     /// Encode replacement text with the detected encoding and BOM.
     #[must_use]
-    pub fn encode(&self, content: &str) -> Vec<u8> {
+    pub fn encode<'a>(&self, content: &'a str) -> Cow<'a, [u8]> {
         self.encoding.encode(content)
     }
 
@@ -288,9 +287,8 @@ fn detect_encoding_with_override(
     Ok(FileEncoding::Utf8)
 }
 
-fn decode_utf8(bytes: &[u8]) -> Result<String, String> {
-    std::str::from_utf8(bytes)
-        .map(str::to_owned)
+fn decode_utf8(bytes: impl Into<Vec<u8>>) -> Result<String, String> {
+    String::from_utf8(bytes.into())
         .map_err(|err| decode_error("utf-8 data", err.to_string()))
 }
 
@@ -384,29 +382,42 @@ fn decode_with_custom(
     Ok(text.into_owned())
 }
 
-fn decode_with_kind(bytes: &[u8], encoding: FileEncoding) -> Result<String, String> {
+fn decode_with_kind(
+    bytes: Cow<'_, [u8]>,
+    encoding: FileEncoding,
+) -> Result<String, String> {
     match encoding {
         FileEncoding::Utf8 => decode_utf8(bytes),
-        FileEncoding::Utf8WithBom => decode_utf8_bom(bytes),
+        FileEncoding::Utf8WithBom => decode_utf8_bom(&bytes),
         FileEncoding::Utf16 { endian, skip_bom } => {
-            decode_utf16(bytes, endian, skip_bom)
+            decode_utf16(&bytes, endian, skip_bom)
         }
         FileEncoding::Utf32 { endian, skip_bom } => {
-            decode_utf32(bytes, endian, skip_bom)
+            decode_utf32(&bytes, endian, skip_bom)
         }
-        FileEncoding::Latin1 => Ok(decode_latin1(bytes)),
-        FileEncoding::Custom(enc) => decode_with_custom(bytes, enc),
+        FileEncoding::Latin1 => Ok(decode_latin1(&bytes)),
+        FileEncoding::Custom(enc) => decode_with_custom(&bytes, enc),
     }
 }
 
 /// # Errors
 /// Returns an error when encoding detection or decoding fails.
-pub fn decode_bytes_lossless(bytes: &[u8]) -> Result<DecodedFile, String> {
-    let encoding = detect_encoding(bytes)?;
-    decode_with_kind(bytes, encoding).map(|content| DecodedFile {
-        plain_utf8: content.as_bytes() == bytes,
+pub fn decode_bytes_lossless<'a>(
+    bytes: impl Into<Cow<'a, [u8]>>,
+) -> Result<DecodedFile, String> {
+    let bytes = bytes.into();
+    let encoding = detect_encoding(&bytes)?;
+    let (content, plain_utf8) = if encoding == FileEncoding::Utf8 {
+        (decode_with_kind(bytes, encoding)?, true)
+    } else {
+        let content = decode_with_kind(Cow::Borrowed(&*bytes), encoding)?;
+        let plain = content.as_bytes() == &*bytes;
+        (content, plain)
+    };
+    Ok(DecodedFile {
         content,
         encoding,
+        plain_utf8,
     })
 }
 
@@ -414,7 +425,7 @@ pub fn decode_bytes_lossless(bytes: &[u8]) -> Result<DecodedFile, String> {
 ///
 /// # Errors
 /// Returns an error string when decoding fails.
-pub fn decode_bytes(bytes: &[u8]) -> Result<String, String> {
+pub fn decode_bytes<'a>(bytes: impl Into<Cow<'a, [u8]>>) -> Result<String, String> {
     decode_bytes_lossless(bytes).map(DecodedFile::into_content)
 }
 
@@ -422,11 +433,12 @@ pub fn decode_bytes(bytes: &[u8]) -> Result<String, String> {
 ///
 /// # Errors
 /// Returns an error string when the label is unsupported or decoding fails.
-pub fn decode_bytes_with_override(
-    bytes: &[u8],
+pub fn decode_bytes_with_override<'a>(
+    bytes: impl Into<Cow<'a, [u8]>>,
     override_label: Option<&str>,
 ) -> Result<String, String> {
-    let encoding = detect_encoding_with_override(bytes, override_label)?;
+    let bytes = bytes.into();
+    let encoding = detect_encoding_with_override(&bytes, override_label)?;
     decode_with_kind(bytes, encoding)
 }
 
@@ -445,6 +457,6 @@ pub fn read_file(path: &Path) -> Result<String, String> {
 pub(crate) fn read_file_lossless(path: &Path) -> Result<DecodedFile, String> {
     let data = std::fs::read(path)
         .map_err(|err| format!("failed to read {}: {err}", path.display()))?;
-    decode_bytes_lossless(&data)
+    decode_bytes_lossless(data)
         .map_err(|err| format!("failed to read {}: {err}", path.display()))
 }

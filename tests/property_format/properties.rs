@@ -463,6 +463,61 @@ pub fn arb_whitespace_block_scalar() -> impl Strategy<Value = String> {
     prop_oneof![3 => ordinary, 1 => movable_blank]
 }
 
+/// A nested block scalar that opens with empty and whitespace-only lines.
+pub fn arb_blank_led_block_scalar() -> impl Strategy<Value = String> {
+    (
+        prop::sample::select(vec![
+            "-\n  a: ",
+            "- a: ",
+            "-   a: ",
+            "k:\n    a: ",
+            "k:\n -\t",
+        ]),
+        prop::sample::select(vec!["|", ">", "|-", "|+", ">+", "|2", "|1+"]),
+        prop::collection::vec(prop::sample::select(vec!["", "", " ", "    "]), 0..=4),
+        prop::sample::select(vec![
+            "",
+            "# c\n",
+            "  # c\n",
+            "      # c\n",
+            "      text\n",
+            "...\n",
+        ]),
+        prop::sample::select(vec!["\n", "\r\n", "\r"]),
+    )
+        .prop_map(|(lead, header, blanks, tail, ending)| {
+            let blanks: String =
+                blanks.iter().map(|spaces| format!("{spaces}\n")).collect();
+            format!("{lead}{header}\n{blanks}{tail}").replace('\n', ending)
+        })
+}
+
+/// A `[format]` table expanding one kind, and a flow collection of the other kind with a slot
+/// for an entry of the first, spelled empty and filled.
+pub fn arb_flow_around_entry()
+-> impl Strategy<Value = (String, String, &'static str, &'static str)> {
+    (
+        prop::sample::select(vec!["a:\n  ", "a:   ", "-\n  ", "- ", "? "]),
+        prop::sample::select(vec!["", "&x ", "!t ", "# c\n  "]),
+        prop::sample::select(vec!["", "b,  ", "[],  ", "{},  "]),
+        prop::sample::select(vec!["auto", "never"]),
+        prop::sample::select(vec![
+            ("mapping", "[", "]", "{}", "{k: v}"),
+            ("sequence", "{e: ", "}", "[]", "[v]"),
+        ]),
+    )
+        .prop_map(
+            |(lead, before, sibling, expand, (kind, open, close, empty, filled))| {
+                (
+                    format!("[format]\n{kind}-expand = '{expand}'\n"),
+                    format!("{lead}{before}{open}{sibling}ENTRY{close}\n"),
+                    empty,
+                    filled,
+                )
+            },
+        )
+}
+
 pub fn arb_document_start_removal() -> impl Strategy<Value = String> {
     (
         prop::sample::select(vec![

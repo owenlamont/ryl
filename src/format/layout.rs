@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::config_schema::ExpandTarget;
 use crate::fix::{PassTracking, Passes};
+use crate::rules::quoted_strings::protection::BlockScalars;
 use crate::rules::support::collection_style;
 use crate::rules::support::span_utils::BytePos;
 use crate::rules::{
@@ -61,7 +62,6 @@ struct DocumentPlan<'a> {
     boundaries: Vec<Edit>,
     styles: quoted_strings::Styles,
     magic: comments::Magic,
-    rules: Vec<&'static str>,
     endings: line_endings::Target,
     dirty: bool,
     removed: Vec<std::ops::Range<usize>>,
@@ -79,11 +79,11 @@ struct FoldSite {
     before_indent: bool,
 }
 
-pub(crate) fn format(
-    source: &mut TextVersion<'_>,
+pub(crate) fn format<'a>(
+    source: &mut TextVersion<'a>,
     passes: &Passes<'_>,
     tracking: &mut PassTracking<'_>,
-) -> Result<TextVersion<'static>, Fallback> {
+) -> Result<TextVersion<'a>, Fallback> {
     if passes.preserve_events {
         return format_document_refused(source, passes, tracking)
             .map(|(output, _)| output);
@@ -112,7 +112,6 @@ fn probe(tracking: &mut PassTracking<'_>, input: Analysis<'_>) -> Result<(), Fal
     }
 }
 
-type Candidate = (String, Vec<&'static str>);
 /// What [`crate::format::unfixed`] reports, on the plan's output lines: each kept dash,
 /// each refused document, each consistent-width violation, whether collections settled,
 /// and whether quotes were refused.
@@ -130,7 +129,7 @@ fn prepare_candidate(
     passes: &Passes<'_>,
     tracking: &mut PassTracking<'_>,
     quotes: &mut HashMap<String, Option<bool>>,
-) -> Result<(Option<Candidate>, Kept), Fallback> {
+) -> Result<(Option<String>, Kept), Fallback> {
     let mut settled = true;
     if let Some(cfg) = passes.collection_style {
         let (mut collections, observed) = collection_style::settled_with_view(
@@ -155,8 +154,7 @@ fn prepare_candidate(
     }
     if blank_stream(input.text(), passes) {
         stats::count(stats::Counter::Plan);
-        let candidate = (String::new(), vec![empty_lines::ID]);
-        Ok((Some(candidate), Kept::default()))
+        Ok((Some(String::new()), Kept::default()))
     } else {
         let EmitPlan(plan) = EmitPlan::new(input, passes, quotes)?;
         probe(tracking, plan.input)?;
@@ -174,7 +172,7 @@ fn prepare_candidate(
                 if !plan.dirty {
                     return Ok((None, kept));
                 }
-                plan.emit().map(|text| (Some((text, plan.rules)), kept))
+                plan.emit().map(|text| (Some(text), kept))
             })
     }
 }
@@ -187,7 +185,7 @@ fn prepare_converted<'a>(
     config: collection_style::Config,
     collections: &mut collection_style::Plan,
     observed: Option<ConvertedLines<'a>>,
-) -> Result<(Option<Candidate>, Kept), Fallback> {
+) -> Result<(Option<String>, Kept), Fallback> {
     probe(tracking, input)?;
     if !collections.is_empty() {
         stats::count(stats::Counter::Plan);
@@ -236,7 +234,7 @@ fn prepare_selected<'a>(
     collections: &mut collection_style::Plan,
     initially_selected: bool,
     observed: Option<ConvertedLines<'a>>,
-) -> Result<(Option<Candidate>, Kept), Fallback> {
+) -> Result<(Option<String>, Kept), Fallback> {
     converted_presentation(input, passes, cache, collections, observed).and_then(
         |(mut presentation, retained)| {
             let spellings = std::mem::take(&mut presentation.edits);
@@ -293,7 +291,7 @@ fn finish_selected(
     passes: &Passes<'_>,
     cache: &mut HashMap<String, Option<bool>>,
     collections: &mut collection_style::Plan,
-) -> Result<(Option<Candidate>, Kept), Fallback> {
+) -> Result<(Option<String>, Kept), Fallback> {
     converted_presentation(input, passes, cache, collections, None).and_then(
         |(mut presentation, retained)| {
             let spellings = std::mem::take(&mut presentation.edits);
@@ -422,9 +420,8 @@ fn finish_candidate(
     targets: LayoutTargets<'_>,
     passes: &Passes<'_>,
     collections: collection_style::Plan,
-) -> Result<(Option<Candidate>, Kept), Fallback> {
+) -> Result<(Option<String>, Kept), Fallback> {
     let selected = !collections.is_empty();
-    let rules: Vec<_> = collections.rules().collect();
     let settled = passes.collection_style.is_none_or(|cfg| {
         collections.settles(cfg)
             && !crate::fix::non_ascii_marker(targets.0.input.text())
@@ -433,34 +430,39 @@ fn finish_candidate(
     targets
         .finish_lines(passes)
         .and_then(|targets| targets.fold(passes))
-        .and_then(|EmitPlan(mut plan)| {
+        .and_then(|EmitPlan(plan)| {
             let mut kept = plan.kept();
             kept.3 = settled;
             if !plan.dirty && !selected {
                 return Ok((None, kept));
             }
-            plan.rules.extend(rules);
-            plan.emit().map(|text| (Some((text, plan.rules)), kept))
+            plan.emit().map(|text| (Some(text), kept))
         })
 }
 
 /// The plan of `source` emitted, and whether it settled: a format plan always does, while
 /// a lint fix, whose rule options can contradict each other, settles once its output
 /// replans clean.
-fn format_document_refused(
-    source: &mut TextVersion<'_>,
+fn format_document_refused<'a>(
+    source: &mut TextVersion<'a>,
     passes: &Passes<'_>,
     tracking: &mut PassTracking<'_>,
-) -> Result<(TextVersion<'static>, bool), Fallback> {
+) -> Result<(TextVersion<'a>, bool), Fallback> {
     let mut quotes = HashMap::new();
     let (prepared, kept) =
         prepare_candidate(source.analysis(), passes, tracking, &mut quotes)?;
-    let Some((text, rules)) = prepared else {
-        remember(tracking, source, passes.indentation, kept, false);
+    let Some(text) = prepared else {
+        remember(
+            tracking,
+            source,
+            passes.indentation,
+            kept,
+            BlockScalars::MayTurnAmbiguous,
+        );
         source.release_tokens();
         source.mark_strict_valid();
         return Ok((
-            std::mem::replace(source, TextVersion::new(String::new())).into_owned(),
+            std::mem::replace(source, TextVersion::new(String::new())),
             true,
         ));
     };
@@ -469,13 +471,11 @@ fn format_document_refused(
     if crate::fix::non_ascii_marker(&text) {
         return Err(Fallback::Verification);
     }
-    let unambiguous =
-        !quoted_strings::protection::may_turn_ambiguous(source.analysis());
+    let block_scalars = quoted_strings::protection::block_scalars(source.analysis());
     source.release_layout();
     let mut output = TextVersion::new(text);
     stats::count(stats::Counter::Emit);
     output.mark_strict_valid();
-    tracking.edited.extend(rules);
     if !passes.preserve_events
         && EmitPlan::new(output.analysis(), passes, &mut quotes)
             .is_ok_and(|replan| replan.0.dirty)
@@ -485,7 +485,7 @@ fn format_document_refused(
             .then_some((output, false))
             .ok_or(Fallback::DryEdits);
     }
-    remember(tracking, &output, passes.indentation, kept, unambiguous);
+    remember(tracking, &output, passes.indentation, kept, block_scalars);
     output.release_tokens();
     *source = TextVersion::new(String::new());
     Ok((output, true))
@@ -596,7 +596,7 @@ fn remember(
     text: &TextVersion<'_>,
     target: Option<indentation::Config>,
     (kept_dash_lines, refused, inconsistent, settled, quotes_refused): Kept,
-    unambiguous: bool,
+    block_scalars: BlockScalars,
 ) {
     if let (Some(slot), Some(target)) = (tracking.reindented.as_deref_mut(), target) {
         *slot = Some(crate::fix::ReindentEvidence::new(
@@ -605,7 +605,7 @@ fn remember(
             refused,
             kept_dash_lines,
             Some(inconsistent),
-            (unambiguous, settled),
+            (block_scalars, settled),
         ));
         slot.as_mut()
             .expect("evidence was just stored")
@@ -617,7 +617,7 @@ struct Presentation {
     edits: Vec<PlanEdit>,
     styles: quoted_strings::Styles,
     magic: comments::Magic,
-    rules: Vec<&'static str>,
+    dirty: bool,
     guard: Option<Box<Guard>>,
     retained: Option<frame::RetainedRanges>,
     quotes_refused: bool,
@@ -633,9 +633,7 @@ impl Presentation {
             passes.comments.as_ref(),
             Guard::permission(self.guard.as_deref(), comments::ID),
         );
-        if comments_changed {
-            self.rules.push(comments::ID);
-        }
+        self.dirty |= comments_changed;
         let flow_changed = collections.flow_spacing(
             &braces::closing_policy(
                 passes.braces.as_ref(),
@@ -842,9 +840,7 @@ impl Presentation {
         if let Some(retained) = &self.retained {
             edits.retain(|(start, end, _)| retained.keeps(*start, *end));
         }
-        if !edits.is_empty() {
-            self.rules.push(rule);
-        }
+        self.dirty |= !edits.is_empty();
     }
 
     fn extend(&mut self, rule: &'static str, mut edits: Vec<Edit>) {
@@ -898,9 +894,7 @@ impl Presentation {
                     guard.allows(comments_indentation::ID, *start, *end)
                 });
             }
-            if !prefixes.is_empty() {
-                self.rules.push(comments_indentation::ID);
-            }
+            self.dirty |= !prefixes.is_empty();
             for (start, end, text) in prefixes {
                 let original = input
                     .byte_line_starts()
@@ -973,7 +967,7 @@ impl Presentation {
                     .as_ref()
                     .is_none_or(|guard| guard.allows(hyphens::ID, from, to))
                 {
-                    self.rules.push(hyphens::ID);
+                    self.dirty = true;
                     self.edits
                         .push((from, to, pieces::Replacement::Spaces(spaces)));
                 }
@@ -1022,13 +1016,6 @@ impl Presentation {
                         || (pair[0].0 == pair[1].0 && pair[1].0 == pair[1].1)
                 })
             };
-
-        self.rules.sort_by_key(|rule| {
-            super::FORMAT_RULE_IDS
-                .iter()
-                .position(|candidate| candidate == rule)
-        });
-        self.rules.dedup();
         disjoint.then_some(()).ok_or(Fallback::Overlap)
     }
 
@@ -1104,9 +1091,7 @@ impl Presentation {
                     {
                         continue;
                     }
-                    if !join {
-                        presentation.rules.push(rule);
-                    }
+                    presentation.dirty |= !join;
                     presentation.edits.push((
                         from,
                         to,
@@ -1206,21 +1191,14 @@ impl Presentation {
                 }
             })
         });
-        result.map(|()| {
-            let rules = if edits.is_empty() {
-                Vec::new()
-            } else {
-                vec![quoted_strings::ID]
-            };
-            Self {
-                edits: edits.into_iter().map(plan_edit).collect(),
-                styles,
-                magic: comments::Magic::default(),
-                rules,
-                guard,
-                retained: projected.map(frame::View::retained_ranges),
-                quotes_refused,
-            }
+        result.map(|()| Self {
+            dirty: !edits.is_empty(),
+            edits: edits.into_iter().map(plan_edit).collect(),
+            styles,
+            magic: comments::Magic::default(),
+            guard,
+            retained: projected.map(frame::View::retained_ranges),
+            quotes_refused,
         })
     }
 }
@@ -1309,17 +1287,14 @@ impl<'a> DocumentPlan<'a> {
             edits,
             styles,
             magic,
-            mut rules,
+            mut dirty,
             guard,
             quotes_refused,
             ..
         } = presentation;
-        if targets.deltas().iter().any(|&delta| delta != 0)
+        dirty |= targets.deltas().iter().any(|&delta| delta != 0)
             || !targets.gaps().is_empty()
-            || layout.shaped
-        {
-            rules.push(indentation::ID);
-        }
+            || layout.shaped;
         let endings = match passes.new_lines {
             Some(cfg) => line_endings::Candidate::Configured(cfg),
             None => line_endings::Candidate::Retained(
@@ -1328,7 +1303,6 @@ impl<'a> DocumentPlan<'a> {
         }
         .resolve();
         if endings.normalizes() {
-            let mut changed = false;
             for line in &mut layout.lines {
                 let allowed = guard.as_ref().is_none_or(|guard| {
                     guard.allows_line(new_lines::ID, line.source_anchor(input.text()))
@@ -1336,11 +1310,8 @@ impl<'a> DocumentPlan<'a> {
                 let target = endings.line(line.ending, allowed);
                 if target != line.ending {
                     line.ending = target;
-                    changed = true;
+                    dirty = true;
                 }
-            }
-            if changed {
-                rules.push(new_lines::ID);
             }
         }
         let plan = Self {
@@ -1351,9 +1322,8 @@ impl<'a> DocumentPlan<'a> {
             boundaries: Vec::new(),
             styles,
             magic,
-            rules,
             endings,
-            dirty: false,
+            dirty,
             removed: Vec::new(),
             folds: Vec::new(),
             refused,
@@ -1399,7 +1369,6 @@ impl<'a> DocumentPlan<'a> {
         let layout = &mut self.layout;
         let edits = &mut self.edits;
         let boundaries = &mut self.boundaries;
-        let rules = &mut self.rules;
         let scalar_owners: Vec<_> = layout
             .lines
             .iter()
@@ -1417,9 +1386,7 @@ impl<'a> DocumentPlan<'a> {
                     guard.allows(trailing_spaces::ID, *start, *end)
                 });
             }
-            if !next.is_empty() {
-                rules.push(trailing_spaces::ID);
-            }
+            self.dirty |= !next.is_empty();
             for edit in next {
                 let owner = scalar_owners
                     .get(scalar_owners.partition_point(|(_, end)| *end < edit.0.get()));
@@ -1474,9 +1441,7 @@ impl<'a> DocumentPlan<'a> {
             if let Some(guard) = &self.guard {
                 next.retain(|(start, end, _)| guard.allows(rule, *start, *end));
             }
-            if !next.is_empty() {
-                self.rules.push(rule);
-            }
+            self.dirty |= !next.is_empty();
             for mut edit in next {
                 match (edit.0 != edit.1, rule) {
                     (true, document_start::ID) => {
@@ -1595,9 +1560,7 @@ impl<'a> DocumentPlan<'a> {
             runs.finish(boundary < self.boundaries.len()),
             self.guard.as_deref(),
         );
-        if !self.removed.is_empty() {
-            self.rules.push(empty_lines::ID);
-        }
+        self.dirty |= !self.removed.is_empty();
         self.removed.extend(removed);
     }
 }
@@ -1729,7 +1692,9 @@ impl DocumentPlan<'_> {
 
 impl DocumentPlan<'_> {
     fn emit(&self) -> Result<String, Fallback> {
-        let mut output = String::with_capacity(self.input.text().len());
+        let len = self.input.text().len();
+        // Indentation often grows the text a little, which would double an exact buffer.
+        let mut output = String::with_capacity(len + len / 16);
         let fold_newline = self.endings.folding();
         let mut boundary = 0;
         let emitted =
@@ -2617,7 +2582,7 @@ impl<'a> LayoutTargets<'a> {
                     .allows_line(new_lines::ID, last.source_anchor(self.0.input.text()))
             });
             last.ending = self.0.endings.line(last.ending, allowed);
-            self.0.rules.push(crate::rules::new_line_at_end_of_file::ID);
+            self.0.dirty = true;
         }
         self.0.trim(passes);
         self.0.markers(passes);
@@ -2628,14 +2593,12 @@ impl<'a> LayoutTargets<'a> {
         self.0.removed.sort_by_key(|range| range.start);
         let edits = &mut self.0.edits;
         let boundaries = &mut self.0.boundaries;
-        let rules = &mut self.0.rules;
         edits.sort_by_key(|(start, end, _)| (start.get(), end.get()));
         edits.dedup();
         let disjoint = !edits.windows(2).any(|pair| {
             pair[0].1 > pair[1].0 || (pair[0].0 == pair[1].0 && pair[1].0 == pair[1].1)
         });
         boundaries.sort_by_key(|(start, _, _)| start.get());
-        self.0.dirty = !rules.is_empty();
         self.0.finish_endings();
         disjoint
             .then_some(LineTargets(self.0))
@@ -2652,10 +2615,7 @@ impl<'a> LineTargets<'a> {
                     .plan_folds(cfg, passes.indentation.is_some(), &passes.prose)
             })
             .map(|()| {
-                if !self.0.folds.is_empty() {
-                    self.0.rules.push(crate::rules::line_length::ID);
-                    self.0.dirty = true;
-                }
+                self.0.dirty |= !self.0.folds.is_empty();
                 EmitPlan(self.0)
             })
     }

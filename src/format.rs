@@ -12,6 +12,7 @@ use crate::fix::{
 };
 use crate::lint::{LintProblem, Severity, lint_str};
 use crate::rules::braces::Forbid;
+use crate::rules::quoted_strings::protection::BlockScalars;
 use crate::rules::support::collection_style;
 use crate::rules::{
     braces, brackets, colons, commas, comments, comments_indentation, document_end,
@@ -269,7 +270,6 @@ pub fn format_str(
         skip,
         &mut PassTracking {
             candidates: None,
-            edited: &mut Vec::new(),
             reindented: None,
             strict_input: Some(parsed.strict_error.is_none()),
             unprobed: false,
@@ -337,14 +337,14 @@ fn line_ending(cfg: &YamlLintConfig, content: &str) -> new_lines::Config {
     new_lines::Config { kind }
 }
 
-fn format_tracked(
-    input: &str,
+fn format_tracked<'a>(
+    input: &'a str,
     cfg: &YamlLintConfig,
     path: &Path,
     skip: &[&str],
     tracking: &mut PassTracking<'_>,
-    parsed: &mut ParsedInput,
-) -> TextVersion<'static> {
+    parsed: &mut ParsedInput<'_>,
+) -> TextVersion<'a> {
     let _recording =
         layout::stats::Recording::start(path, input.len(), tracking.strict_input);
     let mut passes = Passes::format(cfg, input, skip);
@@ -382,10 +382,9 @@ fn format_tracked(
     {
         if source.analysis().parsed().strict_error().is_some() {
             let Some(repaired) = crate::fix::repair(source.analysis(), &passes) else {
-                return TextVersion::new(input.to_string());
+                return TextVersion::new(input);
             };
             source = repaired;
-            tracking.edited.push(indentation::ID);
             tracking.strict_input = Some(true);
         }
         let directives = crate::directives::Directives::scoped_per_line(
@@ -393,74 +392,76 @@ fn format_tracked(
             &passes.per_line,
             passes.directive_scope,
         );
-        match prose::join(&mut source, &directives) {
-            prose::Join::Unchanged => {}
-            prose::Join::Changed => {
-                tracking.edited.push(line_length::ID);
-            }
-            prose::Join::Refused => return TextVersion::new(input.to_string()),
+        if !prose::join(&mut source, &directives) {
+            return TextVersion::new(input);
         }
     }
     crate::fix::rewrite(input, source, &passes, tracking)
 }
 
-/// Formatter output and edited rules by input text, so a preview that both diffs and
-/// explains a file formats each region once; only valid for one
-/// `cfg`, `path` and `skip`.
+/// Formatter output by input text, so a Markdown host formats each repeated region once;
+/// only valid for one `cfg`, `path` and `skip`.
 #[derive(Default)]
-pub(crate) struct FormatCache {
-    formatted: HashMap<String, (String, Vec<&'static str>)>,
+pub(crate) struct FormatCache<'a> {
+    formatted: HashMap<&'a str, String>,
     reindented: ReindentCache,
-    snapshot: Option<TextVersion<'static>>,
+    latest: Option<(&'a str, TextVersion<'a>)>,
 }
 
-impl FormatCache {
+impl<'a> FormatCache<'a> {
+    /// What formatting `input` wrote, or `None` before [`Self::format_with_facts`].
+    pub(crate) fn output(&self, input: &str) -> Option<&str> {
+        match &self.latest {
+            Some((key, output)) if *key == input => Some(output),
+            _ => self.formatted.get(input).map(String::as_str),
+        }
+    }
+
+    pub(crate) fn into_latest(self) -> Option<TextVersion<'a>> {
+        self.latest.map(|(_, output)| output)
+    }
+
     /// Whether formatting `input` left nothing for [`unfixed`] to report, read from the
     /// plan without analysing `input` again.
     fn quiet(&self, input: &str) -> bool {
-        let Some((formatted, _)) = self.formatted.get(input) else {
+        let (Some(formatted), Some((_, latest)), Some(evidence)) =
+            (self.output(input), &self.latest, &self.reindented)
+        else {
             return false;
         };
-        self.snapshot.as_ref().is_some_and(|snapshot| {
-            snapshot.analysis().text() == formatted
-                && self.reindented.as_ref().is_some_and(|evidence| {
-                    evidence.describes(snapshot.analysis()) && evidence.is_quiet()
-                })
-        })
+        **latest == *formatted
+            && evidence.describes(latest.analysis())
+            && evidence.is_quiet()
     }
 
     pub(crate) fn format_with_facts(
         &mut self,
-        input: &str,
+        input: &'a str,
         cfg: &YamlLintConfig,
         path: &Path,
         skip: &[&str],
-        parsed: &mut ParsedInput,
-    ) -> &(String, Vec<&'static str>) {
-        if self.formatted.contains_key(input) {
-            return &self.formatted[input];
+        parsed: &mut ParsedInput<'_>,
+    ) {
+        if self.output(input).is_some() {
+            return;
         }
         let strict_input = Some(parsed.strict_error.is_none());
-        self.formatted.entry(input.to_string()).or_insert_with(|| {
-            let mut edited = Vec::new();
-            let formatted = format_tracked(
-                input,
-                cfg,
-                path,
-                skip,
-                &mut PassTracking {
-                    candidates: None,
-                    edited: &mut edited,
-                    reindented: Some(&mut self.reindented),
-                    strict_input,
-                    unprobed: false,
-                },
-                parsed,
-            );
-            let text = formatted.to_string();
-            self.snapshot = Some(formatted);
-            (text, edited)
-        })
+        let output = format_tracked(
+            input,
+            cfg,
+            path,
+            skip,
+            &mut PassTracking {
+                candidates: None,
+                reindented: Some(&mut self.reindented),
+                strict_input,
+                unprobed: false,
+            },
+            parsed,
+        );
+        if let Some((key, previous)) = self.latest.replace((input, output)) {
+            self.formatted.insert(key, previous.into_text());
+        }
     }
 }
 
@@ -484,19 +485,18 @@ pub(crate) fn indentation_target(
 pub(crate) fn unfixed(
     content: &str,
     cfg: &YamlLintConfig,
-    cache: &mut FormatCache,
+    cache: &FormatCache<'_>,
 ) -> Vec<LintProblem> {
-    let quiet = cache.quiet(content);
-    if quiet {
+    if cache.quiet(content) {
         return Vec::new();
     }
     let local;
-    let input = if let Some(snapshot) = cache
-        .snapshot
+    let input = if let Some((_, latest)) = cache
+        .latest
         .as_ref()
-        .filter(|snapshot| snapshot.analysis().text() == content)
+        .filter(|(_, latest)| **latest == *content)
     {
-        snapshot.analysis()
+        latest.analysis()
     } else {
         local = TextVersion::new(content);
         local.analysis()
@@ -521,7 +521,7 @@ pub(crate) fn unfixed(
             result.refused,
             result.kept_dash_lines,
             None,
-            (false, false),
+            (BlockScalars::MayTurnAmbiguous, false),
         );
         &computed
     };
@@ -579,7 +579,10 @@ pub(crate) fn unfixed(
         input,
         cfg,
         indent,
-        (!reindented.unambiguous, !reindented.settled),
+        (
+            reindented.block_scalars == BlockScalars::MayTurnAmbiguous,
+            !reindented.settled,
+        ),
     ));
     problems.sort_by_key(|problem| (problem.line, problem.column));
     problems.dedup();

@@ -52,6 +52,7 @@ impl LineTable {
         if endings.last() == Some(&0) {
             starts.pop();
         }
+        starts.shrink_to_fit();
         Self { starts, endings }
     }
 }
@@ -112,26 +113,6 @@ impl<'text> TextVersion<'text> {
         }
         *self = plan.output;
         Some(true)
-    }
-
-    pub(crate) fn into_owned(self) -> TextVersion<'static> {
-        TextVersion {
-            text: Cow::Owned(self.text.into_owned()),
-            strict_valid: self.strict_valid,
-            event_capacity: self.event_capacity,
-            epoch: self.epoch,
-            parsed: self.parsed,
-            headers: self.headers,
-            line_table: self.line_table,
-            tokens: self.tokens,
-            sites: self.sites,
-            flow_sites: self.flow_sites,
-            directives: self.directives,
-            format_suppression: self.format_suppression,
-            layout_facts: self.layout_facts,
-            scalar_lines: self.scalar_lines,
-            content_blanks: self.content_blanks,
-        }
     }
 
     pub fn into_text(self) -> String {

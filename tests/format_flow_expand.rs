@@ -309,6 +309,26 @@ fn a_collection_holding_a_comment_stays_with_a_notice() {
 }
 
 #[test]
+fn a_collection_whose_only_entry_is_empty_still_expands() {
+    let toml = "[format]\nsequence-expand = 'always'\nmapping-expand = 'always'\n";
+    formats("a: [{}]\n", toml, "a:\n  [\n    {},\n  ]\n");
+    formats("a: {}\nb: [ ]\n", toml, "a: {}\nb: []\n");
+}
+
+#[test]
+fn an_empty_collection_setting_joins_its_parent_to_the_key() {
+    for expand in ["auto", "always", "never"] {
+        for (kind, flow) in [("mapping", "[{}]"), ("sequence", "{b: []}")] {
+            formats(
+                &format!("a:\n  {flow}\n"),
+                &format!("[format]\n{kind}-expand = '{expand}'\n"),
+                &format!("a: {flow}\n"),
+            );
+        }
+    }
+}
+
+#[test]
 fn an_entry_after_a_second_dash_stays_on_one_line() {
     formats(
         "'it''s':\r- - [a]\r",

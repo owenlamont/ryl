@@ -978,6 +978,49 @@ fn colon_prefixed_plain_key_keeps_its_blank_block_scalar_value() {
     check_pass(named_pass("format/default"), "':foo': |1\n  \nnext: 1\n").unwrap();
 }
 
+/// Formats `input` and checks its ambiguous block scalar notice against a fresh analysis
+/// of the output, returning the output and whether the write reported one.
+fn check_ambiguity_notice(input: &str) -> (String, bool) {
+    let cfg = YamlLintConfig::from_toml_str("[format]\n").unwrap();
+    let (output, notices) = ryl::fix::rewrite_str(
+        input,
+        &cfg,
+        synthetic_path(),
+        synthetic_base_dir(),
+        ryl::config::SourceKind::Yaml,
+        ryl::fix::Rewrite::Format,
+    );
+    let output = output.unwrap_or_else(|| input.to_owned());
+    let ambiguous = |notices: &[ryl::lint::LintProblem]| {
+        notices.iter().any(|notice| {
+            notice.message
+                == "cannot format this file safely: block scalar value may change"
+        })
+    };
+    let reported = ambiguous(&notices);
+    assert_eq!(
+        reported,
+        ambiguous(&ryl::format::refusals(&output, &cfg)),
+        "{input:?} -> {output:?}"
+    );
+    (output, reported)
+}
+
+#[test]
+fn joining_a_dash_can_leave_a_keep_scalar_ambiguous() {
+    for (input, expected, reported) in [
+        ("-\n  a: |+\n\n  # x\n", "- a: |+\n\n  # x\n", true),
+        ("-\n  a: |\n\n  # x\n", "- a: |\n\n  # x\n", false),
+        ("-\n  a: |\n\n    x\n", "- a: |\n\n    x\n", false),
+        ("-\n  a: |\n\n \n  # x\n", "-\n  a: |\n\n \n  # x\n", true),
+    ] {
+        assert_eq!(
+            check_ambiguity_notice(input),
+            (expected.to_owned(), reported)
+        );
+    }
+}
+
 #[test]
 fn explicit_value_compact_sequence_keeps_its_blank_block_scalar_value() {
     check_reindent("? q\n: -  k: |1+\n     \n", 4).unwrap();
@@ -994,6 +1037,13 @@ proptest! {
         for pass in format_passes() {
             check_pass(pass, &input).map_err(TestCaseError::fail)?;
         }
+    }
+
+    #[test]
+    fn a_write_reports_each_block_scalar_its_output_leaves_ambiguous(
+        input in properties::arb_blank_led_block_scalar(),
+    ) {
+        check_ambiguity_notice(&input);
     }
 
     #[test]
@@ -1031,6 +1081,19 @@ proptest! {
         let cfg = YamlLintConfig::from_toml_str(&config).unwrap();
         let format = |text: &str| ryl::format::format_str(text, &cfg, synthetic_path(), &[]);
         check_invariants(&format, &input).map_err(TestCaseError::fail)?;
+    }
+
+    #[test]
+    fn a_nested_flow_places_its_parent_alike_whether_or_not_it_is_empty(
+        (config, input, empty, filled) in properties::arb_flow_around_entry(),
+    ) {
+        let cfg = YamlLintConfig::from_toml_str(&config).unwrap();
+        let format = |entry| {
+            let input = input.replace("ENTRY", entry);
+            ryl::format::format_str(&input, &cfg, synthetic_path(), &[])
+        };
+        let (with_empty, with_filled) = (format(empty), format(filled));
+        prop_assert_eq!(with_empty, with_filled.replace(filled, empty));
     }
 
     #[test]

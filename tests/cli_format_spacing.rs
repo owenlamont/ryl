@@ -141,6 +141,22 @@ fn a_tab_in_a_document_nothing_moves_in_is_not_refused() {
 }
 
 #[test]
+fn a_preview_reports_a_tab_before_a_block_scalar_that_opens_blank() {
+    for tail in ["", "\n  x\n"] {
+        for mode in ["--check", "--diff"] {
+            let (_, stderr, _) = run_on(
+                &format!("a:\n -\t|\n{tail}"),
+                &["format", "--no-cache", mode],
+            );
+            assert!(
+                stderr.contains("2:3") && stderr.contains(TAB),
+                "{mode} {tail:?}: {stderr}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_check_reports_a_change_and_a_refusal_in_one_file() {
     let input = format!("k:\n  a: 1\nj:\n    b: 1\n...\n{REFUSED}");
     let (code, stderr, _) = run_on(&input, &["format", "--check", "--no-cache"]);

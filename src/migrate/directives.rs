@@ -345,7 +345,7 @@ fn plan_file(
     let Some(output) = migration.output else {
         return Ok(None);
     };
-    let replacement = decoded.encode(&output);
+    let replacement = decoded.encode(&output).into_owned();
     let applicable = decoded.is_plain_utf8()
         && !crate::fix::path_unrepresentable_in_diff(&path)
         && !content.ends_with('\r')

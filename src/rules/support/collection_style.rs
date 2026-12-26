@@ -265,13 +265,6 @@ impl Plan {
                 .collect(),
         })
     }
-    pub(crate) fn rules(&self) -> impl Iterator<Item = &'static str> + '_ {
-        self.findings
-            .iter()
-            .filter(|finding| finding.refused.is_none())
-            .map(|finding| finding.rule)
-    }
-
     pub(crate) fn has_candidates(&self) -> bool {
         !self.recipes.is_empty() || !self.pending.is_empty()
     }
@@ -570,6 +563,34 @@ pub(crate) fn settled_with_view<'a>(
     (plan, view)
 }
 
+/// Whether `cfg` can move or restyle any collection in `input`; a document whose every flow
+/// collection is empty has none to expand.
+fn may_restyle(input: Analysis<'_>, cfg: Config) -> bool {
+    let (mut governed, mut filled) = (false, false);
+    let mut events = input.event_values().peekable();
+    while let Some(event) = events.next() {
+        let (target, expand, style) = match event {
+            Event::SequenceStart(style, ..) => {
+                (cfg.sequences, cfg.shape.sequences, style)
+            }
+            Event::MappingStart(style, ..) => (cfg.mappings, cfg.shape.mappings, style),
+            _ => continue,
+        };
+        if style == StructureStyle::Flow {
+            governed |= expand != ExpandTarget::Preserve;
+            filled |=
+                !matches!(events.peek(), Some(Event::SequenceEnd | Event::MappingEnd));
+        }
+        if governed && filled
+            || target == CollectionStyleTarget::Flow
+            || target == CollectionStyleTarget::Block && style == StructureStyle::Flow
+        {
+            return true;
+        }
+    }
+    false
+}
+
 fn select(
     input: Analysis<'_>,
     cfg: Config,
@@ -579,15 +600,7 @@ fn select(
     if !cfg.restyles() {
         return Plan::default();
     }
-    if !input.event_iter().any(|(event, _)| match event {
-        Event::SequenceStart(style, ..) => {
-            changes_style(cfg.sequences, cfg.shape.sequences, style)
-        }
-        Event::MappingStart(style, ..) => {
-            changes_style(cfg.mappings, cfg.shape.mappings, style)
-        }
-        _ => false,
-    }) {
+    if !may_restyle(input, cfg) {
         return Plan::default();
     }
     if crate::fix::non_ascii_marker(buffer) {
@@ -729,18 +742,6 @@ fn placement(
         (column(base), line),
         inline_marker,
     )
-}
-
-fn changes_style(
-    target: CollectionStyleTarget,
-    expand: ExpandTarget,
-    style: StructureStyle,
-) -> bool {
-    match (target, style) {
-        (CollectionStyleTarget::Block, StructureStyle::Flow)
-        | (CollectionStyleTarget::Flow, _) => true,
-        _ => expand != ExpandTarget::Preserve && style == StructureStyle::Flow,
-    }
 }
 
 fn skip_reindent_dependent<'a>(

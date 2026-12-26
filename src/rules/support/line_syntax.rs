@@ -182,10 +182,10 @@ pub(crate) fn scan_lines(buffer: &str) -> impl Iterator<Item = (usize, usize, us
             return None;
         }
 
-        let mut idx = start;
-        while idx < bytes.len() && line_break_at(bytes, idx).is_none() {
-            idx += 1;
-        }
+        let idx = bytes[start..]
+            .iter()
+            .position(|byte| matches!(byte, b'\r' | b'\n'))
+            .map_or(bytes.len(), |length| start + length);
 
         // Final line (no break): `line_break_at` is `None`, so the line ends at `idx`
         // with an empty ending; otherwise skip past the matched break.

@@ -1331,6 +1331,29 @@ fn non_ascii_marker_falls_back_while_folding_without_quote_edits() {
 }
 
 #[test]
+fn only_non_ascii_whitespace_after_a_line_leading_marker_refuses_the_rewrite() {
+    for (lead, after, refused) in [
+        ("", "\u{a0}", true),
+        ("", "\u{feff}", true),
+        ("# h\r\u{feff}", "\u{a0}", true),
+        ("# h\r\n", "\u{3000}", true),
+        ("# h\r\u{feff}", "é", false),
+        ("# h ", "\u{a0}", false),
+        ("# h\n\u{feff}\u{feff}", "\u{a0}", false),
+    ] {
+        let input = format!("{lead}---{after}x\n---\nkey:  value\n");
+        let (output, statistics) = format_with_statistics(&input, "[format]\n");
+        let fallback = if refused {
+            "Verification".into()
+        } else {
+            Value::Null
+        };
+        assert_eq!(statistics["fallback"], fallback, "{input:?}: {statistics}");
+        assert_eq!(output.contains("key:  value"), refused, "{input:?}");
+    }
+}
+
+#[test]
 fn a_lint_fix_replans_its_output_until_it_settles() {
     let (code, _, stderr, fixed) = common::cli::ryl_on(
         Some("[lint.rules]\nbraces = 'enable'\ncommas = 'enable'\n"),
