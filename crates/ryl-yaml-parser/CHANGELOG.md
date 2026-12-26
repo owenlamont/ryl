@@ -9,7 +9,7 @@
 
 ### Changed
 
-- Lowered the minimum supported Rust version to 1.100.
+- Raised the minimum supported Rust version to 1.101.
 
 ### Removed
 

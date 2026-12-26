@@ -463,17 +463,15 @@ impl Network {
         {
             return Ok(None);
         }
-        let Some(split) = stored
-            .iter()
-            .position(|b| *b == b'\n')
-            .filter(|n| *n < 8192)
+        let Some((header, bytes)) = stored
+            .split_once(|b| *b == b'\n')
+            .filter(|(header, _)| header.len() < 8192)
         else {
             return Ok(None);
         };
-        let Ok(meta) = serde_json::from_slice::<Metadata>(&stored[..split]) else {
+        let Ok(meta) = serde_json::from_slice::<Metadata>(header) else {
             return Ok(None);
         };
-        let bytes = &stored[split + 1..];
         if meta.url != url.as_str()
             || meta.sha256 != hash(bytes)
             || bytes.len() > MAX_BYTES

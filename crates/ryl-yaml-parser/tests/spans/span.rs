@@ -8,7 +8,7 @@ fn char_index_to_byte_index(s: &str, char_index: usize) -> usize {
     }
     s.char_indices()
         .nth(char_index)
-        .map_or_else(|| s.len(), |(byte, _)| byte)
+        .map_or(s.len(), |(byte, _)| byte)
 }
 
 fn span_offsets(input: &str, start: Marker, end: Marker) -> (usize, usize) {

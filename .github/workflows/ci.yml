@@ -195,10 +195,11 @@ jobs:
         with:
           persist-credentials: false
 
-      # Rustup resolves `1.100` to its newest patch, so the floor must be spelled `1.100.0`.
+      # Rustup resolves `1.101` to its newest patch, so the floor must be spelled `1.101.0`.
       - name: Install the declared minimum Rust version
         run: |-
           set -euo pipefail
+          rustup toolchain install stable --profile minimal
           minimum=$(cargo +stable metadata --no-deps --format-version 1 --locked |
             jq -r '[.packages[].rust_version] | unique
               | if length == 1 and .[0] then .[0] else error("expected one rust-version, found \(.)") end')

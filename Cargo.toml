@@ -6,7 +6,7 @@ name = "ryl"
 autotests = false
 version = "0.31.0"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.101"
 description = "Fast YAML linter and formatter"
 readme = "README.md"
 license = "MIT OR Apache-2.0"
@@ -38,6 +38,7 @@ unsafe_code = "forbid"
 lto = "fat"
 codegen-units = 1
 strip = true
+trim-paths = "object"
 
 # The self-update tests hash whole debug binaries, which takes a minute unoptimised.
 [profile.dev.package.sha2]
