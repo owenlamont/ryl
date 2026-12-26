@@ -787,20 +787,6 @@
       ],
       "description": "Common rule entry shape used by TOML config."
     },
-    "RuleEntryForEmptyValuesOptions": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "$ref": "#/$defs/RuleSwitch"
-        },
-        {
-          "$ref": "#/$defs/RuleOptionsForEmptyValuesOptions"
-        }
-      ],
-      "description": "Common rule entry shape used by TOML config."
-    },
     "RuleEntryForFloatValuesOptions": {
       "anyOf": [
         {
@@ -965,6 +951,20 @@
         },
         {
           "$ref": "#/$defs/RuleOptionsForTomlCommentsOptions"
+        }
+      ],
+      "description": "Common rule entry shape used by TOML config."
+    },
+    "RuleEntryForTomlEmptyValuesOptions": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/$defs/RuleSwitch"
+        },
+        {
+          "$ref": "#/$defs/RuleOptionsForTomlEmptyValuesOptions"
         }
       ],
       "description": "Common rule entry shape used by TOML config."
@@ -1370,61 +1370,6 @@
           "type": [
             "integer",
             "null"
-          ]
-        }
-      },
-      "type": "object"
-    },
-    "RuleOptionsForEmptyValuesOptions": {
-      "additionalProperties": false,
-      "description": "Common rule fields plus rule-specific options.",
-      "properties": {
-        "forbid-in-block-mappings": {
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "forbid-in-block-sequences": {
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "forbid-in-flow-mappings": {
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "ignore": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/StringOrVec"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "ignore-from-file": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/StringOrVec"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "level": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/RuleLevel"
-            },
-            {
-              "type": "null"
-            }
           ]
         }
       },
@@ -2111,6 +2056,67 @@
       },
       "type": "object"
     },
+    "RuleOptionsForTomlEmptyValuesOptions": {
+      "additionalProperties": false,
+      "description": "Common rule fields plus rule-specific options.",
+      "properties": {
+        "forbid-empty-keys": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "forbid-in-block-mappings": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "forbid-in-block-sequences": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "forbid-in-flow-mappings": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "ignore": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StringOrVec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ignore-from-file": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StringOrVec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "level": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuleLevel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
     "RuleOptionsForTomlHyphensOptions": {
       "additionalProperties": false,
       "description": "Common rule fields plus rule-specific options.",
@@ -2597,7 +2603,7 @@
         "empty-values": {
           "anyOf": [
             {
-              "$ref": "#/$defs/RuleEntryForEmptyValuesOptions"
+              "$ref": "#/$defs/RuleEntryForTomlEmptyValuesOptions"
             },
             {
               "type": "null"

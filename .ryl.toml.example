@@ -88,6 +88,7 @@ level = "warning"
 forbid-in-block-mappings = false
 forbid-in-flow-mappings = true
 forbid-in-block-sequences = false
+forbid-empty-keys = false
 
 [lint.rules.float-values]
 level = "warning"

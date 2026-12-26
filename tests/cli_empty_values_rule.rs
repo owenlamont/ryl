@@ -4,7 +4,7 @@ use std::process::Command;
 use tempfile::tempdir;
 
 use crate::common;
-use common::cli::run;
+use common::cli::{command_output, run, ryl_on};
 
 #[test]
 fn empty_values_reports_all_diagnostics() {
@@ -66,4 +66,25 @@ fn empty_values_honors_flags() {
     );
     assert!(stdout.trim().is_empty(), "expected no stdout: {stdout}");
     assert!(stderr.trim().is_empty(), "expected no stderr: {stderr}");
+}
+
+#[test]
+fn empty_key_suppressions_apply_on_the_line_of_the_key() {
+    let config = "[lint.rules.empty-values]
+forbid-empty-keys = true
+forbid-in-block-mappings = false
+[[lint.per-line-ignores]]
+regex = '^\\?'
+rules = ['empty-values']
+";
+    let input = "a: 1\n?\n---\n: v\n---\n: w  # ryl disable-line rule:empty-values\n";
+    let (code, stdout, stderr, _) = ryl_on(Some(config), input, &["check"]);
+    let output = command_output(&stdout, &stderr);
+    assert_eq!(code, 1, "{output}");
+    assert!(output.contains("4:1"), "{output}");
+    assert_eq!(
+        output.matches("empty key in mapping").count(),
+        1,
+        "{output}"
+    );
 }
