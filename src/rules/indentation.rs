@@ -1086,6 +1086,10 @@ impl<'a> Analyzer<'a> {
     /// fixes its column, and a continuation with the line it starts on.
     fn carry_scalar_lines(&mut self, token: &Token, style: LayoutStyle) {
         let block = style.is_block();
+        let last = last_line(token);
+        if !block && last <= token.line {
+            return;
+        }
         let fixed = self.format_constraints.is_some_and(|permissions| {
             (token.line + 1..=token.end_line + 1)
                 .any(|line| permissions.is_format_disabled(line))
@@ -1100,7 +1104,7 @@ impl<'a> Analyzer<'a> {
             let carried = self.column(token) - to_isize(token.column);
             self.block_parent().map_or(carried, |parent| {
                 let collection = self.initial.block_column(parent.origin);
-                (token.line + 1..=last_line(token))
+                (token.line + 1..=last)
                     .filter_map(|line| self.initial.continuation_indent(line))
                     .map(to_isize)
                     .filter(|&column| quoted || column > collection)
@@ -1126,7 +1130,6 @@ impl<'a> Analyzer<'a> {
             };
             self.block_tails.push((token.end_line, delta, content));
         }
-        let last = last_line(token);
         let carried = token.line + 1..=last;
         if !carried.is_empty() {
             self.shifts[carried].fill(Some(Shift::Carried(delta)));
