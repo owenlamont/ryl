@@ -8,7 +8,7 @@ use crate::{
     BufferedInput, FallibleBufferedInput, Options,
     error::{ErrorKind, ScanError},
     input::{BorrowedInput, str::StrInput},
-    scanner::{Marker, QueuedToken, QueuedTokenType, ScalarStyle, Scanner, Span},
+    scanner::{Marker, ScalarStyle, Scanner, Span, Token, TokenType},
 };
 
 use crate::scanner::Placement;
@@ -511,7 +511,7 @@ pub struct Parser<'input, T: BorrowedInput<'input>, O = ()> {
     /// The state in which we currently are.
     state: State,
     /// The next token from the scanner.
-    token: Option<QueuedToken<'input>>,
+    token: Option<Token<'input>>,
     /// The next YAML event to emit.
     current: Option<(Event<'input>, Span)>,
     /// The next parser error to emit after it has been observed by `peek`.
@@ -1115,23 +1115,24 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     }
 
     /// Peek at the next token from the scanner.
-    fn peek_token(&mut self) -> Result<&QueuedToken<'_>, ScanError> {
+    fn peek_token(&mut self) -> Result<&Token<'_>, ScanError> {
         if let Some(error) = &self.deferred_error {
             return Err(error.clone());
         }
 
-        match self.token {
-            None => {
-                self.token = Some(self.scan_next_token()?);
-                Ok(self.token.as_ref().unwrap())
-            }
-            Some(ref tok) => Ok(tok),
+        if self.token.is_none() {
+            self.token = self.scanner.next_token()?;
+            let Token(span, token_type) = self.token.as_ref().expect(
+                "scanner ended before the parser consumed its stream-end token",
+            );
+            self.observer.on_token(span, token_type.kind());
         }
+        Ok(self.peeked())
     }
 
     /// The token peeked before dispatch: every state handler is entered with the next token
     /// already peeked.
-    fn peeked(&self) -> &QueuedToken<'input> {
+    fn peeked(&self) -> &Token<'input> {
         self.token
             .as_ref()
             .expect("the next token is peeked before state dispatch")
@@ -1140,25 +1141,13 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     /// Take the peeked token when `accept` matches its type, leaving any other token peeked.
     fn take_peeked_if(
         &mut self,
-        accept: impl FnOnce(&QueuedTokenType<'input>) -> bool,
-    ) -> Option<QueuedToken<'input>> {
+        accept: impl FnOnce(&TokenType<'input>) -> bool,
+    ) -> Option<Token<'input>> {
         if accept(&self.peeked().1) {
             self.token.take()
         } else {
             None
         }
-    }
-
-    /// Extract and return the next token from the scanner.
-    ///
-    /// This function does _not_ make use of `self.token`.
-    fn scan_next_token(&mut self) -> Result<QueuedToken<'input>, ScanError> {
-        let tok = self
-            .scanner
-            .next_queued_token()?
-            .expect("scanner ended before the parser consumed its stream-end token");
-        self.observer.on_token(&tok.0, tok.1.kind());
-        Ok(tok)
     }
 
     #[inline]
@@ -1189,8 +1178,8 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     where
         'input: 'a,
     {
-        let Some(QueuedToken(span, QueuedTokenType::Comment(comment))) =
-            self.take_peeked_if(|token| matches!(token, QueuedTokenType::Comment(_)))
+        let Some(Token(span, TokenType::Comment(comment))) =
+            self.take_peeked_if(|token| matches!(token, TokenType::Comment(_)))
         else {
             return None;
         };
@@ -1207,7 +1196,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
         let mut events = Vec::new();
         loop {
             match self.peek_token() {
-                Ok(token) if matches!(token.1, QueuedTokenType::Comment(_)) => {}
+                Ok(token) if matches!(token.1, TokenType::Comment(_)) => {}
                 Err(error) if events.is_empty() => return Err(error),
                 Err(error) => {
                     debug_assert!(self.deferred_error.is_none());
@@ -1273,7 +1262,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                 return placement;
             }
         };
-        if matches!(next.1, QueuedTokenType::StreamEnd) {
+        if matches!(next.1, TokenType::StreamEnd) {
             return Placement::Last;
         }
 
@@ -1509,7 +1498,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
         'input: 'a,
     {
         // The scanner always emits `StreamStart` first.
-        let QueuedToken(span, _) = *self.peeked();
+        let Token(span, _) = *self.peeked();
         self.state = State::ImplicitDocumentStart;
         self.skip();
         (Event::StreamStart, span)
@@ -1532,7 +1521,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
             return self.explicit_document_start();
         }
 
-        while let QueuedTokenType::DocumentEnd = self.peek_token()?.1 {
+        while let TokenType::DocumentEnd = self.peek_token()?.1 {
             self.skip();
         }
 
@@ -1548,22 +1537,22 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
         }
 
         match *self.peeked() {
-            QueuedToken(span, QueuedTokenType::StreamEnd) => {
+            Token(span, TokenType::StreamEnd) => {
                 self.state = State::End;
                 self.skip();
                 Ok((Event::StreamEnd, span))
             }
-            QueuedToken(
+            Token(
                 _,
-                QueuedTokenType::VersionDirective(..)
-                | QueuedTokenType::TagDirective(..)
-                | QueuedTokenType::ReservedDirective(..)
-                | QueuedTokenType::DocumentStart,
+                TokenType::VersionDirective(..)
+                | TokenType::TagDirective(..)
+                | TokenType::ReservedDirective(..)
+                | TokenType::DocumentStart,
             ) => {
                 // explicit document
                 self.explicit_document_start()
             }
-            QueuedToken(span, _) if implicit => {
+            Token(span, _) if implicit => {
                 self.push_state(State::DocumentEnd);
                 self.state = State::BlockNode;
                 Ok((Event::DocumentStart(false, None), span))
@@ -1590,10 +1579,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
         loop {
             self.peek_token()?;
             match self.token.take() {
-                Some(QueuedToken(
-                    span,
-                    QueuedTokenType::VersionDirective(major, minor),
-                )) => {
+                Some(Token(span, TokenType::VersionDirective(major, minor))) => {
                     if version.is_some() {
                         return Err(ScanError::from_kind(
                             span.start,
@@ -1608,10 +1594,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                     }
                     version = Some(YamlVersion::new(major, minor));
                 }
-                Some(QueuedToken(
-                    span,
-                    QueuedTokenType::TagDirective(handle, prefix),
-                )) => {
+                Some(Token(span, TokenType::TagDirective(handle, prefix))) => {
                     if !document_tag_handles.insert(handle.clone()) {
                         return Err(ScanError::from_kind(
                             span.start,
@@ -1621,7 +1604,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                     tags.insert(handle, prefix);
                 }
                 // Reserved directives are ignored.
-                Some(QueuedToken(_, QueuedTokenType::ReservedDirective(..))) => {}
+                Some(Token(_, TokenType::ReservedDirective(..))) => {}
                 other => {
                     self.token = other;
                     break;
@@ -1658,13 +1641,13 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
             version
         };
         match *self.peeked() {
-            QueuedToken(mark, QueuedTokenType::DocumentStart) => {
+            Token(mark, TokenType::DocumentStart) => {
                 self.push_state(State::DocumentEnd);
                 self.state = State::DocumentContent;
                 self.skip();
                 Ok((Event::DocumentStart(true, version), mark))
             }
-            QueuedToken(span, _) => Err(ScanError::from_kind(
+            Token(span, _) => Err(ScanError::from_kind(
                 span.start,
                 ErrorKind::ExpectedDocumentStart,
             )),
@@ -1675,14 +1658,14 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     where
         'input: 'a,
     {
-        if let QueuedToken(
+        if let Token(
             _,
-            QueuedTokenType::VersionDirective(..)
-            | QueuedTokenType::TagDirective(..)
-            | QueuedTokenType::ReservedDirective(..)
-            | QueuedTokenType::DocumentStart
-            | QueuedTokenType::DocumentEnd
-            | QueuedTokenType::StreamEnd,
+            TokenType::VersionDirective(..)
+            | TokenType::TagDirective(..)
+            | TokenType::ReservedDirective(..)
+            | TokenType::DocumentStart
+            | TokenType::DocumentEnd
+            | TokenType::StreamEnd,
         ) = *self.peeked()
         {
             self.pop_state();
@@ -1702,12 +1685,12 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     {
         let mut explicit_end = false;
         let span: Span = match *self.peeked() {
-            QueuedToken(span, QueuedTokenType::DocumentEnd) => {
+            Token(span, TokenType::DocumentEnd) => {
                 explicit_end = true;
                 self.skip();
                 span
             }
-            QueuedToken(..) => Span::empty(
+            Token(..) => Span::empty(
                 self.last_non_comment_event_end
                     .expect("a document's events precede its end"),
             ),
@@ -1725,11 +1708,11 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
         if explicit_end {
             self.state = State::ImplicitDocumentStart;
         } else {
-            if let QueuedToken(
+            if let Token(
                 span,
-                QueuedTokenType::VersionDirective(..)
-                | QueuedTokenType::TagDirective(..)
-                | QueuedTokenType::ReservedDirective(..),
+                TokenType::VersionDirective(..)
+                | TokenType::TagDirective(..)
+                | TokenType::ReservedDirective(..),
             ) = *self.peeked()
             {
                 return Err(ScanError::from_kind(
@@ -1796,8 +1779,8 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
         );
         if anchor_id == 0
             && tag.is_none()
-            && let Some(QueuedToken(span, QueuedTokenType::Alias(name))) =
-                self.take_peeked_if(|token| matches!(token, QueuedTokenType::Alias(_)))
+            && let Some(Token(span, TokenType::Alias(name))) =
+                self.take_peeked_if(|token| matches!(token, TokenType::Alias(_)))
         {
             self.pop_state();
             return match self.anchors.get(&*name) {
@@ -1809,18 +1792,15 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
             };
         }
         if anchor_id == 0
-            && let Some(QueuedToken(span, QueuedTokenType::Anchor(name))) =
-                self.take_peeked_if(|token| matches!(token, QueuedTokenType::Anchor(_)))
+            && let Some(Token(span, TokenType::Anchor(name))) =
+                self.take_peeked_if(|token| matches!(token, TokenType::Anchor(_)))
         {
             anchor_id = self.register_anchor(name, &span)?;
             property_end = Some(span.end);
             if tag.is_none() {
                 self.peek_token()?;
-                if let Some(QueuedToken(
-                    tag_span,
-                    QueuedTokenType::Tag(handle, suffix),
-                )) = self
-                    .take_peeked_if(|token| matches!(token, QueuedTokenType::Tag(..)))
+                if let Some(Token(tag_span, TokenType::Tag(handle, suffix))) =
+                    self.take_peeked_if(|token| matches!(token, TokenType::Tag(..)))
                 {
                     tag_start = Some(tag_span.start);
                     tag = Some(self.resolve_tag(tag_span, &handle, suffix)?);
@@ -1837,16 +1817,16 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                 return Ok(comment);
             }
         } else if tag.is_none()
-            && let Some(QueuedToken(mark, QueuedTokenType::Tag(handle, suffix))) =
-                self.take_peeked_if(|token| matches!(token, QueuedTokenType::Tag(..)))
+            && let Some(Token(mark, TokenType::Tag(handle, suffix))) =
+                self.take_peeked_if(|token| matches!(token, TokenType::Tag(..)))
         {
             tag_start = Some(mark.start);
             property_end = Some(mark.end);
             tag = Some(self.resolve_tag(mark, &handle, suffix)?);
             if anchor_id == 0 {
                 self.peek_token()?;
-                if let Some(QueuedToken(mark, QueuedTokenType::Anchor(name))) = self
-                    .take_peeked_if(|token| matches!(token, QueuedTokenType::Anchor(_)))
+                if let Some(Token(mark, TokenType::Anchor(name))) =
+                    self.take_peeked_if(|token| matches!(token, TokenType::Anchor(_)))
                 {
                     anchor_id = self.register_anchor(name, &mark)?;
                     property_end = Some(mark.end);
@@ -1862,8 +1842,8 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                 return Ok(comment);
             }
         }
-        if let Some(QueuedToken(mark, QueuedTokenType::Scalar(style, v))) =
-            self.take_peeked_if(|token| matches!(token, QueuedTokenType::Scalar(..)))
+        if let Some(Token(mark, TokenType::Scalar(style, v))) =
+            self.take_peeked_if(|token| matches!(token, TokenType::Scalar(..)))
         {
             self.pop_state();
             return Ok(Self::attach_tag_start(
@@ -1873,7 +1853,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
             ));
         }
         match *self.peeked() {
-            QueuedToken(mark, QueuedTokenType::BlockEntry) if indentless_sequence => {
+            Token(mark, TokenType::BlockEntry) if indentless_sequence => {
                 self.start_block_collection(mark.start)?;
                 self.skip();
                 let start = (
@@ -1898,12 +1878,12 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                     self.pending_empty_scalar_span = Some(mark);
                     self.state = State::IndentlessSequenceEntryNode;
                     Ok(start)
-                } else if let Ok(QueuedToken(
+                } else if let Ok(Token(
                     _,
-                    QueuedTokenType::BlockEntry
-                    | QueuedTokenType::Key
-                    | QueuedTokenType::Value
-                    | QueuedTokenType::BlockEnd,
+                    TokenType::BlockEntry
+                    | TokenType::Key
+                    | TokenType::Value
+                    | TokenType::BlockEnd,
                 )) = self.peek_token()
                 {
                     self.state = State::IndentlessSequenceEntry;
@@ -1917,7 +1897,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                     Ok(self.queue_events_by_span(comments, [start]))
                 }
             }
-            QueuedToken(mark, QueuedTokenType::FlowSequenceStart) => {
+            Token(mark, TokenType::FlowSequenceStart) => {
                 self.state = State::FlowSequenceFirstEntry;
                 self.skip();
                 Ok(Self::attach_tag_start(
@@ -1926,7 +1906,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                     tag_start,
                 ))
             }
-            QueuedToken(mark, QueuedTokenType::FlowMappingStart) => {
+            Token(mark, TokenType::FlowMappingStart) => {
                 self.state = State::FlowMappingFirstKey;
                 self.skip();
                 Ok(Self::attach_tag_start(
@@ -1935,7 +1915,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                     tag_start,
                 ))
             }
-            QueuedToken(mark, QueuedTokenType::BlockSequenceStart) if block => {
+            Token(mark, TokenType::BlockSequenceStart) if block => {
                 self.start_block_collection(mark.start)?;
                 self.state = State::BlockSequenceFirstEntry;
                 self.skip();
@@ -1945,7 +1925,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                     tag_start,
                 ))
             }
-            QueuedToken(mark, QueuedTokenType::BlockMappingStart) if block => {
+            Token(mark, TokenType::BlockMappingStart) if block => {
                 self.start_block_collection(mark.start)?;
                 self.state = State::BlockMappingFirstKey;
                 self.skip();
@@ -1956,7 +1936,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                 ))
             }
             // ex 7.2, an empty scalar can follow a secondary tag
-            QueuedToken(..) if tag.is_some() || anchor_id > 0 => {
+            Token(..) if tag.is_some() || anchor_id > 0 => {
                 self.pop_state();
                 let span = Span::empty(
                     property_end.expect("node properties record where they end"),
@@ -1967,7 +1947,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                     tag_start,
                 ))
             }
-            QueuedToken(span, _) => {
+            Token(span, _) => {
                 // Nodes are parsed only from the three node states.
                 let kind = match self.state {
                     State::FlowNode => ErrorKind::UnexpectedEofImplicitFlowMapping,
@@ -1984,7 +1964,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
         'input: 'a,
     {
         match *self.peeked() {
-            QueuedToken(key_span, QueuedTokenType::Key) => {
+            Token(key_span, TokenType::Key) => {
                 // Indentation is only meaningful for block mapping keys.
                 self.pending_key_indent = Some(key_span.start.col());
                 self.skip();
@@ -1995,17 +1975,17 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                 self.block_mapping_key_node()
             }
             // A missing block-mapping key before `:` is represented as an empty scalar.
-            QueuedToken(mark, QueuedTokenType::Value) => {
+            Token(mark, TokenType::Value) => {
                 self.state = State::BlockMappingValue;
                 Ok((Event::empty_scalar(), Span::empty(mark.start)))
             }
-            QueuedToken(mark, QueuedTokenType::BlockEnd) => {
+            Token(mark, TokenType::BlockEnd) => {
                 self.end_block_collection();
                 self.pop_state();
                 self.skip();
                 Ok((Event::MappingEnd, mark))
             }
-            QueuedToken(span, _) => Err(ScanError::from_kind(
+            Token(span, _) => Err(ScanError::from_kind(
                 span.start,
                 ErrorKind::ExpectedBlockMappingKey,
             )),
@@ -2016,10 +1996,8 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     where
         'input: 'a,
     {
-        if let QueuedToken(
-            mark,
-            QueuedTokenType::Key | QueuedTokenType::Value | QueuedTokenType::BlockEnd,
-        ) = *self.peeked()
+        if let Token(mark, TokenType::Key | TokenType::Value | TokenType::BlockEnd) =
+            *self.peeked()
         {
             self.state = State::BlockMappingValue;
             Ok((Event::empty_scalar(), Span::empty(mark.start)))
@@ -2038,15 +2016,13 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
         'input: 'a,
     {
         match *self.peeked() {
-            QueuedToken(mark, QueuedTokenType::Value) => {
+            Token(mark, TokenType::Value) => {
                 self.skip();
                 let comments = self.next_comment_events()?;
                 if !comments.is_empty() {
-                    if let Ok(QueuedToken(
+                    if let Ok(Token(
                         _,
-                        QueuedTokenType::Key
-                        | QueuedTokenType::Value
-                        | QueuedTokenType::BlockEnd,
+                        TokenType::Key | TokenType::Value | TokenType::BlockEnd,
                     )) = self.peek_token()
                     {
                         self.state = State::BlockMappingKey;
@@ -2061,7 +2037,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                 }
                 self.block_mapping_value_node_with_empty_span(mark)
             }
-            QueuedToken(mark, _) => {
+            Token(mark, _) => {
                 self.state = State::BlockMappingKey;
                 Ok((Event::empty_scalar(), Span::empty(mark.start)))
             }
@@ -2086,10 +2062,8 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     where
         'input: 'a,
     {
-        if let QueuedToken(
-            _,
-            QueuedTokenType::Key | QueuedTokenType::Value | QueuedTokenType::BlockEnd,
-        ) = *self.peek_token()?
+        if let Token(_, TokenType::Key | TokenType::Value | TokenType::BlockEnd) =
+            *self.peek_token()?
         {
             self.state = State::BlockMappingKey;
             Ok((Event::empty_scalar(), mark))
@@ -2107,15 +2081,14 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     where
         'input: 'a,
     {
-        let span: Span = if let QueuedToken(mark, QueuedTokenType::FlowMappingEnd) =
-            *self.peeked()
+        let span: Span = if let Token(mark, TokenType::FlowMappingEnd) = *self.peeked()
         {
             mark
         } else {
             if !first {
                 match *self.peeked() {
-                    QueuedToken(_, QueuedTokenType::FlowEntry) => self.skip(),
-                    QueuedToken(span, _) => {
+                    Token(_, TokenType::FlowEntry) => self.skip(),
+                    Token(span, _) => {
                         return Err(ScanError::from_kind(
                             span.start,
                             ErrorKind::ExpectedFlowMappingSeparator,
@@ -2129,7 +2102,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
             }
 
             match *self.peeked() {
-                QueuedToken(_, QueuedTokenType::Key) => {
+                Token(_, TokenType::Key) => {
                     self.skip();
                     if let Some(comment) = self.maybe_next_comment_event()? {
                         self.state = State::FlowMappingKeyNode;
@@ -2137,11 +2110,11 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                     }
                     return self.flow_mapping_key_node();
                 }
-                QueuedToken(marker, QueuedTokenType::Value) => {
+                Token(marker, TokenType::Value) => {
                     self.state = State::FlowMappingValue;
                     return Ok((Event::empty_scalar(), Span::empty(marker.start)));
                 }
-                QueuedToken(_, QueuedTokenType::FlowMappingEnd) => (),
+                Token(_, TokenType::FlowMappingEnd) => (),
                 _ => {
                     return self.defer_parse_node(
                         State::FlowNode,
@@ -2164,11 +2137,9 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     where
         'input: 'a,
     {
-        if let QueuedToken(
+        if let Token(
             mark,
-            QueuedTokenType::Value
-            | QueuedTokenType::FlowEntry
-            | QueuedTokenType::FlowMappingEnd,
+            TokenType::Value | TokenType::FlowEntry | TokenType::FlowMappingEnd,
         ) = *self.peeked()
         {
             self.state = State::FlowMappingValue;
@@ -2189,20 +2160,20 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     {
         let span: Span = {
             if empty {
-                let QueuedToken(mark, _) = *self.peeked();
+                let Token(mark, _) = *self.peeked();
                 self.state = State::FlowMappingKey;
                 return Ok((Event::empty_scalar(), Span::empty(mark.start)));
             }
             match *self.peeked() {
-                QueuedToken(span, QueuedTokenType::Value) => {
+                Token(span, TokenType::Value) => {
                     self.skip();
                     let comments = self.next_comment_events()?;
                     if comments.is_empty() {
                         return self.flow_mapping_value_node_with_empty_span(span);
                     }
-                    if let Ok(QueuedToken(
+                    if let Ok(Token(
                         _,
-                        QueuedTokenType::FlowEntry | QueuedTokenType::FlowMappingEnd,
+                        TokenType::FlowEntry | TokenType::FlowMappingEnd,
                     )) = self.peek_token()
                     {
                         self.state = State::FlowMappingKey;
@@ -2216,7 +2187,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                     self.state = State::FlowMappingValueNode;
                     return Ok(self.queue_tail_and_return_first(comments));
                 }
-                QueuedToken(marker, _) => Span::empty(marker.start),
+                Token(marker, _) => Span::empty(marker.start),
             }
         };
 
@@ -2242,7 +2213,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
         'input: 'a,
     {
         match self.peek_token()?.1 {
-            QueuedTokenType::FlowEntry | QueuedTokenType::FlowMappingEnd => {
+            TokenType::FlowEntry | TokenType::FlowMappingEnd => {
                 self.state = State::FlowMappingKey;
                 Ok((Event::empty_scalar(), mark))
             }
@@ -2260,19 +2231,19 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
         'input: 'a,
     {
         match *self.peeked() {
-            QueuedToken(mark, QueuedTokenType::FlowSequenceEnd) => {
+            Token(mark, TokenType::FlowSequenceEnd) => {
                 self.pop_state();
                 self.skip();
                 return Ok((Event::SequenceEnd, mark));
             }
-            QueuedToken(_, QueuedTokenType::FlowEntry) if !first => {
+            Token(_, TokenType::FlowEntry) if !first => {
                 self.skip();
                 if let Some(comment) = self.maybe_next_comment_event()? {
                     self.state = State::FlowSequenceFirstEntry;
                     return Ok(comment);
                 }
             }
-            QueuedToken(span, _) if !first => {
+            Token(span, _) if !first => {
                 return Err(ScanError::from_kind(
                     span.start,
                     ErrorKind::ExpectedFlowSequenceSeparator,
@@ -2281,12 +2252,12 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
             _ => { /* next */ }
         }
         match *self.peeked() {
-            QueuedToken(mark, QueuedTokenType::FlowSequenceEnd) => {
+            Token(mark, TokenType::FlowSequenceEnd) => {
                 self.pop_state();
                 self.skip();
                 Ok((Event::SequenceEnd, mark))
             }
-            QueuedToken(mark, QueuedTokenType::Key) => {
+            Token(mark, TokenType::Key) => {
                 self.state = State::FlowSequenceEntryMappingKey;
                 self.skip();
                 Ok((Event::MappingStart(StructureStyle::Flow, 0, None), mark))
@@ -2305,16 +2276,16 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
         'input: 'a,
     {
         match *self.peeked() {
-            QueuedToken(mark, QueuedTokenType::BlockEntry) => {
+            Token(mark, TokenType::BlockEntry) => {
                 self.skip();
                 let comments = self.next_comment_events()?;
                 if !comments.is_empty() {
-                    if let Ok(QueuedToken(
+                    if let Ok(Token(
                         _,
-                        QueuedTokenType::BlockEntry
-                        | QueuedTokenType::Key
-                        | QueuedTokenType::Value
-                        | QueuedTokenType::BlockEnd,
+                        TokenType::BlockEntry
+                        | TokenType::Key
+                        | TokenType::Value
+                        | TokenType::BlockEnd,
                     )) = self.peek_token()
                     {
                         self.state = State::IndentlessSequenceEntry;
@@ -2329,7 +2300,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                 }
                 self.indentless_sequence_entry_node_with_empty_span(mark)
             }
-            QueuedToken(mark, _) => {
+            Token(mark, _) => {
                 self.end_block_collection();
                 self.pop_state();
                 // The token that ends an indentless sequence belongs to the enclosing mapping
@@ -2357,12 +2328,12 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     where
         'input: 'a,
     {
-        if let QueuedToken(
+        if let Token(
             _,
-            QueuedTokenType::BlockEntry
-            | QueuedTokenType::Key
-            | QueuedTokenType::Value
-            | QueuedTokenType::BlockEnd,
+            TokenType::BlockEntry
+            | TokenType::Key
+            | TokenType::Value
+            | TokenType::BlockEnd,
         ) = *self.peek_token()?
         {
             self.state = State::IndentlessSequenceEntry;
@@ -2382,20 +2353,18 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
         'input: 'a,
     {
         match *self.peeked() {
-            QueuedToken(mark, QueuedTokenType::BlockEnd) => {
+            Token(mark, TokenType::BlockEnd) => {
                 self.end_block_collection();
                 self.pop_state();
                 self.skip();
                 Ok((Event::SequenceEnd, mark))
             }
-            QueuedToken(mark, QueuedTokenType::BlockEntry) => {
+            Token(mark, TokenType::BlockEntry) => {
                 self.skip();
                 let comments = self.next_comment_events()?;
                 if !comments.is_empty() {
-                    if let Ok(QueuedToken(
-                        _,
-                        QueuedTokenType::BlockEntry | QueuedTokenType::BlockEnd,
-                    )) = self.peek_token()
+                    if let Ok(Token(_, TokenType::BlockEntry | TokenType::BlockEnd)) =
+                        self.peek_token()
                     {
                         self.state = State::BlockSequenceEntry;
                         return Ok(self.queue_events_by_span(
@@ -2409,7 +2378,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                 }
                 self.block_sequence_entry_node_with_empty_span(mark)
             }
-            QueuedToken(span, _) => Err(ScanError::from_kind(
+            Token(span, _) => Err(ScanError::from_kind(
                 span.start,
                 ErrorKind::ExpectedBlockSequenceEntry,
             )),
@@ -2434,7 +2403,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     where
         'input: 'a,
     {
-        if let QueuedToken(_, QueuedTokenType::BlockEntry | QueuedTokenType::BlockEnd) =
+        if let Token(_, TokenType::BlockEntry | TokenType::BlockEnd) =
             *self.peek_token()?
         {
             self.state = State::BlockSequenceEntry;
@@ -2453,11 +2422,9 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     where
         'input: 'a,
     {
-        if let QueuedToken(
+        if let Token(
             mark,
-            QueuedTokenType::Value
-            | QueuedTokenType::FlowEntry
-            | QueuedTokenType::FlowSequenceEnd,
+            TokenType::Value | TokenType::FlowEntry | TokenType::FlowSequenceEnd,
         ) = *self.peeked()
         {
             self.state = State::FlowSequenceEntryMappingValue;
@@ -2477,7 +2444,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
         'input: 'a,
     {
         match *self.peeked() {
-            QueuedToken(_, QueuedTokenType::Value) => {
+            Token(_, TokenType::Value) => {
                 self.skip();
                 if let Some(comment) = self.maybe_next_comment_event()? {
                     self.state = State::FlowSequenceEntryMappingValueNode;
@@ -2485,7 +2452,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
                 }
                 self.flow_sequence_entry_mapping_value_node()
             }
-            QueuedToken(mark, _) => {
+            Token(mark, _) => {
                 self.state = State::FlowSequenceEntryMappingEnd;
                 Ok((Event::empty_scalar(), Span::empty(mark.start)))
             }
@@ -2496,11 +2463,8 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
     where
         'input: 'a,
     {
-        let QueuedToken(span, ref tok) = *self.peeked();
-        if matches!(
-            tok,
-            QueuedTokenType::FlowEntry | QueuedTokenType::FlowSequenceEnd
-        ) {
+        let Token(span, ref tok) = *self.peeked();
+        if matches!(tok, TokenType::FlowEntry | TokenType::FlowSequenceEnd) {
             self.state = State::FlowSequenceEntryMappingEnd;
             Ok((Event::empty_scalar(), Span::empty(span.start)))
         } else {
@@ -2519,7 +2483,7 @@ impl<'input, T: BorrowedInput<'input>, O: crate::TokenObserver> Parser<'input, T
         'input: 'a,
     {
         self.state = State::FlowSequenceEntry;
-        let QueuedToken(span, _) = *self.peeked();
+        let Token(span, _) = *self.peeked();
         Ok((Event::MappingEnd, Span::empty(span.start)))
     }
 
