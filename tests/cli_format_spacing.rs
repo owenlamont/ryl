@@ -189,6 +189,20 @@ fn a_preview_places_a_refusal_past_what_a_write_removes_or_moves() {
             "2:1",
             TAB,
         ),
+        ("[format]\n", "|\nx\n\t", "3:1", TAB),
+        ("[format]\n", "-\r  \tx\r", "2:3", TAB),
+        (
+            "[format]\ndash-on-own-line = true\ndocument-start = 'remove'\n",
+            "---\n- k: v  # c\n",
+            "2:1",
+            "a comment follows the `-`",
+        ),
+        (
+            "[format]\ndash-on-own-line = true\ndocument-start = 'add'\n",
+            "- '-a': v  # c\n",
+            "1:1",
+            "a comment follows the `-`",
+        ),
         (
             expanded,
             "f: {a: 1, b: 2}\n---\nb: |\n  \tx\na:\n -\tx\n",

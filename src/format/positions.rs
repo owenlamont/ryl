@@ -1,6 +1,7 @@
 use ryl_yaml_parser::Event;
 
 use crate::lint::LintProblem;
+use crate::rules::support::line_syntax::starts_with_document_marker;
 use crate::rules::support::span_utils::marker_byte_offset;
 use crate::text_version::{Analysis, TextVersion};
 
@@ -18,7 +19,7 @@ pub(crate) fn in_input(input: &str, output: &str, problems: &mut [LintProblem]) 
         let start = new_lines[problem.line - 1];
         let line = &output.text()[start..];
         let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
-        let whole_line = problem.column == 1 && indent > 0;
+        let whole_line = problem.column == 1 && line.starts_with(' ');
         let column = if whole_line {
             indent
         } else {
@@ -74,16 +75,21 @@ fn find_again(new: &str, at: usize, old: &str) -> usize {
 }
 
 /// Each character after `passed` alphanumerics, through the next one, with whether it is
-/// part of its line's indentation.
+/// part of its line's indentation or of a document marker.
 fn marks(text: &str, passed: usize) -> impl Iterator<Item = (usize, (char, bool))> {
-    let (mut seen, mut indenting) = (0, true);
+    let (mut seen, mut line_start, mut lead_end) = (0, true, 0);
     text.char_indices()
         .map(move |(at, ch)| {
             let before = seen;
             seen += usize::from(ch.is_alphanumeric());
-            let indents = indenting && matches!(ch, ' ' | '\t');
-            indenting = indents || matches!(ch, '\n' | '\r');
-            (before, (at, (ch, indents)))
+            if line_start {
+                let line = &text[at..];
+                let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
+                let marker = usize::from(starts_with_document_marker(line)) * 3;
+                lead_end = at + indent + marker;
+            }
+            line_start = matches!(ch, '\n' | '\r');
+            (before, (at, (ch, at < lead_end)))
         })
         .skip_while(move |(before, _)| *before < passed)
         .take_while(move |(before, _)| *before == passed)

@@ -900,16 +900,16 @@ fn diff_and_skips(
             );
             let fixed = rewritten(content, &cache, &events);
             let changed = fixed != content;
-            if changed && ends_in_bare_cr(content, fixed) {
-                return DiffOutcome {
-                    changed: rewrite == Rewrite::Format,
-                    diff: None,
-                    skipped: vec![bare_cr_diff_skip(rewrite)],
-                    ..DiffOutcome::default()
-                };
-            }
             if rewrite == Rewrite::Format {
                 positions::in_input(content, fixed, &mut skipped);
+            }
+            if changed && ends_in_bare_cr(content, fixed) {
+                skipped.push(bare_cr_diff_skip(rewrite));
+                return DiffOutcome {
+                    changed: rewrite == Rewrite::Format,
+                    skipped,
+                    ..DiffOutcome::default()
+                };
             }
             if let Some(problem) = rewrite_parse_notice(&events, changed) {
                 if !changed {

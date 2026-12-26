@@ -291,10 +291,15 @@ fn arb_refusal_prone_document() -> impl Strategy<Value = String> {
         "b: |\n\n  y\n",
         "l:\n-   # c\n  k: 1\n",
         "l:\n -  k: 1\n    m: 2\n",
+        "- '-a': 1  # c\n",
+        "|\nx\n\t\n",
         "# ryl format-ignore\n",
         "---\n",
     ]);
-    prop::collection::vec(part, 1..6).prop_map(|parts| parts.concat())
+    (prop::collection::vec(part, 1..6), any::<bool>()).prop_map(|(parts, ended)| {
+        let text = parts.concat();
+        text[..text.len() - usize::from(!ended)].to_owned()
+    })
 }
 
 /// Fences of each document in turn, the first repeated last, the second one's first line
@@ -345,6 +350,11 @@ fn assert_format_notices(
         if problem.message.ends_with("a tab indents this line") {
             let found = line.and_then(|line| line.chars().nth(problem.column - 1));
             prop_assert_eq!(found, Some('\t'), "{:?}: {:?}", problem, input);
+        }
+        if problem.message.ends_with("a comment follows the `-`") {
+            let entry = line.and_then(|line| line.get(problem.column - 1..));
+            let entry = entry.is_some_and(|entry| entry.starts_with("- "));
+            prop_assert!(entry, "{:?}: {:?}", problem, input);
         }
     }
     Ok(())
