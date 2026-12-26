@@ -121,8 +121,8 @@ expected-skip = [
 ]
 
 [[repo]]
-url = "https://gitlab.com/gitlab-org/gitlab"
-sha = "1e65c450cf6dc9924a8660a4e0eef82d819b0dd8"
+url = "https://github.com/gitlabhq/gitlabhq"
+sha = "5240645741600b0d2e6a542e9f5bb09f19a94f9f"
 note = "GitLab CI: anchors, << merge keys, !reference tags"
 sparse = ["/lib/gitlab/ci/templates/"]
 
