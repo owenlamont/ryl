@@ -183,7 +183,12 @@ fn a_preview_places_a_refusal_past_what_a_write_removes_or_moves() {
                     document-end = 'add'\nmapping-style = 'block'\n";
     for (config, input, position, message) in [
         ("[format]\n", "a:\n    -\t\n      \tx\n", "3:7", TAB),
-        ("[format]\n", "|\n\t\n    \n\t\n---\nb: 1\n", "2:1", TAB),
+        (
+            "[format]\n",
+            "|\n\t\n    \n\t\n---\na:\n  b:\n     c: 1\n",
+            "2:1",
+            TAB,
+        ),
         (
             expanded,
             "f: {a: 1, b: 2}\n---\nb: |\n  \tx\na:\n -\tx\n",
