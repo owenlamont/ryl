@@ -52,6 +52,7 @@ impl LineTable {
         if endings.last() == Some(&0) {
             starts.pop();
         }
+        starts.shrink_to_fit();
         Self { starts, endings }
     }
 }
