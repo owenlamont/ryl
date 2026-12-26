@@ -8,11 +8,11 @@ use crate::config_schema::{
     LineEndingTarget, MarkerTarget, PropertyOrderTarget, ProseWrap, QuoteStyleTarget,
 };
 use crate::fix::{
-    NewlinePolicy, ParsedInput, PassTracking, Passes, ReindentCache, rewrite_parse_gate,
+    NewlinePolicy, ParsedInput, PassTracking, Passes, ReindentCache, ReindentEvidence,
+    rewrite_parse_gate,
 };
 use crate::lint::{LintProblem, Severity, lint_str};
 use crate::rules::braces::Forbid;
-use crate::rules::quoted_strings::protection::BlockScalars;
 use crate::rules::support::collection_style;
 use crate::rules::{
     braces, brackets, colons, commas, comments, comments_indentation, document_end,
@@ -24,6 +24,7 @@ use crate::text_version::{Analysis, TextVersion};
 pub(crate) mod directives;
 pub(crate) mod expression;
 pub(crate) mod layout;
+pub(crate) mod positions;
 mod prose;
 
 /// The rules `ryl format` applies, whatever the lint config enables.
@@ -406,6 +407,7 @@ pub(crate) struct FormatCache<'a> {
     formatted: HashMap<&'a str, String>,
     reindented: ReindentCache,
     latest: Option<(&'a str, TextVersion<'a>)>,
+    notices: HashMap<&'a str, Vec<LintProblem>>,
 }
 
 impl<'a> FormatCache<'a> {
@@ -421,17 +423,12 @@ impl<'a> FormatCache<'a> {
         self.latest.map(|(_, output)| output)
     }
 
-    /// Whether formatting `input` left nothing for [`unfixed`] to report, read from the
-    /// plan without analysing `input` again.
-    fn quiet(&self, input: &str) -> bool {
-        let (Some(formatted), Some((_, latest)), Some(evidence)) =
-            (self.output(input), &self.latest, &self.reindented)
-        else {
-            return false;
-        };
-        **latest == *formatted
-            && evidence.describes(latest.analysis())
-            && evidence.is_quiet()
+    /// What formatting `input` refused, positioned in its output.
+    pub(crate) fn unfixed(&self, input: &str) -> Vec<LintProblem> {
+        self.notices
+            .get(input)
+            .expect("the input was formatted")
+            .clone()
     }
 
     pub(crate) fn format_with_facts(
@@ -459,6 +456,8 @@ impl<'a> FormatCache<'a> {
             },
             parsed,
         );
+        let notices = unfixed(output.analysis(), cfg, self.reindented.as_ref());
+        self.notices.insert(input, notices);
         if let Some((key, previous)) = self.latest.replace((input, output)) {
             self.formatted.insert(key, previous.into_text());
         }
@@ -482,46 +481,33 @@ pub(crate) fn indentation_target(
     .with_dash_on_own_line(cfg.format().targets().dash_on_own_line)
 }
 
-pub(crate) fn unfixed(
-    content: &str,
+fn unfixed(
+    input: Analysis<'_>,
     cfg: &YamlLintConfig,
-    cache: &FormatCache<'_>,
+    evidence: Option<&ReindentEvidence>,
 ) -> Vec<LintProblem> {
-    if cache.quiet(content) {
+    let evidence = evidence.filter(|evidence| evidence.describes(input));
+    if evidence.is_some_and(ReindentEvidence::is_quiet) {
         return Vec::new();
     }
-    let local;
-    let input = if let Some((_, latest)) = cache
-        .latest
-        .as_ref()
-        .filter(|(_, latest)| **latest == *content)
-    {
-        latest.analysis()
-    } else {
-        local = TextVersion::new(content);
-        local.analysis()
-    };
     let indent = indent_width(cfg);
     let mut target = indentation_target(cfg, indent);
     if cfg.indent_width().is_none() {
         target = target.requiring_consistent();
     }
-    let cached = cache
-        .reindented
-        .as_ref()
-        .filter(|result| result.matches(input, target));
+    let cached = evidence.filter(|result| result.matches(input, target));
     let computed;
     let reindented = if let Some(result) = cached {
         result
     } else {
         let result = indentation::reindent_with_analysis(input, &target).0;
-        computed = crate::fix::ReindentEvidence::new(
+        computed = ReindentEvidence::new(
             input,
             target,
             result.refused,
             result.kept_dash_lines,
             None,
-            (BlockScalars::MayTurnAmbiguous, false),
+            (false, false),
         );
         &computed
     };
@@ -579,10 +565,7 @@ pub(crate) fn unfixed(
         input,
         cfg,
         indent,
-        (
-            reindented.block_scalars == BlockScalars::MayTurnAmbiguous,
-            !reindented.settled,
-        ),
+        (!reindented.unambiguous, !reindented.settled),
     ));
     problems.sort_by_key(|problem| (problem.line, problem.column));
     problems.dedup();

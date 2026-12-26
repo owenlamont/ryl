@@ -553,8 +553,47 @@ fn a_repeated_region_reports_its_own_notice_on_the_lines_written() {
         "parsable",
     ];
     let (_, stdout, stderr, _) = ryl_on(Some("[format]\n"), &input, &args);
-    assert!(
-        !format!("{stdout}{stderr}").contains("block scalar value"),
-        "{stdout}{stderr}"
-    );
+    for line in [2, 13] {
+        let notice = format!("a.md:{line}:1: [error] cannot format");
+        assert!(stderr.contains(&notice), "{stdout}{stderr}");
+    }
+}
+
+#[test]
+fn a_repeated_region_keeps_its_ignored_tab_unreported() {
+    let ignored = "```yaml\nk: 1\n# ryl format-ignore\na:\n    -\tx\n```\n";
+    let input = format!("{ignored}\n```yaml\nb: 1\n```\n\n{ignored}");
+    let args = ["format", "--markdown", "--no-cache", "--check"];
+    let (code, _, stderr, _) = ryl_on(Some("[format]\n"), &input, &args);
+    assert_eq!((code, stderr.as_str()), (0, "1 file already formatted\n"));
+}
+
+#[test]
+fn a_repeated_repairable_region_is_repaired_only_where_its_fence_allows() {
+    let uneven = " ~~~yaml\n a: 'b\nc'\n ~~~\n";
+    let even = "~~~yaml\na: 'b\nc'\n~~~\n";
+    let other = "~~~yaml\nb: 1\n~~~\n";
+    let input = [even, other, uneven].join("\n");
+    let args = ["format", "--markdown", "--no-cache"];
+    let (code, _, stderr, output) = ryl_on(Some("[format]\n"), &input, &args);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(output, ["~~~yaml\na: b c\n~~~\n", other, uneven].join("\n"));
+}
+
+#[test]
+fn an_unevenly_indented_fence_that_would_change_is_refused() {
+    let input = " ~~~yaml\na:\n  -\tx\n ~~~\n";
+    for (mode, expected) in [(None, 0), (Some("--check"), 1), (Some("--diff"), 1)] {
+        let args: Vec<_> = ["format", "--markdown", "--no-cache"]
+            .into_iter()
+            .chain(mode)
+            .collect();
+        let (code, _, stderr, output) = ryl_on(Some("[format]\n"), input, &args);
+        assert_eq!(
+            (code, output.as_str()),
+            (expected, input),
+            "{mode:?}: {stderr}"
+        );
+        assert_eq!(stderr.matches("unevenly indented").count(), 1, "{stderr}");
+    }
 }

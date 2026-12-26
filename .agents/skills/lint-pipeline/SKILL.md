@@ -293,8 +293,8 @@ Refusal reporting stores the emit plan's refusals, kept dashes and width violati
 mapped to output lines, as epoch-bound evidence, with whether a block scalar header
 could make the output ambiguous and whether a flow collection stays where `block` is
 configured (`collection_style::Plan::settles`); only then do notices parse the output.
-A preview skips notices outright when that evidence is quiet (`FormatCache::quiet`), which
-an input block scalar opening on a blank line prevents.
+A preview never analyses its input for refusals: it shows the write's own notices
+(`FormatCache::unfixed`), moved to input lines by `format::positions::in_input`.
 A tab in a document where no line moves and no dash is reshaped is the quiet
 `indentation::Cause::Unmoved`.
 Markdown notices come from each region's own rewrite in `fix_markdown_cached`.
@@ -321,12 +321,12 @@ parses its result once, strictly, to compare representations.
   at the first change in its diff (`fix::would_reformat`), as ruff does. `--check`
   sends it through config `[output]`, with the diff under it in `standard`/`colored`;
   `--diff` prints only the patch. Both end with a stderr summary
-  (`format_summary`). Ragged Markdown regions remain unchanged;
-  retained layout findings are reported and keep format previews failing.
+  (`format_summary`). A ragged Markdown region that would change is a refusal, like one
+  with mixed line endings.
 - `format::conflicts` formats a fixed probe and lints it under the file's config; each
   enabled formatting rule that rejects the output is a stderr warning, deduplicated by
   text across configs, silenced by `--no-warnings`, never printed by `ryl check`.
-- `format::unfixed` reports retained indentation, dash-layout, spacing and other
+- `FormatCache::unfixed` reports retained indentation, dash-layout, spacing and other
   formatter refusals. A write prints them as `<path>:L:C <rule> not fixed: …` skip
   notices and exits 0. A preview reports each once, as its rule's finding
   (`fix::diff_outcome`), counts a file they alone hold back as
