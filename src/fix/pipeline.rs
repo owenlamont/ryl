@@ -34,7 +34,7 @@ pub fn apply_safe_fixes(
 }
 
 /// Apply safe fixes, skipping any rule whose id is in `skip` (the markdown write-back path
-/// passes [`suppressed_rules`]).
+/// passes [`suppressed_rules`](super::suppressed_rules)).
 #[must_use]
 pub fn apply_safe_fixes_filtered(
     input: &str,

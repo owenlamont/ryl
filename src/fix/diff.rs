@@ -149,8 +149,9 @@ pub(crate) fn render_unified_diff(
 }
 
 /// The `--diff` outcome for `content` (file and stdin paths), gated like `--fix`: unparsable
-/// YAML yields one skip; Markdown diffs at host level via `fix_markdown_str`, skipping each
-/// unparsable region. A path unrepresentable in a diff header is skipped here.
+/// YAML yields one skip; Markdown diffs at host level via
+/// [`fix_markdown_str`](super::fix_markdown_str), skipping each unparsable region. A path
+/// unrepresentable in a diff header is skipped here.
 #[must_use]
 pub fn diff_outcome(
     content: &str,
