@@ -3,7 +3,7 @@ use crate::common;
 use std::path::PathBuf;
 
 use ryl::config::{
-    FixRule, FixRuleSelector, Overrides, discover_config, discover_config_with,
+    FixRuleName, FixableRuleSelector, Overrides, discover_config, discover_config_with,
 };
 
 #[test]
@@ -41,11 +41,8 @@ fn toml_config_parses_fix_policy() {
     )
     .expect("toml config should parse");
 
-    assert_eq!(
-        ctx.config.fix().fixable(),
-        [FixRuleSelector::Rule(FixRule::Comments)]
-    );
-    assert_eq!(ctx.config.fix().unfixable(), [FixRule::NewLines]);
+    assert_eq!(ctx.config.fix().fixable, [FixableRuleSelector::Comments]);
+    assert_eq!(ctx.config.fix().unfixable, [FixRuleName::NewLines]);
     assert!(ctx.config.fix().allows_rule("comments"));
     assert!(!ctx.config.fix().allows_rule("new-lines"));
     assert!(!ctx.config.fix().allows_rule("new-line-at-end-of-file"));
@@ -70,15 +67,15 @@ fn toml_config_parses_new_safe_fix_rules() {
     .expect("toml config should parse new fix rules");
 
     assert_eq!(
-        ctx.config.fix().fixable(),
+        ctx.config.fix().fixable,
         [
-            FixRuleSelector::Rule(FixRule::Braces),
-            FixRuleSelector::Rule(FixRule::Brackets),
-            FixRuleSelector::Rule(FixRule::Commas),
-            FixRuleSelector::Rule(FixRule::CommentsIndentation),
+            FixableRuleSelector::Braces,
+            FixableRuleSelector::Brackets,
+            FixableRuleSelector::Commas,
+            FixableRuleSelector::CommentsIndentation,
         ]
     );
-    assert_eq!(ctx.config.fix().unfixable(), [FixRule::Braces]);
+    assert_eq!(ctx.config.fix().unfixable, [FixRuleName::Braces]);
     assert!(!ctx.config.fix().allows_rule("braces"));
     assert!(ctx.config.fix().allows_rule("brackets"));
     assert!(ctx.config.fix().allows_rule("commas"));
@@ -104,15 +101,15 @@ fn toml_config_parses_exact_typed_fix_variants() {
     .expect("toml config should parse typed fix variants");
 
     assert_eq!(
-        ctx.config.fix().fixable(),
-        [FixRuleSelector::Rule(FixRule::NewLineAtEndOfFile)]
+        ctx.config.fix().fixable,
+        [FixableRuleSelector::NewLineAtEndOfFile]
     );
     assert_eq!(
-        ctx.config.fix().unfixable(),
+        ctx.config.fix().unfixable,
         [
-            FixRule::Brackets,
-            FixRule::Commas,
-            FixRule::CommentsIndentation
+            FixRuleName::Brackets,
+            FixRuleName::Commas,
+            FixRuleName::CommentsIndentation
         ]
     );
 }
@@ -158,7 +155,7 @@ fn default_fix_policy_allows_all_rules() {
     assert!(ctx.config.fix().allows_rule("comments-indentation"));
     assert!(ctx.config.fix().allows_rule("new-lines"));
     assert!(!ctx.config.fix().allows_rule("indentation"));
-    assert_eq!(ctx.config.fix().fixable(), [FixRuleSelector::All]);
+    assert_eq!(ctx.config.fix().fixable, [FixableRuleSelector::All]);
 }
 
 #[test]
@@ -318,8 +315,8 @@ fn yaml_extends_default_keeps_default_fix_policy() {
     let cfg = ryl::config::YamlLintConfig::from_yaml_str("extends: default\n")
         .expect("extends should parse");
 
-    assert_eq!(cfg.fix().fixable(), [FixRuleSelector::All]);
-    assert!(cfg.fix().unfixable().is_empty());
+    assert_eq!(cfg.fix().fixable, [FixableRuleSelector::All]);
+    assert!(cfg.fix().unfixable.is_empty());
 }
 
 #[test]
@@ -339,8 +336,8 @@ fn toml_config_allows_quoted_strings_in_fixable() {
     .expect("toml config should allow quoted-strings in fixable");
 
     assert_eq!(
-        ctx.config.fix().fixable(),
-        [FixRuleSelector::Rule(FixRule::QuotedStrings)]
+        ctx.config.fix().fixable,
+        [FixableRuleSelector::QuotedStrings]
     );
     assert!(ctx.config.fix().allows_rule("quoted-strings"));
 }
@@ -386,10 +383,10 @@ fn to_toml_string_round_trips_trailing_spaces_fix_config() {
     .expect("toml config should parse trailing-spaces fix selectors");
 
     assert_eq!(
-        ctx.config.fix().fixable(),
-        [FixRuleSelector::Rule(FixRule::TrailingSpaces)]
+        ctx.config.fix().fixable,
+        [FixableRuleSelector::TrailingSpaces]
     );
-    assert_eq!(ctx.config.fix().unfixable(), [FixRule::TrailingSpaces]);
+    assert_eq!(ctx.config.fix().unfixable, [FixRuleName::TrailingSpaces]);
     let toml_output = ctx.config.to_toml_string();
     assert!(toml_output.contains("trailing-spaces"));
 }
@@ -413,25 +410,25 @@ fn to_toml_string_round_trips_document_and_empty_lines_fix_config() {
     .expect("toml config should parse new partial-safe-fix selectors");
 
     assert_eq!(
-        ctx.config.fix().fixable(),
+        ctx.config.fix().fixable,
         [
-            FixRuleSelector::Rule(FixRule::DocumentStart),
-            FixRuleSelector::Rule(FixRule::DocumentEnd),
-            FixRuleSelector::Rule(FixRule::EmptyLines),
-            FixRuleSelector::Rule(FixRule::KeyOrdering),
-            FixRuleSelector::Rule(FixRule::SequenceOrdering),
-            FixRuleSelector::Rule(FixRule::YamlDirective),
+            FixableRuleSelector::DocumentStart,
+            FixableRuleSelector::DocumentEnd,
+            FixableRuleSelector::EmptyLines,
+            FixableRuleSelector::KeyOrdering,
+            FixableRuleSelector::SequenceOrdering,
+            FixableRuleSelector::YamlDirective,
         ]
     );
     assert_eq!(
-        ctx.config.fix().unfixable(),
+        ctx.config.fix().unfixable,
         [
-            FixRule::DocumentStart,
-            FixRule::DocumentEnd,
-            FixRule::EmptyLines,
-            FixRule::KeyOrdering,
-            FixRule::SequenceOrdering,
-            FixRule::YamlDirective,
+            FixRuleName::DocumentStart,
+            FixRuleName::DocumentEnd,
+            FixRuleName::EmptyLines,
+            FixRuleName::KeyOrdering,
+            FixRuleName::SequenceOrdering,
+            FixRuleName::YamlDirective,
         ]
     );
     let toml_output = ctx.config.to_toml_string();

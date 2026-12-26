@@ -2087,8 +2087,8 @@ impl<'a> Passes<'a> {
             repair_indentation: (!skip.contains(&indentation::ID)
                 && cfg
                     .fix()
-                    .fixable()
-                    .contains(&crate::config::FixRuleSelector::All)
+                    .fixable
+                    .contains(&crate::config::FixableRuleSelector::All)
                 && !cfg.is_rule_ignored(indentation::ID, path, base_dir))
             .then(|| {
                 crate::format::indentation_target(cfg, crate::format::indent_width(cfg))
