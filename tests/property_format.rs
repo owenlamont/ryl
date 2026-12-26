@@ -1084,6 +1084,19 @@ proptest! {
     }
 
     #[test]
+    fn a_nested_flow_places_its_parent_alike_whether_or_not_it_is_empty(
+        (config, input, empty, filled) in properties::arb_flow_around_entry(),
+    ) {
+        let cfg = YamlLintConfig::from_toml_str(&config).unwrap();
+        let format = |entry| {
+            let input = input.replace("ENTRY", entry);
+            ryl::format::format_str(&input, &cfg, synthetic_path(), &[])
+        };
+        let (with_empty, with_filled) = (format(empty), format(filled));
+        prop_assert_eq!(with_empty, with_filled.replace(filled, empty));
+    }
+
+    #[test]
     fn quoted_indicator_scalars_keep_their_value(
         value in strategy::arb_quoted_payload(),
         double in any::<bool>(),

@@ -486,6 +486,32 @@ pub fn arb_blank_led_block_scalar() -> impl Strategy<Value = String> {
         })
 }
 
+/// A `[format]` table expanding one kind, and a flow collection of the other kind with a slot
+/// for an entry of the first, spelled empty and filled.
+pub fn arb_flow_around_entry()
+-> impl Strategy<Value = (String, String, &'static str, &'static str)> {
+    (
+        prop::sample::select(vec!["a:\n  ", "a:   ", "-\n  ", "- ", "? "]),
+        prop::sample::select(vec!["", "&x ", "!t ", "# c\n  "]),
+        prop::sample::select(vec!["", "b,  ", "[],  ", "{},  "]),
+        prop::sample::select(vec!["auto", "never"]),
+        prop::sample::select(vec![
+            ("mapping", "[", "]", "{}", "{k: v}"),
+            ("sequence", "{e: ", "}", "[]", "[v]"),
+        ]),
+    )
+        .prop_map(
+            |(lead, before, sibling, expand, (kind, open, close, empty, filled))| {
+                (
+                    format!("[format]\n{kind}-expand = '{expand}'\n"),
+                    format!("{lead}{before}{open}{sibling}ENTRY{close}\n"),
+                    empty,
+                    filled,
+                )
+            },
+        )
+}
+
 pub fn arb_document_start_removal() -> impl Strategy<Value = String> {
     (
         prop::sample::select(vec![
