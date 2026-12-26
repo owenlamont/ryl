@@ -11,7 +11,7 @@ description: >-
 
 TOML `[lint] strict` defaults to false. `--strict`/`--no-strict` override the config
 and conflict with each other. Strict mode uses the same run-level configuration as
-`[output]` (`main::run_config_settings`), rather than combining per-file values.
+`[output]` (`cli::inputs::run_config_settings`), rather than combining per-file values.
 
 ## Precedence
 
@@ -20,7 +20,7 @@ YAML) > `-c` (file: TOML/YAML by extension) > project config > `YAMLLINT_CONFIG_
 user-global. Precedence diagram in `docs/getting-started/quickstart.md`.
 
 `-d`/`-c`/a present `YAMLLINT_CONFIG_FILE` trigger run-wide resolution
-(`main::build_global_cfg`); otherwise project + user-global discovery is per file
+(`cli::inputs::build_global_cfg`); otherwise project + user-global discovery is per file
 (`cli_support::resolve_ctx`), so a monorepo gets a config per subtree. `ConfigCache`
 caches by directory and project configs by file path, so directories sharing one project
 config load it once and share one `Arc`; a user-global fallback is cached per directory
@@ -72,10 +72,10 @@ cases exit `2`, both stricter than yamllint:
 
 - **No config found anywhere** — resolution falls back to an *empty* config
   (`ConfigContext::config_found == false`), not the `default` preset; reports
-  `main::NO_CONFIG_ERROR`. yamllint lints with `extends: default`.
+  `cli::inputs::NO_CONFIG_ERROR`. yamllint lints with `extends: default`.
 - **A resolved config that enables no rules** — `rules: {}`, empty
   `[lint.rules]`/`[tool.ryl.lint.rules]`, a `[files]`-only TOML config, or one
-  disabling everything; reports `main::NO_RULES_ENABLED_ERROR`. yamllint silently
+  disabling everything; reports `cli::inputs::NO_RULES_ENABLED_ERROR`. yamllint silently
   lints nothing.
 
 `ryl init --preset NAME` writes a standalone TOML config: `default`, `relaxed`,
@@ -83,8 +83,8 @@ cases exit `2`, both stricter than yamllint:
 (including Kustomize), `github-actions`, `compose`, `helm` (values.yaml and
 Chart.yaml only), or `gitlab-ci`. Ecosystem presets are not YAML `extends:` names.
 
-Both via `YamlLintConfig::enables_any_rule`; `main::no_rules_error(config_found)` picks
-the message. The `default`/`relaxed`/`empty` presets stay available via `extends:`
+Both via `YamlLintConfig::enables_any_rule`; `cli::inputs::no_rules_error(config_found)`
+picks the message. The `default`/`relaxed`/`empty` presets stay available via `extends:`
 (deprecated YAML only); missing-config errors suggest `ryl init` to write a TOML preset,
 while empty-config errors suggest enabling a rule in the existing configuration.
 Both suggest `--enable ALL`. Migration actions (`--migrate-configs`, `--migrate-user-config`,
