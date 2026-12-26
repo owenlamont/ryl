@@ -33,15 +33,15 @@ jobs:
       - name: Build ryl
         run: cargo build --release --bin ryl
 
-      # A retry keeps the repos already fetched, so it outlasts an overloaded host.
+      # A retry keeps the repos already fetched, so it only fetches what failed.
       - name: Fetch the corpus and smoke-test every tool
         run: |-
-          for attempt in {1..20}; do
+          for attempt in 1 2 3; do
             uv run scripts/benchmark_yaml_tools.py run --ryl-bin target/release/ryl \
               --runs 2 --sizes-kib 1 --counts 1,10 --max-load 100 \
               --output-dir target/smoke && exit 0
             echo "::warning::attempt $attempt failed"
-            sleep 120
+            sleep 60
           done
           exit 1
 
