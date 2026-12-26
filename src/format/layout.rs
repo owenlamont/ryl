@@ -79,11 +79,11 @@ struct FoldSite {
     before_indent: bool,
 }
 
-pub(crate) fn format(
-    source: &mut TextVersion<'_>,
+pub(crate) fn format<'a>(
+    source: &mut TextVersion<'a>,
     passes: &Passes<'_>,
     tracking: &mut PassTracking<'_>,
-) -> Result<TextVersion<'static>, Fallback> {
+) -> Result<TextVersion<'a>, Fallback> {
     if passes.preserve_events {
         return format_document_refused(source, passes, tracking)
             .map(|(output, _)| output);
@@ -112,7 +112,6 @@ fn probe(tracking: &mut PassTracking<'_>, input: Analysis<'_>) -> Result<(), Fal
     }
 }
 
-type Candidate = (String, Vec<&'static str>);
 /// What [`crate::format::unfixed`] reports, on the plan's output lines: each kept dash,
 /// each refused document, each consistent-width violation, whether collections settled,
 /// and whether quotes were refused.
@@ -130,7 +129,7 @@ fn prepare_candidate(
     passes: &Passes<'_>,
     tracking: &mut PassTracking<'_>,
     quotes: &mut HashMap<String, Option<bool>>,
-) -> Result<(Option<Candidate>, Kept), Fallback> {
+) -> Result<(Option<String>, Kept), Fallback> {
     let mut settled = true;
     if let Some(cfg) = passes.collection_style {
         let (mut collections, observed) = collection_style::settled_with_view(
@@ -155,8 +154,7 @@ fn prepare_candidate(
     }
     if blank_stream(input.text(), passes) {
         stats::count(stats::Counter::Plan);
-        let candidate = (String::new(), vec![empty_lines::ID]);
-        Ok((Some(candidate), Kept::default()))
+        Ok((Some(String::new()), Kept::default()))
     } else {
         let EmitPlan(plan) = EmitPlan::new(input, passes, quotes)?;
         probe(tracking, plan.input)?;
@@ -174,7 +172,7 @@ fn prepare_candidate(
                 if !plan.dirty {
                     return Ok((None, kept));
                 }
-                plan.emit().map(|text| (Some((text, plan.rules)), kept))
+                plan.emit().map(|text| (Some(text), kept))
             })
     }
 }
@@ -187,7 +185,7 @@ fn prepare_converted<'a>(
     config: collection_style::Config,
     collections: &mut collection_style::Plan,
     observed: Option<ConvertedLines<'a>>,
-) -> Result<(Option<Candidate>, Kept), Fallback> {
+) -> Result<(Option<String>, Kept), Fallback> {
     probe(tracking, input)?;
     if !collections.is_empty() {
         stats::count(stats::Counter::Plan);
@@ -236,7 +234,7 @@ fn prepare_selected<'a>(
     collections: &mut collection_style::Plan,
     initially_selected: bool,
     observed: Option<ConvertedLines<'a>>,
-) -> Result<(Option<Candidate>, Kept), Fallback> {
+) -> Result<(Option<String>, Kept), Fallback> {
     converted_presentation(input, passes, cache, collections, observed).and_then(
         |(mut presentation, retained)| {
             let spellings = std::mem::take(&mut presentation.edits);
@@ -293,7 +291,7 @@ fn finish_selected(
     passes: &Passes<'_>,
     cache: &mut HashMap<String, Option<bool>>,
     collections: &mut collection_style::Plan,
-) -> Result<(Option<Candidate>, Kept), Fallback> {
+) -> Result<(Option<String>, Kept), Fallback> {
     converted_presentation(input, passes, cache, collections, None).and_then(
         |(mut presentation, retained)| {
             let spellings = std::mem::take(&mut presentation.edits);
@@ -422,9 +420,8 @@ fn finish_candidate(
     targets: LayoutTargets<'_>,
     passes: &Passes<'_>,
     collections: collection_style::Plan,
-) -> Result<(Option<Candidate>, Kept), Fallback> {
+) -> Result<(Option<String>, Kept), Fallback> {
     let selected = !collections.is_empty();
-    let rules: Vec<_> = collections.rules().collect();
     let settled = passes.collection_style.is_none_or(|cfg| {
         collections.settles(cfg)
             && !crate::fix::non_ascii_marker(targets.0.input.text())
@@ -433,34 +430,33 @@ fn finish_candidate(
     targets
         .finish_lines(passes)
         .and_then(|targets| targets.fold(passes))
-        .and_then(|EmitPlan(mut plan)| {
+        .and_then(|EmitPlan(plan)| {
             let mut kept = plan.kept();
             kept.3 = settled;
             if !plan.dirty && !selected {
                 return Ok((None, kept));
             }
-            plan.rules.extend(rules);
-            plan.emit().map(|text| (Some((text, plan.rules)), kept))
+            plan.emit().map(|text| (Some(text), kept))
         })
 }
 
 /// The plan of `source` emitted, and whether it settled: a format plan always does, while
 /// a lint fix, whose rule options can contradict each other, settles once its output
 /// replans clean.
-fn format_document_refused(
-    source: &mut TextVersion<'_>,
+fn format_document_refused<'a>(
+    source: &mut TextVersion<'a>,
     passes: &Passes<'_>,
     tracking: &mut PassTracking<'_>,
-) -> Result<(TextVersion<'static>, bool), Fallback> {
+) -> Result<(TextVersion<'a>, bool), Fallback> {
     let mut quotes = HashMap::new();
     let (prepared, kept) =
         prepare_candidate(source.analysis(), passes, tracking, &mut quotes)?;
-    let Some((text, rules)) = prepared else {
+    let Some(text) = prepared else {
         remember(tracking, source, passes.indentation, kept, false);
         source.release_tokens();
         source.mark_strict_valid();
         return Ok((
-            std::mem::replace(source, TextVersion::new(String::new())).into_owned(),
+            std::mem::replace(source, TextVersion::new(String::new())),
             true,
         ));
     };
@@ -475,7 +471,6 @@ fn format_document_refused(
     let mut output = TextVersion::new(text);
     stats::count(stats::Counter::Emit);
     output.mark_strict_valid();
-    tracking.edited.extend(rules);
     if !passes.preserve_events
         && EmitPlan::new(output.analysis(), passes, &mut quotes)
             .is_ok_and(|replan| replan.0.dirty)
@@ -1729,7 +1724,9 @@ impl DocumentPlan<'_> {
 
 impl DocumentPlan<'_> {
     fn emit(&self) -> Result<String, Fallback> {
-        let mut output = String::with_capacity(self.input.text().len());
+        let len = self.input.text().len();
+        // Indentation often grows the text a little, which would double an exact buffer.
+        let mut output = String::with_capacity(len + len / 16);
         let fold_newline = self.endings.folding();
         let mut boundary = 0;
         let emitted =

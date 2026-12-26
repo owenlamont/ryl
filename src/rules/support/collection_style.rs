@@ -265,13 +265,6 @@ impl Plan {
                 .collect(),
         })
     }
-    pub(crate) fn rules(&self) -> impl Iterator<Item = &'static str> + '_ {
-        self.findings
-            .iter()
-            .filter(|finding| finding.refused.is_none())
-            .map(|finding| finding.rule)
-    }
-
     pub(crate) fn has_candidates(&self) -> bool {
         !self.recipes.is_empty() || !self.pending.is_empty()
     }

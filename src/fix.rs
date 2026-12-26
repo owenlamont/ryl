@@ -112,15 +112,16 @@ impl Rewrite {
         }
     }
 
-    fn apply(
+    /// Rewrites `input` into `parsed.output` or `cache`, for [`rewritten`] to read.
+    fn apply<'a>(
         self,
-        input: &str,
+        input: &'a str,
         cfg: &YamlLintConfig,
         (path, base_dir): (&Path, &Path),
         skip: &[&str],
-        cache: &mut FormatCache,
-        parsed: &mut ParsedInput,
-    ) -> String {
+        cache: &mut FormatCache<'a>,
+        parsed: &mut ParsedInput<'a>,
+    ) {
         match self {
             Self::Fix => {
                 let source = TextVersion::new(input);
@@ -150,12 +151,11 @@ impl Rewrite {
                     skip,
                     before.as_ref().map(|_| candidates),
                 );
-                let text = output.to_string();
                 let after = before.as_ref().map(|before| {
-                    if text == input {
+                    if *output == *input {
                         return before.clone();
                     }
-                    if crate::directives::disables_file(&text) {
+                    if crate::directives::disables_file(&output) {
                         return Vec::new();
                     }
                     latest.unwrap_or_else(|| {
@@ -170,29 +170,38 @@ impl Rewrite {
                 });
                 parsed.diagnostics = before.zip(after);
                 parsed.output = Some(output);
-                text
             }
-            Self::Format => cache
-                .format_with_facts(input, cfg, path, skip, parsed)
-                .0
-                .clone(),
+            Self::Format => cache.format_with_facts(input, cfg, path, skip, parsed),
         }
     }
 }
 
-pub(crate) struct ParsedInput {
+/// What [`Rewrite::apply`] made of `input`.
+fn rewritten<'r>(
+    input: &str,
+    cache: &'r FormatCache<'_>,
+    parsed: &'r ParsedInput<'_>,
+) -> &'r str {
+    parsed
+        .output
+        .as_deref()
+        .or_else(|| cache.output(input))
+        .expect("the input was rewritten")
+}
+
+pub(crate) struct ParsedInput<'a> {
     pub(crate) diagnostics: Option<(Vec<LintProblem>, Vec<LintProblem>)>,
-    pub(crate) output: Option<TextVersion<'static>>,
+    pub(crate) output: Option<TextVersion<'a>>,
     pub(crate) facts: Option<ParsedFacts>,
     pub(crate) tokens: Option<crate::text_version::lexical::Tokens>,
     pub(crate) prefetched: bool,
     pub(crate) strict_error: Option<LintProblem>,
 }
 
-pub(crate) fn rewrite_parse_gate(
+pub(crate) fn rewrite_parse_gate<'a>(
     content: &str,
     rewrite: Rewrite,
-) -> Result<ParsedInput, LintProblem> {
+) -> Result<ParsedInput<'a>, LintProblem> {
     let (facts, tokens, prefetched) = if rewrite == Rewrite::Fix {
         let (facts, tokens) = ParsedFacts::parse_observed(content, 0);
         (facts, tokens, false)
@@ -323,27 +332,27 @@ fn rewrite_checked(
             };
             events.diagnostics = checked.then(Default::default);
             let mut cache = FormatCache::default();
-            let fixed = rewrite.apply(
-                content,
-                cfg,
-                (path, base_dir),
-                &[],
-                &mut cache,
-                &mut events,
-            );
+            let place = (path, base_dir);
+            rewrite.apply(content, cfg, place, &[], &mut cache, &mut events);
+            let fixed = rewritten(content, &cache, &events);
+            let changed = fixed != content;
             let mut skipped = events.output.as_ref().map_or_else(
-                || unfixed_notices(&fixed, cfg, path, base_dir, rewrite, &mut cache),
+                || unfixed_notices(fixed, cfg, path, base_dir, rewrite, &cache),
                 |output| unfixed_with_analysis(output.analysis(), cfg, path, base_dir),
             );
-            if let Some(problem) = rewrite_parse_notice(content, &fixed, &events) {
-                if fixed == content {
+            if let Some(problem) = rewrite_parse_notice(&events, changed) {
+                if !changed {
                     skipped.clear();
                 }
                 skipped.push(problem);
             }
             let (before, after) = events.diagnostics.unwrap_or_default();
             RewriteOutcome {
-                rewritten: (fixed != content).then_some(fixed),
+                rewritten: events
+                    .output
+                    .or_else(|| cache.into_latest())
+                    .filter(|_| changed)
+                    .map(TextVersion::into_text),
                 skipped,
                 before,
                 after,
@@ -355,15 +364,8 @@ fn rewrite_checked(
             } else {
                 Vec::new()
             };
-            let (rewritten, refusals) = fix_markdown_cached(
-                content,
-                path,
-                cfg,
-                base_dir,
-                rewrite,
-                true,
-                &mut FormatCache::default(),
-            );
+            let (rewritten, refusals) =
+                fix_markdown_cached(content, path, cfg, base_dir, rewrite, true);
             let after = if checked {
                 rewritten.as_ref().map_or_else(
                     || before.clone(),
@@ -791,9 +793,7 @@ pub fn diff_outcome(
     kind: SourceKind,
     rewrite: Rewrite,
 ) -> DiffOutcome {
-    let mut cache = FormatCache::default();
-    let mut outcome =
-        diff_and_skips(content, cfg, path, base_dir, kind, rewrite, &mut cache);
+    let mut outcome = diff_and_skips(content, cfg, path, base_dir, kind, rewrite);
     if rewrite == Rewrite::Format
         && (outcome.diff.is_some() || outcome.changed && outcome.problems.is_empty())
     {
@@ -875,7 +875,6 @@ fn diff_and_skips(
     base_dir: &Path,
     kind: SourceKind,
     rewrite: Rewrite,
-    cache: &mut FormatCache,
 ) -> DiffOutcome {
     match kind {
         SourceKind::Yaml if crate::directives::disables_file(content) => {
@@ -892,9 +891,12 @@ fn diff_and_skips(
                     };
                 }
             };
-            let fixed =
-                rewrite.apply(content, cfg, (path, base_dir), &[], cache, &mut events);
-            if content != fixed && ends_in_bare_cr(content, &fixed) {
+            let mut cache = FormatCache::default();
+            let place = (path, base_dir);
+            rewrite.apply(content, cfg, place, &[], &mut cache, &mut events);
+            let fixed = rewritten(content, &cache, &events);
+            let changed = fixed != content;
+            if changed && ends_in_bare_cr(content, fixed) {
                 return DiffOutcome {
                     changed: rewrite == Rewrite::Format,
                     diff: None,
@@ -905,24 +907,22 @@ fn diff_and_skips(
             let mut skipped = if let Some(output) = &events.output {
                 unfixed_with_analysis(output.analysis(), cfg, path, base_dir)
             } else {
-                unfixed_notices(content, cfg, path, base_dir, rewrite, cache)
+                unfixed_notices(content, cfg, path, base_dir, rewrite, &cache)
             };
-            if let Some(problem) = rewrite_parse_notice(content, &fixed, &events) {
-                if fixed == content {
+            if let Some(problem) = rewrite_parse_notice(&events, changed) {
+                if !changed {
                     skipped.clear();
                 }
                 skipped.push(problem);
             }
             DiffOutcome {
-                changed: content != fixed,
-                diff: render_unified_diff(content, &fixed, path),
+                changed,
+                diff: render_unified_diff(content, fixed, path),
                 skipped,
                 ..DiffOutcome::default()
             }
         }
-        SourceKind::Markdown => {
-            markdown_diff(content, cfg, (path, base_dir), rewrite, cache)
-        }
+        SourceKind::Markdown => markdown_diff(content, cfg, (path, base_dir), rewrite),
     }
 }
 
@@ -932,14 +932,13 @@ fn markdown_diff(
     cfg: &YamlLintConfig,
     (path, base_dir): (&Path, &Path),
     rewrite: Rewrite,
-    cache: &mut FormatCache,
 ) -> DiffOutcome {
     // A bare-`\r` markdown host is skipped upstream (`fix_markdown_str` returns
     // `None`), so content reaching `render_unified_diff` never carries a bare `\r`.
     let (fixed, refusals) =
-        fix_markdown_cached(content, path, cfg, base_dir, rewrite, false, cache);
+        fix_markdown_cached(content, path, cfg, base_dir, rewrite, false);
     // `--diff` never writes, so skips point at the original content's lines.
-    let mut skips = |markdown| {
+    let skips = |markdown| {
         markdown_region_problems(markdown, cfg, |region| {
             let strict = lint::strict_parse_error(&region.content);
             region_skips(
@@ -947,7 +946,7 @@ fn markdown_diff(
                 strict,
                 (cfg, path, base_dir),
                 rewrite,
-                cache,
+                &FormatCache::default(),
                 None,
             )
         })
@@ -1000,7 +999,7 @@ fn unfixed_notices(
     path: &Path,
     base_dir: &Path,
     rewrite: Rewrite,
-    cache: &mut FormatCache,
+    cache: &FormatCache<'_>,
 ) -> Vec<LintProblem> {
     if rewrite == Rewrite::Format {
         return crate::format::unfixed(content, cfg, cache);
@@ -1063,7 +1062,7 @@ fn region_skips(
     strict: Option<LintProblem>,
     (cfg, path, base_dir): (&YamlLintConfig, &Path, &Path),
     rewrite: Rewrite,
-    cache: &mut FormatCache,
+    cache: &FormatCache<'_>,
     output: Option<&TextVersion<'_>>,
 ) -> Vec<LintProblem> {
     strict.map_or_else(
@@ -1078,15 +1077,10 @@ fn region_skips(
 }
 
 fn rewrite_parse_notice(
-    original: &str,
-    fixed: &str,
-    parsed: &ParsedInput,
+    parsed: &ParsedInput<'_>,
+    changed: bool,
 ) -> Option<LintProblem> {
-    repair_notice(parsed.strict_error.clone(), original != fixed)
-}
-
-fn repair_notice(strict: Option<LintProblem>, changed: bool) -> Option<LintProblem> {
-    strict.map(|mut problem| {
+    parsed.strict_error.clone().map(|mut problem| {
         if changed {
             problem.level = lint::Severity::Warning;
             problem.message =
@@ -1376,16 +1370,7 @@ pub fn fix_markdown_str(
     base_dir: &Path,
     rewrite: Rewrite,
 ) -> Option<String> {
-    fix_markdown_cached(
-        markdown,
-        path,
-        cfg,
-        base_dir,
-        rewrite,
-        false,
-        &mut FormatCache::default(),
-    )
-    .0
+    fix_markdown_cached(markdown, path, cfg, base_dir, rewrite, false).0
 }
 
 struct MarkdownRefusal {
@@ -1422,7 +1407,6 @@ fn fix_markdown_cached(
     base_dir: &Path,
     rewrite: Rewrite,
     refusal_lines_in_output: bool,
-    cache: &mut FormatCache,
 ) -> (Option<String>, Vec<MarkdownRefusal>) {
     if crate::markdown_embed::markdown_has_unsupported_cr(markdown) {
         let skip = crate::markdown_embed::unsupported_cr_skip();
@@ -1439,6 +1423,7 @@ fn fix_markdown_cached(
     };
     let mut regions = extract_regions(markdown, sources);
     regions.sort_by_key(|region| std::cmp::Reverse(region.raw_span.start));
+    let mut cache = FormatCache::default();
     let mut run = |read_back| {
         rewrite_regions(
             markdown,
@@ -1446,7 +1431,7 @@ fn fix_markdown_cached(
             (path, cfg, base_dir),
             (sources, rewrite, read_back),
             refusal_lines_in_output,
-            cache,
+            &mut cache,
         )
     };
     let (out, problems, written) = run(ReadBack::Whole);
@@ -1508,13 +1493,13 @@ fn regions_hold(
 /// The rewritten document, its notices, and per region its rewrite and added lines;
 /// under [`ReadBack::Whole`], a rewrite is not re-parsed, so [`regions_hold`] must check
 /// them all.
-fn rewrite_regions(
+fn rewrite_regions<'a>(
     markdown: &str,
-    regions: &[EmbeddedRegion],
+    regions: &'a [EmbeddedRegion],
     (path, cfg, base_dir): (&Path, &YamlLintConfig, &Path),
     (sources, rewrite, read_back): (MarkdownSources, Rewrite, ReadBack),
     refusal_lines_in_output: bool,
-    cache: &mut FormatCache,
+    cache: &mut FormatCache<'a>,
 ) -> (Option<String>, Vec<MarkdownRefusal>, Vec<Written>) {
     let mut out = markdown.to_string();
     let mut edits = Vec::new();
@@ -1529,7 +1514,7 @@ fn rewrite_regions(
             continue;
         }
         let mut parsed = rewrite_parse_gate(&region.content, rewrite);
-        let fixed = parsed.as_mut().ok().map(|parsed| {
+        if let Ok(parsed) = &mut parsed {
             rewrite.apply(
                 &region.content,
                 cfg,
@@ -1537,11 +1522,13 @@ fn rewrite_regions(
                 suppressed_rules(),
                 cache,
                 parsed,
-            )
-        });
-        let written = fixed
+            );
+        }
+        let written = parsed
             .as_ref()
-            .filter(|fixed| **fixed != region.content)
+            .ok()
+            .map(|parsed| rewritten(&region.content, cache, parsed))
+            .filter(|fixed| *fixed != region.content)
             .and_then(|fixed| {
                 write_region(
                     &out,
@@ -1577,13 +1564,11 @@ fn rewrite_regions(
                     .splice(0..0, crate::markdown_embed::in_host(host, shown, skips));
             }
         }
-        let (Some((replacement, updated, line_delta)), Ok(parsed), Some(fixed)) =
-            (written, &parsed, &fixed)
+        let (Some((replacement, updated, line_delta)), Ok(parsed)) = (written, &parsed)
         else {
             continue;
         };
-        if let Some(mut problem) = rewrite_parse_notice(&region.content, fixed, parsed)
-        {
+        if let Some(mut problem) = rewrite_parse_notice(parsed, true) {
             problem.line += region.line_offset;
             problem.column += region.col_offset;
             refusals.push(MarkdownRefusal {
@@ -1640,7 +1625,7 @@ fn shift_notices(
 fn notice_source<'a>(
     markdown: &'a str,
     region: &'a EmbeddedRegion,
-    parsed: &Result<ParsedInput, LintProblem>,
+    parsed: &Result<ParsedInput<'_>, LintProblem>,
     written: Option<&'a (String, EmbeddedRegion, isize)>,
     (rewrite, in_output): (Rewrite, bool),
 ) -> Option<(&'a str, &'a EmbeddedRegion, Option<LintProblem>)> {
@@ -1799,7 +1784,7 @@ fn fix_version<'a>(
     (cfg, path, base_dir): (&YamlLintConfig, &Path, &Path),
     skip: &[&str],
     initial: Option<Vec<&'static str>>,
-) -> (TextVersion<'static>, Option<Vec<LintProblem>>) {
+) -> (TextVersion<'a>, Option<Vec<LintProblem>>) {
     let passes = Passes::lint(cfg, path, base_dir, skip);
     let mut initial = initial.map(|rules| (source.analysis().epoch(), rules));
     let mut latest = None;
@@ -1830,7 +1815,6 @@ fn fix_version<'a>(
         source,
         &passes,
         &mut PassTracking {
-            edited: &mut Vec::new(),
             reindented: None,
             strict_input: None,
             unprobed: false,
@@ -1869,15 +1853,14 @@ pub(crate) fn rewrite<'a>(
     source: TextVersion<'a>,
     passes: &Passes,
     tracking: &mut PassTracking<'_>,
-) -> TextVersion<'static> {
+) -> TextVersion<'a> {
     use crate::format::layout::Fallback;
     if crate::directives::disables_file(input) {
-        return TextVersion::new(input.to_string());
+        return TextVersion::new(input);
     }
-    let Some(source) = fix_start(source, passes, tracking) else {
-        return TextVersion::new(input.to_string());
+    let Some(mut current) = fix_start(source, passes, tracking) else {
+        return TextVersion::new(input);
     };
-    let mut current = source;
     for _ in 0..FIX_PIPELINE_MAX_PASSES {
         let candidates = tracking
             .candidates
@@ -1892,12 +1875,12 @@ pub(crate) fn rewrite<'a>(
                     Err(Fallback::Ambiguous) => (current, true),
                     Err(reason) => {
                         crate::format::layout::stats::Recording::fallback(reason);
-                        return TextVersion::new(input.to_string());
+                        return TextVersion::new(input);
                     }
                 }
             } else {
                 let ambiguous = ambiguous(current.analysis());
-                (current.into_owned(), ambiguous)
+                (current, ambiguous)
             };
         let applicable = |input: Analysis<'_>, rule| {
             !std::rc::Rc::ptr_eq(&epoch, &input.epoch())
@@ -1912,9 +1895,7 @@ pub(crate) fn rewrite<'a>(
                 && applicable(output.analysis(), rule)
             {
                 changed |=
-                    fix_rule(&mut output, rule, passes, tracking.edited, |input| {
-                        fix(input, passes)
-                    });
+                    fix_rule(&mut output, rule, passes, |input| fix(input, passes));
             }
         }
         current = output;
@@ -1922,7 +1903,7 @@ pub(crate) fn rewrite<'a>(
             break;
         }
     }
-    current.into_owned()
+    current
 }
 
 fn fix_start<'a>(
@@ -1941,9 +1922,7 @@ fn fix_start<'a>(
         source.mark_strict_valid();
         Some(source)
     } else {
-        let repaired = repair(source.analysis(), passes)?;
-        tracking.edited.push(indentation::ID);
-        Some(repaired)
+        repair(source.analysis(), passes)
     }
 }
 
@@ -1956,7 +1935,6 @@ fn fix_rule(
     content: &mut TextVersion<'_>,
     rule: &'static str,
     passes: &Passes,
-    edited: &mut Vec<&'static str>,
     mut fix: impl FnMut(Analysis<'_>) -> Option<String>,
 ) -> bool {
     let guarded = passes
@@ -1985,7 +1963,6 @@ fn fix_rule(
             break;
         }
         *content = TextVersion::new(next);
-        edited.push(rule);
         changed = true;
     }
     changed
@@ -2228,7 +2205,6 @@ impl ReindentEvidence {
 type CandidateCheck<'a> = &'a mut dyn FnMut(Analysis<'_>) -> Vec<&'static str>;
 
 pub(crate) struct PassTracking<'a> {
-    pub edited: &'a mut Vec<&'static str>,
     pub reindented: Option<&'a mut ReindentCache>,
     pub strict_input: Option<bool>,
     pub unprobed: bool,

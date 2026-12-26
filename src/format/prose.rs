@@ -9,16 +9,12 @@ use crate::rules::{
 };
 use crate::text_version::TextVersion;
 
-pub(super) enum Join {
-    Unchanged,
-    Changed,
-    Refused,
-}
-
-pub(super) fn join(source: &mut TextVersion<'_>, directives: &Directives) -> Join {
+/// Joins the lines prose reflow may refold, or returns `false` where that would change
+/// what `source` represents.
+pub(super) fn join(source: &mut TextVersion<'_>, directives: &Directives) -> bool {
     let input = source.analysis();
     if crate::fix::ambiguous(input) {
-        return Join::Unchanged;
+        return true;
     }
     let mut scalars = Foldables::default();
     for (span, kind) in input.tokens().iter(input.text()) {
@@ -90,7 +86,7 @@ pub(super) fn join(source: &mut TextVersion<'_>, directives: &Directives) -> Joi
         }
     }
     if edits.is_empty() {
-        return Join::Unchanged;
+        return true;
     }
     let mut candidate = TextVersion::new(apply_replacements(input.text(), edits));
     let output = candidate.analysis();
@@ -98,11 +94,11 @@ pub(super) fn join(source: &mut TextVersion<'_>, directives: &Directives) -> Joi
         || output.parsed().strict_error().is_some()
         || !crate::fix::format_events_match_with_analysis(input, output)
     {
-        return Join::Refused;
+        return false;
     }
     candidate.mark_strict_valid();
     *source = candidate;
-    Join::Changed
+    true
 }
 
 fn trimmed_end(text: &str, double: bool) -> usize {
