@@ -69,7 +69,7 @@ fn find_again(new: &str, at: usize, old: &str) -> usize {
         .filter(is_wanted)
         .take(repeat)
         .last()
-        .or_else(|| marks(old, passed).next())
+        .or(marks(old, passed).next())
         .map_or(old.len(), |(found, _)| found)
 }
 
