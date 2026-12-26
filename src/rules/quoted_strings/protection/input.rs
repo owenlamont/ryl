@@ -229,10 +229,11 @@ impl<'a> Blocks<'a> {
 }
 
 impl Block<'_> {
-    pub(super) fn next_line_blank(&self) -> bool {
+    pub(super) fn leading_blank_has_whitespace(&self) -> bool {
         self.source
-            .get_line(self.header.line)
-            .is_none_or(|line| line.trim().is_empty())
+            .line_contents_from(self.header.line)
+            .take_while(|line| line.trim().is_empty())
+            .any(|line| !line.is_empty())
     }
     pub(super) fn break_indicator(&self) -> Option<usize> {
         self.source

@@ -463,6 +463,29 @@ pub fn arb_whitespace_block_scalar() -> impl Strategy<Value = String> {
     prop_oneof![3 => ordinary, 1 => movable_blank]
 }
 
+/// A mapping below its dash whose block scalar opens with empty and whitespace-only lines.
+pub fn arb_blank_led_block_scalar() -> impl Strategy<Value = String> {
+    (
+        prop::sample::select(vec!["-\n  ", "- ", "-   ", "k:\n    "]),
+        prop::sample::select(vec!["|", ">", "|-", "|+", ">+", "|2", "|1+"]),
+        prop::collection::vec(prop::sample::select(vec!["", "", " ", "    "]), 0..=4),
+        prop::sample::select(vec![
+            "",
+            "# c\n",
+            "  # c\n",
+            "      # c\n",
+            "      text\n",
+            "...\n",
+        ]),
+        prop::sample::select(vec!["\n", "\r\n", "\r"]),
+    )
+        .prop_map(|(lead, header, blanks, tail, ending)| {
+            let blanks: String =
+                blanks.iter().map(|spaces| format!("{spaces}\n")).collect();
+            format!("{lead}a: {header}\n{blanks}{tail}").replace('\n', ending)
+        })
+}
+
 pub fn arb_document_start_removal() -> impl Strategy<Value = String> {
     (
         prop::sample::select(vec![

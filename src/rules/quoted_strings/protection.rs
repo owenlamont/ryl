@@ -223,7 +223,7 @@ pub(crate) fn may_turn_ambiguous(source: Analysis<'_>) -> bool {
 fn ambiguity(blocks: &Blocks<'_>) -> bool {
     blocks
         .blocks()
-        .any(|block| block.chomp() == Some('+') || block.next_line_blank())
+        .any(|block| block.chomp() == Some('+') || block.leading_blank_has_whitespace())
 }
 
 pub(crate) fn drops_final_break(source: Analysis<'_>) -> bool {
