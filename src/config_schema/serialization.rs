@@ -442,8 +442,9 @@ fn normalized_rules_from_table<
     H: Serialize,
     M: Serialize,
     O: Serialize,
+    E: Serialize,
 >(
-    rules: &RulesTable<Q, K, A, C, H, M, O>,
+    rules: &RulesTable<Q, K, A, C, H, M, O, E>,
 ) -> std::collections::BTreeMap<String, YamlOwned> {
     rules_table_to_value(rules)
         .as_table()
@@ -476,8 +477,9 @@ fn rules_table_to_value<
     H: Serialize,
     M: Serialize,
     O: Serialize,
+    E: Serialize,
 >(
-    rules: &RulesTable<Q, K, A, C, H, M, O>,
+    rules: &RulesTable<Q, K, A, C, H, M, O, E>,
 ) -> toml::Value {
     let mut table = serialized_table(rules);
     // Flattened datetime extras serialize as private marker tables.

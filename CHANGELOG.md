@@ -11,6 +11,9 @@ summarize user-visible changes from the tagged commits and published release rec
   name under `orders`, by their text or by one key of each mapping. It is off without
   `orders`, `ALL` included, since the order of a YAML sequence is data.
   ([#986](https://github.com/owenlamont/ryl/issues/986))
+- The TOML-only `forbid-empty-keys` option of `empty-values` reports mapping entries with
+  no key, such as `: value`. It is off by default.
+  ([#1017](https://github.com/owenlamont/ryl/issues/1017))
 
 ### Changed
 

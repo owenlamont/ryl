@@ -26,3 +26,13 @@ fn error_on_non_string_option_key() {
         .unwrap_err();
     assert!(err.contains("cannot convert non-string TOML key"), "{err}");
 }
+
+#[test]
+fn error_on_forbid_empty_keys_in_yaml_config() {
+    let err = YamlLintConfig::from_yaml_str(
+        "rules:\n  empty-values:\n    forbid-empty-keys: true\n",
+    )
+    .unwrap_err();
+    assert!(err.contains("unknown field `forbid-empty-keys`"), "{err}");
+    assert!(err.contains("rules.empty-values"), "{err}");
+}

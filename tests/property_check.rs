@@ -7,10 +7,10 @@ use ryl::lint::lint_str;
 
 use harness::{
     anchors_forbidden_configs, check_spans_in_bounds, collect_spans,
-    comments_indentation_open_config, hyphens_dash_on_own_line_config,
-    indentation_consistent_config, trigger_all_config,
+    comments_indentation_open_config, empty_values_keys_config,
+    hyphens_dash_on_own_line_config, indentation_consistent_config, trigger_all_config,
 };
-use strategy::arb_document;
+use strategy::{arb_document, arb_empty_keys};
 
 #[test]
 fn forbidden_anchors_config_flags_a_generated_valid_pair() {
@@ -151,6 +151,20 @@ proptest! {
                  for {content:?}"
             );
         }
+    }
+
+    #[test]
+    fn empty_keys_are_reported_where_the_key_would_be(
+        (content, expected) in arb_empty_keys(),
+    ) {
+        use ryl::rules::empty_values::{Config, check};
+        let hits = check(&content, &Config::resolve(empty_values_keys_config()));
+        let keys: Vec<_> = hits
+            .iter()
+            .filter(|hit| hit.message == "empty key in mapping")
+            .map(|hit| (hit.line, hit.column))
+            .collect();
+        prop_assert_eq!(keys, expected, "{:?}", content);
     }
 
     /// `hyphens: dash-on-own-line` is purely additive: enabling it preserves every
