@@ -1080,7 +1080,7 @@ impl super::Server {
                         column,
                         self.encoding,
                     );
-                    let mut diagnostic = super::config_error_diagnostic(
+                    let mut diagnostic = super::config_errors::config_error_diagnostic(
                         &origin_message(&origin, offline_allowlist.as_deref()),
                     );
                     diagnostic.range = lsp_types::Range::new(position, position);

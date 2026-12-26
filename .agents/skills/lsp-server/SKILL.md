@@ -16,10 +16,15 @@ description: >-
 ## Layout
 
 `serve(&Connection)` runs the handshake + message loop; `run()` wires stdio and drops the
-connection before `io_threads.join()` so the writer thread finishes. `mod.rs` is the
-protocol loop/dispatch; the connection-free logic lives in submodules so it is
-unit/property testable: `encoding` (position math + `uri_to_path`/`path_to_uri`),
-`analysis` (lint/fix → LSP), `actions` (code-action builders), `hover`, `rename`.
+connection before `io_threads.join()` so the writer thread finishes. `mod.rs` holds
+`Server`, the message loop and notifications. `Server` methods also live in `requests`,
+`target` (URI → path, config, source kind) and `workspace_diagnostic` (the background
+scan and held pull). `capabilities` covers the handshake, `settings` the client options,
+`config_errors` the config-failure diagnostics.
+
+The connection-free logic lives in submodules so it is unit/property testable:
+`encoding` (position math + `uri_to_path`/`path_to_uri`), `analysis` (lint/fix → LSP),
+`actions` (code-action builders), `hover`, `rename`.
 
 ## Diagnostics
 
