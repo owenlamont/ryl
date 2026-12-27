@@ -268,6 +268,8 @@ fn under_indented_quoted_continuations_are_repaired() {
         ),
         ("a: \"one\n\ttwo\"\n", "a: \"one\n two\"\n"),
         ("a:\n  b: 'one\n\t\ttwo'\n", "a:\n  b: 'one\n   two'\n"),
+        ("- \"one\n\ttwo\"\n", "- \"one\n two\"\n"),
+        ("- - 'one\n  \ttwo'\n", "- - 'one\n   two'\n"),
         (
             "- a: \"one\ntwo\"  # keep\n",
             "- a: \"one\n   two\"  # keep\n",

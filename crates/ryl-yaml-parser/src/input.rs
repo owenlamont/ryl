@@ -564,7 +564,8 @@ pub trait Input {
         is_alpha(self.peek())
     }
 
-    /// Skip printable characters until a [breakz] or non-printable character is found.
+    /// Skip `nb-char` characters until a [breakz], a byte order mark or a non-printable
+    /// character is found.
     ///
     /// The stopping character is not consumed.
     ///
@@ -576,10 +577,7 @@ pub trait Input {
     #[inline]
     fn skip_while_non_breakz(&mut self) -> usize {
         let mut count = 0;
-        while {
-            let c = self.look_ch();
-            !is_breakz(c) && crate::char_traits::is_printable(c)
-        } {
+        while crate::char_traits::is_yaml_non_break(self.look_ch()) {
             count += 1;
             self.skip();
         }

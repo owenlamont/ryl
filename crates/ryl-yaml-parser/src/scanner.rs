@@ -20,9 +20,9 @@ use std::{
 use crate::{
     Options,
     char_traits::{
-        find_non_printable, is_anchor_char, is_blank_or_breakz, is_bom, is_break,
-        is_breakz, is_flow, is_printable, is_tag_char, is_uri_char, is_yaml_non_space,
-        is_z,
+        find_non_content, is_anchor_char, is_blank_or_breakz, is_bom, is_break,
+        is_breakz, is_flow, is_printable, is_tag_char, is_uri_char, is_yaml_non_break,
+        is_yaml_non_space, is_z,
     },
     error::{ErrorKind, ScanError},
     input::{BorrowedInput, SkipTabs, WhitespaceResult},
@@ -887,13 +887,9 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
     }
 
     /// The column a tab must reach to be separation rather than indentation under strict
-    /// indentation. Relaxed scanning lowers it to [`Self::indent`] in flow context.
+    /// indentation. Relaxed scanning lowers it to [`Self::indent`].
     fn strict_tab_indent_limit(&self) -> isize {
-        if self.flow_level > 0 {
-            self.flow_block_indent() + 1
-        } else {
-            self.indent
-        }
+        self.flow_block_indent() + 1
     }
 
     /// Consume the blanks and line breaks after a flow scalar's content run.
@@ -1260,6 +1256,23 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         ScanError::from_kind(self.mark, kind)
     }
 
+    fn unexpected_character(character: char) -> ErrorKind {
+        if is_bom(character) {
+            ErrorKind::BomInsideDocument
+        } else {
+            ErrorKind::UnexpectedCharacter { character }
+        }
+    }
+
+    /// Reject the character that cut a comment short of its line's end.
+    fn ensure_comment_ended(&self) -> ScanResult {
+        if self.input.next_is_breakz() {
+            Ok(())
+        } else {
+            Err(self.scan_error(Self::unexpected_character(self.input.peek())))
+        }
+    }
+
     #[inline]
     fn ensure_current_char_is_printable(&self) -> ScanResult {
         let character = self.input.peek();
@@ -1407,17 +1420,14 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         } else {
             // Streaming input without stable offsets; collect into an owned string.
             let mut owned = String::new();
-            while {
-                let character = self.input.look_ch();
-                !is_breakz(character) && is_printable(character)
-            } {
+            while is_yaml_non_break(self.input.look_ch()) {
                 owned.push(self.input.peek());
                 self.skip_comment_char();
             }
             Cow::Owned(owned)
         };
 
-        self.ensure_current_char_is_printable()?;
+        self.ensure_comment_ended()?;
 
         let end_mark = self.mark;
         let span = Span::new(start_mark, end_mark);
@@ -1446,7 +1456,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         self.skip_comment_char();
         let n = self.input.skip_while_non_breakz();
         self.advance(n);
-        self.ensure_current_char_is_printable()
+        self.ensure_comment_ended()
     }
 
     /// Return whether the [`TokenType::StreamStart`] event has been emitted.
@@ -3237,10 +3247,10 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             string.extend(core::iter::repeat_n('\n', trailing_breaks));
         }
 
-        if let Some(character) = find_non_printable(&string) {
+        if let Some(character) = find_non_content(&string) {
             return Err(ScanError::from_kind(
                 start_mark,
-                ErrorKind::UnexpectedCharacter { character },
+                Self::unexpected_character(character),
             ));
         }
 
@@ -3974,10 +3984,10 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                 .as_deref()
                 .expect("owned plain scalar has an output buffer")
         });
-        if let Some(character) = find_non_printable(scalar_text) {
+        if let Some(character) = find_non_content(scalar_text) {
             return Err(ScanError::from_kind(
                 start_mark,
-                ErrorKind::UnexpectedCharacter { character },
+                Self::unexpected_character(character),
             ));
         }
         self.ensure_current_char_is_printable()?;

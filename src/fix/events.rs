@@ -123,16 +123,11 @@ fn normalized_event(mut event: Event<'_>, readers: Readers) -> Event<'_> {
             *style = StructureStyle::Block;
         }
         Event::Scalar(value, style, _, tag)
-            if (*style != ScalarStyle::Plain
+            if *style != ScalarStyle::Plain
                 || tag.is_some()
                 || crate::text_version::model::resolves_to_string_for(
                     readers, value,
-                ))
-                && (!value.contains('\u{feff}')
-                    || matches!(
-                        *style,
-                        ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted
-                    )) =>
+                ) =>
         {
             *style = ScalarStyle::DoubleQuoted;
         }

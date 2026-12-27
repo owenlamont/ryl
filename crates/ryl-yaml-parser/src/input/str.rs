@@ -1,5 +1,5 @@
 use crate::{
-    char_traits::is_breakz,
+    char_traits::{is_breakz, is_yaml_non_break},
     error::ErrorKind,
     input::{BorrowedInput, Input, SkipTabs, WhitespaceResult},
 };
@@ -409,7 +409,7 @@ impl Input for StrInput<'_> {
         let mut chars_consumed = ascii_bytes;
 
         for (i, c) in self.buffer[ascii_bytes..].char_indices() {
-            if is_breakz(c) || !crate::char_traits::is_printable(c) {
+            if !is_yaml_non_break(c) {
                 break;
             }
             byte_pos = ascii_bytes + i + c.len_utf8();
