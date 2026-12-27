@@ -271,6 +271,47 @@ fn toml_per_file_ignores_normalize_dot_segments_in_patterns() {
 }
 
 #[test]
+fn path_globs_resolve_parent_segments_outside_groups() {
+    let dir = workflow_tree();
+    let conf = dir.path().join("conf");
+    fs::create_dir(&conf).unwrap();
+    for pattern in [
+        "../.github/workflows/*",
+        "a/../../.github/{workflows,x}/*",
+        "{a,b}/../../.github/**/action.yml",
+    ] {
+        let config = format!(
+            "[lint.rules]\ndocument-start = 'enable'\n\
+             [lint.per-file-ignores]\n'{pattern}' = ['document-start']\n"
+        );
+        fs::write(conf.join("ryl.toml"), config).unwrap();
+        let (code, _, stderr) = run(ryl(dir.path())
+            .current_dir(dir.path())
+            .args(["check", "--no-cache", "-c", "conf/ryl.toml"])
+            .arg(".github/workflows/action.yml"));
+        assert_eq!(code, 0, "{pattern}: {stderr}");
+    }
+}
+
+#[test]
+fn path_globs_whose_parent_segments_split_a_group_are_config_errors() {
+    let dir = workflow_tree();
+    for pattern in ["{a/../b}", "{a,b/../c}", "!{a/../b}", "{a/b,c}/../d"] {
+        for ignores in [
+            format!("[lint.per-file-ignores]\n'{pattern}' = ['document-start']\n"),
+            format!("[[lint.per-line-ignores]]\npath = '{pattern}'\nrules = ['ALL']\n"),
+        ] {
+            let config = format!("[lint.rules]\ndocument-start = 'enable'\n{ignores}");
+            fs::write(dir.path().join(".ryl.toml"), config).unwrap();
+            let (code, _, stderr) =
+                run(ryl(dir.path()).current_dir(dir.path()).args(["check", "."]));
+            assert_eq!(code, 2, "{ignores}: {stderr}");
+            assert!(stderr.contains("invalid: resolved as a path,"), "{stderr}");
+        }
+    }
+}
+
+#[test]
 fn toml_per_file_ignores_all_silences_every_rule_but_not_syntax_errors() {
     let dir = tempdir().unwrap();
     let vendored = dir.path().join("pnpm-lock.yaml");

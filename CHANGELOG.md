@@ -19,6 +19,33 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Changed
 
+- File and cache handling is hardened. These changes are visible:
+  - A `path` under `[output]`, or a `cache-dir`, set in a `-c` or project config must
+    stay inside that config's folder (the project root for a config under `.config/`),
+    with no symlink or version control folder on the way, and not be a device, pipe or
+    socket. Anything else exits 2. A report path still resolves against the current
+    directory, so `ryl check proj` and `ryl check -c proj/ryl.toml proj` now exit 2 when
+    `proj` sets one. Run ryl from inside the config's folder, or use `--output-format`
+    with `--output-file`. The command-line options, `RYL_CACHE_DIR` and your user-global
+    config can still write anywhere.
+  - Cached results now need a private key that ryl creates in your user cache folder.
+    Results from another machine or CI job are recomputed, and some setups run without a
+    cache; the quickstart's Caching section lists them.
+  - Configs, the files they name and imported formatter configs must be regular files of
+    at most 4 MiB each. Schemas keep their own size limit, and `-c` still accepts a pipe.
+  - YAML configs may copy at most 4 MiB of data through anchors, aliases and tags. The
+    limit was 1,000,000 nodes, counting aliases only.
+  - A config over any of these limits exits 2 too: 4 MiB across its ignore files, 16 KiB
+    per path glob, 5,000 path globs, 50,000 ignore and `[files]` patterns, 384 KiB of
+    pattern text in total, 1 MiB per compiled regex and 100 regexes. The quickstart's
+    Configuration limits section says what each one counts.
+  - A `.gitignore`, `.ignore` or `.git/info/exclude` that is a device or pipe exits 2.
+  - Ignore patterns or `[files]` globs too large to compile exit 2, as does a path glob
+    with a `..` inside braces that leaves them unbalanced, such as `{a/../b}`.
+  - Building ryl uses the `getrandom` crate directly.
+- `check` and `check --fix` are faster with `key-ordering` `ignored-keys`, as are `check
+  --fix` and `format` with the `quoted-strings` `extra-*` lists: each regex compiles once
+  per config instead of once per file, and files share its match cache.
 - Building ryl from source needs Rust 1.101 or newer, up from 1.100.1.
   ([#1021](https://github.com/owenlamont/ryl/issues/1021))
 - Release builds now remap Rust source paths instead of recording where they were built.

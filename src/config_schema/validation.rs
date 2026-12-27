@@ -1,11 +1,10 @@
-use globset::Glob;
-
 use super::{
     KeyOrderEntry, KeyOrderingOptions, PerLineIgnore, QuotedStringsOptions,
     QuotedStringsRequired, QuotedStringsRequiredMode, RuleEntry, RuleOptions,
     RulesTable, SequenceOrderingOptions, TomlCommentsOptions, TomlKeyOrderingOptions,
     TomlQuotedStringsOptions,
 };
+use crate::config::validate_glob;
 use crate::rules::support::key_path;
 
 pub(super) fn validate_prose(entries: &[super::ProseEntry]) -> Result<(), String> {
@@ -17,7 +16,7 @@ pub(super) fn validate_prose(entries: &[super::ProseEntry]) -> Result<(), String
             ));
         }
         for glob in &entry.files {
-            Glob::new(glob.trim_prefix('!'))
+            validate_glob(glob)
                 .map_err(|err| invalid(format!("invalid files glob: {err}")))?;
         }
         key_path::parse(&entry.path).map_err(invalid)?;
@@ -69,10 +68,7 @@ pub fn validate_per_line_ignores(entries: &[PerLineIgnore]) -> Result<(), String
             })?;
         }
         if let Some(pattern) = entry.path.as_deref() {
-            // Validate the same glob the matcher compiles: a leading `!` is a negation
-            // marker (per-file-ignores parity), stripped before compilation.
-            let glob = pattern.trim_prefix('!');
-            Glob::new(glob).map_err(|err| {
+            validate_glob(pattern).map_err(|err| {
                 format!(
                     "invalid config: per-line-ignores `path` '{pattern}' is invalid: {err}"
                 )
@@ -157,6 +153,22 @@ impl<Q: QuotedStringsOptionSet, K, A, C, H, M, O: KeyOrderingOptionSet, E>
         validate_quoted_strings_rule(self.quoted_strings.as_ref())?;
         Ok(())
     }
+
+    pub(super) fn regex_count(&self) -> usize {
+        let ignored_keys = rule_options(self.key_ordering.as_ref())
+            .and_then(|options| options.specific.ignored_keys());
+        let quoted = rule_options(self.quoted_strings.as_ref()).map(|o| &o.specific);
+        [
+            ignored_keys,
+            quoted.and_then(Q::extra_required),
+            quoted.and_then(Q::extra_required_flow),
+            quoted.and_then(Q::extra_allowed),
+        ]
+        .into_iter()
+        .flatten()
+        .map(<[String]>::len)
+        .sum()
+    }
 }
 
 fn validate_schema_rule(
@@ -190,7 +202,7 @@ fn validate_schema_rule(
         .flatten()
         .flat_map(|entry| &entry.files)
     {
-        Glob::new(pattern.trim_prefix('!')).map_err(|err| {
+        validate_glob(pattern).map_err(|err| {
             format!("invalid config: schema files glob '{pattern}': {err}")
         })?;
     }
@@ -268,7 +280,7 @@ fn validate_selection(files: Option<&[String]>, path: &str) -> Result<(), String
         return Err("has an empty `files` list".to_owned());
     }
     for pattern in files.into_iter().flatten() {
-        Glob::new(pattern.trim_prefix('!'))
+        validate_glob(pattern)
             .map_err(|err| format!("has an invalid `files` glob '{pattern}': {err}"))?;
     }
     key_path::parse(path)

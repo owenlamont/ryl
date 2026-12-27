@@ -45,7 +45,7 @@ use ryl::config_schema::{
 };
 use ryl::lint::lint_str;
 
-use strategy::{arb_config, render_toml, render_yaml};
+use strategy::{arb_config, arb_glob, render_toml, render_yaml};
 
 /// Documents crafted to trigger the rules whose `resolve()` compiles config
 /// regexes or reads typed options, so a hostile option value reaches the rule.
@@ -107,6 +107,14 @@ proptest! {
     fn config_parsing_and_linting_never_panics(model in arb_config()) {
         lint_with(&render_yaml(&model));
         parse_toml_without_panicking(&render_toml(&model, "lint."));
+    }
+
+    #[test]
+    fn path_globs_load_or_are_refused(glob in arb_glob()) {
+        let config = format!(
+            "[lint.rules]\ntruthy = 'enable'\n[lint.per-file-ignores]\n'{glob}' = ['ALL']\n"
+        );
+        parse_toml_without_panicking(&config);
     }
 
     #[test]

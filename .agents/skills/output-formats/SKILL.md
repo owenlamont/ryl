@@ -36,10 +36,11 @@ ask), e.g. `-f auto -f gitlab -o gl.json`.
 
 An `[output]` **TOML table** (ryl-only, TOML-only — `config_schema::OutputTable`/
 `OutputDestination`, rejected in YAML config) configures the same per-format destinations
-(`[output.gitlab] path=…`; absent `path` = default stream, `"-"` = stdout).
+(`[output.gitlab] path=…`; absent `path` = default stream, `"-"` = stdout). A file path
+resolves against cwd but must stay inside the config's folder (`payload-hardening` skill).
 
 Precedence **CLI > config > default**: `resolve_targets` returns the CLI pairs if any
-`--output-format` was given, else `config_targets_from_table` of the run config's
+`--output-format` was given, else `config_targets` of the run config's
 `[output]`, else one default auto-console target. The `[output]` is read run-level
 alongside `lint.strict` by `run_config_settings` (the `-c`/`-d`/env global config,
 else the inputs-anchored project

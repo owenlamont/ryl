@@ -64,6 +64,10 @@ in CI on contributor branches.
 - Denial of service — excessive memory or CPU, hangs, or crashes/panics — triggered
   by a crafted YAML file or configuration.
 - `--fix` writing to a file other than the one being linted.
+- A project's files making ryl write outside the config's folder, through a symlink or
+  into a version control folder. Report and cache paths given on the command line, in
+  `RYL_CACHE_DIR` or in the user-global config may point anywhere.
+- A project's files supplying the lint or format results ryl reports from its cache.
 - Injection into CI or terminal output (e.g. GitHub Actions workflow-command
   injection, terminal escape sequences) via crafted file contents or filenames.
 - Schema retrieval without an independent origin grant, private destination access,

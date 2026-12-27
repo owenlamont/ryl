@@ -389,8 +389,10 @@ impl<'a> Passes<'a> {
             hyphens: on(hyphens::ID).then(|| hyphens::Config::resolve(cfg)),
             property_order: None,
             final_newline: on(new_line_at_end_of_file::ID).then_some(newline),
-            quoted_strings: on(quoted_strings::ID)
-                .then(|| quoted_strings::Config::resolve(cfg)),
+            quoted_strings: on(quoted_strings::ID).then(|| {
+                cfg.resolved(quoted_strings::ID, quoted_strings::Config::resolve)
+                    .clone()
+            }),
             trailing_spaces: on(trailing_spaces::ID),
             document_start: on(document_start::ID)
                 .then(|| document_start::Config::resolve(cfg)),

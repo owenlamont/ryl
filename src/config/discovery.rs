@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::config::env::{ClosureEnv, Env, SystemEnv};
+use crate::config::env::{ClosureEnv, Env, SystemEnv, process_cwd, read_unnamed};
 use crate::config::paths::{CASE_INSENSITIVE_PATHS, path_has_name, paths_equal};
 use crate::config::{YamlLintConfig, legacy_yaml};
 use crate::config_schema::{
@@ -394,10 +394,14 @@ fn ctx_from_config_path_core(
     if !is_toml_path_with_case(p, envx.case_insensitive_paths()) {
         notices.push(legacy_yaml_notice(envx, origin, Some(p)));
     }
-    let allow_missing_pyproject = origin == LegacyYamlSource::Project;
-    let cfg = load_config_from_path_core(envx, p, &base, allow_missing_pyproject)?
+    let discovered = origin == LegacyYamlSource::Project;
+    let cfg = load_config_from_path_core(envx, p, &base, discovered)?
         .expect("missing [tool.ryl] should be filtered or returned as an error before this point");
-    finalize_context(envx, cfg, base, Some(p.to_path_buf()), notices, true)
+    let write_root = process_cwd().join(&base);
+    let mut ctx =
+        finalize_context(envx, cfg, base, Some(p.to_path_buf()), notices, true)?;
+    ctx.config.write_root = Some(write_root);
+    Ok(ctx)
 }
 
 fn expand_user_path(envx: &dyn Env, raw: &str) -> PathBuf {
@@ -483,10 +487,9 @@ fn try_ryl_user_global_core(
         if !envx.path_exists(&candidate) {
             continue;
         }
-        let cfg = load_config_from_path_core(envx, &candidate, base_dir, false)?
-            .expect(
-                "non-pyproject .toml always yields a config (empty errors earlier)",
-            );
+        let cfg = load_config_from_path_core(envx, &candidate, base_dir, true)?.expect(
+            "non-pyproject .toml always yields a config (empty errors earlier)",
+        );
         return finalize_context(
             envx,
             cfg,
@@ -508,7 +511,7 @@ fn try_yamllint_user_global_core(
     yamllint_user_global_path(envx)
         .filter(|p| envx.path_exists(p))
         .map(|p| {
-            let data = envx.read_to_string(&p)?;
+            let data = read_unnamed(envx, &p)?;
             let cfg = legacy_yaml::parse(&data, Some(envx), Some(base_dir))?;
             let notices = vec![legacy_yaml_notice(
                 envx,
@@ -547,9 +550,13 @@ fn load_config_from_path_core(
     envx: &dyn Env,
     path: &Path,
     base_dir: &Path,
-    allow_missing_pyproject: bool,
+    discovered: bool,
 ) -> Result<Option<YamlLintConfig>, String> {
-    let data = envx.read_to_string(path)?;
+    let data = if discovered {
+        read_unnamed(envx, path)?
+    } else {
+        envx.read_to_string(path)?
+    };
     if path_has_name(path, &["pyproject.toml"], envx.case_insensitive_paths()) {
         let cfg = YamlLintConfig::from_toml_str_with_env(
             &data,
@@ -557,7 +564,7 @@ fn load_config_from_path_core(
             Some(base_dir),
             true,
         )?;
-        if cfg.is_none() && !allow_missing_pyproject {
+        if cfg.is_none() && !discovered {
             return Err(format!(
                 "failed to parse config file {}: missing [tool.ryl] section",
                 path.display()

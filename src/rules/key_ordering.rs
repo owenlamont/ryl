@@ -7,6 +7,7 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use regex::Regex;
 use ryl_yaml_parser::{Event, Span, SpannedEventReceiver};
@@ -28,7 +29,7 @@ pub const ID: &str = "key-ordering";
 #[derive(Debug, Clone)]
 pub struct Config {
     protect_modelines: bool,
-    ignored: Vec<Regex>,
+    ignored: Arc<[Regex]>,
     comparator: Comparator,
     orders: Vec<KeyOrder>,
 }
@@ -71,24 +72,11 @@ impl Config {
     ///
     /// Panics when `ignored-keys` contains non-string entries or invalid regexes.
     pub fn resolve(cfg: &YamlLintConfig, path: &Path) -> Self {
-        let mut ignored: Vec<Regex> = Vec::new();
-        if let Some(node) = cfg.rule_option(ID, "ignored-keys")
-            && let crate::yaml_dom::YamlOwned::Sequence(seq) = node
-        {
-            for entry in seq {
-                let pattern = entry
-                    .as_str()
-                    .expect("key-ordering ignored-keys should be strings");
-                ignored.push(
-                    crate::user_regex::compile(pattern)
-                        .expect("key-ordering ignored-keys regex"),
-                );
-            }
-        }
-
         Self {
             protect_modelines: cfg.schema_directives(),
-            ignored,
+            ignored: Arc::clone(cfg.resolved(ID, |cfg| {
+                crate::user_regex::compile_option(cfg, ID, "ignored-keys")
+            })),
             comparator: Comparator::resolve(cfg),
             orders: cfg.key_orders_for(path),
         }

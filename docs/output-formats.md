@@ -100,6 +100,13 @@ value is a file:
 path = "gl-code-quality-report.json"
 ```
 
+A relative `path` starts from the current directory. The file must be inside the folder
+holding the config (the project root for a config under `.config/`), with no symlink or
+version control folder (such as `.git`) on the way, and must not be a device or pipe;
+otherwise ryl exits 2. To write elsewhere, use `--output-format` with `--output-file` for
+`check`, or redirect `format --check --output-format`. A
+[user-global config](getting-started/quickstart.md#configure-across-projects-user-global) and `-d` may name any path.
+
 `[output]` is ryl-only and TOML-only (it is rejected in a YAML config). It is read once
 from the configuration governing the run: the `-c`/`-d` config, or the project config
 discovered for the inputs (so a project's `.ryl.toml` applies to `ryl check .`). A CLI

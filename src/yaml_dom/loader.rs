@@ -13,12 +13,16 @@ use super::{core_schema_suffix, is_core_schema};
 use crate::yaml_dom::scalar::Scalar;
 use crate::yaml_dom::yaml_owned::{MappingOwned, YamlOwned};
 
-/// Cap on alias-expanded nodes, bounding a billion-laughs payload.
-const MAX_EXPANDED_NODES: usize = 1_000_000;
+/// Cap on bytes the loader copies for anchors, aliases and tags, each of which can repeat
+/// a few source bytes into many.
+const MAX_COPIED_BYTES: usize = 4 * 1024 * 1024;
+
+/// What one node costs a copy beyond its text, with room for collection overhead.
+const NODE_BYTES: usize = 2 * size_of::<YamlOwned>();
 
 /// # Errors
 /// Propagates [`ScanError`] when the parser rejects the input, or when
-/// alias expansion exceeds [`MAX_EXPANDED_NODES`] (a billion-laughs payload).
+/// its anchors, aliases and tags copy more than [`MAX_COPIED_BYTES`].
 pub fn load_owned_documents(
     source: &str,
     resolve_plain: Option<fn(Cow<'_, str>) -> Option<Scalar<'_>>>,
@@ -33,7 +37,7 @@ pub fn load_owned_documents(
         return Err(ScanError::new(
             mark,
             format!(
-                "too many alias expansions (limit {MAX_EXPANDED_NODES}); \
+                "too many alias expansions (limit {MAX_COPIED_BYTES} bytes); \
                  refusing to expand further to avoid a denial-of-service"
             ),
         ));
@@ -50,8 +54,7 @@ struct Frame {
     container: Container,
     anchor_id: usize,
     tag: Option<Tag>,
-    /// Child node count so far; the container's own size is this plus one
-    /// ([`Loader::close_frame`]).
+    /// Bytes a copy of the container costs so far.
     size: usize,
 }
 
@@ -61,14 +64,11 @@ struct Loader {
     docs: Vec<YamlOwned>,
     stack: Vec<Frame>,
     root: Option<YamlOwned>,
-    anchor_map: BTreeMap<usize, YamlOwned>,
-    /// Node count of each anchor's value, so an alias costs O(1) without walking the
-    /// (possibly huge) cloned subtree.
-    anchor_sizes: BTreeMap<usize, usize>,
-    /// Running total of alias-expanded nodes. Source-built nodes are bounded by the
-    /// input length and not counted; only clones can multiply.
-    expanded: usize,
-    /// First location where [`MAX_EXPANDED_NODES`] was exceeded.
+    /// Each anchor's value and the bytes a copy of it costs.
+    anchors: BTreeMap<usize, (YamlOwned, usize)>,
+    /// Running total against [`MAX_COPIED_BYTES`].
+    copied: usize,
+    /// First location where [`MAX_COPIED_BYTES`] was exceeded.
     overflow: Option<Marker>,
 }
 
@@ -80,33 +80,23 @@ impl<'input> SpannedEventReceiver<'input> for Loader {
                 self.docs.push(node);
             }
             Event::SequenceStart(_, aid, tag) => {
-                self.stack.push(Frame {
-                    container: Container::Sequence(Vec::new()),
-                    anchor_id: aid,
-                    tag: tag.map(Cow::into_owned),
-                    size: 0,
-                });
+                self.open_frame(Container::Sequence(Vec::new()), aid, tag, span);
             }
             Event::MappingStart(_, aid, tag) => {
-                self.stack.push(Frame {
-                    container: Container::Mapping(
-                        MappingOwned::new(),
-                        YamlOwned::BadValue,
-                    ),
-                    anchor_id: aid,
-                    tag: tag.map(Cow::into_owned),
-                    size: 0,
-                });
+                let mapping =
+                    Container::Mapping(MappingOwned::new(), YamlOwned::BadValue);
+                self.open_frame(mapping, aid, tag, span);
             }
             Event::MappingEnd | Event::SequenceEnd => {
                 let frame = self
                     .stack
                     .pop()
                     .expect("structure end without matching start");
-                let (node, size) = self.close_frame(frame);
+                let (node, size) = self.close_frame(frame, span.start);
                 self.attach(node, size);
             }
             Event::Scalar(value, style, aid, tag) => {
+                let mut size = NODE_BYTES + value.len();
                 let scalar = if tag.is_none()
                     && style == ScalarStyle::Plain
                     && let Some(resolve) = self.resolve_plain
@@ -118,49 +108,81 @@ impl<'input> SpannedEventReceiver<'input> for Loader {
                 let node = scalar.map_or(YamlOwned::BadValue, |scalar| {
                     YamlOwned::Value(scalar.into_owned())
                 });
-                let node = match tag.as_ref() {
-                    Some(tag) if !is_core_schema(tag) => {
-                        YamlOwned::Tagged(tag.as_ref().clone(), Box::new(node))
+                let tag = tag.filter(|tag| !is_core_schema(tag));
+                let node = match self.own_tag(tag, span.start) {
+                    Some(tag) => {
+                        size += tag_bytes(&tag);
+                        YamlOwned::Tagged(tag, Box::new(node))
                     }
-                    _ => node,
+                    None => node,
                 };
-                if aid > 0 {
-                    self.anchor_map.insert(aid, node.clone());
-                    self.anchor_sizes.insert(aid, 1);
-                }
-                self.attach(node, 1);
+                self.store_anchor(aid, &node, size, span.start);
+                self.attach(node, size);
             }
             Event::Alias(id) => {
                 // the parser rejects unresolved aliases during the scan, but a linter
                 // must not panic on malformed input, so fall back to `BadValue`.
-                let size = self.anchor_sizes.get(&id).copied().unwrap_or(1);
-                if self.expanded.saturating_add(size) > MAX_EXPANDED_NODES {
-                    self.overflow.get_or_insert(span.start);
-                    self.attach(YamlOwned::BadValue, 1);
-                } else {
-                    self.expanded += size;
-                    let node = self
-                        .anchor_map
-                        .get(&id)
-                        .cloned()
-                        .unwrap_or(YamlOwned::BadValue);
-                    self.attach(node, size);
-                }
+                let size = self.anchors.get(&id).map_or(NODE_BYTES, |(_, size)| *size);
+                let copied = self.charge(size, span.start);
+                let anchor = self.anchors.get(&id).filter(|_| copied);
+                let node = anchor.map_or(YamlOwned::BadValue, |(node, _)| node.clone());
+                self.attach(node, size);
             }
             _ => {}
         }
     }
 }
 
+fn tag_bytes(tag: &Tag) -> usize {
+    tag.handle().len() + tag.suffix().len() + tag.original_handle().len()
+}
+
 impl Loader {
-    fn close_frame(&mut self, frame: Frame) -> (YamlOwned, usize) {
+    /// Count a copy before making it; once the total passes the cap, no later copy is made.
+    fn charge(&mut self, bytes: usize, mark: Marker) -> bool {
+        self.copied = self.copied.saturating_add(bytes);
+        let allowed = self.copied <= MAX_COPIED_BYTES;
+        if !allowed {
+            self.overflow.get_or_insert(mark);
+        }
+        allowed
+    }
+
+    /// A `%TAG` prefix repeats in every tag that uses it, so tags are charged too.
+    fn own_tag(&mut self, tag: Option<Cow<'_, Tag>>, mark: Marker) -> Option<Tag> {
+        tag.filter(|tag| self.charge(tag_bytes(tag), mark))
+            .map(Cow::into_owned)
+    }
+
+    fn store_anchor(&mut self, id: usize, node: &YamlOwned, size: usize, mark: Marker) {
+        if id > 0 && self.charge(size, mark) {
+            self.anchors.insert(id, (node.clone(), size));
+        }
+    }
+
+    fn open_frame(
+        &mut self,
+        container: Container,
+        anchor_id: usize,
+        tag: Option<Cow<'_, Tag>>,
+        span: Span,
+    ) {
+        let tag = self.own_tag(tag, span.start);
+        self.stack.push(Frame {
+            container,
+            anchor_id,
+            size: NODE_BYTES + tag.as_ref().map_or(0, tag_bytes),
+            tag,
+        });
+    }
+
+    fn close_frame(&mut self, frame: Frame, mark: Marker) -> (YamlOwned, usize) {
         let Frame {
             container,
             anchor_id,
             tag,
             size,
         } = frame;
-        let self_size = size + 1;
         // `default_suffix` is the core tag this collection resolves to implicitly, so
         // an explicit tag equal to it is redundant and dropped.
         let (node, default_suffix) = match container {
@@ -179,17 +201,14 @@ impl Loader {
             Some(tag) => YamlOwned::Tagged(tag, Box::new(node)),
             None => node,
         };
-        if anchor_id > 0 {
-            self.anchor_map.insert(anchor_id, node.clone());
-            self.anchor_sizes.insert(anchor_id, self_size);
-        }
-        (node, self_size)
+        self.store_anchor(anchor_id, &node, size, mark);
+        (node, size)
     }
 
     fn attach(&mut self, node: YamlOwned, size: usize) {
         match self.stack.last_mut() {
             Some(frame) => {
-                frame.size += size;
+                frame.size = frame.size.saturating_add(size);
                 match &mut frame.container {
                     Container::Sequence(seq) => seq.push(node),
                     Container::Mapping(map, pending_key) => {

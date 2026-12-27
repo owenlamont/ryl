@@ -45,7 +45,7 @@ pub struct RuleCfg {
 #[derive(Debug, Clone)]
 pub struct PerLineModel {
     pub regex: Option<&'static str>,
-    pub path: Option<&'static str>,
+    pub path: Option<String>,
     pub rules: Vec<&'static str>,
 }
 
@@ -57,10 +57,10 @@ pub struct ConfigModel {
     pub ignore: Option<Vec<&'static str>>,
     pub locale: Option<&'static str>,
     pub per_line_ignores: Vec<PerLineModel>,
-    pub per_file_ignores: Vec<(&'static str, Vec<&'static str>)>,
+    pub per_file_ignores: Vec<(String, Vec<&'static str>)>,
     pub key_orders: Vec<KeyOrderModel>,
     pub sequence_orders: Vec<SequenceOrderModel>,
-    pub schemas: Vec<(&'static str, Vec<&'static str>)>,
+    pub schemas: Vec<(&'static str, Vec<String>)>,
     /// TOML-only top-level `line-length` and `indent-width`, as raw TOML values.
     pub shared: (Option<&'static str>, Option<&'static str>),
     pub schema_pin: Option<&'static str>,
@@ -70,16 +70,16 @@ pub struct ConfigModel {
 /// paths outside the supported subset, empty or duplicated keys, and a bogus `unlisted`.
 #[derive(Debug, Clone)]
 pub struct KeyOrderModel {
-    pub files: Vec<&'static str>,
+    pub files: Vec<String>,
     pub path: &'static str,
-    pub keys: Vec<&'static str>,
+    pub keys: Vec<String>,
     pub unlisted: Option<&'static str>,
 }
 
 /// A generated `[[rules.sequence-ordering.orders]]` entry (TOML-only).
 #[derive(Debug, Clone)]
 pub struct SequenceOrderModel {
-    pub files: Option<Vec<&'static str>>,
+    pub files: Option<Vec<String>>,
     pub path: &'static str,
     pub by: Option<&'static str>,
 }
@@ -97,6 +97,26 @@ const INTS: &[i64] = &[-1, 0, 1, 2, 80, 9999];
 /// Globs for `per-line-ignores` `path`, mixing valid (incl. `!` negation) with the
 /// invalid `[` so the glob-validation error branch is exercised.
 const PER_LINE_PATHS: &[&str] = &["*.yaml", "vendor/**", "!src/**", "[", ""];
+/// Valid globs whose groups may hold separators and `..`, as well as [`PER_LINE_PATHS`].
+pub fn arb_glob() -> impl Strategy<Value = String> {
+    let part = prop::sample::select(&["a", "*", "**", ".", "..", "[!a]"][..]);
+    let nested = part
+        .prop_map(str::to_owned)
+        .prop_recursive(3, 12, 3, |inner| {
+            let path =
+                prop::collection::vec(inner, 1..4).prop_map(|parts| parts.join("/"));
+            prop_oneof![
+                path.clone(),
+                prop::collection::vec(path, 1..3)
+                    .prop_map(|paths| format!("{{{}}}", paths.join(","))),
+            ]
+        });
+    prop_oneof![
+        3 => prop::sample::select(PER_LINE_PATHS).prop_map(str::to_owned),
+        1 => nested,
+    ]
+}
+
 /// Real rule ids plus the `ALL` selector; an empty draw exercises the empty-`rules`
 /// validation error. Names stay valid so generation reaches `validate_per_line_ignores`
 /// rather than bouncing off `RuleSelector` deserialization.
@@ -221,7 +241,7 @@ fn arb_optval_for(
 fn arb_per_line() -> impl Strategy<Value = PerLineModel> {
     (
         prop::option::of(prop::sample::select(REGEX_POOL)),
-        prop::option::of(prop::sample::select(PER_LINE_PATHS)),
+        prop::option::of(arb_glob()),
         prop::collection::vec(prop::sample::select(PER_LINE_RULES), 0..3),
     )
         .prop_map(|(regex, path, rules)| PerLineModel { regex, path, rules })
@@ -229,9 +249,12 @@ fn arb_per_line() -> impl Strategy<Value = PerLineModel> {
 
 fn arb_key_order() -> impl Strategy<Value = KeyOrderModel> {
     (
-        prop::collection::vec(prop::sample::select(PER_LINE_PATHS), 0..3),
+        prop::collection::vec(arb_glob(), 0..3),
         prop::sample::select(ORDER_PATHS),
-        prop::collection::vec(prop::sample::select(&["a", "b"][..]), 0..3),
+        prop::collection::vec(
+            prop::sample::select(&["a", "b"][..]).prop_map(str::to_owned),
+            0..3,
+        ),
         prop::option::of(prop::sample::select(&["sort", "keep", "bogus"][..])),
     )
         .prop_map(|(files, path, keys, unlisted)| KeyOrderModel {
@@ -244,10 +267,7 @@ fn arb_key_order() -> impl Strategy<Value = KeyOrderModel> {
 
 fn arb_sequence_order() -> impl Strategy<Value = SequenceOrderModel> {
     (
-        prop::option::of(prop::collection::vec(
-            prop::sample::select(PER_LINE_PATHS),
-            0..3,
-        )),
+        prop::option::of(prop::collection::vec(arb_glob(), 0..3)),
         prop::sample::select(ORDER_PATHS),
         prop::option::of(prop::sample::select(&["a", ""][..])),
     )
@@ -265,7 +285,7 @@ pub fn arb_config() -> impl Strategy<Value = ConfigModel> {
         prop::collection::vec(arb_per_line(), 0..3),
         prop::option::of(prop::sample::select(&["enable", "disable", "bogus"][..])),
         prop::collection::btree_map(
-            prop::sample::select(PER_LINE_PATHS),
+            arb_glob(),
             prop::collection::vec(prop::sample::select(PER_LINE_RULES), 0..3),
             0..3,
         ),
@@ -276,7 +296,7 @@ pub fn arb_config() -> impl Strategy<Value = ConfigModel> {
         prop::collection::vec(
             (
                 prop::sample::select(&["schema.json", "../escape.json", "", "https://schemas.example.org/root.json", "http://schemas.example.org/root.json"][..]),
-                prop::collection::vec(prop::sample::select(PER_LINE_PATHS), 0..3),
+                prop::collection::vec(arb_glob(), 0..3),
             ),
             0..3,
         ),
@@ -441,7 +461,7 @@ pub fn render_toml(model: &ConfigModel, prefix: &str) -> String {
             }
         }
     }
-    let quoted = |items: &[&str]| {
+    let quoted = |items: &[String]| {
         let inner: Vec<String> =
             items.iter().map(|item| format!("\"{item}\"")).collect();
         format!("[{}]", inner.join(", "))
@@ -482,7 +502,7 @@ pub fn render_toml(model: &ConfigModel, prefix: &str) -> String {
         if let Some(regex) = entry.regex {
             out.push_str(&format!("regex = \"{regex}\"\n"));
         }
-        if let Some(path) = entry.path {
+        if let Some(path) = &entry.path {
             out.push_str(&format!("path = \"{path}\"\n"));
         }
         let inner: Vec<String> =

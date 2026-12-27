@@ -4,6 +4,7 @@
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
+use super::env::read_unnamed;
 use super::{Env, YamlLintConfig, is_toml_path};
 use crate::config_schema::parse_yaml_config;
 use crate::rules::support::yaml_version::{
@@ -61,7 +62,7 @@ pub(crate) fn load(
     path: &Path,
     base_dir: &Path,
 ) -> Result<YamlLintConfig, String> {
-    parse(&envx.read_to_string(path)?, Some(envx), Some(base_dir))
+    parse(&read_unnamed(envx, path)?, Some(envx), Some(base_dir))
 }
 
 pub(super) fn parse(
@@ -125,7 +126,7 @@ fn extend_from_entry(
             resolved.display()
         ));
     }
-    let data = envx.read_to_string(&resolved).map_err(|err| {
+    let data = read_unnamed(envx, &resolved).map_err(|err| {
         format!(
             "failed to read extended config {}: {err}",
             resolved.display()

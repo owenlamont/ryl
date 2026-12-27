@@ -7,6 +7,7 @@ use super::discovery::{
     TOML_PROJECT_CONFIG_CANDIDATES, YAML_PROJECT_CONFIG_CANDIDATES, candidate_path,
     find_project_config_core,
 };
+use crate::bounded_read::read_regular_config_text;
 
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
 pub enum Preset {
@@ -87,7 +88,7 @@ pub fn write_config(dir: &Path, preset: Preset) -> Result<Option<PathBuf>, Strin
             Ok(_) => {}
         }
         if name == "pyproject.toml" {
-            let table = fs::read_to_string(&path)
+            let table = read_regular_config_text(&path)
                 .map_err(|error| error.to_string())
                 .and_then(|text| {
                     text.parse::<toml::Table>()

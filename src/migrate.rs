@@ -13,6 +13,7 @@ pub use directives::{
 };
 pub use imports::MigrationSource;
 
+use crate::bounded_read::read_regular_config_text;
 use crate::config::{
     Env, RYL_USER_GLOBAL_CONFIG_CANDIDATES, SystemEnv, YamlLintConfig,
     find_project_toml_config, is_toml_path, legacy_yaml,
@@ -465,7 +466,7 @@ fn accept_target(
     let Some(existing) = existing_ryl_native_config(target, user_global)? else {
         return Ok(true);
     };
-    let current = fs::read_to_string(&existing)
+    let current = read_regular_config_text(&existing)
         .ok()
         .and_then(|text| toml::from_str::<toml::Table>(&text).ok());
     let candidate =
@@ -631,7 +632,7 @@ fn plan_toml_rewrite(path: PathBuf, plan: &mut MigrationPlan) {
     let pyproject = path
         .file_name()
         .is_some_and(|name| name == "pyproject.toml");
-    let loaded = fs::read_to_string(&path)
+    let loaded = read_regular_config_text(&path)
         .map_err(|err| format!("failed to read config: {err}"))
         .and_then(|text| {
             let mut document = text

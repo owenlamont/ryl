@@ -353,10 +353,25 @@ Remote schemas use a [separate user cache](https://ryl-docs.pages.dev/rules/sche
 `RYL_CACHE_DIR`, and the TOML-only top-level `cache-dir = "PATH"` select another
 location, in that precedence order. A relative path in TOML is resolved from
 the project root; a relative CLI or environment path uses the current directory.
+A `cache-dir` in a project or `-c` config must stay inside that config's folder (the
+project root for a config under `.config/`), with no symlink or version control folder on
+the way; the other two can point anywhere.
 Cache directory failures, including symlinked cache directories, exit 2; corrupt entries are
 recomputed. Stdin, diff output, and editor requests do not use the disk cache.
 Format results for encoded files or filenames unsuitable for diff headers are not
 cached, so `format --check` keeps their skip notices.
+
+Cached results are tied to a private key that ryl creates in your user cache folder, such
+as `~/.cache/ryl/`. Results from another user, machine or CI job are recomputed, so saving
+`.ryl_cache` between CI jobs does not help. ryl runs without a cache, and says nothing,
+when:
+
+- you run it from your home folder, or any other folder containing your user cache folder
+- your home folder is itself a checkout, such as a dotfiles repository with a `~/.git`
+- `XDG_CACHE_HOME` points inside the project, as some CI setups do
+- it cannot create the key, or a file beside it
+- on Linux and macOS, the key file is a symlink, belongs to someone else, or can be read
+  by others; delete the file and ryl creates a new one
 
 ## Lint from stdin
 
@@ -691,6 +706,33 @@ flowchart TD
     classDef default stroke-width:3px;
     linkStyle default stroke-width:3px;
 ```
+
+### Configuration limits
+
+A configuration over any of these limits exits `2`:
+
+| What | Limit |
+| :--- | :--- |
+| A config, or a file it names other than a schema | 4 MiB |
+| Data a YAML config copies through anchors, aliases and tags | 4 MiB |
+| All files named by `exclude-from-file` or `ignore-from-file` | 4 MiB in total |
+| A path glob | 16 KiB |
+| Path globs | 5,000 |
+| Ignore patterns and `[files]` patterns | 50,000 |
+| Text of all the patterns above | 384 KiB |
+| A compiled regex | 1 MiB |
+| Regexes | 100 |
+
+- Schemas have [limits of their own](https://ryl-docs.pages.dev/rules/schema/#loading-and-limits).
+- Path globs are those in `per-file-ignores`, `per-line-ignores`, `orders`, `schemas` and
+  `format.prose`.
+- Ignore patterns are those in `exclude` or `ignore`, for the whole config or one rule,
+  and in the files they are read from. Blank lines and comments do not count.
+  `yaml-files` counts as `[files]`. On Windows and macOS, where patterns ignore letter
+  case, a list of ordinary ignore patterns is refused sooner, from about 140 KiB of text.
+- Regexes are those in `per-line-ignores`, `ignored-keys`, the `quoted-strings` `extra-*`
+  lists and `protected-patterns`. Repeating a Unicode class makes a large one: `\w{10}`
+  fits and `\w{60}` does not, while `[A-Za-z0-9_]{60}` does.
 
 ### JSON Schemas
 
@@ -5310,6 +5352,13 @@ value is a file:
 path = "gl-code-quality-report.json"
 ```
 
+A relative `path` starts from the current directory. The file must be inside the folder
+holding the config (the project root for a config under `.config/`), with no symlink or
+version control folder (such as `.git`) on the way, and must not be a device or pipe;
+otherwise ryl exits 2. To write elsewhere, use `--output-format` with `--output-file` for
+`check`, or redirect `format --check --output-format`. A
+[user-global config](https://ryl-docs.pages.dev/getting-started/quickstart/#configure-across-projects-user-global) and `-d` may name any path.
+
 `[output]` is ryl-only and TOML-only (it is rejected in a YAML config). It is read once
 from the configuration governing the run: the `-c`/`-d` config, or the project config
 discovered for the inputs (so a project's `.ryl.toml` applies to `ryl check .`). A CLI
@@ -6485,6 +6534,8 @@ flowchart LR
 | **`-` reads stdin with an optional filename.** `--stdin-filename` supplies the diagnostic label, config discovery context, and path-filter context. | Editors and pipelines need to lint unsaved YAML; a filename restores file-based config and filtering context. | [Decision](https://github.com/owenlamont/ryl/issues/209) |
 | **Markdown fixes splice back into the host.** Each embedded YAML region is fixed separately, retaining surrounding Markdown and rejecting boundary-breaking replacements. | Splicing isolated regions preserves the Markdown host and prevents file-shape fixes from escaping a fragment. | [Decision](https://github.com/owenlamont/ryl/pull/241) |
 | **Symlinks are readable inputs but not fix destinations.** Ryl lints a symlinked file and refuses to write a safe fix through its symlink. | Following a symlink during `--fix` could rewrite an unintended target in an untrusted tree. | [Decision](https://github.com/owenlamont/ryl/pull/249) |
+| **A project's config writes only inside its own folder.** `[output]` paths and `cache-dir` may not leave it, cross a symlink or enter a version control folder; the command line and user-global config are unrestricted. | ryl runs on projects its user did not write, so only the user chooses a destination elsewhere. | [Decision](https://github.com/owenlamont/ryl/pull/1074) |
+| **Cached results belong to one user.** A random key in the user's cache folder names every entry; ryl runs uncached without it. | A cache folder sits in the project, so its contents alone cannot show who computed a result. | [Decision](https://github.com/owenlamont/ryl/pull/1074) |
 | **Input de-duplication is lexical.** Absolute paths are normalized without resolving symlinks, so distinct symlink paths remain distinct inputs. | Resolving symlinks would merge a symlink with its target and undermine symlink-aware fix handling. | [Decision](https://github.com/owenlamont/ryl/pull/282), [Review rationale](https://github.com/owenlamont/ryl/pull/282#issuecomment-4646614421) |
 | **Output destinations are repeatable pairs.** CLI format and file targets override `[output]`, which overrides the console default; conflicting destinations fail with exit 2. | One run needs both console diagnostics and report files; paired targets make each destination explicit. | [Decision](https://github.com/owenlamont/ryl/pull/303) |
 | **GitLab fingerprints exclude location.** They hash path, rule, and message so a finding keeps its identity when line numbers move. | A location-free fingerprint remains stable when unrelated edits move a finding to another line. | [Decision](https://github.com/owenlamont/ryl/pull/301) |

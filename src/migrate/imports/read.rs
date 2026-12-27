@@ -1,10 +1,10 @@
 use std::collections::HashSet;
-use std::fs;
 use std::path::Path;
 
 use ryl_yaml_parser::{Event, ScalarStyle};
 use serde_json::{Map, Number, Value};
 
+use crate::bounded_read::read_regular_config_text;
 use crate::config::YamlLintConfig;
 use crate::rules::support::span_utils::{BytePos, marker_byte_offset};
 use crate::rules::{key_duplicates, support::yaml_version};
@@ -33,7 +33,7 @@ pub(super) fn prettier(path: &Path) -> Result<Value, String> {
 }
 
 pub(super) fn value(path: &Path, syntax: Syntax) -> Result<Value, String> {
-    let text = fs::read_to_string(path)
+    let text = read_regular_config_text(path)
         .map_err(|error| format!("failed to read {}: {error}", path.display()))?;
     let text = text.trim_prefix('\u{feff}');
     let parsed = match syntax {
@@ -61,7 +61,7 @@ pub(super) enum YamlfmtRead {
 }
 
 pub(super) fn yamlfmt(path: &Path) -> Result<YamlfmtRead, String> {
-    let text = fs::read_to_string(path)
+    let text = read_regular_config_text(path)
         .map_err(|error| format!("failed to read {}: {error}", path.display()))?;
     let text = text.trim_prefix('\u{feff}');
     let version = TextVersion::new(text);

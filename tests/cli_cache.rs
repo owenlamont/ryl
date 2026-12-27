@@ -1,13 +1,41 @@
 use crate::common;
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
-use tempfile::tempdir;
+use tempfile::TempDir;
 
-use common::cli::{run, ryl};
+use common::cli::run;
 
-fn entries(root: &Path) -> Vec<std::path::PathBuf> {
+/// A project beside, not inside, the user's cache folder: ryl keeps no cache otherwise.
+struct Project {
+    #[cfg_attr(
+        not(unix),
+        expect(dead_code, reason = "only Unix tests read it; it keeps the folder")
+    )]
+    home: TempDir,
+    path: PathBuf,
+}
+
+impl Project {
+    fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+fn project() -> Project {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().canonicalize().unwrap().join("project");
+    fs::create_dir(&path).unwrap();
+    Project { home, path }
+}
+
+fn ryl(project: &Path) -> Command {
+    common::cli::ryl(project.parent().unwrap())
+}
+
+fn entries(root: &Path) -> Vec<PathBuf> {
     fs::read_dir(root.join(env!("CARGO_PKG_VERSION")))
         .unwrap()
         .map(|entry| entry.unwrap().path())
@@ -16,7 +44,7 @@ fn entries(root: &Path) -> Vec<std::path::PathBuf> {
 
 #[test]
 fn check_reuses_diagnostics_and_invalidates_content_and_config() {
-    let dir = tempdir().unwrap();
+    let dir = project();
     let config = dir.path().join("ryl.toml");
     let file = dir.path().join("a.yaml");
     fs::write(
@@ -62,7 +90,7 @@ fn check_reuses_diagnostics_and_invalidates_content_and_config() {
 
 #[test]
 fn encoding_override_removal_invalidates_cached_lint_result() {
-    let dir = tempdir().unwrap();
+    let dir = project();
     let file = dir.path().join("a.yaml");
     fs::write(&file, b"name: caf\xe9\n").unwrap();
     let check = |encoding: Option<&str>| {
@@ -88,7 +116,7 @@ fn encoding_override_removal_invalidates_cached_lint_result() {
 
 #[test]
 fn cached_lint_repeats_encoding_override_warning() {
-    let dir = tempdir().unwrap();
+    let dir = project();
     let file = dir.path().join("a.yaml");
     fs::write(&file, "name: value\n").unwrap();
     let check = || {
@@ -107,7 +135,7 @@ fn cached_lint_repeats_encoding_override_warning() {
 
 #[test]
 fn cached_format_repeats_encoding_override_warning() {
-    let dir = tempdir().unwrap();
+    let dir = project();
     fs::write(dir.path().join(".ryl.toml"), "[format]\n").unwrap();
     let file = dir.path().join("a.yaml");
     fs::write(&file, "name: value\n").unwrap();
@@ -127,7 +155,7 @@ fn cached_format_repeats_encoding_override_warning() {
 
 #[test]
 fn cached_file_before_read_error_keeps_notices_in_every_mode() {
-    let dir = tempdir().unwrap();
+    let dir = project();
     fs::write(
         dir.path().join(".ryl.toml"),
         "[lint.rules]\ntrailing-spaces = 'enable'\n",
@@ -174,7 +202,7 @@ fn cached_file_before_read_error_keeps_notices_in_every_mode() {
 
 #[test]
 fn github_actions_renders_cached_problems_each_run() {
-    let dir = tempdir().unwrap();
+    let dir = project();
     let file = dir.path().join("a.yaml");
     fs::write(&file, "name: value").unwrap();
     let check = |github: bool| {
@@ -202,7 +230,7 @@ fn github_actions_renders_cached_problems_each_run() {
 
 #[test]
 fn corrupt_entry_is_rebuilt_and_version_directory_isolated() {
-    let dir = tempdir().unwrap();
+    let dir = project();
     let file = dir.path().join("a.yaml");
     fs::write(&file, "a: b\n").unwrap();
     let root = dir.path().join(".ryl_cache");
@@ -215,21 +243,9 @@ fn corrupt_entry_is_rebuilt_and_version_directory_isolated() {
     };
     let first = command();
     let entry = entries(&root).pop().unwrap();
-    // Postcard layout of a one-entry batch: map length, then the 64-byte hex name,
-    // then one problem as (line, column, level, message, rule, hidden unsafe fix).
-    let name = fs::read(&entry).unwrap()[2..66].to_vec();
-    let batch = |level: u8, rule: &[u8]| {
-        [&[1, 64][..], &name, &[1, 1, 1, level, 1, b'x'], rule, &[0]].concat()
-    };
-    fs::write(&entry, batch(0, &[0])).unwrap();
-    assert_ne!(command(), first, "a well-formed batch is served");
     fs::write(&entry, b"broken").unwrap();
     assert_eq!(command(), first);
     assert_ne!(fs::read(&entry).unwrap(), b"broken");
-    fs::write(&entry, batch(2, &[0])).unwrap();
-    assert_eq!(command(), first);
-    fs::write(&entry, batch(0, b"\x01\x07unknown")).unwrap();
-    assert_eq!(command(), first);
     fs::create_dir(root.join("other-version")).unwrap();
     fs::write(
         root.join("other-version").join(entry.file_name().unwrap()),
@@ -241,7 +257,7 @@ fn corrupt_entry_is_rebuilt_and_version_directory_isolated() {
 
 #[test]
 fn controls_stdin_and_unusable_directory() {
-    let dir = tempdir().unwrap();
+    let dir = project();
     let file = dir.path().join("a.yaml");
     fs::write(&file, "a: b\n").unwrap();
     let cache = dir.path().join("custom");
@@ -293,7 +309,7 @@ fn controls_stdin_and_unusable_directory() {
 
 #[test]
 fn malformed_entry_destination_reports_cache_error() {
-    let dir = tempdir().unwrap();
+    let dir = project();
     let file = dir.path().join("a.yaml");
     fs::write(&file, "a: b\n").unwrap();
     let root = dir.path().join("cache");
@@ -336,7 +352,7 @@ fn malformed_entry_destination_reports_cache_error() {
 fn unwritable_cache_directory_exits_two() {
     use std::os::unix::fs::PermissionsExt;
 
-    let dir = tempdir().unwrap();
+    let dir = project();
     let file = dir.path().join("a.yaml");
     fs::write(&file, "a: b\n").unwrap();
     let root = dir.path().join("cache");
@@ -357,7 +373,7 @@ fn unwritable_cache_directory_exits_two() {
 fn unwritable_cache_support_files_exit_two() {
     use std::os::unix::fs::PermissionsExt;
 
-    let dir = tempdir().unwrap();
+    let dir = project();
     let file = dir.path().join("a.yaml");
     fs::write(&file, "a: b\n").unwrap();
     for existing_gitignore in [false, true] {
@@ -379,7 +395,7 @@ fn unwritable_cache_support_files_exit_two() {
 
 #[test]
 fn cache_directory_precedence_and_diff_bypass() {
-    let dir = tempdir().unwrap();
+    let dir = project();
     let config = dir.path().join("ryl.toml");
     let file = dir.path().join("a.yaml");
     fs::write(
@@ -436,7 +452,7 @@ fn cache_directory_precedence_and_diff_bypass() {
 
 #[test]
 fn relative_cache_paths_use_their_source_directory() {
-    let dir = tempdir().unwrap();
+    let dir = project();
     let project = dir.path().join("project");
     fs::create_dir(&project).unwrap();
     let config = project.join("ryl.toml");
@@ -469,7 +485,7 @@ fn relative_cache_paths_use_their_source_directory() {
 
 #[test]
 fn default_cache_uses_cwd_with_explicit_config_elsewhere() {
-    let dir = tempdir().unwrap();
+    let dir = project();
     let project = dir.path().join("project");
     fs::create_dir(&project).unwrap();
     let config = project.join("ryl.toml");
@@ -488,7 +504,7 @@ fn default_cache_uses_cwd_with_explicit_config_elsewhere() {
 
 #[test]
 fn markdown_cache_matches_disabled_output() {
-    let dir = tempdir().unwrap();
+    let dir = project();
     let file = dir.path().join("doc.md");
     fs::write(&file, "```yaml\na: b \n```\n").unwrap();
     let check = |no_cache: bool| {
@@ -515,7 +531,7 @@ fn markdown_cache_matches_disabled_output() {
 fn symlinked_cache_root_and_version_are_refused() {
     use std::os::unix::fs::symlink;
 
-    let dir = tempdir().unwrap();
+    let dir = project();
     let file = dir.path().join("a.yaml");
     fs::write(&file, "a: b\n").unwrap();
     let target = dir.path().join("target");
@@ -558,7 +574,7 @@ fn symlinked_cache_root_and_version_are_refused() {
 fn symlinked_cache_root_spellings_are_refused_from_env_and_toml() {
     use std::os::unix::fs::symlink;
 
-    let dir = tempdir().unwrap();
+    let dir = project();
     let file = dir.path().join("a.yaml");
     fs::write(&file, "a: b\n").unwrap();
     let target = dir.path().join("target");
@@ -584,7 +600,12 @@ fn symlinked_cache_root_spellings_are_refused_from_env_and_toml() {
             }
             let (code, _, stderr) = run(cmd.arg(&file));
             assert_eq!(code, 2, "{source} {spelling}: {stderr}");
-            assert!(stderr.contains("symlinked directory"), "{stderr}");
+            let reason = if source == "env" {
+                "symlinked directory"
+            } else {
+                "no symlink"
+            };
+            assert!(stderr.contains(reason), "{stderr}");
             assert_eq!(fs::read_dir(&target).unwrap().count(), 0);
         }
     }
@@ -593,7 +614,7 @@ fn symlinked_cache_root_spellings_are_refused_from_env_and_toml() {
 #[cfg(windows)]
 #[test]
 fn junction_cache_root_spellings_are_refused() {
-    let dir = tempdir().unwrap();
+    let dir = project();
     let file = dir.path().join("a.yaml");
     fs::write(&file, "a: b\n").unwrap();
     let target = dir.path().join("target");
@@ -619,7 +640,7 @@ fn junction_cache_root_spellings_are_refused() {
 
 #[test]
 fn directory_run_reuses_every_entry() {
-    let dir = tempdir().unwrap();
+    let dir = project();
     fs::write(
         dir.path().join(".ryl.toml"),
         "exclude = ['skip/']\n[lint]\nper-file-ignores = { 'b*.yaml' = ['trailing-spaces'] }\n\
@@ -627,7 +648,7 @@ fn directory_run_reuses_every_entry() {
          [[lint.per-line-ignores]]\nregex = '^x'\npath = 'b*.yaml'\nrules = ['ALL']\n",
     )
     .unwrap();
-    for index in 0..40 {
+    for index in 0..300 {
         fs::write(dir.path().join(format!("{index}.yaml")), "a: b \n").unwrap();
     }
     let check = || {
@@ -638,14 +659,14 @@ fn directory_run_reuses_every_entry() {
     };
     let first = check();
     let root = dir.path().join(".ryl_cache");
-    assert_eq!(entries(&root).len(), 1);
+    assert_eq!(entries(&root).len(), 2);
     assert_eq!(check(), first);
-    assert_eq!(entries(&root).len(), 1);
+    assert_eq!(entries(&root).len(), 2);
 }
 
 #[test]
 fn existing_support_files_are_never_rewritten() {
-    let dir = tempdir().unwrap();
+    let dir = project();
     let file = dir.path().join("a.yaml");
     fs::write(&file, "a: b\n").unwrap();
     let root = dir.path().join("cache");
@@ -668,7 +689,7 @@ fn existing_support_files_are_never_rewritten() {
 
 #[test]
 fn format_marks_clean_files_and_invalidates_changed_content() {
-    let dir = tempdir().unwrap();
+    let dir = project();
     fs::write(dir.path().join(".ryl.toml"), "[format]\n").unwrap();
     let file = dir.path().join("a.yaml");
     fs::write(&file, "a: b\n").unwrap();
@@ -694,7 +715,7 @@ fn format_cache_preserves_unrepresentable_filename_notice() {
     use std::ffi::OsString;
     use std::os::unix::ffi::OsStringExt;
 
-    let dir = tempdir().unwrap();
+    let dir = project();
     fs::write(dir.path().join(".ryl.toml"), "[format]\n").unwrap();
     for name in [
         OsString::from("bad\nname.yaml"),
@@ -722,7 +743,7 @@ fn format_cache_preserves_unrepresentable_filename_notice() {
 
 #[test]
 fn parallel_cached_lint_propagates_cache_setup_error() {
-    let dir = tempdir().unwrap();
+    let dir = project();
     let first = dir.path().join("first.yaml");
     let second = dir.path().join("second.yaml");
     let cache = dir.path().join("cache-file");
@@ -736,4 +757,210 @@ fn parallel_cached_lint_propagates_cache_setup_error() {
         .arg(&second));
     assert_eq!(code, 2, "{stderr}");
     assert!(stderr.contains("cache"), "{stderr}");
+}
+
+#[cfg(unix)]
+mod key {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    use super::*;
+
+    fn check(dir: &Path, cache_home: &Path) -> i32 {
+        run(ryl(dir)
+            .current_dir(dir)
+            .env("XDG_CACHE_HOME", cache_home)
+            .env("HOME", cache_home)
+            .args(["check", "--enable", "trailing-spaces", "."]))
+        .0
+    }
+
+    fn stored_key(home: &Path) -> Option<PathBuf> {
+        ["ryl", ".cache/ryl", "Library/Caches/ryl"]
+            .map(|dir| home.join(dir).join("result-cache-key"))
+            .into_iter()
+            .find(|path| path.exists())
+    }
+
+    fn project_with_file() -> Project {
+        let dir = project();
+        fs::write(dir.path().join("a.yaml"), "a: b\n").unwrap();
+        dir
+    }
+
+    /// Replace the stored batches with `bytes`, named as `home`'s user would name them.
+    fn store_batch(root: &Path, home: &Path, bytes: &[u8]) {
+        for batch in entries(root) {
+            fs::remove_file(batch).unwrap();
+        }
+        let key = fs::read(stored_key(home).unwrap()).unwrap();
+        let mut hash = blake3::Hasher::new_keyed(&key.try_into().unwrap());
+        hash.update(b"batch\0").update(bytes);
+        let name = format!("lint-{}.postcard", hash.finalize().to_hex());
+        fs::write(root.join(env!("CARGO_PKG_VERSION")).join(name), bytes).unwrap();
+    }
+
+    #[test]
+    fn decides_which_batches_are_served() {
+        let dir = project_with_file();
+        let (home, root) = (dir.home.path(), dir.path().join(".ryl_cache"));
+        let other = tempfile::tempdir().unwrap();
+        assert_eq!(check(dir.path(), other.path()), 0);
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(check(dir.path(), home), 0);
+        // Postcard layout of a one-entry batch: map length, then the 64-byte hex name,
+        // then one problem as (line, column, level, message, rule, hidden unsafe fix).
+        let name = fs::read(&entries(&root)[0]).unwrap()[2..66].to_vec();
+        let batch = |level: u8, rule: &[u8]| {
+            [&[1, 64][..], &name, &[1, 1, 1, level, 1, b'x'], rule, &[0]].concat()
+        };
+        for (signer, bytes, expected) in [
+            (home, batch(0, &[0]), 1),
+            (other.path(), batch(0, &[0]), 0),
+            (home, batch(2, &[0]), 0),
+            (home, batch(0, b"\x01\x07unknown"), 0),
+            (home, b"broken".to_vec(), 0),
+        ] {
+            store_batch(&root, signer, &bytes);
+            assert_eq!(check(dir.path(), home), expected, "{bytes:?}");
+        }
+    }
+
+    #[test]
+    fn is_checked_before_a_batch_is_decoded() {
+        let dir = project_with_file();
+        let version = dir
+            .path()
+            .join(".ryl_cache")
+            .join(env!("CARGO_PKG_VERSION"));
+        fs::create_dir_all(&version).unwrap();
+        // One entry holding 5 million problems, each larger decoded than its six bytes.
+        let count = [0xc0, 0x96, 0xb1, 0x02];
+        let problems = [1, 1, 0, 0, 0, 0].repeat(5_000_000);
+        let bytes = [&[1, 64][..], &[b'0'; 64], &count, &problems].concat();
+        fs::write(version.join("lint-0"), bytes).unwrap();
+        let (code, _, stderr) = run(Command::new("sh")
+            .args([
+                "-c",
+                "ulimit -v 300000 && exec \"$0\" check --enable anchors .",
+            ])
+            .arg(env!("CARGO_BIN_EXE_ryl"))
+            .env("HOME", dir.home.path())
+            .env("RAYON_NUM_THREADS", "1")
+            .env_remove("XDG_CACHE_HOME")
+            .current_dir(dir.path()));
+        assert_eq!(code, 0, "{stderr}");
+    }
+
+    #[test]
+    fn is_private_to_the_user_and_kept_between_runs() {
+        let dir = project_with_file();
+        let home = dir.home.path();
+        assert_eq!(check(dir.path(), home), 0);
+        let path = stored_key(home).unwrap();
+        let key = fs::read(&path).unwrap();
+        assert_eq!(key.len(), 32);
+        assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(check(dir.path(), &dir.path().join("..")), 0);
+        assert_eq!(fs::read(&path).unwrap(), key);
+        assert_eq!(entries(&dir.path().join(".ryl_cache")).len(), 1);
+    }
+
+    #[test]
+    fn parallel_first_runs_agree() {
+        let dir = project_with_file();
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| assert_eq!(check(dir.path(), dir.home.path()), 0));
+            }
+        });
+        let root = dir.path().join(".ryl_cache");
+        let names = entries(&root)
+            .iter()
+            .map(|batch| fs::read(batch).unwrap())
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(names.len(), 1, "every run named the entry alike");
+    }
+
+    #[test]
+    fn inside_the_project_or_a_checkout_disables_the_cache() {
+        let dir = project_with_file();
+        let inside = dir.path().join("cache-home");
+        let linked = dir.home.path().join("linked");
+        let checkout = dir.home.path().join("checkout");
+        fs::create_dir(&inside).unwrap();
+        symlink(&inside, &linked).unwrap();
+        fs::create_dir_all(checkout.join(".git")).unwrap();
+        for cache_home in [&inside, &linked, &checkout] {
+            assert_eq!(check(dir.path(), cache_home), 0);
+            assert_eq!(stored_key(cache_home), None, "{cache_home:?}");
+            assert!(!dir.path().join(".ryl_cache").exists());
+        }
+    }
+
+    #[test]
+    fn others_can_read_or_that_is_a_link_disables_the_cache() {
+        let dir = project_with_file();
+        let home = dir.home.path();
+        assert_eq!(check(dir.path(), home), 0);
+        let cache = dir.path().join(".ryl_cache");
+        let path = stored_key(home).unwrap();
+        let moved = home.join("moved-key");
+        for change in ["group", "others", "link"] {
+            let mode = match change {
+                "group" => 0o640,
+                "others" => 0o604,
+                _ => 0o600,
+            };
+            fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+            if change == "link" {
+                fs::rename(&path, &moved).unwrap();
+                symlink(&moved, &path).unwrap();
+            }
+            fs::remove_dir_all(&cache).unwrap();
+            assert_eq!(check(dir.path(), home), 0);
+            assert!(!cache.exists(), "{change}");
+            fs::create_dir(&cache).unwrap();
+        }
+    }
+
+    #[test]
+    fn that_cannot_be_stored_or_read_disables_the_cache() {
+        let dir = project_with_file();
+        let blocked = dir.home.path().join("blocked");
+        fs::write(&blocked, "a file").unwrap();
+        let damaged = dir.home.path().join("damaged");
+        for folder in ["ryl", "Library/Caches/ryl"] {
+            fs::create_dir_all(damaged.join(folder)).unwrap();
+            fs::write(damaged.join(folder).join("result-cache-key"), "short").unwrap();
+        }
+        for cache_home in [&blocked, &damaged] {
+            assert_eq!(check(dir.path(), cache_home), 0);
+            assert!(!dir.path().join(".ryl_cache").exists());
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_probe_name_leaves_its_target_alone() {
+    let dir = project();
+    let victim = dir.home.path().join("victim");
+    fs::write(&victim, "keep").unwrap();
+    fs::write(dir.path().join("a.yaml"), "a: b\n").unwrap();
+    let version = dir
+        .path()
+        .join(".ryl_cache")
+        .join(env!("CARGO_PKG_VERSION"));
+    fs::create_dir_all(&version).unwrap();
+    // `exec` gives ryl the shell's own process id, which names the probe.
+    let script =
+        "ln -s \"$1\" \"$2/.probe-$$\" && exec \"$0\" check --enable trailing-spaces .";
+    let (code, _, stderr) = run(Command::new("sh")
+        .args(["-c", script, env!("CARGO_BIN_EXE_ryl")])
+        .args([&victim, &version])
+        .env("HOME", dir.home.path())
+        .env_remove("XDG_CACHE_HOME")
+        .current_dir(dir.path()));
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(fs::read_to_string(&victim).unwrap(), "keep");
 }

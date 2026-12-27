@@ -32,6 +32,8 @@ pub(crate) const fn retained_shape(
     RetainedShape::new(buffer, range)
 }
 
+use std::sync::Arc;
+
 use regex::Regex;
 use ryl_yaml_parser::{
     Event, Marker, Parser, ScalarStyle, Span, SpannedEventReceiver, StructureStyle, Tag,
@@ -46,6 +48,7 @@ use crate::rules::support::span_utils::{
 };
 use crate::rules::support::yaml_version::{Readers, Version, event_version};
 use crate::rules::{colons, indentation};
+use crate::user_regex::compile_option;
 
 pub const ID: &str = "quoted-strings";
 
@@ -118,9 +121,9 @@ enum QuoteRetention {
 #[derive(Debug, Clone)]
 struct Requirements {
     required: RequiredMode,
-    extra_required: Vec<Regex>,
-    extra_required_flow: Vec<Regex>,
-    extra_allowed: Vec<Regex>,
+    extra_required: Arc<[Regex]>,
+    extra_required_flow: Arc<[Regex]>,
+    extra_allowed: Arc<[Regex]>,
     check_keys: bool,
 }
 
@@ -129,9 +132,9 @@ pub struct Config {
     quote_type: QuoteType,
     quote_type_label: &'static str,
     required: RequiredMode,
-    extra_required: Vec<Regex>,
-    extra_required_flow: Vec<Regex>,
-    extra_allowed: Vec<Regex>,
+    extra_required: Arc<[Regex]>,
+    extra_required_flow: Arc<[Regex]>,
+    extra_allowed: Arc<[Regex]>,
     allow_quoted_quotes: bool,
     allow_double_quotes_for_escaping: bool,
     avoid_escapes: Option<QuoteStyle>,
@@ -171,34 +174,6 @@ impl Config {
                     }
                 });
 
-        let mut extra_required: Vec<Regex> = Vec::new();
-        if let Some(node) = cfg.rule_option(ID, "extra-required")
-            && let Some(seq) = node.as_sequence()
-        {
-            for item in seq {
-                let pattern = item
-                    .as_str()
-                    .expect("quoted-strings extra-required entries should be strings");
-                let regex = crate::user_regex::compile(pattern)
-                    .expect("quoted-strings extra-required should contain valid regex");
-                extra_required.push(regex);
-            }
-        }
-
-        let mut extra_allowed: Vec<Regex> = Vec::new();
-        if let Some(node) = cfg.rule_option(ID, "extra-allowed")
-            && let Some(seq) = node.as_sequence()
-        {
-            for item in seq {
-                let pattern = item
-                    .as_str()
-                    .expect("quoted-strings extra-allowed entries should be strings");
-                let regex = crate::user_regex::compile(pattern)
-                    .expect("quoted-strings extra-allowed should contain valid regex");
-                extra_allowed.push(regex);
-            }
-        }
-
         let allow_quoted_quotes = cfg
             .rule_option(ID, "allow-quoted-quotes")
             .and_then(crate::yaml_dom::YamlOwned::as_bool)
@@ -218,20 +193,9 @@ impl Config {
             quote_type,
             quote_type_label,
             required,
-            extra_required,
-            extra_required_flow: cfg
-                .rule_option(ID, "extra-required-flow")
-                .and_then(crate::yaml_dom::YamlOwned::as_sequence)
-                .into_iter()
-                .flatten()
-                .map(|item| {
-                    crate::user_regex::compile(
-                        item.as_str().expect("validated regex string"),
-                    )
-                    .expect("validated extra-required-flow regex")
-                })
-                .collect(),
-            extra_allowed,
+            extra_required: compile_option(cfg, ID, "extra-required"),
+            extra_required_flow: compile_option(cfg, ID, "extra-required-flow"),
+            extra_allowed: compile_option(cfg, ID, "extra-allowed"),
             allow_quoted_quotes,
             allow_double_quotes_for_escaping,
             avoid_escapes: None,
@@ -255,7 +219,7 @@ impl Config {
     /// Quotes only where `required = "only-when-needed"` lint needs them, in whichever
     /// quotes avoid an escape, else in `style`; keys included.
     #[must_use]
-    pub const fn ladder(style: QuoteStyle, target: TargetVersion) -> Self {
+    pub fn ladder(style: QuoteStyle, target: TargetVersion) -> Self {
         let (quote_type, quote_type_label) = match style {
             QuoteStyle::Single => (QuoteType::Single, "single"),
             QuoteStyle::Double => (QuoteType::Double, "double"),
@@ -264,9 +228,9 @@ impl Config {
             quote_type,
             quote_type_label,
             required: RequiredMode::OnlyWhenNeeded,
-            extra_required: Vec::new(),
-            extra_required_flow: Vec::new(),
-            extra_allowed: Vec::new(),
+            extra_required: Arc::default(),
+            extra_required_flow: Arc::default(),
+            extra_allowed: Arc::default(),
             allow_quoted_quotes: false,
             allow_double_quotes_for_escaping: true,
             avoid_escapes: Some(style),
@@ -291,9 +255,9 @@ impl Config {
             let lint = cfg.resolved(ID, Self::resolve);
             self.requirements = Some(Requirements {
                 required: lint.required,
-                extra_required: lint.extra_required.clone(),
-                extra_required_flow: lint.extra_required_flow.clone(),
-                extra_allowed: lint.extra_allowed.clone(),
+                extra_required: Arc::clone(&lint.extra_required),
+                extra_required_flow: Arc::clone(&lint.extra_required_flow),
+                extra_allowed: Arc::clone(&lint.extra_allowed),
                 check_keys: lint.check_keys,
             });
         }

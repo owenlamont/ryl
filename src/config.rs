@@ -14,10 +14,12 @@ use std::sync::Arc;
 
 use ignore::gitignore::Gitignore;
 
+use crate::bounded_read::is_special;
+use crate::cli_support::lexical_abspath;
 use crate::config::env::process_cwd;
 use crate::config::load::deep_merge_yaml_owned;
 use crate::config::paths::{
-    Compiled, FileOrders, PathCase, PerFileIgnore, PerLineIgnoreMatcher,
+    Compiled, FileOrders, IgnoreFile, PathCase, PerFileIgnore, PerLineIgnoreMatcher,
     build_glob_matcher, build_ignore_matcher, orders_for, path_matches_ignore,
     relative_to_base,
 };
@@ -45,7 +47,7 @@ pub(crate) use discovery::{
     is_toml_path, load_project_config, locate_per_file,
 };
 pub use env::{Env, FormatEnv, ServerEnv, SystemEnv};
-pub(crate) use paths::{CASE_INSENSITIVE_PATHS, PathGlob};
+pub(crate) use paths::{CASE_INSENSITIVE_PATHS, PathGlob, validate_glob};
 #[cfg(feature = "lsp")]
 pub(crate) use paths::{path_has_name, paths_equal};
 
@@ -112,6 +114,9 @@ pub struct YamlLintConfig {
     strict: Option<bool>,
     format: FormatSettings,
     source: Option<PathBuf>,
+    /// The folder this config's `[output]` and `cache-dir` paths must stay inside; `None`
+    /// when the user wrote the config, as with `-d` and the user-global file.
+    write_root: Option<PathBuf>,
     line_length: Option<NonZeroU16>,
     indent_width: Option<NonZeroU8>,
     target_version: Option<TargetVersion>,
@@ -161,11 +166,25 @@ impl RuleConfig {
         self.value.as_mapping_get(option)
     }
 
-    fn build_filter(&mut self, envx: &dyn Env, base_dir: &Path) -> Result<(), String> {
-        let Some(filter) = &mut self.filter else {
-            return Ok(());
-        };
-        build_rule_filter(filter, envx, base_dir)
+    fn build_filter(
+        &mut self,
+        files: Vec<IgnoreFile>,
+        base_dir: &Path,
+        case_insensitive: bool,
+    ) -> Result<(), String> {
+        if let Some(filter) = &mut self.filter {
+            filter.matcher = build_ignore_matcher(
+                &filter.patterns,
+                &files,
+                "ignore-from-file",
+                base_dir,
+                case_insensitive,
+            )?;
+            filter
+                .patterns
+                .extend(files.into_iter().flat_map(|file| file.lines));
+        }
+        Ok(())
     }
 
     fn is_ignored(&self, path: &Path, base_dir: &Path, case_insensitive: bool) -> bool {
@@ -219,6 +238,7 @@ impl Default for YamlLintConfig {
             cache_dir: None,
             format: FormatSettings::default(),
             source: None,
+            write_root: None,
             line_length: None,
             indent_width: None,
             target_version: None,
@@ -352,17 +372,18 @@ impl YamlLintConfig {
         &self.fix
     }
 
-    fn build_file_kind_matchers(&mut self, base_dir: &Path) {
+    fn build_file_kind_matchers(&mut self, base_dir: &Path) -> Result<(), String> {
         self.yaml_matcher = build_glob_matcher(
             base_dir,
             &self.yaml_file_patterns,
             self.path_case.is_insensitive(),
-        );
+        )?;
         self.markdown_matcher = build_glob_matcher(
             base_dir,
             &self.markdown_file_patterns,
             self.path_case.is_insensitive(),
-        );
+        )?;
+        Ok(())
     }
 
     /// Matches `path` relative to the exclusions' root.
@@ -629,6 +650,9 @@ impl YamlLintConfig {
 
     /// Enable markdown linting with default globs when none are configured. Backs the
     /// `--markdown` flag. A no-op when `[files].markdown` already lists globs.
+    ///
+    /// # Panics
+    /// Never: the default globs compile.
     pub fn enable_default_markdown(&mut self, base_dir: &Path) {
         self.resolved.reset_rule_facts();
         if self.markdown_file_patterns.is_empty() {
@@ -640,7 +664,8 @@ impl YamlLintConfig {
                 base_dir,
                 &self.markdown_file_patterns,
                 self.path_case.is_insensitive(),
-            );
+            )
+            .expect("the default globs compile");
             self.markdown_from_flag = true;
         }
     }
@@ -729,12 +754,12 @@ impl YamlLintConfig {
     /// Returns an error for an invalid exclusion glob.
     pub fn replace_exclude(&mut self, patterns: &[String]) -> Result<(), String> {
         self.resolved.reset_rule_facts();
-        let (matcher, _) = build_ignore_matcher(
+        let matcher = build_ignore_matcher(
             patterns,
             &[],
             "exclude-from-file",
-            &SystemEnv,
             process_cwd(),
+            CASE_INSENSITIVE_PATHS,
         )?;
         self.ignore_patterns = patterns.to_vec();
         self.ignore_from_files.clear();
@@ -768,6 +793,39 @@ impl YamlLintConfig {
     #[must_use]
     pub fn cache_dir(&self) -> Option<&Path> {
         self.cache_dir.as_deref()
+    }
+
+    /// `path` if this config may write there for `setting`; `instead` names the
+    /// command-line alternative.
+    ///
+    /// # Errors
+    /// Returns an error when the path leaves the folder of a config that is confined to it, or
+    /// leads to a device, pipe or socket.
+    pub fn writable_path(
+        &self,
+        setting: &str,
+        path: PathBuf,
+        instead: &str,
+    ) -> Result<PathBuf, String> {
+        let Some(root) = &self.write_root else {
+            return Ok(path);
+        };
+        let target = paths::contained(root, &path).ok_or_else(|| {
+            format!(
+                "invalid config: {setting}: {} must be inside {}, with no symlink or \
+                 version control folder on the way; use {instead} to write elsewhere",
+                lexical_abspath(&path).display(),
+                root.display()
+            )
+        })?;
+        if is_special(&target) {
+            return Err(format!(
+                "invalid config: {setting}: {} is not a regular file; use {instead} to \
+                 write to it",
+                target.display()
+            ));
+        }
+        Ok(target)
     }
 
     /// The resolved `[format]` settings (the defaults when the config declared none).
@@ -827,23 +885,4 @@ impl YamlLintConfig {
         self.resolved.reset_rule_facts();
         self.unsafe_fix.unsafe_fixes = Some(enabled);
     }
-}
-
-fn build_rule_filter(
-    filter: &mut RuleFilter,
-    envx: &dyn Env,
-    base_dir: &Path,
-) -> Result<(), String> {
-    let (matcher, extra_patterns) = build_ignore_matcher(
-        &filter.patterns,
-        &filter.from_files,
-        "ignore-from-file",
-        envx,
-        base_dir,
-    )?;
-    if !extra_patterns.is_empty() {
-        filter.patterns.extend(extra_patterns);
-    }
-    filter.matcher = matcher;
-    Ok(())
 }

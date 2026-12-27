@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -8,10 +9,9 @@ use ryl::cli_support::{
     resolve_ctx, sanitize_control,
 };
 use ryl::config::{
-    ConfigContext, Overrides, SourceKind, SystemEnv, discover_config_with,
-    is_inline_toml,
+    ConfigContext, Overrides, SourceKind, SystemEnv, YamlLintConfig,
+    discover_config_with, is_inline_toml,
 };
-use ryl::config_schema::OutputTable;
 use ryl::decoder;
 use ryl::directives::starts_with_jinja_header;
 use ryl::discover::{is_walked_file, walk_dir};
@@ -32,7 +32,9 @@ pub(crate) fn no_rules_error(config_found: bool) -> String {
     }
 }
 
-fn gather_inputs(inputs: &[PathBuf]) -> impl Iterator<Item = (Cow<'_, Path>, bool)> {
+type Candidate<'a> = Result<(Cow<'a, Path>, bool), String>;
+
+fn gather_inputs(inputs: &[PathBuf]) -> impl Iterator<Item = Candidate<'_>> {
     let (directories, explicit): (Vec<_>, Vec<_>) = inputs
         .iter()
         .map(PathBuf::as_path)
@@ -40,10 +42,19 @@ fn gather_inputs(inputs: &[PathBuf]) -> impl Iterator<Item = (Cow<'_, Path>, boo
     directories
         .into_iter()
         .flat_map(walk_dir)
-        .flatten()
-        .filter(is_walked_file)
-        .map(|entry| (Cow::Owned(entry.into_path()), false))
-        .chain(explicit.into_iter().map(|path| (Cow::Borrowed(path), true)))
+        .filter_map(|entry| match entry {
+            Ok(entry) => is_walked_file(&entry)
+                .then(|| Ok((Cow::Owned(entry.into_path()), false))),
+            Err(error) => error
+                .io_error()
+                .is_some_and(|io| io.kind() == ErrorKind::Unsupported)
+                .then(|| Err(error.to_string())),
+        })
+        .chain(
+            explicit
+                .into_iter()
+                .map(|path| Ok((Cow::Borrowed(path), true))),
+        )
 }
 
 fn cli_overrides(args: &LintArgs) -> Overrides {
@@ -85,22 +96,21 @@ fn build_global_cfg(
     }
 }
 
-/// Run-level output and strict settings use the global config or the first project
-/// config discovered along the inputs (argument-order sensitive).
+/// The config behind run-level output and strict settings: the global one, or the first
+/// project config discovered along the inputs (argument-order sensitive).
 ///
 /// # Errors
 ///
 /// Propagates config discovery/parse/validation errors, including for empty inputs.
-pub(crate) fn run_config_settings(
-    global_cfg: Option<&ResolvedConfig>,
+pub(crate) fn run_config<'a>(
+    global_cfg: Option<&'a ResolvedConfig>,
     inputs: &[PathBuf],
     args: &LintArgs,
-) -> Result<(Option<OutputTable>, bool), String> {
-    if let Some(ctx) = global_cfg {
-        return Ok((ctx.config.output().cloned(), ctx.config.strict()));
-    }
-    let cfg = discover_cli_config(inputs, args)?.config;
-    Ok((cfg.output().cloned(), cfg.strict()))
+) -> Result<Cow<'a, YamlLintConfig>, String> {
+    global_cfg.map_or_else(
+        || discover_cli_config(inputs, args).map(|ctx| Cow::Owned(ctx.config)),
+        |ctx| Ok(Cow::Borrowed(&ctx.config)),
+    )
 }
 
 pub(crate) fn file_paths(files: &[LintFile]) -> impl Iterator<Item = &Path> {
@@ -192,7 +202,7 @@ pub(crate) fn emit_notices(notices: &[String], no_warnings: bool) {
 }
 
 fn gather_lint_files<'a>(
-    candidates: impl Iterator<Item = (Cow<'a, Path>, bool)>,
+    candidates: impl Iterator<Item = Candidate<'a>>,
     global_cfg: Option<&Arc<ResolvedConfig>>,
     flags: &CliConfigFlags,
     cache: &mut ConfigCache,
@@ -206,7 +216,8 @@ fn gather_lint_files<'a>(
     // De-duplicate across the walk and explicit args, so a file listed twice is linted once
     // (and `--diff` does not emit a duplicate patch block that fails to apply).
     let mut seen: HashSet<PathBuf> = HashSet::new();
-    for (candidate, explicit) in candidates {
+    for candidate in candidates {
+        let (candidate, explicit) = candidate?;
         let path = candidate.as_ref();
         let (context, file_notices) = resolve_ctx(path, global_cfg, flags, cache)?;
         let (cfg, base_dir) = (&context.config, &context.base_dir);
