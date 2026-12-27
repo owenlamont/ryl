@@ -1183,8 +1183,7 @@ proptest! {
                     " ".repeat(depth + 1)
                 } else {
                     let indent = if index == last { last_indent.min(depth) } else { *indent };
-                    // ryl's strict parser misses a tab indenting a sequence item's continuation.
-                    let tab = if *tab && indent <= depth && before != "- " { "\t" } else { "" };
+                    let tab = if *tab && indent <= depth { "\t" } else { "" };
                     let marker = indent == 0 && text.starts_with(['-', '.']);
                     if marker || indent <= depth && matches!(*text, "b: 1" | "- two" | "# three") {
                         structural.set(true);
@@ -2837,7 +2836,7 @@ fn g11_content_whitespace_exempts_only_whitespace_repairs_inside_content() {
         ("a: |\n  café \n", "trailing-spaces", 2, 7),
         ("a: |2\r\n    \r\n\r\n # after\r\n", "trailing-spaces", 2, 1),
         ("a: |2\r\n    \r\n # after\r\n", "trailing-spaces", 2, 1),
-        ("- >3\n\n     \n   x\u{feff}y\n", "trailing-spaces", 3, 1),
+        ("- >3\n\n     \n   xy\n", "trailing-spaces", 3, 1),
         (
             "---\na: |\n  a \n...\n\u{feff}---\n\na: 1\n...\n",
             "trailing-spaces",

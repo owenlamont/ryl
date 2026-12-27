@@ -467,13 +467,18 @@ input only when the output parses strictly and preserves the input's relaxed eve
 Repairs print a notice; `format --check` exits 1. Otherwise the input stays unchanged
 with a syntax skip. See the [formatter guarantees](../formatter.md#guarantees).
 
-### Document-prefix byte order marks
+### Byte order marks
 
 ryl accepts `a: a\n...\n\uFEFF---\na: 1\n` and treats the BOM as an encoding
 prefix, not indentation. yamllint rejects the later BOM-prefixed marker as a syntax
 error. YAML 1.2.2 [document-prefix production
 202](https://yaml.org/spec/1.2.2/#911-document-prefix) permits a BOM before each
 document; the reference parser emits two documents, with `+DOC ---` for the second.
+
+Inside a document ryl accepts a BOM only in a quoted scalar. A BOM in a plain scalar,
+block scalar or comment, such as `a: x\uFEFFy`, is a syntax error, as in the reference
+parser; yamllint accepts each. [Production 27,
+`nb-char`](https://yaml.org/spec/1.2.2/#rule-nb-char) excludes the BOM.
 
 ### Blank CRLF lines in multi-line scalars
 

@@ -292,6 +292,29 @@ fn strict_rejects_under_indented_closing_quotes_after_folded_line_breaks() {
 }
 
 #[test]
+fn strict_rejects_tabs_used_instead_of_sequence_entry_indentation() {
+    for (yaml, reference, line, col) in [
+        ("- \"a\n\tb\"\n", "- \"a\n b\"\n", 2, 0),
+        ("- 'a\n\t'\n", "- 'a\n '\n", 2, 0),
+        ("- \"a\\\n\tb\"\n", "- \"a\\\n b\"\n", 2, 0),
+        ("- - 'a\n  \tb'\n", "- - 'a\n   b'\n", 2, 2),
+        ("k:\n- 'a\n\tb'\n", "k:\n- 'a\n b'\n", 3, 0),
+        ("- 'a\n\t\n b'\n", "- 'a\n\n b'\n", 2, 0),
+        ("? 'a\n\tb'\n", "? 'a\n b'\n", 2, 0),
+    ] {
+        let kind = ErrorKind::TabInIndentation;
+        assert_relaxed_only_with_kind(yaml, reference, line, col, &kind);
+    }
+    let kind = ErrorKind::TabInBlockIndentation;
+    assert_relaxed_only_with_kind("- &a\n\tb\n", "- &a\n b\n", 2, 1, &kind);
+    for yaml in ["- 'a\n \tb'\n", "- - 'a\n   \tb'\n", "'a\n\tb'\n"] {
+        for result in events_with_inputs(yaml, true) {
+            result.unwrap_or_else(|error| panic!("strict rejected {yaml:?}: {error}"));
+        }
+    }
+}
+
+#[test]
 fn misindented_quotes_are_accepted_only_on_request() {
     for (yaml, reference, kind) in [
         (

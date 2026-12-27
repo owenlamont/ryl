@@ -12,6 +12,13 @@
 - Raised the minimum supported Rust version to 1.101.
 - Common tags, block scalars and quoted scalars spanning lines allocate less.
 
+### Fixed
+
+- A byte order mark in a plain scalar, block scalar or comment is an error, as in
+  `a: x\u{FEFF}y`. It stays content in a quoted scalar.
+- Strict indentation rejects a tab at a sequence entry's or `?` key's own column where a
+  space is needed, as in `- "one\n\ttwo"`.
+
 ### Removed
 
 - `Options::max_buffered_comment_events` and `ErrorKind::TooManyComments`: comment runs

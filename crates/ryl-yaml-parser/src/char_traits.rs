@@ -93,15 +93,15 @@ fn is_suspicious_scalar_byte(byte: u8) -> bool {
     (byte < 0x20 && !matches!(byte, b'\t' | b'\n' | b'\r')) || byte >= 0x7f
 }
 
-/// Return the first character that is not YAML `c-printable`.
+/// Return the first character neither a line break nor YAML `nb-char`.
 #[inline]
-pub(crate) fn find_non_printable(s: &str) -> Option<char> {
+pub(crate) fn find_non_content(s: &str) -> Option<char> {
     // Without an early exit, this check for plain printable ASCII compiles to vector code.
     let suspicious = s
         .bytes()
         .fold(false, |found, byte| found | is_suspicious_scalar_byte(byte));
     suspicious
-        .then(|| s.chars().find(|&character| !is_printable(character)))
+        .then(|| s.chars().find(|&c| !is_printable(c) || is_bom(c)))
         .flatten()
 }
 

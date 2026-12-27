@@ -1,5 +1,7 @@
 use std::fs;
+use std::path::Path;
 
+use ryl::config::YamlLintConfig;
 use ryl::rules::{
     colons, comments, document_start, hyphens, indentation, trailing_spaces,
 };
@@ -199,6 +201,23 @@ fn sibling_spacing_rules_keep_bom_and_target_their_whitespace() {
         trailing_spaces::fix(&trailing),
         Some(format!("{prefix}å: b\n"))
     );
+}
+
+#[test]
+fn bom_in_unquoted_content_is_reported_and_left_in_place() {
+    let cfg = YamlLintConfig::from_toml_str("[lint.rules.anchors]").unwrap();
+    for input in [
+        "a:   x\u{feff}y\n",
+        "a:   |\n  x\u{feff}\n",
+        "a:   b # \u{feff}\n",
+    ] {
+        let diagnostics =
+            ryl::lint::lint_str(input, Path::new("case.yaml"), &cfg, Path::new("."));
+        assert_eq!(diagnostics.len(), 1, "{input:?}: {diagnostics:?}");
+        assert!(diagnostics[0].message.contains("BOM"), "{diagnostics:?}");
+        let output = ryl::format::format_str(input, &cfg, Path::new("case.yaml"), &[]);
+        assert_eq!(output, input);
+    }
 }
 
 #[test]
