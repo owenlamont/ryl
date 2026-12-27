@@ -1288,7 +1288,7 @@ production needs an `ns-double-char` after the line break, and a lone backslash 
 not one.
 
 **Why ryl differs:** every other parser in
-[YAML parser differences](https://ryl-docs.pages.dev/parser-differences/#where-the-reference-parser-stands-alone)
+[YAML parser differences](https://ryl-docs.pages.dev/parser-differences/#where-ryl-is-wrong)
 accepts it, and the prose beside the production asks only for "at least one
 non-space character".
 
@@ -1352,6 +1352,8 @@ the second space on each body line is content. The same reading applies to
 `trailing-spaces` does not report it; yamllint reports that last line.
 YAML 1.2.2's [bare-document production](https://yaml.org/spec/1.2.2/#rule-l-bare-document)
 places the root node at indentation `-1`, so `|2` gives a content indent of one.
+ryl's parser currently reads `|2\n  x\n` as `x\n`, one space short
+([ryl issue 1063](https://github.com/owenlamont/ryl/issues/1063)).
 
 ### Root block scalar starting with a tab
 
@@ -6060,9 +6062,9 @@ Passes out of the cases scored, on three separate axes:
 | granit-parser | 3.1.1 | 1.2 | n/a |  | 3/3 | 3/3 | 18/25 |
 | saphyr | 0.4.1 | 1.2 | 16/17 |  | 3/3 | 2/3 | 21/25 |
 | eemeli yaml | 2.9.1 | 1.2 | 17/17 |  | 2/3 | 2/3 | 18/25 |
-| PyYAML | 6.0.5 | 1.1 | 12/16 |  | 2/2 | 4/4 | 6/18 |
+| PyYAML | 6.0.5 | 1.1 | 12/16 |  | 1/1 | 5/5 | 9/18 |
 | ruamel.yaml | 0.19.1 | 1.2 | 10/17 |  | 3/3 | 2/3 | 12/25 |
-| go-yaml v2 | 2.4.5 | 1.1 | 10/16 |  | 2/2 | 1/4 | 6/18 |
+| go-yaml v2 | 2.4.5 | 1.1 | 10/16 |  | 1/1 | 2/5 | 9/18 |
 | go-yaml v3 | 3.0.6 | 1.2 | 9/17 | 1 | 2/3 | 1/3 | 6/25 |
 | go-yaml v4 | 4.0.0 | 1.2 | 9/17 | 2 | 2/3 | 1/3 | 15/25 |
 | reference parser | d58347b9 | 1.2 | n/a |  | 3/3 | 2/3 | 20/25 |
@@ -6073,8 +6075,9 @@ Every case is one where at least one parser goes wrong or a reader might expect
 it to, so a low score is not a conformance rate. For conformance, see the
 [YAML test matrix](#conformance).
 
-- **Judged by**: each parser is held to the YAML version it claims. A case where
-  the 1.1 rule differs or is unclear is marked `unscored` for 1.1 parsers.
+- **Judged by**: each parser is held to the YAML version it claims. Where
+  YAML 1.1 gives another answer, the row shows both; `unscored` means the 1.1 rule
+  is unclear or missing, so 1.1 parsers skip that case.
 - **go-yaml v3 and v4** say they support most of YAML 1.2 and keep some 1.1
   behaviour, so they are judged by 1.2. "Documented 1.1 exceptions" counts the
   misses that go-yaml's own documentation describes; the misses still count
@@ -6085,6 +6088,11 @@ it to, so a low score is not a conformance rate. For conformance, see the
 - **ryl** is ryl-yaml-parser with the strict indentation that `ryl check` uses.
   **granit-parser**, the parser ryl-yaml-parser was forked from, runs with its
   default options.
+- **PyYAML** runs its pure-Python `SafeLoader` and **ruamel.yaml** runs
+  `YAML(typ="safe", pure=True)`. Their other loaders differ on some of these inputs:
+  PyYAML's libyaml-backed `CSafeLoader` accepts `[/health?ready=true]` and rejects
+  `%FOO bar` and `%YAML 1.3`, and ruamel.yaml's default round-trip loader accepts
+  `a: <<`.
 - **reference parser** is the JavaScript build of
   [yaml-reference-parser](https://github.com/yaml/yaml-reference-parser),
   unmodified.
@@ -6095,12 +6103,19 @@ parser rejects the file.
 
 ## Where ryl is wrong
 
+Rows with an issue link are bugs. ryl accepts the lone backslash on purpose, as the
+[migration guide](https://ryl-docs.pages.dev/getting-started/migrating-from-yamllint/#a-continuation-line-holding-only-a-backslash)
+explains.
+
 <!-- table: ryl -->
 
 | Input | Expected | Parsers that differ | Notes |
 | :--- | :--- | :--- | :--- |
 | `- "one\n\ttwo"` | error | ryl, granit-parser, saphyr, PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: `["one two"]` | The continuation needs a space of indentation ([§6.3](https://yaml.org/spec/1.2.2/#63-line-prefixes)). [ryl issue 1060](https://github.com/owenlamont/ryl/issues/1060), open |
 | `a: x\ufeffy` | error | ryl, granit-parser, eemeli yaml, PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: `{"a": "x\ufeffy"}` | A byte order mark is not content ([§5.4](https://yaml.org/spec/1.2.2/#54-line-break-characters)). [ryl issue 1060](https://github.com/owenlamont/ryl/issues/1060), open |
+| `|2\n  x\n` | 1.1: `"x\n"`<br>1.2: `" x\n"` | ryl, granit-parser, saphyr, eemeli yaml, ruamel.yaml, go-yaml v3, go-yaml v4: `"x\n"` | A root scalar sits at indentation -1, so its content indents by 1 ([§9.1.3](https://yaml.org/spec/1.2.2/#913-bare-documents)); 1.1 counts from 0. [ryl issue 1063](https://github.com/owenlamont/ryl/issues/1063), open |
+| `|1\n\ttext\n` | 1.1: error<br>1.2: `"\ttext\n"` | ryl, granit-parser, saphyr, eemeli yaml, ruamel.yaml, go-yaml v3, go-yaml v4: error | As above, so content indents by 0. [ryl issue 1063](https://github.com/owenlamont/ryl/issues/1063), open |
+| `- "a\n  \\\n  b"` | 1.1: unscored<br>1.2: error | all but reference parser: `["a b"]` | A continuation line needs a character, and a lone backslash is not one ([§7.3.1](https://yaml.org/spec/1.2.2/#731-double-quoted-style)). ryl accepts it on purpose |
 
 <!-- end -->
 
@@ -6108,24 +6123,6 @@ parser rejects the file.
 as YAML 1.2 even in a `%YAML 1.1` document, so it reports `0777` and `777` as
 duplicates there and misses `0777` and `511`
 ([ryl issue 1059](https://github.com/owenlamont/ryl/issues/1059), open).
-
-## Where the reference parser stands alone
-
-Every other parser tested gives one answer and the reference parser another. The
-grammar supports the reference parser.
-
-<!-- table: outvoted -->
-
-| Input | Expected | Parsers that differ | Notes |
-| :--- | :--- | :--- | :--- |
-| `|2\n  x\n` | `" x\n"` | all but reference parser: `"x\n"` | A root scalar sits at indentation -1, so its content indents by 1 ([§9.1.3](https://yaml.org/spec/1.2.2/#913-bare-documents)) |
-| `|1\n\ttext\n` | `"\ttext\n"` | all but reference parser: error | As above, so content indents by 0 |
-| `- "a\n  \\\n  b"` | 1.1: unscored<br>1.2: error | all but reference parser: `["a b"]` | A continuation line needs a character, and a lone backslash is not one ([§7.3.1](https://yaml.org/spec/1.2.2/#731-double-quoted-style)). ryl accepts it on purpose |
-
-<!-- end -->
-
-The [migration guide](https://ryl-docs.pages.dev/getting-started/migrating-from-yamllint/) records why
-ryl keeps the common reading.
 
 ## Values
 
@@ -6167,7 +6164,7 @@ Quotes are from YAML 1.2.2
 | Input | Expected | Parsers that differ | Notes |
 | :--- | :--- | :--- | :--- |
 | `%YAML 1.2\n---\na: b` | `{"a": "b"}` | go-yaml v2, go-yaml v3, go-yaml v4: error | A 1.2 parser "must accept" it; a 1.1 parser "should" process it |
-| `%YAML 1.1\n---\na: b` | `{"a": "b"}` | none | "must also accept" |
+| `%YAML 1.1\n---\na: b` | `{"a": "b"}` | none | A 1.2 parser "must also accept" it; a 1.1 parser "should" accept it |
 | `%YAML 1.2\n%YAML 1.2\n---\na: b` | error | eemeli yaml: `{"a": "b"}` | A second `%YAML` directive "is an error" |
 | `%YAML 1.3\n---\na: b` | `{"a": "b"}` | ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: error | "should be processed with an appropriate warning" |
 | `%YAML 2.0\n---\na: b` | error | saphyr, eemeli yaml, reference parser: `{"a": "b"}` | "should be rejected" |
@@ -6189,7 +6186,7 @@ Only acceptance is scored, not whether the parser warns. go-yaml accepts
 | `[?x]` | `["?x"]` | PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3: `[{"x": null}]` | `?` starts a key only before a space ([§7.3.3](https://yaml.org/spec/1.2.2/#733-plain-style)) |
 | `[:foo]` | `[":foo"]` | PyYAML, go-yaml v2, go-yaml v3: error | As above, for `:` |
 | `a: &x:y b\nc: *x:y` | `{"a": "b", "c": "b"}` | PyYAML, go-yaml v2, go-yaml v3: error | An anchor name may contain `:` ([§6.9.2](https://yaml.org/spec/1.2.2/#692-node-anchors)) |
-| `a: &x b\nc: {*x: d}` | error | PyYAML, go-yaml v2, go-yaml v3, go-yaml v4: `{"a": "b", "c": {"b": "d"}}` | So `*x:` names an anchor that does not exist |
+| `a: &x b\nc: {*x: d}` | 1.1: `{"a": "b", "c": {"b": "d"}}`<br>1.2: error | go-yaml v3, go-yaml v4: `{"a": "b", "c": {"b": "d"}}` | So `*x:` names an anchor that does not exist; 1.1 has no longest-match rule ([§4.1](https://yaml.org/spec/1.2.2/#41-production-syntax)) |
 | `"\\/"` | 1.1: unscored<br>1.2: `"/"` | go-yaml v3: error | A JSON escape added in 1.2 ([§5.7](https://yaml.org/spec/1.2.2/#57-escaped-characters)) |
 | `a: [b,\nc]` | error | granit-parser, PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: `{"a": ["b", "c"]}` | Flow content under a key must be indented ([yaml-test-suite 9C9N](https://matrix.yaml.info/details/9C9N.html)) |
 | `k: 'a\nb'` | error | granit-parser, PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: `{"k": "a b"}` | As above, for a quoted scalar |
@@ -6244,7 +6241,7 @@ These are not scored. "Expected" is the reference parser's result.
 | [granit-parser](https://github.com/bourumir-wyngs/granit-parser) | 1.2 | [prek](https://github.com/j178/prek/blob/master/Cargo.toml), [serde-saphyr](https://github.com/bourumir-wyngs/serde-saphyr/blob/master/Cargo.toml) |
 | [saphyr](https://github.com/saphyr-rs/saphyr) | 1.2 | [Rolldown](https://github.com/rolldown/rolldown/blob/main/Cargo.toml) |
 | [eemeli `yaml`](https://eemeli.org/yaml/) | 1.1 and 1.2, default 1.2 | [Prettier](https://github.com/prettier/prettier/blob/main/package.json), [yaml-language-server](https://github.com/redhat-developer/yaml-language-server/blob/main/package.json) |
-| [PyYAML](https://github.com/yaml/pyyaml) | 1.1 | [yamllint](https://github.com/adrienverge/yamllint/blob/master/pyproject.toml), [Ansible](https://github.com/ansible/ansible/blob/devel/requirements.txt), [pre-commit](https://github.com/pre-commit/pre-commit/blob/main/setup.cfg) |
+| [PyYAML](https://github.com/yaml/pyyaml) | 1.1 | [yamllint](https://github.com/adrienverge/yamllint/blob/master/pyproject.toml), [Ansible](https://github.com/ansible/ansible/blob/devel/requirements.txt) and [pre-commit](https://github.com/pre-commit/pre-commit/blob/main/setup.cfg) (both prefer `CSafeLoader`) |
 | [ruamel.yaml](https://yaml.dev/doc/ruamel.yaml/) | 1.2 | [pre-commit-hooks](https://github.com/pre-commit/pre-commit-hooks/blob/main/setup.cfg), [check-jsonschema](https://github.com/python-jsonschema/check-jsonschema/blob/main/pyproject.toml) |
 | [go-yaml v2](https://pkg.go.dev/go.yaml.in/yaml/v2) | Most of 1.1 and 1.2 | [Kubernetes](https://github.com/kubernetes/kubernetes/blob/master/go.mod), [Prometheus](https://github.com/prometheus/prometheus/blob/main/go.mod) |
 | [go-yaml v3](https://pkg.go.dev/go.yaml.in/yaml/v3) | Most of 1.2 | [Helm](https://github.com/helm/helm/blob/main/go.mod), [golangci-lint](https://github.com/golangci/golangci-lint/blob/main/go.mod) |

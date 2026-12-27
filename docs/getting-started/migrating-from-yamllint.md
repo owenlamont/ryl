@@ -533,7 +533,7 @@ production needs an `ns-double-char` after the line break, and a lone backslash 
 not one.
 
 **Why ryl differs:** every other parser in
-[YAML parser differences](../parser-differences.md#where-the-reference-parser-stands-alone)
+[YAML parser differences](../parser-differences.md#where-ryl-is-wrong)
 accepts it, and the prose beside the production asks only for "at least one
 non-space character".
 
@@ -597,6 +597,8 @@ the second space on each body line is content. The same reading applies to
 `trailing-spaces` does not report it; yamllint reports that last line.
 YAML 1.2.2's [bare-document production](https://yaml.org/spec/1.2.2/#rule-l-bare-document)
 places the root node at indentation `-1`, so `|2` gives a content indent of one.
+ryl's parser currently reads `|2\n  x\n` as `x\n`, one space short
+([ryl issue 1063](https://github.com/owenlamont/ryl/issues/1063)).
 
 ### Root block scalar starting with a tab
 

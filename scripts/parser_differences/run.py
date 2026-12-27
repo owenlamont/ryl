@@ -166,6 +166,15 @@ def _output(command: Sequence[str | Path], stdin: str = "") -> str:
     ).stdout
 
 
+def _pinned() -> dict[str, str]:
+    pins = "".join(path.read_text(encoding="utf-8") for path in PIN_FILES)
+    return {
+        name: re.findall(parser.pin, pins)[0]
+        for name, parser in PARSERS.items()
+        if parser.pin
+    }
+
+
 def _run(inputs: Sequence[str]) -> Results:
     library = REFERENCE / "parser-1.2/javascript/lib"
     commands = (
@@ -187,14 +196,10 @@ def _run(inputs: Sequence[str]) -> Results:
             if events := documents[name]:
                 documents[name] = _attempt(_documents, events)
         outcomes[text] = {name: _show(documents[name]) for name in PARSERS}
-    pins = "".join(path.read_text(encoding="utf-8") for path in PIN_FILES)
     commit = _output(("git", "-C", REFERENCE, "rev-parse", "--short=8", "HEAD"))
     return {
         "date": datetime.datetime.now().astimezone().date().isoformat(),
-        "versions": {
-            name: re.findall(parser.pin, pins)[0] if parser.pin else commit.strip()
-            for name, parser in PARSERS.items()
-        },
+        "versions": _pinned() | {"reference parser": commit.strip()},
         "outcomes": outcomes,
     }
 
@@ -274,9 +279,6 @@ def _render(page: str, cases: Sequence[Case], results: Results) -> str:
         if case.axis != "parse":
             return case.axis
         misses = _misses(case, results)
-        agreeing = {name for name in PARSERS if case.is_scored(name)} - misses.keys()
-        if agreeing == {"reference parser"}:
-            return "outvoted"
         return next((n for n in ("ryl", "reference parser") if n in misses), "parse")
 
     def fill(match: re.Match[str]) -> str:
@@ -309,8 +311,10 @@ def main() -> None:
     rendered = _render(page, cases, results)
     if not is_check:
         PAGE.write_text(rendered, encoding="utf-8", newline="\n")
-    elif rendered != page:
-        sys.exit("Stale tables; run `uv run scripts/parser_differences/run.py`")
+    elif rendered != page or not _pinned().items() <= results["versions"].items():
+        sys.exit(
+            "Stale results or tables; run `uv run scripts/parser_differences/run.py`"
+        )
 
 
 if __name__ == "__main__":
