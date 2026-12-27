@@ -17,7 +17,6 @@ mod projected;
 mod rewrite;
 mod settlement;
 mod shape;
-pub(crate) use shape::SplitTargets;
 
 pub(crate) use rewrite::reindent_scoped;
 pub(crate) use rewrite::reindent_with_analysis;

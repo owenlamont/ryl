@@ -67,14 +67,3 @@ impl<'a> Builder<'a> {
             .ok_or(super::Fallback::Verification)
     }
 }
-
-pub(crate) fn prepare_input(
-    input: Analysis<'_>,
-    folding: bool,
-) -> Result<(), super::Fallback> {
-    let mut facts = Builder::new(input, folding);
-    for (span, kind) in input.tokens().iter(input.text()) {
-        facts.push(span, &kind);
-    }
-    facts.finish().map(|facts| input.seed_layout_facts(facts))
-}

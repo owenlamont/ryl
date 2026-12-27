@@ -27,17 +27,10 @@ use crate::rules::support::token_spacing::{self, Fix, Indicator, Mode};
 use crate::text_version::{Analysis, TextVersion};
 
 mod input;
-pub(crate) use input::{CollectionPrefix, DashGap, EntrySite, RetainedDash};
+pub(crate) use input::{CollectionPrefix, DashGap, EntrySite};
 
 pub(crate) fn collection_prefix(prefix: &str) -> CollectionPrefix {
     CollectionPrefix::observe(prefix)
-}
-
-pub(crate) fn retained_before(
-    source: &str,
-    at: crate::rules::support::span_utils::BytePos,
-) -> RetainedDash {
-    RetainedDash::observe(source, at)
 }
 
 pub(crate) fn entry_site(
