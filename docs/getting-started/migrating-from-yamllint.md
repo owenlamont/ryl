@@ -523,13 +523,29 @@ reference parser for this EOF shape.
 272/279 valid cases; PyYAML and ruamel rejected 82/94 invalid cases and matched
 210–222/279 valid cases.
 
+### A continuation line holding only a backslash
+
+ryl accepts `- "a\n  \\\n  b"`, where the second line of the double-quoted scalar
+is a lone backslash, and reads `a b`. yamllint accepts it too. The YAML 1.2
+reference parser rejects it: YAML 1.2.2's
+[`s-double-next-line`](https://yaml.org/spec/1.2.2/#rule-s-double-next-line)
+production needs an `ns-double-char` after the line break, and a lone backslash is
+not one.
+
+**Why ryl differs:** every other parser in
+[YAML parser differences](../parser-differences.md#where-ryl-is-wrong)
+accepts it, and the prose beside the production asks only for "at least one
+non-space character".
+
 ### Whitespace-only lines inside folded scalars
 
 For `a: >\n  a\n\n\n    \n\n\n\n`, `ryl format` removes the last three
-empty lines. The reference parser emits `=VAL >a\n\n\n\n  \n` before and
-after; ryl-yaml-parser, eemeli `yaml`, PyYAML and ruamel read `"a\n\n\n  \n"` on
-both sides. CRLF and CR line endings have the same meaning.
-The formatter follows the reference parser's equal-value verdict.
+empty lines. ryl-yaml-parser, eemeli `yaml`, PyYAML and ruamel read
+`"a\n\n\n  \n"` before and after. The reference parser reads
+`"a\n\n\n\n  \n"` on both sides, one line break too many
+([a fault in that parser](../parser-differences.md#where-the-reference-parser-is-wrong)),
+but agrees that the value does not change. CRLF and CR line endings have the
+same meaning.
 YAML 1.2.2's [folded content production](https://yaml.org/spec/1.2.2/#rule-l-folded-content)
 (`l-folded-content(n,t) ::= (l-nb-diff-lines(n) b-chomped-last(t))?
 l-chomped-empty(n,t)`) separates content from chomped trailing empty lines.
@@ -581,6 +597,8 @@ the second space on each body line is content. The same reading applies to
 `trailing-spaces` does not report it; yamllint reports that last line.
 YAML 1.2.2's [bare-document production](https://yaml.org/spec/1.2.2/#rule-l-bare-document)
 places the root node at indentation `-1`, so `|2` gives a content indent of one.
+ryl's parser currently reads `|2\n  x\n` as `x\n`, one space short
+([ryl issue 1063](https://github.com/owenlamont/ryl/issues/1063)).
 
 ### Root block scalar starting with a tab
 
@@ -610,8 +628,8 @@ the directive, so the two disagree:
 | `%YAML 2.0` document | rejected (`syntax`) | rejected (`syntax`) |
 
 **Why ryl differs:** the spec is the authority. It assigns a directive-less
-document to 1.2, directs a 1.2 processor to honour `%YAML 1.1`, and mandates
-rejecting a higher major version. Unless a document declares `%YAML 1.2` or
+document to 1.2, directs a 1.2 processor to honour `%YAML 1.1`, and says
+a higher major version should be rejected. Unless a document declares `%YAML 1.2` or
 `target-version = "1.2"` is set, `quoted-strings` keeps PyYAML's 1.1 set, so
 `--fix` never strips quotes a 1.1 reader needs, nor quotes a 1.2 reader needs.
 ryl adds `y`, `Y`, `n` and `N` to that set: PyYAML loads them as strings, but

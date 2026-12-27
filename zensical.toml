@@ -39,6 +39,7 @@ nav = [
   { "pre-commit and prek" = "pre-commit.md" },
   { "Editor integration" = "editor-integration.md" },
   { "YAML version compatibility" = "yaml-version.md" },
+  { "YAML parser differences" = "parser-differences.md" },
   { "What ryl won't do" = "scope.md" },
   { "Design decisions" = "design/decisions.md" },
 ]

@@ -77,6 +77,11 @@ description: >-
     `uv run scripts/gen_llms_txt.py` after docs edits; the `gen-llms-txt` prek hook
     checks `docs/llms.txt` and `docs/llms-full.txt`.
 
+  - Refresh `docs/parser-differences.md`: update the pins in
+    `scripts/parser_differences/` (`run.py`, `Cargo.toml`, `go.mod`) to releases at
+    least a week old, then run `uv run scripts/parser_differences/run.py`. It needs
+    Go and Node; CI only checks the page against the committed results.
+
   - Summarize notable changes in the PR description; the changelog is the release
     notes source.
 - Release-candidate gates, **after the version bump and before tagging**:

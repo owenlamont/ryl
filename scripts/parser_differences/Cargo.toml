@@ -1,0 +1,13 @@
+[package]
+name = "parser-differences"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+granit-parser = "=3.1.1"
+ryl-yaml-parser = { path = "../../crates/ryl-yaml-parser" }
+saphyr = "=0.4.1"
+serde_json = "1"
