@@ -28,10 +28,7 @@ impl Preference {
             files: entry
                 .files
                 .iter()
-                .map(|glob| {
-                    PathGlob::new(glob, base, insensitive)
-                        .expect("validated prose file glob")
-                })
+                .map(|glob| PathGlob::new(glob, base, insensitive))
                 .collect(),
             path: key_path::parse(&entry.path).expect("validated prose path"),
             tokens: entry.break_before.clone(),

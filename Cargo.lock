@@ -1471,6 +1471,7 @@ dependencies = [
  "diffy",
  "dirs-next",
  "encoding_rs",
+ "getrandom 0.4.4",
  "globset",
  "hashlink",
  "ignore",

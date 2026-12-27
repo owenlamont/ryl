@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 
 use crate::config::env::Env;
 use crate::config::paths::{
-    FileOrders, PathGlob, build_ignore_matcher, build_per_file_ignores,
-    build_per_line_ignores,
+    FileOrders, IgnoreFile, PathGlob, build_ignore_matcher, build_per_file_ignores,
+    build_per_line_ignores, compiled_ignore_lines, read_ignore_files,
 };
 use crate::config::{RuleConfig, YamlLintConfig, unknown_rule_error};
 use crate::config_schema::{
@@ -15,8 +15,13 @@ use crate::config_schema::{
 use crate::format::FormatSettings;
 use crate::rules::key_ordering::KeyOrder;
 use crate::rules::sequence_ordering::SequenceOrder;
-use crate::rules::{key_ordering, sequence_ordering};
+use crate::rules::{key_ordering, quoted_strings, schema, sequence_ordering};
 use crate::yaml_dom::{ScalarOwned, YamlOwned};
+
+/// A compiled path glob takes about 47 KB.
+const MAX_PATH_GLOBS: usize = 5000;
+const MAX_IGNORE_PATTERNS: usize = 50_000;
+const MAX_PATTERN_BYTES: usize = 384 * 1024;
 
 impl YamlLintConfig {
     pub(super) fn from_toml_str_with_env(
@@ -190,11 +195,84 @@ impl YamlLintConfig {
                 let globs = (files.into_iter().flatten().filter_map(YamlOwned::as_str))
                     .map(|glob| {
                         PathGlob::new(glob, base_dir, self.path_case.is_insensitive())
-                            .expect("validated `files` glob")
                     });
                 (globs.collect(), order(entry))
             })
             .collect()
+    }
+
+    fn path_globs(&self) -> impl Iterator<Item = &str> {
+        let in_rules = [
+            (key_ordering::ID, "orders"),
+            (sequence_ordering::ID, "orders"),
+            (schema::ID, "schemas"),
+        ]
+        .into_iter()
+        .filter_map(|(rule, option)| self.rule_option(rule, option)?.as_sequence())
+        .flatten()
+        .filter_map(|entry| entry.as_mapping_get("files")?.as_sequence())
+        .flatten()
+        .filter_map(YamlOwned::as_str);
+        let prose = self.format.targets().prose.iter();
+        (self.per_file_ignores.keys().map(String::as_str))
+            .chain((self.per_line_ignores.iter()).filter_map(|e| e.path.as_deref()))
+            .chain(in_rules)
+            .chain(prose.flat_map(|entry| &entry.files).map(String::as_str))
+    }
+
+    /// Bounds what the config's patterns cost to compile, `ignore_files` included.
+    fn check_pattern_limits<'a>(
+        &self,
+        ignore_files: impl Iterator<Item = &'a IgnoreFile>,
+    ) -> Result<(), String> {
+        let rule_filters = (self.rules.values())
+            .filter_map(|rule| Some(&rule.filter.as_ref()?.patterns));
+        let ignore_lines = [
+            &self.ignore_patterns,
+            &self.yaml_file_patterns,
+            &self.markdown_file_patterns,
+        ]
+        .into_iter()
+        .chain(rule_filters)
+        .chain(ignore_files.map(|file| &file.lines))
+        .flat_map(|lines| compiled_ignore_lines(lines));
+        let tally = |(count, bytes), text: &str| (count + 1, bytes + text.len());
+        let (ignores, ignore_bytes) = ignore_lines.fold((0, 0), tally);
+        let (globs, glob_bytes) = self.path_globs().fold((0, 0), tally);
+        for (total, limit, what) in [
+            (globs, MAX_PATH_GLOBS, "path globs"),
+            (ignores, MAX_IGNORE_PATTERNS, "ignore and [files] patterns"),
+            (
+                ignore_bytes + glob_bytes,
+                MAX_PATTERN_BYTES,
+                "bytes of ignore patterns, [files] patterns and path globs",
+            ),
+        ] {
+            if total > limit {
+                return Err(format!(
+                    "invalid config: {total} {what}; the limit is {limit}"
+                ));
+            }
+        }
+        let regexes_in_rules: usize = [
+            (key_ordering::ID, "ignored-keys"),
+            (quoted_strings::ID, "extra-required"),
+            (quoted_strings::ID, "extra-required-flow"),
+            (quoted_strings::ID, "extra-allowed"),
+        ]
+        .into_iter()
+        .filter_map(|(rule, option)| self.rule_option(rule, option)?.as_sequence())
+        .map(Vec::len)
+        .sum();
+        let prose = self.format.targets().prose.iter();
+        let per_line = self.per_line_ignores.iter();
+        crate::user_regex::check_count(
+            regexes_in_rules
+                + prose
+                    .map(|entry| entry.protected_patterns.len())
+                    .sum::<usize>()
+                + per_line.filter(|entry| entry.regex.is_some()).count(),
+        )
     }
 
     pub(crate) fn finalize(
@@ -216,17 +294,39 @@ impl YamlLintConfig {
         let from_all = self.rules_from_all.clone();
         let notice = self.resolve_rule_conflicts(&from_all)?;
 
-        let (matcher, extra_patterns) = build_ignore_matcher(
-            &self.ignore_patterns,
+        let mut bytes_read = 0;
+        let ignore_files = read_ignore_files(
             &self.ignore_from_files,
             self.ignore_from_file_key,
             envx,
             base_dir,
+            &mut bytes_read,
         )?;
-        if !extra_patterns.is_empty() {
-            self.ignore_patterns.extend(extra_patterns);
+        let mut rule_ignore_files = Vec::new();
+        for rule in self.rules.values() {
+            rule_ignore_files.push(read_ignore_files(
+                (rule.filter.as_ref()).map_or(&[], |filter| &filter.from_files),
+                "ignore-from-file",
+                envx,
+                base_dir,
+                &mut bytes_read,
+            )?);
         }
-        self.ignore_matcher = matcher;
+        self.check_pattern_limits(
+            ignore_files
+                .iter()
+                .chain(rule_ignore_files.iter().flatten()),
+        )?;
+
+        self.ignore_matcher = build_ignore_matcher(
+            &self.ignore_patterns,
+            &ignore_files,
+            self.ignore_from_file_key,
+            base_dir,
+            self.path_case.is_insensitive(),
+        )?;
+        self.ignore_patterns
+            .extend(ignore_files.into_iter().flat_map(|file| file.lines));
         self.per_file_ignore_matchers = build_per_file_ignores(
             &self.per_file_ignores,
             base_dir,
@@ -241,7 +341,7 @@ impl YamlLintConfig {
         self.sequence_orders =
             self.file_orders(sequence_ordering::ID, base_dir, SequenceOrder::new);
 
-        self.build_file_kind_matchers(base_dir);
+        self.build_file_kind_matchers(base_dir)?;
         self.prose = self
             .format
             .targets()
@@ -261,8 +361,8 @@ impl YamlLintConfig {
                 .map_err(|error| error.to_string())?;
         }
 
-        for rule in self.rules.values_mut() {
-            rule.build_filter(envx, base_dir)?;
+        for (rule, files) in self.rules.values_mut().zip(rule_ignore_files) {
+            rule.build_filter(files, base_dir, self.path_case.is_insensitive())?;
         }
         Ok(notice)
     }

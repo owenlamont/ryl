@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use clap::{ArgMatches, ValueEnum};
 use ryl::cli_support::{lexical_abspath, sanitize_control};
+use ryl::config::YamlLintConfig;
 use ryl::config_schema::{OutputDestination, OutputTable};
 use same_file::Handle;
 
@@ -117,15 +118,16 @@ fn resolve_cli_targets(
 ///
 /// # Errors
 ///
-/// Propagates a `--format`/`--output-file` pairing error from [`resolve_cli_targets`].
+/// Propagates a `--format`/`--output-file` pairing error from [`resolve_cli_targets`], or a
+/// config path the config may not write.
 pub(crate) fn resolve_targets(
     matches: &ArgMatches,
     args: &LintArgs,
-    config_output: Option<&OutputTable>,
+    config: Option<&YamlLintConfig>,
 ) -> Result<Vec<OutputTarget>, String> {
     let cli_targets = resolve_cli_targets(matches, args)?;
     let targets = if cli_targets.is_empty() {
-        config_or_default_targets(config_output)
+        config_or_default_targets(config)?
     } else {
         cli_targets
     };
@@ -134,14 +136,13 @@ pub(crate) fn resolve_targets(
 }
 
 pub(crate) fn config_or_default_targets(
-    config_output: Option<&OutputTable>,
-) -> Vec<OutputTarget> {
-    if let Some(config_targets) = config_output.map(config_targets_from_table)
-        && !config_targets.is_empty()
-    {
-        return config_targets;
+    config: Option<&YamlLintConfig>,
+) -> Result<Vec<OutputTarget>, String> {
+    let mut targets = config.map_or_else(|| Ok(Vec::new()), config_targets)?;
+    if targets.is_empty() {
+        targets.push(default_target(CliFormat::Auto));
     }
-    vec![default_target(CliFormat::Auto)]
+    Ok(targets)
 }
 
 pub(crate) fn default_target(choice: CliFormat) -> OutputTarget {
@@ -155,30 +156,43 @@ pub(crate) fn default_target(choice: CliFormat) -> OutputTarget {
 /// One target per declared format, in `OutputTable::entries` order (deterministic). Table
 /// field names are exactly the `--format` value names (so the `from_str` cannot fail), and
 /// `auto` is env-resolved like `--format auto`.
-fn config_targets_from_table(table: &OutputTable) -> Vec<OutputTarget> {
-    table
-        .entries()
+fn config_targets(config: &YamlLintConfig) -> Result<Vec<OutputTarget>, String> {
+    config
+        .output()
         .into_iter()
+        .flat_map(OutputTable::entries)
         .filter_map(|(name, destination)| {
             let destination = destination?;
             let choice = CliFormat::from_str(name, false)
                 .expect("OutputTable field names match CliFormat value names");
-            Some(config_target(choice, destination))
+            Some(config_target(config, name, choice, destination))
         })
         .collect()
 }
 
-fn config_target(choice: CliFormat, destination: &OutputDestination) -> OutputTarget {
+fn config_target(
+    config: &YamlLintConfig,
+    name: &str,
+    choice: CliFormat,
+    destination: &OutputDestination,
+) -> Result<OutputTarget, String> {
     let format = detect_output_format(choice);
     let destination = match destination.path.as_deref() {
         None => default_destination(format),
         Some("-") => Destination::Stdout,
-        Some(path) => Destination::File(PathBuf::from(path)),
+        Some(path) => Destination::File(config.writable_path(
+            &format!("output.{name}.path"),
+            PathBuf::from(path),
+            &format!(
+                "`ryl check --output-format {name} --output-file PATH`, or redirect \
+                 `ryl format --check --output-format {name}`,"
+            ),
+        )?),
     };
-    OutputTarget {
+    Ok(OutputTarget {
         format,
         destination,
-    }
+    })
 }
 
 fn detect_output_format(choice: CliFormat) -> OutputFormat {

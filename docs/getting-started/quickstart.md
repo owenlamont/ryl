@@ -87,10 +87,25 @@ Remote schemas use a [separate user cache](../rules/schema.md#remote-schemas).
 `RYL_CACHE_DIR`, and the TOML-only top-level `cache-dir = "PATH"` select another
 location, in that precedence order. A relative path in TOML is resolved from
 the project root; a relative CLI or environment path uses the current directory.
+A `cache-dir` in a project or `-c` config must stay inside that config's folder (the
+project root for a config under `.config/`), with no symlink or version control folder on
+the way; the other two can point anywhere.
 Cache directory failures, including symlinked cache directories, exit 2; corrupt entries are
 recomputed. Stdin, diff output, and editor requests do not use the disk cache.
 Format results for encoded files or filenames unsuitable for diff headers are not
 cached, so `format --check` keeps their skip notices.
+
+Cached results are tied to a private key that ryl creates in your user cache folder, such
+as `~/.cache/ryl/`. Results from another user, machine or CI job are recomputed, so saving
+`.ryl_cache` between CI jobs does not help. ryl runs without a cache, and says nothing,
+when:
+
+- you run it from your home folder, or any other folder containing your user cache folder
+- your home folder is itself a checkout, such as a dotfiles repository with a `~/.git`
+- `XDG_CACHE_HOME` points inside the project, as some CI setups do
+- it cannot create the key, or a file beside it
+- on Linux and macOS, the key file is a symlink, belongs to someone else, or can be read
+  by others; delete the file and ryl creates a new one
 
 ## Lint from stdin
 
@@ -425,6 +440,33 @@ flowchart TD
     classDef default stroke-width:3px;
     linkStyle default stroke-width:3px;
 ```
+
+### Configuration limits
+
+A configuration over any of these limits exits `2`:
+
+| What | Limit |
+| :--- | :--- |
+| A config, or a file it names other than a schema | 4 MiB |
+| Data a YAML config copies through anchors, aliases and tags | 4 MiB |
+| All files named by `exclude-from-file` or `ignore-from-file` | 4 MiB in total |
+| A path glob | 16 KiB |
+| Path globs | 5,000 |
+| Ignore patterns and `[files]` patterns | 50,000 |
+| Text of all the patterns above | 384 KiB |
+| A compiled regex | 1 MiB |
+| Regexes | 100 |
+
+- Schemas have [limits of their own](../rules/schema.md#loading-and-limits).
+- Path globs are those in `per-file-ignores`, `per-line-ignores`, `orders`, `schemas` and
+  `format.prose`.
+- Ignore patterns are those in `exclude` or `ignore`, for the whole config or one rule,
+  and in the files they are read from. Blank lines and comments do not count.
+  `yaml-files` counts as `[files]`. On Windows and macOS, where patterns ignore letter
+  case, a list of ordinary ignore patterns is refused sooner, from about 140 KiB of text.
+- Regexes are those in `per-line-ignores`, `ignored-keys`, the `quoted-strings` `extra-*`
+  lists and `protected-patterns`. Repeating a Unicode class makes a large one: `\w{10}`
+  fits and `\w{60}` does not, while `[A-Za-z0-9_]{60}` does.
 
 ### JSON Schemas
 

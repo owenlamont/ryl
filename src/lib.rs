@@ -7,6 +7,10 @@
 )]
 
 mod atomic_write;
+#[doc(hidden)]
+pub mod bounded_read;
+#[doc(hidden)]
+pub mod cache_key;
 pub mod cli_support;
 pub mod conf;
 pub mod config;

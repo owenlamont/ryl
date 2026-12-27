@@ -190,3 +190,40 @@ fn linting_alias_bomb_with_check_canonical_stays_bounded() {
         "the value-aware lint path must finish cleanly on a billion-laughs file, got {code}: {err}"
     );
 }
+
+fn check_with_config(config: &str) -> (i32, String) {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("config.yaml");
+    fs::write(&path, config).unwrap();
+    fs::write(dir.path().join("a.yaml"), "a: b\n").unwrap();
+    let (code, _, stderr) = run(common::cli::ryl(dir.path())
+        .args(["check", "--no-cache", "-c"])
+        .arg(&path)
+        .arg(dir.path().join("a.yaml")));
+    (code, stderr)
+}
+
+#[test]
+fn config_copies_are_limited_by_size_not_only_by_count() {
+    let text = "x".repeat(100_000);
+    let long_scalar = format!("a: &a {text}\nb: [{}]\n", vec!["*a"; 50].join(", "));
+    let nested_anchors = format!("a: {}{text}{}\n", "&a [".repeat(50), "]".repeat(50));
+    let mut long_tag = format!("%TAG !e! tag:{}\n---\n", &text[..900]);
+    for index in 0..5_000 {
+        long_tag.push_str(&format!("k{index}: !e!t v\n"));
+    }
+    for config in [long_scalar, nested_anchors, long_tag] {
+        let (code, stderr) = check_with_config(&config);
+        assert_eq!(code, 2, "{stderr}");
+        assert!(stderr.contains("too many alias expansions"), "{stderr}");
+    }
+}
+
+#[test]
+fn config_with_ordinary_aliases_loads() {
+    let (code, stderr) = check_with_config(
+        "x-spaces: &spaces {max-spaces-after: 1}\n\
+         rules:\n  colons: *spaces\n  commas: *spaces\n",
+    );
+    assert_eq!(code, 0, "{stderr}");
+}

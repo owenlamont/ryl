@@ -18,11 +18,46 @@ Rewrite/diff passes refuse symlinks (`fix::files::symlink_notice`) and never wri
 them; `check --fix` still lints the readable target. The write target is always the
 input path, never derived from YAML content.
 
+`YamlLintConfig::writable_path` checks every path a config names for writing against the
+config's folder (`write_root`, unset for `-d` and user-global configs). Check when the
+setting is used, so the command line can always override it. Compare paths with
+`fix::file_identity`, never `same_file`, which opens the file and waits on a pipe.
+Create new files in `.ryl_cache` with create-new: the folder may hold anything.
+
+## Result cache
+
+Entry names are BLAKE3 hashes keyed by `cache_key::load`, a random per-user key. Never
+read the key from, or write it to, the working directory or a checkout. On Unix the key
+file must be the user's own, private and not a symlink. Without a key, run uncached. A
+`lint-*` batch is named by the keyed hash of its bytes: check the name before decoding.
+
+## Reads
+
+Read configs, files they name, schemas, cache batches and imported configs through
+`bounded_read`: regular files, with the limit applied to the read. Only a config the user
+names (`-c`, `YAMLLINT_CONFIG_FILE`) may be a pipe. Linted inputs have no size limit, but
+`discover::walk_dir` selects only regular files and checks each folder's ignore files
+before the `ignore` crate opens them.
+
+Check a path glob with `config::validate_glob`: its length limit keeps the compile in
+`PathGlob::new` infallible. `check_pattern_limits` runs before any pattern compiles: add
+each new list of path globs to `path_globs` (a compiled glob takes about 47 KB) and each
+new gitignore-style list to `ignore_lines`. Report a failed `GitignoreBuilder::build` as
+a config error.
+
+Compile a config's regexes with `user_regex::compile`, once per config at load or through
+`YamlLintConfig::resolved`, never per file. Share them by `Arc` or reference, never by
+cloning a `Regex`: each thread fills a match cache for every compiled or cloned copy. Add
+a new regex option to both counts: `check_pattern_limits` for the merged config, and
+`RulesTable::regex_count` or `validate_toml_config` for each file, which validation
+compiles before `extends` merges it. Limits are listed in the quickstart.
+
 ## Config loading
 
-The YAML config loader (`yaml_dom::loader`; `lint_str` builds no DOM) bounds alias
-expansion at `MAX_EXPANDED_NODES` and `extends` depth at `MAX_EXTENDS_DEPTH`, so
-billion-laughs and cyclic-`extends` configs error instead of exhausting memory/stack. An
+The YAML config loader (`yaml_dom::loader`; `lint_str` builds no DOM) bounds the bytes
+copied for anchors, aliases and tags at `MAX_COPIED_BYTES` and `extends` depth at
+`MAX_EXTENDS_DEPTH`, so billion-laughs and cyclic-`extends` configs error instead of
+exhausting memory/stack. An
 empty YAML/TOML config errors ("not a mapping" / "configuration is empty") rather than
 silently linting nothing. The parser caps nesting recursion (~256), and config regexes
 (`key-ordering`/`quoted-strings`) are validated at parse time with the linear-time
@@ -43,7 +78,8 @@ derived from the rule/level, not the message. `tests/property_report.rs` fuzzes 
 
 ## Guards
 
-`tests/cli_alias_bomb.rs`, `cli_fix_symlink.rs`, `cli_config_data_error.rs`,
+`tests/cli_alias_bomb.rs`, `cli_bounded_reads.rs`, `cli_cache.rs`,
+`cli_config_write_paths.rs`, `cli_fix_symlink.rs`, `cli_config_data_error.rs`,
 `cli_toml_config.rs`, `config_extends_inline.rs`, `cli_format_options.rs`,
 `cli_markdown_embed.rs`, `property_config.rs`, `report_formats.rs`, `property_report.rs`.
 

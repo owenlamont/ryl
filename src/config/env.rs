@@ -1,7 +1,8 @@
+use std::env;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::{env, fs};
 
+use crate::bounded_read::{is_special, read_config};
 use crate::config::paths::CASE_INSENSITIVE_PATHS;
 use crate::decoder;
 
@@ -47,7 +48,7 @@ pub trait Env {
     /// # Errors
     /// Returns an error string when the file cannot be read.
     fn read_to_string(&self, p: &Path) -> Result<String, String> {
-        let bytes = fs::read(p).map_err(|err| {
+        let bytes = read_config(p).map_err(|err| {
             format!("failed to read config file {}: {err}", p.display())
         })?;
         decoder::decode_bytes(&bytes)
@@ -59,6 +60,17 @@ pub trait Env {
     fn env_var(&self, key: &str) -> Option<String> {
         env::var(key).ok()
     }
+}
+
+/// Read a config-side file that the user did not name directly.
+pub(crate) fn read_unnamed(envx: &dyn Env, p: &Path) -> Result<String, String> {
+    if is_special(p) {
+        return Err(format!(
+            "failed to read config file {}: not a regular file",
+            p.display()
+        ));
+    }
+    envx.read_to_string(p)
 }
 
 /// Read once: ryl never changes directory, and matching runs once per file.

@@ -2,14 +2,17 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
-use globset::{GlobBuilder, GlobMatcher, escape as glob_escape};
+use globset::{Glob, GlobBuilder, GlobMatcher, escape as glob_escape};
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use regex::Regex;
 
-use crate::cli_support::lexical_abspath;
-use crate::config::env::{Env, process_cwd};
+use crate::bounded_read::MAX_CONFIG_BYTES;
+use crate::cli_support::{is_symlink_or_junction, lexical_abspath};
+use crate::config::env::{Env, process_cwd, read_unnamed};
 use crate::config_schema::NormalizedPerLineIgnore;
 use crate::directives::PerLineRuleApply;
+use crate::discover::VCS_DIRECTORIES;
+use crate::fix::file_identity;
 
 pub(crate) const CASE_INSENSITIVE_PATHS: bool = cfg!(any(windows, target_os = "macos"));
 
@@ -75,6 +78,38 @@ pub(crate) fn path_has_name(
     })
 }
 
+/// `path` when it lies inside `root` and no symlink, junction or version control folder
+/// is on the way to it.
+pub(super) fn contained(root: &Path, path: &Path) -> Option<PathBuf> {
+    let target = lexical_abspath(path);
+    let (mut current, rest) = [Some(lexical_abspath(root)), root.canonicalize().ok()]
+        .into_iter()
+        .flatten()
+        .find_map(|root| {
+            let rest = target.strip_prefix(&root).ok()?;
+            Some((root, rest))
+        })?;
+    // Resolves links without opening the file, which would wait on a pipe.
+    let identity = |path: &Path| file_identity(&path.canonicalize().ok()?);
+    for part in rest.components() {
+        let next = current.join(part);
+        let next_identity = identity(&next);
+        // The file identity catches other spellings of the folder, such as `GIT~1`.
+        if std::fs::symlink_metadata(&next)
+            .is_ok_and(|metadata| is_symlink_or_junction(&metadata))
+            || VCS_DIRECTORIES.iter().any(|vcs| {
+                part.as_os_str().eq_ignore_ascii_case(vcs)
+                    || next_identity.is_some()
+                        && identity(&current.join(vcs)) == next_identity
+            })
+        {
+            return None;
+        }
+        current = next;
+    }
+    Some(current)
+}
+
 /// A rule's `orders` entries, each with its `files` globs; none match every file.
 pub(super) type FileOrders<T> = Vec<(Vec<PathGlob>, T)>;
 
@@ -118,14 +153,31 @@ impl PerFileIgnore {
         base_dir: &Path,
         case_insensitive: bool,
     ) -> Result<Self, String> {
-        let glob = PathGlob::new(pattern, base_dir, case_insensitive).map_err(|err| {
+        validate_glob(pattern).map_err(|err| {
             let (_, pattern) = split_negation(pattern);
             format!(
                 "invalid config: per-file-ignores pattern '{pattern}' is invalid: {err}"
             )
         })?;
+        let glob = PathGlob::new(pattern, base_dir, case_insensitive);
         Ok(Self { glob, rules })
     }
+}
+
+/// Short enough that a valid glob always compiles, and longer than a path needs.
+const MAX_GLOB_BYTES: usize = 16 * 1024;
+
+/// Checks a glob as [`PathGlob::new`] needs, ignoring a leading `!`.
+pub(crate) fn validate_glob(pattern: &str) -> Result<(), String> {
+    let (_, glob) = split_negation(pattern);
+    if glob.len() > MAX_GLOB_BYTES {
+        return Err(format!("longer than the {MAX_GLOB_BYTES} byte limit"));
+    }
+    Glob::new(glob).map_err(|err| err.to_string())?;
+    // Resolving `{a/../b}` drops its opening brace, whatever the anchor.
+    Glob::new(&absolute_glob_pattern(glob, Path::new("")))
+        .map(drop)
+        .map_err(|err| format!("resolved as a path, {err}"))
 }
 
 /// A path glob matching a file by its basename or by its absolute path, with a leading
@@ -149,30 +201,28 @@ impl PathGlob {
                 .all(|glob| glob.matches(path))
     }
 
-    /// `base_dir` resolves against the cwd, as walked and CLI paths do.
-    pub(crate) fn new(
-        pattern: &str,
-        base_dir: &Path,
-        case_insensitive: bool,
-    ) -> Result<Self, globset::Error> {
+    /// Takes a pattern [`validate_glob`] accepts. `base_dir` resolves against the cwd, as
+    /// walked and CLI paths do.
+    pub(crate) fn new(pattern: &str, base_dir: &Path, case_insensitive: bool) -> Self {
         let (negated, pattern) = split_negation(pattern);
         let basename = GlobBuilder::new(pattern)
             .case_insensitive(case_insensitive)
-            .build()?
+            .build()
+            .expect("the glob is validated")
             .compile_matcher();
         let cwd = lexical_abspath(Path::new("."));
         let anchor = normalize_lexically(&cwd.join(base_dir));
         let absolute = GlobBuilder::new(&absolute_glob_pattern(pattern, &anchor))
             .case_insensitive(case_insensitive)
             .build()
-            .expect("an escaped anchor keeps a valid pattern valid")
+            .expect("the resolved glob is validated")
             .compile_matcher();
-        Ok(Self {
+        Self {
             basename: Compiled(basename),
             absolute: Compiled(absolute),
             negated,
             cwd,
-        })
+        }
     }
 
     pub(crate) fn matches(&self, path: &Path) -> bool {
@@ -255,16 +305,16 @@ pub(super) struct PerLineIgnoreMatcher {
 }
 
 impl PerLineIgnoreMatcher {
-    /// Infallible: `validate_per_line_ignores` already proved every regex/glob compiles.
+    /// Infallible: `validate_per_line_ignores` already checked every regex and glob.
     fn new(
         entry: &NormalizedPerLineIgnore,
         base_dir: &Path,
         case_insensitive: bool,
     ) -> Self {
-        let path_glob = entry.path.as_deref().map(|pattern| {
-            PathGlob::new(pattern, base_dir, case_insensitive)
-                .expect("per-line-ignores `path` compiles after config validation")
-        });
+        let path_glob = entry
+            .path
+            .as_deref()
+            .map(|pattern| PathGlob::new(pattern, base_dir, case_insensitive));
         let regex = entry.regex.as_deref().map(|pattern| {
             crate::user_regex::compile(pattern)
                 .expect("per-line-ignores `regex` compiles after config validation")
@@ -305,9 +355,9 @@ pub(super) fn build_glob_matcher(
     base_dir: &Path,
     patterns: &[String],
     case_insensitive: bool,
-) -> Option<Compiled<Gitignore>> {
+) -> Result<Option<Compiled<Gitignore>>, String> {
     if patterns.is_empty() {
-        return None;
+        return Ok(None);
     }
     let mut builder =
         GitignoreBuilder::new(lexical_abspath(&process_cwd().join(base_dir)));
@@ -319,27 +369,72 @@ pub(super) fn build_glob_matcher(
         let normalized = pat.trim_end_matches(['\r']);
         let _ = builder.add_line(None, normalized);
     }
-    builder.build().ok().map(Compiled)
+    match builder.build() {
+        Ok(matcher) => Ok(Some(Compiled(matcher))),
+        Err(err) => Err(format!(
+            "invalid config: the file patterns do not compile: {err}"
+        )),
+    }
+}
+
+/// The non-blank lines of one ignore file.
+pub(super) struct IgnoreFile {
+    path: PathBuf,
+    pub(super) lines: Vec<String>,
+}
+
+/// `bytes_read` totals every ignore file of a config, since one may list a file often.
+pub(super) fn read_ignore_files(
+    sources: &[String],
+    key: &str,
+    envx: &dyn Env,
+    base_dir: &Path,
+    bytes_read: &mut usize,
+) -> Result<Vec<IgnoreFile>, String> {
+    let mut files = Vec::new();
+    for source in sources {
+        let path = base_dir.join(source);
+        let data = read_unnamed(envx, &path)
+            .map_err(|err| format!("failed to read {key} {}: {err}", path.display()))?;
+        *bytes_read += data.len();
+        if *bytes_read > MAX_CONFIG_BYTES {
+            return Err(format!(
+                "invalid config: {key} files total more than {MAX_CONFIG_BYTES} bytes"
+            ));
+        }
+        let lines = (data.lines())
+            .map(|line| line.trim_end_matches('\r'))
+            .filter(|line| !line.trim().is_empty())
+            .map(str::to_owned)
+            .collect();
+        files.push(IgnoreFile { path, lines });
+    }
+    Ok(files)
+}
+
+/// The lines a gitignore matcher compiles, which skips blanks and comments.
+pub(super) fn compiled_ignore_lines(lines: &[String]) -> impl Iterator<Item = &str> {
+    (lines.iter().map(String::as_str))
+        .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
 }
 
 pub(super) fn build_ignore_matcher(
     patterns: &[String],
-    from_files: &[String],
+    files: &[IgnoreFile],
     from_file_key: &str,
-    envx: &dyn Env,
     base_dir: &Path,
-) -> Result<(Option<Compiled<Gitignore>>, Vec<String>), String> {
-    if patterns.is_empty() && from_files.is_empty() {
-        return Ok((None, Vec::new()));
+    case_insensitive: bool,
+) -> Result<Option<Compiled<Gitignore>>, String> {
+    if patterns.is_empty() && files.iter().all(|file| file.lines.is_empty()) {
+        return Ok(None);
     }
 
     let mut builder =
         GitignoreBuilder::new(lexical_abspath(&process_cwd().join(base_dir)));
     builder
-        .case_insensitive(envx.case_insensitive_paths())
+        .case_insensitive(case_insensitive)
         .expect("setting case sensitivity is infallible");
     builder.allow_unclosed_class(false);
-    let mut any_pattern = false;
 
     for pat in patterns {
         let normalized = pat.trim_end_matches(['\r']);
@@ -348,50 +443,24 @@ pub(super) fn build_ignore_matcher(
                 "invalid config: ignore pattern '{normalized}' is invalid: {err}"
             ));
         }
-        any_pattern = true;
     }
-
-    let mut extra_patterns = Vec::new();
-    for source in from_files {
-        let source_path = Path::new(source);
-        let resolved = if source_path.is_absolute() {
-            source_path.to_path_buf()
-        } else {
-            base_dir.join(source_path)
-        };
-        let data = match envx.read_to_string(&resolved) {
-            Ok(text) => text,
-            Err(err) => {
-                return Err(format!(
-                    "failed to read {from_file_key} {}: {err}",
-                    resolved.display()
-                ));
-            }
-        };
-        for line in data.lines() {
-            let normalized = line.trim_end_matches(['\r']);
-            if normalized.trim().is_empty() {
-                continue;
-            }
-            if let Err(err) = builder.add_line(Some(resolved.clone()), normalized) {
+    for file in files {
+        for line in &file.lines {
+            if let Err(err) = builder.add_line(Some(file.path.clone()), line) {
                 return Err(format!(
                     "invalid config: {from_file_key} pattern in {} is invalid: {err}",
-                    resolved.display()
+                    file.path.display()
                 ));
             }
-            extra_patterns.push(normalized.to_string());
-            any_pattern = true;
         }
     }
 
-    let matcher = any_pattern.then(|| {
-        Compiled(
-            builder
-                .build()
-                .expect("ignore matcher build should not fail after validation"),
-        )
-    });
-    Ok((matcher, extra_patterns))
+    match builder.build() {
+        Ok(matcher) => Ok(Some(Compiled(matcher))),
+        Err(err) => Err(format!(
+            "invalid config: the ignore patterns do not compile: {err}"
+        )),
+    }
 }
 
 pub(super) fn build_per_file_ignores(

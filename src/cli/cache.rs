@@ -1,19 +1,28 @@
+use ryl::bounded_read::read_regular;
 use ryl::cli_support::is_symlink_or_junction;
-use std::collections::{HashMap, HashSet};
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use ryl::config::{SourceKind, YamlLintConfig};
 use ryl::rules::ALL_RULE_IDS;
 use ryl::{LintProblem, Severity};
 use serde::{Deserialize, Serialize};
 
+const CLEAN: &[u8] = b"clean\n";
+
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
+/// Far above a real batch of `CACHE_BATCH` files.
+const MAX_BATCH_BYTES: usize = 64 * 1024 * 1024;
+
 type LintEntries = HashMap<String, Vec<LintProblem>>;
+/// Where a config's entries live, with the hash state every one of their names shares.
+type Prefix = Option<(PathBuf, blake3::Hasher)>;
 
 pub(crate) struct Settings {
     pub disabled: bool,
@@ -21,7 +30,8 @@ pub(crate) struct Settings {
     cwd: PathBuf,
     checked: Mutex<HashSet<PathBuf>>,
     lint_entries: Mutex<HashMap<PathBuf, Arc<LintEntries>>>,
-    prefixes: Mutex<HashMap<(usize, bool, bool), blake3::Hasher>>,
+    prefixes: Mutex<HashMap<(usize, bool, bool), Prefix>>,
+    key: OnceLock<Option<[u8; 32]>>,
 }
 
 impl Settings {
@@ -36,7 +46,77 @@ impl Settings {
             checked: Mutex::new(HashSet::new()),
             lint_entries: Mutex::new(HashMap::new()),
             prefixes: Mutex::new(HashMap::new()),
+            key: OnceLock::new(),
         }
+    }
+
+    fn directory(
+        &self,
+        cfg: &YamlLintConfig,
+        base_dir: &Path,
+    ) -> Result<PathBuf, String> {
+        let root = match (&self.directory, cfg.cache_dir()) {
+            (Some(root), _) => self.cwd.join(root),
+            (None, Some(root)) => cfg.writable_path(
+                "cache-dir",
+                self.cwd.join(base_dir).join(root),
+                "`--cache-dir`",
+            )?,
+            (None, None) => self.cwd.join(".ryl_cache"),
+        };
+        Ok(root.components().collect())
+    }
+
+    fn prepare_directory(&self, root: &Path) -> Result<PathBuf, String> {
+        let dir = root.join(env!("CARGO_PKG_VERSION"));
+        let mut checked = self.checked.lock().expect("cache lock not poisoned");
+        if checked.insert(dir.clone()) {
+            for ancestor in root.ancestors().chain(std::iter::once(dir.as_path())) {
+                refuse_symlink(ancestor)?;
+            }
+            fs::create_dir_all(&dir).map_err(|err| cache_error(&dir, &err))?;
+            create_missing(&root.join(".gitignore"), b"*\n")?;
+            create_missing(
+                &root.join("CACHEDIR.TAG"),
+                b"Signature: 8a477f597d28d172789f06886806bc55\n",
+            )?;
+            let probe = dir.join(format!(".probe-{}", std::process::id()));
+            create_missing(&probe, b"")?;
+            let _ = fs::remove_file(&probe);
+        }
+        Ok(dir)
+    }
+
+    /// The shared start of a config's entry names, or `None` when this user has no key to
+    /// name them with.
+    fn prefix(
+        &self,
+        cfg: &YamlLintConfig,
+        base_dir: &Path,
+        kind: SourceKind,
+        mode: &str,
+    ) -> Result<Prefix, String> {
+        let root = self.directory(cfg, base_dir)?;
+        let Some(key) = self.key.get_or_init(|| ryl::cache_key::load(&self.cwd)) else {
+            return Ok(None);
+        };
+        let dir = self.prepare_directory(&root)?;
+        let mut hash = blake3::Hasher::new_keyed(key);
+        hash.update(env!("CARGO_PKG_VERSION").as_bytes());
+        hash.update(&[0]);
+        hash.update(mode.as_bytes());
+        hash.update(&[0]);
+        hash.update(format!("{kind:?}:{cfg:?}").as_bytes());
+        hash.update(&[0]);
+        hash.update(base_dir.as_os_str().as_encoded_bytes());
+        hash.update(&[0]);
+        if let Some(encoding) = std::env::var_os("YAMLLINT_FILE_ENCODING") {
+            hash.update(&[1]);
+            hash.update(encoding.as_encoded_bytes());
+        } else {
+            hash.update(&[0]);
+        }
+        Ok(Some((dir, hash)))
     }
 
     pub fn entry(
@@ -49,38 +129,22 @@ impl Settings {
             return Ok(None);
         }
         let (cfg, base_dir) = (&resolved.config, &resolved.base_dir);
-        let root = self.directory.as_deref().or_else(|| cfg.cache_dir());
-        let root = root.map_or_else(
-            || self.cwd.join(".ryl_cache"),
-            |root| {
-                if root.is_absolute() {
-                    root.to_path_buf()
-                } else {
-                    self.directory
-                        .as_ref()
-                        .map_or(base_dir.as_path(), |_| self.cwd.as_path())
-                        .join(root)
-                }
-            },
+        let key = (
+            std::ptr::from_ref::<YamlLintConfig>(cfg) as usize,
+            *kind == SourceKind::Markdown,
+            mode == "format",
         );
-        let root: PathBuf = root.components().collect();
-        let dir = root.join(env!("CARGO_PKG_VERSION"));
-        let mut checked = self.checked.lock().expect("cache lock not poisoned");
-        if checked.insert(dir.clone()) {
-            for ancestor in root.ancestors().chain(std::iter::once(dir.as_path())) {
-                refuse_symlink(ancestor)?;
-            }
-            fs::create_dir_all(&dir).map_err(|err| cache_error(&dir, &err))?;
-            ensure_support_file(&root.join(".gitignore"), b"*\n")?;
-            ensure_support_file(
-                &root.join("CACHEDIR.TAG"),
-                b"Signature: 8a477f597d28d172789f06886806bc55\n",
-            )?;
-            let probe = dir.join(format!(".probe-{}", std::process::id()));
-            fs::write(&probe, b"").map_err(|err| cache_error(&dir, &err))?;
-            let _ = fs::remove_file(&probe);
-        }
-        drop(checked);
+        let mut prefixes = self.prefixes.lock().expect("cache lock not poisoned");
+        let prefix = match prefixes.entry(key) {
+            Entry::Occupied(entry) => entry.get().clone(),
+            Entry::Vacant(entry) => entry
+                .insert(self.prefix(cfg, base_dir, *kind, mode)?)
+                .clone(),
+        };
+        drop(prefixes);
+        let Some((dir, mut hash)) = prefix else {
+            return Ok(None);
+        };
         let (content, prepared) = match document {
             Some((bytes, prepared)) => (bytes, Some(prepared)),
             None => match fs::read(path) {
@@ -99,34 +163,6 @@ impl Settings {
         {
             return Ok(None);
         }
-        let key = (
-            std::ptr::from_ref::<YamlLintConfig>(cfg) as usize,
-            *kind == SourceKind::Markdown,
-            mode == "format",
-        );
-        let mut prefixes = self.prefixes.lock().expect("cache lock not poisoned");
-        let mut hash = prefixes
-            .entry(key)
-            .or_insert_with(|| {
-                let mut hash = blake3::Hasher::new();
-                hash.update(env!("CARGO_PKG_VERSION").as_bytes());
-                hash.update(&[0]);
-                hash.update(mode.as_bytes());
-                hash.update(&[0]);
-                hash.update(format!("{kind:?}:{cfg:?}").as_bytes());
-                hash.update(&[0]);
-                hash.update(base_dir.as_os_str().as_encoded_bytes());
-                hash.update(&[0]);
-                if let Some(encoding) = std::env::var_os("YAMLLINT_FILE_ENCODING") {
-                    hash.update(&[1]);
-                    hash.update(encoding.as_encoded_bytes());
-                } else {
-                    hash.update(&[0]);
-                }
-                hash
-            })
-            .clone();
-        drop(prefixes);
         if let Some(prepared) = prepared {
             hash.update(prepared.as_bytes());
         }
@@ -148,29 +184,68 @@ impl Settings {
             Arc::clone(
                 loaded
                     .entry(dir.to_path_buf())
-                    .or_insert_with(|| Arc::new(load_lint_entries(dir))),
+                    .or_insert_with(|| Arc::new(self.load_lint_entries(dir))),
             )
         };
         entries.get(name).cloned()
     }
-}
 
-fn load_lint_entries(dir: &Path) -> LintEntries {
-    fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|file| file.file_name().to_string_lossy().starts_with("lint-"))
-        .filter_map(|file| fs::read(file.path()).ok())
-        .filter_map(|bytes| {
-            postcard::from_bytes::<HashMap<String, Vec<CachedProblem>>>(&bytes).ok()
-        })
-        .flat_map(|batch| {
-            batch.into_iter().filter_map(|(name, cached)| {
-                decode_problems(cached).map(|problems| (name, problems))
+    /// A batch's file name proves this user wrote its bytes, so check it before decoding:
+    /// a few stored bytes can decode to many in memory.
+    fn batch_name(&self, bytes: &[u8]) -> String {
+        let key = self.key.get().and_then(Option::as_ref);
+        let mut hash = blake3::Hasher::new_keyed(key.expect("a batch needs a key"));
+        hash.update(b"batch\0");
+        hash.update(bytes);
+        format!("lint-{}.postcard", hash.finalize().to_hex())
+    }
+
+    fn load_lint_entries(&self, dir: &Path) -> LintEntries {
+        fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|file| file.file_name().to_string_lossy().starts_with("lint-"))
+            .filter_map(|file| {
+                read_regular(&file.path(), MAX_BATCH_BYTES)
+                    .ok()
+                    .filter(|bytes| file.file_name() == self.batch_name(bytes).as_str())
             })
-        })
-        .collect()
+            .filter_map(|bytes| {
+                postcard::from_bytes::<HashMap<String, Vec<CachedProblem>>>(&bytes).ok()
+            })
+            .flat_map(|batch| {
+                batch.into_iter().filter_map(|(name, cached)| {
+                    decode_problems(cached).map(|problems| (name, problems))
+                })
+            })
+            .collect()
+    }
+
+    pub fn store_lint_batch<'a>(
+        &self,
+        entries: impl Iterator<Item = (&'a Path, &'a [LintProblem])>,
+    ) -> Result<(), String> {
+        let mut by_dir: HashMap<&Path, BTreeMap<&str, Vec<CachedProblemRef<'_>>>> =
+            HashMap::new();
+        for (path, problems) in entries {
+            by_dir
+                .entry(path.parent().expect("cache entry has parent"))
+                .or_default()
+                .insert(
+                    path.file_name()
+                        .expect("cache entry has name")
+                        .to_str()
+                        .expect("cache entry name is ASCII"),
+                    encode_problems(problems),
+                );
+        }
+        for (dir, batch) in by_dir {
+            let bytes = postcard::to_allocvec(&batch).expect("cache entries serialize");
+            atomic_write(&dir.join(self.batch_name(&bytes)), &bytes)?;
+        }
+        Ok(())
+    }
 }
 
 fn refuse_symlink(path: &Path) -> Result<(), String> {
@@ -189,7 +264,7 @@ fn cache_error(path: &Path, err: &std::io::Error) -> String {
     format!("error: cache {}: {err}", path.display())
 }
 
-fn ensure_support_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
+fn create_missing(path: &Path, bytes: &[u8]) -> Result<(), String> {
     match create_new(path) {
         Ok(mut file) => file.write_all(bytes),
         Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
@@ -206,11 +281,11 @@ fn create_new(path: &Path) -> std::io::Result<fs::File> {
 }
 
 pub fn clean_hit(path: &Path) -> bool {
-    fs::read(path).is_ok_and(|bytes| bytes == b"clean\n")
+    read_regular(path, CLEAN.len() + 1).is_ok_and(|bytes| bytes == CLEAN)
 }
 
 pub fn mark_clean(path: &Path) -> Result<(), String> {
-    atomic_write(path, b"clean\n")
+    atomic_write(path, CLEAN)
 }
 
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -273,35 +348,4 @@ fn encode_problems(problems: &[LintProblem]) -> Vec<CachedProblemRef<'_>> {
             )
         })
         .collect()
-}
-
-pub fn store_lint_batch<'a>(
-    entries: impl Iterator<Item = (&'a Path, &'a [LintProblem])>,
-) -> Result<(), String> {
-    let mut by_dir: HashMap<&Path, HashMap<&str, Vec<CachedProblemRef<'_>>>> =
-        HashMap::new();
-    for (path, problems) in entries {
-        by_dir
-            .entry(path.parent().expect("cache entry has parent"))
-            .or_default()
-            .insert(
-                path.file_name()
-                    .expect("cache entry has name")
-                    .to_str()
-                    .expect("cache entry name is ASCII"),
-                encode_problems(problems),
-            );
-    }
-    for (dir, batch) in by_dir {
-        let mut names: Vec<_> = batch.keys().collect();
-        names.sort();
-        let mut hash = blake3::Hasher::new();
-        for name in names {
-            hash.update(name.as_bytes());
-        }
-        let path = dir.join(format!("lint-{}.postcard", hash.finalize().to_hex()));
-        let bytes = postcard::to_allocvec(&batch).expect("cache entries serialize");
-        atomic_write(&path, &bytes)?;
-    }
-    Ok(())
 }

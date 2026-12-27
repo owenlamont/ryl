@@ -14,7 +14,7 @@ use ryl::{LintProblem, Severity, lint_markdown_str, lint_str};
 
 use crate::cli::args::LintArgs;
 use crate::cli::inputs::{
-    collect_files, file_paths, has_jinja_header, no_rules_error, run_config_settings,
+    collect_files, file_paths, has_jinja_header, no_rules_error, run_config,
 };
 use crate::cli::output::{
     OutputFormat, OutputTarget, github_target, open_targets, reject_input_collisions,
@@ -57,12 +57,17 @@ pub(crate) fn run_lint(
     // `--diff` has its own unified-diff output, so skip config `[output]`: a config report
     // target must not block it. An explicit CLI `--format junit|gitlab` still conflicts via
     // the CLI-derived targets `validate_targets` reads regardless.
-    let (output_config, config_strict) = if args.lint.fix.diff {
-        (None, false)
+    let run_config = if args.lint.fix.diff {
+        None
     } else {
-        run_config_settings(global_cfg.as_deref(), &args.source.inputs, args)?
+        Some(run_config(
+            global_cfg.as_deref(),
+            &args.source.inputs,
+            args,
+        )?)
     };
-    let targets = resolve_targets(matches, args, output_config.as_ref())?;
+    let targets = resolve_targets(matches, args, run_config.as_deref())?;
+    let config_strict = run_config.is_some_and(|config| config.strict());
     validate_targets(&targets, args.lint.fix.diff)?;
     let targets = &targets;
 
@@ -234,12 +239,8 @@ fn run_stdin_lint(args: &LintArgs, matches: &ArgMatches) -> Result<ExitCode, Str
         resolve_stdin_ctx(args)?;
 
     // As in `run_lint`, `--diff` skips config `[output]` so a config report can't block it.
-    let config_output = if args.lint.fix.diff {
-        None
-    } else {
-        cfg.output()
-    };
-    let targets = resolve_targets(matches, args, config_output)?;
+    let output_config = (!args.lint.fix.diff).then_some(&cfg);
+    let targets = resolve_targets(matches, args, output_config)?;
     validate_targets(&targets, args.lint.fix.diff)?;
     let targets = &targets;
 
@@ -422,7 +423,7 @@ fn lint_files_cached(
     };
     let mut misses: Vec<(PathBuf, Vec<LintProblem>)> = Vec::new();
     let store = |misses: &mut Vec<(PathBuf, Vec<LintProblem>)>| {
-        cache::store_lint_batch(
+        settings.store_lint_batch(
             std::mem::take(misses)
                 .iter()
                 .map(|(path, problems)| (path.as_path(), problems.as_slice())),

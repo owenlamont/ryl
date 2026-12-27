@@ -4,7 +4,6 @@ use std::process::ExitCode;
 
 use ryl::cli_support::sanitize_control;
 use ryl::config::YamlLintConfig;
-use ryl::config_schema::OutputTable;
 use ryl::fix::{
     DiffStats, Rewrite, diff_files, rewrite_files, rewrite_str, skip_notice,
 };
@@ -13,7 +12,7 @@ use ryl::{LintProblem, decoder};
 use crate::cli::args::{
     CliFormat, CompatibilityLintFlags, FormatArgs, LintArgs, LintFlags,
 };
-use crate::cli::inputs::{collect_files, file_paths, run_config_settings};
+use crate::cli::inputs::{collect_files, file_paths, run_config};
 use crate::cli::output::{
     OutputTarget, config_or_default_targets, default_target, github_target,
     reject_input_collisions, validate_targets,
@@ -98,12 +97,16 @@ pub(crate) fn run_format(format: &FormatArgs) -> Result<ExitCode, String> {
     }
     if let Some(preview) = preview {
         let output_config = if preview == Preview::Check {
-            run_config_settings(global_cfg.as_deref(), &args.source.inputs, &args)?.0
+            Some(run_config(
+                global_cfg.as_deref(),
+                &args.source.inputs,
+                &args,
+            )?)
         } else {
             None
         };
         let targets =
-            format_targets(preview, format.output_format, output_config.as_ref())?;
+            format_targets(preview, format.output_format, output_config.as_deref())?;
         reject_input_collisions(&targets, file_paths(&files))?;
         let prefixes = cache_notice_prefixes(&cache_hits);
         let findings = RecordStream::open(&targets, file_paths(&pending))?;
@@ -192,12 +195,12 @@ fn cache_hit_notice() -> &'static [u8] {
 fn format_targets(
     preview: Preview,
     output_format: Option<CliFormat>,
-    config_output: Option<&OutputTable>,
+    config: Option<&YamlLintConfig>,
 ) -> Result<Vec<OutputTarget>, String> {
     let targets = match (preview, output_format) {
-        (Preview::Diff, _) => config_or_default_targets(None),
+        (Preview::Diff, _) => vec![default_target(CliFormat::Auto)],
         (Preview::Check, Some(choice)) => vec![default_target(choice)],
-        (Preview::Check, None) => config_or_default_targets(config_output),
+        (Preview::Check, None) => config_or_default_targets(config)?,
     };
     validate_targets(&targets, preview == Preview::Diff)?;
     deprecation::set_github_output(github_target(&targets));
@@ -241,7 +244,7 @@ fn run_stdin_format(
     let kind = resolve_stdin_kind(args, &cfg, &path, &base_dir, apply_yaml_files)?;
     warn_format_conflicts([&cfg], args);
     if let Some(preview) = preview {
-        let targets = format_targets(preview, output_format, cfg.output())?;
+        let targets = format_targets(preview, output_format, Some(&cfg))?;
         reject_input_collisions(&targets, std::iter::once(path.as_path()))?;
         let findings = RecordStream::open(&targets, [path.as_path()])?;
         let mut out = PreviewOutput::new(preview, Some(findings));

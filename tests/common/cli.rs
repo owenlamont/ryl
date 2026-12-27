@@ -2,11 +2,13 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
+#[cfg(unix)]
+use std::time::{Duration, Instant};
 
-/// Bound project-config discovery at `home`.
+/// Bound project-config discovery, and on Unix the user's cache folder, at `home`.
 pub fn ryl(home: &Path) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_ryl"));
-    cmd.env("HOME", home);
+    cmd.env("HOME", home).env_remove("XDG_CACHE_HOME");
     cmd
 }
 
@@ -72,4 +74,30 @@ pub fn ryl_on(
     fs::write(&file, input).unwrap();
     let (code, stdout, stderr) = run(ryl(dir.path()).args(args).arg(&file));
     (code, stdout, stderr, fs::read_to_string(&file).unwrap())
+}
+
+#[cfg(unix)]
+pub fn make_pipe(path: &Path) {
+    let status = Command::new("mkfifo").arg(path).status().expect("mkfifo");
+    assert!(status.success(), "{status}");
+}
+
+/// Like [`run`], for a `cmd` that a pipe could keep waiting.
+#[cfg(unix)]
+pub fn run_with_deadline(cmd: &mut Command) -> (i32, String, String) {
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn ryl");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while child.try_wait().expect("wait").is_none() {
+        if Instant::now() > deadline {
+            child.kill().expect("kill");
+            panic!("still running: {cmd:?}");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    output_tuple(child.wait_with_output().expect("wait"))
 }

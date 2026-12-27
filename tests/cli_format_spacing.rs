@@ -430,13 +430,15 @@ fn stdin_refusal_fails_previews_but_not_the_write() {
 
 #[test]
 fn only_the_refused_file_fails_a_check_and_the_cache_never_hides_it() {
-    let dir = tempdir().unwrap();
-    fs::write(dir.path().join(".ryl.toml"), "[format]\n").unwrap();
-    fs::write(dir.path().join("clean.yaml"), "a: 1\n").unwrap();
-    fs::write(dir.path().join("dirty.yaml"), DIRTY).unwrap();
-    fs::write(dir.path().join("refused.yaml"), REFUSED).unwrap();
+    let home = tempdir().unwrap();
+    let dir = home.path().join("project");
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join(".ryl.toml"), "[format]\n").unwrap();
+    fs::write(dir.join("clean.yaml"), "a: 1\n").unwrap();
+    fs::write(dir.join("dirty.yaml"), DIRTY).unwrap();
+    fs::write(dir.join("refused.yaml"), REFUSED).unwrap();
     let format = |flag: &str| {
-        run(ryl(dir.path()).current_dir(dir.path()).args([
+        run(ryl(home.path()).current_dir(&dir).args([
             "format",
             flag,
             "clean.yaml",
@@ -468,7 +470,7 @@ fn only_the_refused_file_fails_a_check_and_the_cache_never_hides_it() {
             "{run}: {stderr}"
         );
     }
-    assert!(dir.path().join(".ryl_cache").is_dir());
+    assert!(dir.join(".ryl_cache").is_dir());
 }
 
 #[test]

@@ -2,6 +2,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+use crate::bounded_read::read_regular_config_text;
+
 use super::{
     Formatter, absolute_source,
     options::{escaped, truthy},
@@ -101,7 +103,7 @@ pub(super) fn is_source(path: &Path) -> bool {
         return kind(path).is_some();
     }
     match path.file_name().and_then(|name| name.to_str()) {
-        Some("pyproject.toml") => std::fs::read_to_string(path)
+        Some("pyproject.toml") => read_regular_config_text(path)
             .ok()
             .and_then(|text| toml::from_str::<toml::Value>(&text).ok())
             .and_then(|value| value.get("tool")?.get("yamlfix").cloned())
@@ -210,7 +212,7 @@ fn prettier_ignore(candidate: &mut Candidate, directory: &Path) -> Result<(), St
         );
         return Ok(());
     }
-    let text = std::fs::read_to_string(&ignore)
+    let text = read_regular_config_text(&ignore)
         .map_err(|error| format!("cannot read {}: {error}", ignore.display()))?;
     let mut builder = ignore::gitignore::GitignoreBuilder::new(directory);
     builder.allow_unclosed_class(false);

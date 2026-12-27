@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
-use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -197,17 +196,7 @@ impl LocalRetriever {
         let source = if let Some(source) = files.contents.remove(&identity) {
             source
         } else {
-            let mut bytes = Vec::new();
-            std::fs::File::open(&path)
-                .and_then(|file| {
-                    let capacity = file.metadata().map_or(0, |metadata| {
-                        metadata.len().min((remaining + 1) as u64)
-                    });
-                    bytes.reserve(
-                        usize::try_from(capacity).expect("bounded schema size"),
-                    );
-                    file.take((remaining + 1) as u64).read_to_end(&mut bytes)
-                })
+            let bytes = crate::bounded_read::read_regular(&path, remaining + 1)
                 .map_err(|source| ReadError::Io {
                     path: display_path.clone(),
                     source,
@@ -615,7 +604,6 @@ fn prepare_inner(
             .filter_map(YamlOwned::as_str)
             .map(|glob| {
                 PathGlob::new(glob, &absolute_base, envx.case_insensitive_paths())
-                    .expect("validated schema files glob")
             })
             .collect();
         let (path, fragment) = if remote || declaration.is_some() {

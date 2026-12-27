@@ -872,6 +872,16 @@ pub(crate) fn format_keys(input: &str, pyproject: bool) -> BTreeSet<String> {
 /// Returns an error if the typed TOML config violates semantic rules not captured by
 /// deserialization alone.
 pub fn validate_toml_config(config: &TomlConfig) -> Result<(), String> {
+    let lint = config.merged_lint();
+    let prose = config.format.iter().flat_map(|format| &format.prose);
+    let per_line = lint.per_line_ignores.iter().flatten();
+    crate::user_regex::check_count(
+        prose
+            .map(|entry| entry.protected_patterns.len())
+            .sum::<usize>()
+            + per_line.filter(|entry| entry.regex.is_some()).count()
+            + lint.rules.as_ref().map_or(0, RulesTable::regex_count),
+    )?;
     if let Some(format) = &config.format {
         validation::validate_prose(&format.prose)?;
     }
@@ -910,7 +920,6 @@ pub fn validate_toml_config(config: &TomlConfig) -> Result<(), String> {
         ));
     }
 
-    let lint = config.merged_lint();
     if let Some(entries) = lint.per_line_ignores.as_deref() {
         validation::validate_per_line_ignores(entries)?;
     }
@@ -956,7 +965,11 @@ pub fn validate_yaml_config(config: &YamlConfig) -> Result<(), String> {
         ("ignore", config.ignore.as_ref()),
         ("ignore-from-file", config.ignore_from_file.as_ref()),
     )?;
-    config.rules.as_ref().map_or(Ok(()), RulesTable::validate)
+    let Some(rules) = &config.rules else {
+        return Ok(());
+    };
+    crate::user_regex::check_count(rules.regex_count())?;
+    rules.validate()
 }
 
 fn reject_both(
