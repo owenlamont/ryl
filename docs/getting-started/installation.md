@@ -136,5 +136,38 @@ whitespace without quote handling, so pass inline config through `config-data`.
 See the [ryl-action README](https://github.com/owenlamont/ryl-action) for more
 examples.
 
+## MegaLinter
+
+[MegaLinter](https://megalinter.io/) runs ryl through a plugin. Pin the plugin URL to a
+full commit SHA, because MegaLinter runs the install command the URL serves:
+
+```yaml
+# .mega-linter.yml
+PLUGINS:
+  - https://raw.githubusercontent.com/owenlamont/ryl/<commit>/mega-linter-plugin-ryl/ryl.megalinter-descriptor.yml
+```
+
+The plugin adds two linters, `YAML_RYL` (`ryl check`) and `YAML_RYL_FORMAT`
+(`ryl format`). `APPLY_FIXES` applies safe fixes and formatting; without it, files that
+need formatting are reported as warnings. To replace yamllint and prettier with ryl, add
+`YAML_YAMLLINT` and `YAML_PRETTIER` to `DISABLE_LINTERS`.
+
+Both linters are skipped unless the repository root has a ryl TOML or yamllint config
+(`ryl.toml` and `.ryl.toml` also work in `.config/`). Name a config kept anywhere else,
+or in `pyproject.toml`, for each linter:
+
+```yaml
+YAML_RYL_CONFIG_FILE: pyproject.toml
+YAML_RYL_FORMAT_CONFIG_FILE: pyproject.toml
+```
+
+Set both variables for a config in `.github/linters`, or a yamllint config in `.config/`.
+MegaLinter runs both linters when it finds one there, but ryl does not read it unless it
+is named: `ryl check` fails, and `APPLY_FIXES` reformats files with default settings.
+
+Use MegaLinter's Docker image, because its native mode cannot run plugins yet. With
+`SARIF_REPORTER: true`, MegaLinter v10.2.0 leaves ryl's findings out of the SARIF report
+and shows a false warning on clean files; its beta version fixes both.
+
 Set up tab-completion with [Shell completions](shell-completions.md), or
 continue to the [Quick start](quickstart.md) to run your first lint.

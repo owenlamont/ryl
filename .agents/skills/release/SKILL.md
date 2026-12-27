@@ -207,6 +207,10 @@ description: >-
   (`LOCALAPPDATA` on Windows) set to throwaway directories. Then run the installed
   binary's `self update` with the same variables, expecting `is up to date`. CI cannot
   check them: the URLs only resolve once the release is public.
+- After a successful release, open a PR moving both `ryl==X.Y.Z` pins in
+  `mega-linter-plugin-ryl/ryl.megalinter-descriptor.yml` to it. Never move them in the
+  release PR: the plugin would install a version PyPI does not have yet.
+  `tests/megalinter_plugin.rs` fails the next release PR if this step was missed.
 - After a successful release, `.github/workflows/sync-schemastore.yml` projects
   `ryl.toml.schema.json` into SchemaStore's draft-07 format, updates the user's
   SchemaStore fork, and prints a manual upstream PR handoff for

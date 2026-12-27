@@ -182,6 +182,7 @@ mod lsp_server;
 mod lsp_unit;
 mod main_yaml_ok_filtering;
 mod markdown_embed;
+mod megalinter_plugin;
 mod migrate_comment_files;
 mod migrate_directives;
 mod migrate_format_targets;
