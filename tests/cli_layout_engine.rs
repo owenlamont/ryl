@@ -595,7 +595,8 @@ fn a_tab_that_trimming_removes_does_not_refuse_reindenting_in_one_pass() {
         "r:\n  # c\n  k: v\n",
     );
     assert_one_pass("-\t\n  k: v\n", "[format]\n", "- k: v\n");
-    assert_one_pass("-\n  \tk: v\n", "[format]\n", "-\n  \tk: v\n");
+    assert_one_pass("-\n  \tk: v\n", "[format]\n", "- k: v\n");
+    assert_one_pass("-\n  &a\tk: v\n", "[format]\n", "- &a\tk: v\n");
     for (input, expected) in [
         ("-\tk: v\n", "-\n  k: v\n"),
         ("- \tk:\n    j: v\n", "-\n  k:\n    j: v\n"),

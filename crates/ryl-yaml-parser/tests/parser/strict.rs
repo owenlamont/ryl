@@ -307,7 +307,68 @@ fn strict_rejects_tabs_used_instead_of_sequence_entry_indentation() {
     }
     let kind = ErrorKind::TabInBlockIndentation;
     assert_relaxed_only_with_kind("- &a\n\tb\n", "- &a\n b\n", 2, 1, &kind);
-    for yaml in ["- 'a\n \tb'\n", "- - 'a\n   \tb'\n", "'a\n\tb'\n"] {
+    assert_strictly_valid(&["- 'a\n \tb'\n", "- - 'a\n   \tb'\n", "'a\n\tb'\n"]);
+}
+
+#[test]
+fn strict_rejects_block_collections_that_start_after_a_tab() {
+    for (yaml, reference, line, col) in [
+        ("k:\n \ta: 1\n", "k:\n  a: 1\n", 2, 2),
+        ("k:\n \t- 1\n", "k:\n  - 1\n", 2, 2),
+        ("k:\n \t? a\n", "k:\n  ? a\n", 2, 2),
+        ("- \tk: v\n", "-  k: v\n", 1, 3),
+        ("-\t&a k: v\n", "- &a k: v\n", 1, 2),
+        ("-\t? a\n", "- ? a\n", 1, 2),
+        ("- &a\n \t- b\n", "- &a\n  - b\n", 2, 2),
+        ("\ta: 1\n", " a: 1\n", 1, 1),
+    ] {
+        let kind = ErrorKind::TabInBlockIndentation;
+        assert_relaxed_only_with_kind(yaml, reference, line, col, &kind);
+    }
+    assert_strictly_valid(&[
+        "-\tb\n",
+        "k:\n \tb\n",
+        "k:\n \t[a: 1]\n",
+        "-\t{a: 1}\n",
+        "-\t# c\n  a: 1\n",
+        "- &a\tk: v\n",
+        "- k\t: v\n",
+        "k:\n \t\n  a: 1\n",
+    ]);
+}
+
+#[test]
+fn strict_rejects_a_tab_on_a_blank_line_inside_a_plain_scalar() {
+    for (yaml, reference, line, col) in [
+        ("a: b\n\t\n  c\n", "a: b\n\n  c\n", 2, 0),
+        ("- - b\n  \t\n\n   c\n", "- - b\n\n\n   c\n", 2, 2),
+        ("a: [b\n\t\n  c]\n", "a: [b\n\n  c]\n", 2, 0),
+    ] {
+        let kind = ErrorKind::TabInPlainScalar;
+        assert_relaxed_only_with_kind(yaml, reference, line, col, &kind);
+    }
+    let kind = ErrorKind::InvalidIndentation;
+    assert_relaxed_only_with_kind("a: [b\n\t\nc]\n", "a: [b\n\n c]\n", 3, 0, &kind);
+    assert_strictly_valid(&[
+        "a: b\n\t\nc: d\n",
+        "a: b\n \t\n  c\n",
+        "b\n\t\nc\n",
+        "a: [b\n\t\n  ]\n",
+        "a: b\n\t# c\nd: e\n",
+    ]);
+}
+
+#[test]
+fn a_comment_after_a_tab_ends_a_plain_scalar() {
+    for strict in [false, true] {
+        for result in events_with_inputs("a: b\n\t# c\n  d\n", strict) {
+            assert_eq!(result.unwrap_err().marker().line(), 3, "strict {strict}");
+        }
+    }
+}
+
+fn assert_strictly_valid(cases: &[&str]) {
+    for yaml in cases {
         for result in events_with_inputs(yaml, true) {
             result.unwrap_or_else(|error| panic!("strict rejected {yaml:?}: {error}"));
         }

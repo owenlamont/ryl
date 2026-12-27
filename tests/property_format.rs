@@ -1171,6 +1171,7 @@ proptest! {
         (before, depth, after) in prop::sample::select(vec![
             ("a: ", 0usize, "\nz: 1\n"),
             ("- ", 0, "\n- z\n"),
+            ("-\t", 0, "\n-\tz\n"),
             ("a:\n  b: ", 2, "\n  z: 1\n"),
             ("- a: ", 2, " # keep\n"),
             ("a: &x [", 0, ", z]\n"),
@@ -1216,6 +1217,41 @@ proptest! {
             reference::check_strict_events(&valid, &output).map_err(TestCaseError::fail)?;
             check_preserved(&valid, &output).map_err(TestCaseError::fail)?;
             prop_assert_eq!(rewrite(&output), output);
+        }
+    }
+
+    #[test]
+    fn tabs_before_a_node_follow_the_reference_parser(
+        host in prop::sample::select(vec![
+            "@\n", "--- @\n", "-@\n", "- -@\n", "- a\n-@\n", "- k:\n   @\n", "?@\n", "? a\n: @\n",
+            "k:@\n", "k:\n@\n", "k: &a\n @\n", "a: 1\n@\n", "[a,\n@]\n", "k: [\n @]\n",
+        ]),
+        lead in "[ \t]{0,3}",
+        node in prop::sample::select(vec![
+            "b", "'b'", "k: v", "'k': v", "? a", "- b", "[a]", "{a: 1}", "&x k: v", "&x\n   - b", "# c\n   k: v",
+            "b\n@\n   c", "k: b\n@\n     c", "b\n@# c\n   d",
+        ]),
+        blank in "[ \t]{0,3}",
+    ) {
+        let input = host.replace('@', &format!("{lead}{}", node.replace('@', &blank)));
+        let strict = ryl_yaml_parser::Parser::new_from_str_with_options(
+            &input, ryl_yaml_parser::options! { strict_indentation: true },
+        ).collect::<Result<Vec<_>, _>>();
+        let valid = reference::sorted_values(&input).is_some();
+        prop_assert_eq!(strict.is_ok(), valid, "{:?}: {:?}", input, strict);
+        let relaxed = ryl_yaml_parser::Parser::new_from_str(&input).all(|event| event.is_ok());
+        let cfg = YamlLintConfig::from_toml_str("[format]").unwrap();
+        for output in [
+            ryl::format::format_str(&input, &cfg, synthetic_path(), &[]),
+            apply_safe_fixes(&input, &cfg, synthetic_path(), synthetic_base_dir()),
+        ] {
+            if !valid && relaxed {
+                prop_assert_ne!(&output, &input);
+            }
+            if output != input {
+                prop_assert!(reference::sorted_values(&output).is_some(), "{input:?} -> {output:?}");
+                check_preserved(&input, &output).map_err(TestCaseError::fail)?;
+            }
         }
     }
 

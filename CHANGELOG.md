@@ -110,8 +110,7 @@ summarize user-visible changes from the tagged commits and published release rec
   ([#1060](https://github.com/owenlamont/ryl/issues/1060))
 - `ryl check` rejects a tab that starts a quoted scalar's continuation line in a
   sequence entry, where YAML needs a space first; it already did under a mapping key.
-  `ryl format` and `--fix` repair it, unless the file has a tab right after a `-` or
-  `?`.
+  `ryl format` and `--fix` repair it.
   ([#1060](https://github.com/owenlamont/ryl/issues/1060))
 - `ryl format` applies a `# ryl disable-line rule:new-lines` comment only to the line the
   comment ends up on. Converting a collection also protected the new lines below its key,
@@ -132,6 +131,11 @@ summarize user-visible changes from the tagged commits and published release rec
   value on its `:` line no longer set it either. `spaces = 0` no longer flags every
   indented line, and takes its width the same way.
   ([#1071](https://github.com/owenlamont/ryl/issues/1071))
+- `ryl check` rejects a tab that indents a block mapping or sequence, as in `-\tk: v`, and
+  a tab-only line inside a plain scalar. `ryl format` and `--fix` repair both.
+  ([#1069](https://github.com/owenlamont/ryl/issues/1069))
+- Adding `---` skips any document after the first that starts with two byte order marks,
+  where it used to write invalid YAML. ([#1069](https://github.com/owenlamont/ryl/issues/1069))
 
 ## v0.31.0
 
