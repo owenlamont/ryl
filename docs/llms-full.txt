@@ -6210,7 +6210,7 @@ The grammar decides these cases against the reference parser.
 | :--- | :--- | :--- | :--- |
 | `a: 🦀#` | `{"a": "🦀#"}` | reference parser: error | `#` after a non-space character is content ([§7.3.3](https://yaml.org/spec/1.2.2/#733-plain-style)) |
 | `a:\n    - |\nb: c` | `{"a": [""], "b": "c"}` | reference parser: `{"a": ["b: c\n"]}` | The reference parser reads the sibling key as scalar content |
-| `a: >\n  a\n\n\n    x\n` | `{"a": "a\n\n\n  x\n"}` | reference parser: `{"a": "a\n\n\n\n  x\n"}` | One line break per line ([§8.1.3](https://yaml.org/spec/1.2.2/#813-folded-style)). TODO: link the upstream report |
+| `a: >\n  a\n\n\n    x\n` | `{"a": "a\n\n\n  x\n"}` | reference parser: `{"a": "a\n\n\n\n  x\n"}` | One line break per line ([§8.1.3](https://yaml.org/spec/1.2.2/#813-folded-style)) |
 | `---\u00a0x` | 1.1: unscored<br>1.2: `"---\u00a0x"` | reference parser: error | A marker ends at a space, tab or line break ([§9.1.2](https://yaml.org/spec/1.2.2/#912-document-markers)) |
 | `a: b\r\rc: d` | `{"a": "b", "c": "d"}` | eemeli yaml, reference parser: error | A carriage return is a line break ([§5.4](https://yaml.org/spec/1.2.2/#54-line-break-characters)) |
 
