@@ -163,8 +163,8 @@ gamma: 3  # Gamma-specific note.
 - a file-level comment, such as `# ryl disable-file` or `#cloud-config`, would move to the
   first line;
 - sorting would move an alias or an anchor past a definition of the same anchor name;
-- two keys spelled differently load as the same key (`true` and `True`), since
-  the later one wins;
+- two keys spelled differently load as the same key (`true` and `True`, or `yes`
+  and `true` under `%YAML 1.1`), since the later one wins;
 - an entry ends in a keep-chomping (`|+`, `>+`) block scalar, whose value
   absorbs the blank lines after it;
 - a block scalar would move while an entry sits beside a blank line holding spaces or

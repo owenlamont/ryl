@@ -88,8 +88,9 @@ Separator (PS) as line breaks. Using those characters as breaks is a syntax erro
 even under `%YAML 1.1`; see [`unicode-line-breaks`](rules/unicode-line-breaks.md).
 
 Under an explicit `%YAML 1.1` the value-resolving rules follow 1.1:
-`quoted-strings` keeps quotes that are load-bearing under 1.1 and `truthy`
-flags the 1.1 boolean words. `--fix` only makes edits that preserve the value
+`quoted-strings` keeps quotes that are load-bearing under 1.1, `truthy` flags
+the 1.1 boolean words, and `key-duplicates` with `check-canonical` compares keys
+by their 1.1 values. `--fix` only makes edits that preserve the value
 under the document's *declared* version. The `truthy` fix only re-cases
 `True`/`FALSE` and the like, which are the same boolean under both versions.
 

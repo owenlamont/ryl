@@ -71,6 +71,13 @@ summarize user-visible changes from the tagged commits and published release rec
 - When `ryl format` converts one collection to block or flow style, it no longer
   misplaces a value continued under another list entry, or leaves that entry's dash on
   its own line. ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- `key-duplicates` with `check-canonical` compares keys by their YAML 1.1 values in a
+  `%YAML 1.1` document, so `0777` equals `511` there and not `777`.
+  `forbid-merge-key-shadowing` compares the values it reports on the same way.
+  ([#1059](https://github.com/owenlamont/ryl/issues/1059))
+- `key-ordering --fix` no longer swaps two spellings of one key, which changed the value
+  that wins, when they are equal only under `%YAML 1.1` (`yes` and `true`) or are
+  integers past 64 bits. ([#1059](https://github.com/owenlamont/ryl/issues/1059))
 
 ## v0.31.0
 

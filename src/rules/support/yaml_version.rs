@@ -121,7 +121,7 @@ pub fn resolves_to_nonstring_in_yaml_1_1(value: &str) -> bool {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Value {
     Bool(bool),
     Int(BigInt),
@@ -201,6 +201,32 @@ pub(crate) fn value(
     } else {
         core_value(text)
     }
+}
+
+/// [`value`] under YAML 1.1, or `None` where `tag` names another type than the text has.
+pub(crate) fn yaml_1_1_typed_value(
+    text: &str,
+    plain: bool,
+    tag: Option<&str>,
+) -> Option<Value> {
+    if tag == Some("float") {
+        return yaml_1_1_tagged_float(text).map(|float| Value::Float(float.into()));
+    }
+    value(text, plain, tag, true)
+        .filter(|value| tag.is_none_or(|tag| tag == value.tag()))
+}
+
+/// The value YAML 1.1 reads from a `!!float` scalar, integer spellings included.
+pub(crate) fn yaml_1_1_tagged_float(text: &str) -> Option<f64> {
+    let number = text.replace('_', "");
+    [format!("{number}.0").as_str(), &number]
+        .into_iter()
+        .find_map(yaml_1_1_value)
+        .and_then(|(value, _)| match value {
+            Value::Float(value) => Some(value.0),
+            _ => None,
+        })
+        .or_else(|| parse_core_schema_fp(&number))
 }
 
 /// The unsafe fix `truthy`, `octal-values` and `schema-dependent-values` offer for a plain

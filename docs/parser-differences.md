@@ -84,11 +84,6 @@ explains.
 
 <!-- end -->
 
-[`key-duplicates`](rules/key-duplicates.md) with `check-canonical` compares keys
-as YAML 1.2 even in a `%YAML 1.1` document, so it reports `0777` and `777` as
-duplicates there and misses `0777` and `511`
-([ryl issue 1059](https://github.com/owenlamont/ryl/issues/1059), open).
-
 ## Values
 
 <!-- table: values -->

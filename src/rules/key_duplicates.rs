@@ -6,10 +6,10 @@
 //!
 //! Two ryl-only, off-by-default, TOML-only knobs add semantic duplicate detection:
 //!
-//! * `check-canonical`: resolve plain scalars under the YAML 1.2 core schema before
-//!   comparison, so `0xB`/`011`/`11` (all integer 11) or `Null`/`~` collide while a
-//!   quoted `"11"` stays distinct. A non-core-tagged key falls back to literal text
-//!   (its resolved type is application-defined).
+//! * `check-canonical`: resolve plain scalars under the YAML 1.2 core schema (YAML 1.1
+//!   where the document declares it) before comparison, so `0xB`/`011`/`11` (all integer
+//!   11) or `Null`/`~` collide while a quoted `"11"` stays distinct. A non-core-tagged
+//!   key falls back to literal text (its resolved type is application-defined).
 //! * `forbid-merge-key-shadowing`: additionally reports a key set both by a merge and
 //!   explicitly when the two values differ.
 //!
@@ -37,7 +37,14 @@ use ryl_yaml_parser::{Event, ScalarStyle, Span, SpannedEventReceiver, Tag};
 use crate::config::YamlLintConfig;
 use crate::rules::support::key_marks::receive_placed_keys;
 use crate::rules::support::mapping_key_walker::Walker;
-use crate::yaml_dom::{Scalar, ScalarOwned, canonical_core_schema_int, is_core_schema};
+use crate::rules::support::yaml_version::{
+    self, event_version, is_yaml_1_1_timestamp, resolves_as_yaml_1_1,
+    yaml_1_1_typed_value,
+};
+use crate::yaml_dom::{
+    Scalar, ScalarOwned, canonical_core_schema_int, core_schema_suffix, is_core_schema,
+    is_core_schema_null,
+};
 
 pub const ID: &str = "key-duplicates";
 
@@ -109,34 +116,64 @@ pub(crate) fn check_with_analysis(
 /// under `check-canonical`, otherwise its literal text (the yamllint default, also the
 /// fallback for non-core-tagged keys).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum KeyId {
+pub(crate) enum KeyId {
     Resolved(ScalarOwned),
-    /// A plain integer too wide for `i64`, held as canonical decimal digits that must
-    /// not equal the same digits quoted.
-    WideInt(String),
+    /// A plain integer too wide for `i64`, as canonical decimal digits, or a YAML 1.1
+    /// timestamp, as written: neither may equal the same text quoted.
+    Unquoted(String),
+    /// A boolean, integer or float of a YAML 1.1 document.
+    Yaml11(yaml_version::Value),
     Raw(String),
 }
 
-fn key_id(
+pub(crate) fn canonical_key_id(
     value: &str,
     style: ScalarStyle,
     tag: Option<&Cow<'_, Tag>>,
-    canonical: bool,
+    yaml11: bool,
 ) -> KeyId {
-    if canonical
-        && tag.is_none_or(|tag| is_core_schema(tag))
-        && let Some(scalar) = Scalar::resolve_scalar(Cow::Borrowed(value), style, tag)
-    {
-        if style == ScalarStyle::Plain
-            && tag.is_none()
-            && matches!(scalar, Scalar::String(_))
-            && let Some(decimal) = canonical_core_schema_int(value)
-        {
-            return KeyId::WideInt(decimal);
-        }
-        return KeyId::Resolved(scalar.into_owned());
+    if tag.is_some_and(|tag| !is_core_schema(tag)) {
+        return KeyId::Raw(value.to_owned());
     }
-    KeyId::Raw(value.to_owned())
+    if yaml11 {
+        return yaml_1_1_key_id(value, style, tag);
+    }
+    match Scalar::resolve_scalar(Cow::Borrowed(value), style, tag) {
+        Some(Scalar::String(_))
+            if style == ScalarStyle::Plain
+                && tag.is_none()
+                && let Some(decimal) = canonical_core_schema_int(value) =>
+        {
+            KeyId::Unquoted(decimal)
+        }
+        Some(scalar) => KeyId::Resolved(scalar.into_owned()),
+        None => KeyId::Raw(value.to_owned()),
+    }
+}
+
+fn yaml_1_1_key_id(
+    value: &str,
+    style: ScalarStyle,
+    tag: Option<&Cow<'_, Tag>>,
+) -> KeyId {
+    let plain = style == ScalarStyle::Plain;
+    let suffix = tag.and_then(|tag| core_schema_suffix(tag));
+    if let Some(typed) = yaml_1_1_typed_value(value, plain, suffix.as_deref()) {
+        return KeyId::Yaml11(typed);
+    }
+    if plain && tag.is_none() && is_yaml_1_1_timestamp(value) {
+        return KeyId::Unquoted(value.to_owned());
+    }
+    // Any other plain text is a string, though YAML 1.2 would read `08` as a number.
+    let style = if is_core_schema_null(value) {
+        style
+    } else {
+        ScalarStyle::SingleQuoted
+    };
+    Scalar::resolve_scalar(Cow::Borrowed(value), style, tag).map_or_else(
+        || KeyId::Raw(value.to_owned()),
+        |scalar| KeyId::Resolved(scalar.into_owned()),
+    )
 }
 
 /// A node's value identity, used to decide whether a merge would silently change a
@@ -172,8 +209,17 @@ fn tag_vid(tag: Option<&Cow<'_, Tag>>) -> Vid {
     }
 }
 
-fn scalar_vid(value: &str, style: ScalarStyle, tag: Option<&Cow<'_, Tag>>) -> Vid {
-    hash_of(&(0u8, key_id(value, style, tag, true), tag_vid(tag)))
+fn scalar_vid(
+    value: &str,
+    style: ScalarStyle,
+    tag: Option<&Cow<'_, Tag>>,
+    yaml11: bool,
+) -> Vid {
+    hash_of(&(
+        0u8,
+        canonical_key_id(value, style, tag, yaml11),
+        tag_vid(tag),
+    ))
 }
 
 type Pos = (usize, usize);
@@ -310,8 +356,9 @@ impl<'cfg> KeyDuplicatesReceiver<'cfg> {
 impl SpannedEventReceiver<'_> for KeyDuplicatesReceiver<'_> {
     fn on_event(&mut self, event: Event<'_>, span: Span) {
         match event {
-            Event::StreamStart | Event::DocumentStart(..) | Event::DocumentEnd => {
+            Event::DocumentStart(_, version) => {
                 self.state.reset();
+                self.state.yaml11 = resolves_as_yaml_1_1(version.map(event_version));
             }
             Event::SequenceStart(_, anchor_id, ref tag) => {
                 self.state.enter_sequence(anchor_id, tag.as_ref());
@@ -338,6 +385,7 @@ impl SpannedEventReceiver<'_> for KeyDuplicatesReceiver<'_> {
 
 struct KeyDuplicatesState<'cfg> {
     config: &'cfg Config,
+    yaml11: bool,
     walker: Walker<MapData, SeqMeta>,
     anchor_keys: HashMap<usize, Vec<Contribution>>,
     anchor_vids: HashMap<usize, Vid>,
@@ -349,6 +397,7 @@ impl<'cfg> KeyDuplicatesState<'cfg> {
     fn new(config: &'cfg Config) -> Self {
         Self {
             config,
+            yaml11: false,
             walker: Walker::new(),
             anchor_keys: HashMap::new(),
             anchor_vids: HashMap::new(),
@@ -573,13 +622,18 @@ impl<'cfg> KeyDuplicatesState<'cfg> {
                 if let Some(map) = self.walker.current_mapping_mut() {
                     map.pending_merge = None;
                 }
-                self.place_node_vid(scalar_vid(value, style, tag), anchor_id);
+                let vid = scalar_vid(value, style, tag, self.yaml11);
+                self.place_node_vid(vid, anchor_id);
             }
             self.walker.finish_node(context);
             return;
         }
 
-        let id = key_id(value, style, tag, self.config.check_canonical);
+        let id = if self.config.check_canonical {
+            canonical_key_id(value, style, tag, self.yaml11)
+        } else {
+            KeyId::Raw(value.to_owned())
+        };
         let is_merge_directive =
             crate::rules::support::merge_key::is_merge_directive(value, style, tag);
         let pos = (span.start.line(), span.start.col() + 1);
@@ -597,7 +651,8 @@ impl<'cfg> KeyDuplicatesState<'cfg> {
         });
 
         if expand {
-            self.place_node_vid(scalar_vid(value, style, tag), anchor_id);
+            let vid = scalar_vid(value, style, tag, self.yaml11);
+            self.place_node_vid(vid, anchor_id);
             let map = self
                 .walker
                 .current_mapping_mut()

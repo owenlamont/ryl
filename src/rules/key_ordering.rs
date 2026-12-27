@@ -4,7 +4,6 @@
 //! comments, and leaves a mapping unsorted (reported by [`unfixed`]) wherever that could
 //! misattach a comment or change the loaded data.
 
-use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::path::Path;
@@ -15,12 +14,14 @@ use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 use crate::config::YamlLintConfig;
 use crate::directives::PerLineRuleApply;
+use crate::rules::key_duplicates::{KeyId, canonical_key_id};
 use crate::rules::support::entry_layout::{Collection, Entry, Mover, UNVERIFIED};
 use crate::rules::support::key_marks::receive_placed_keys;
 use crate::rules::support::key_path::{self, Selector, Step};
 use crate::rules::support::mapping_key_walker::Walker;
+use crate::rules::support::yaml_version::resolves_as_yaml_1_1;
 use crate::text_version::{Analysis, TextVersion};
-use crate::yaml_dom::{Scalar, YamlOwned};
+use crate::yaml_dom::YamlOwned;
 
 pub const ID: &str = "key-ordering";
 
@@ -439,7 +440,7 @@ fn sort(
     mover.movable(mapping)?;
     let order = sorted(&mapping.entries, rank);
     mover.keeps_meaning(&mapping.entries, &order)?;
-    keeps_last_key(&mapping.entries, &order)?;
+    keeps_last_key(mapping, &order)?;
     Ok(order)
 }
 
@@ -466,12 +467,14 @@ fn sorted(entries: &[Entry], order: Order<'_>) -> Vec<usize> {
 }
 
 /// Keys that load as one key must keep their order, since the last one wins.
-fn keeps_last_key(entries: &[Entry], order: &[usize]) -> Result<(), &'static str> {
-    let mut latest: HashMap<Scalar<'_>, usize> = HashMap::new();
+fn keeps_last_key(mapping: &Collection, order: &[usize]) -> Result<(), &'static str> {
+    let yaml11 = resolves_as_yaml_1_1(mapping.version);
+    let mut latest: HashMap<KeyId, usize> = HashMap::new();
     for &index in order {
-        let identity = entries[index].key.as_ref().and_then(|key| {
-            Scalar::resolve_scalar(Cow::Borrowed(&key.text), key.style, None)
-        });
+        let identity = mapping.entries[index]
+            .key
+            .as_ref()
+            .map(|key| canonical_key_id(&key.text, key.style, None, yaml11));
         if let Some(identity) = identity
             && latest
                 .insert(identity, index)

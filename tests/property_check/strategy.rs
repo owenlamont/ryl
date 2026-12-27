@@ -186,6 +186,21 @@ fn arb_key() -> impl Strategy<Value = String> {
         Just("0xB".to_string()),
         Just("11".to_string()),
         Just("~".to_string()),
+        // Keys equal, or unequal, only under `%YAML 1.1`.
+        prop::sample::select(vec![
+            "0777",
+            "511",
+            "777",
+            "yes",
+            "true",
+            "22:22",
+            "1342",
+            "08",
+            "2026-10-10",
+            "!!float 1_000",
+            "!!int yes",
+        ])
+        .prop_map(str::to_owned),
         // Integers past `i64` (plain, quoted, signed, zero-padded, every radix) and a
         // sign after a radix prefix.
         Just("9223372036854775808".to_string()),
