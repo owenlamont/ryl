@@ -201,7 +201,7 @@ why = 'So `*x:` names an anchor that does not exist; 1.1 has no longest-match ru
 
 [[parse]]
 yaml = '"\/"'
-yaml11 = 'unscored'
+yaml11 = 'error'
 yaml12 = '"/"'
 why = 'A JSON escape added in 1.2 ([§5.7](https://yaml.org/spec/1.2.2/#57-escaped-characters))'
 
@@ -223,13 +223,12 @@ why = '`:` before a comma ends the key ([§7.4.2](https://yaml.org/spec/1.2.2/#7
 
 [[parse]]
 yaml = "[a,#c\nb]"
-yaml11 = 'unscored'
 yaml12 = 'error'
 why = 'A comment needs a space before it ([§6.6](https://yaml.org/spec/1.2.2/#66-comments))'
 
 [[parse]]
 yaml = "-\ta"
-yaml11 = 'unscored'
+yaml11 = 'error'
 yaml12 = '["a"]'
 why = 'A tab as separation ([§6.2](https://yaml.org/spec/1.2.2/#62-separation-spaces))'
 

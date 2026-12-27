@@ -27,9 +27,9 @@ Passes out of the cases scored, on three separate axes:
 | granit-parser | 3.1.1 | 1.2 | n/a |  | 3/3 | 3/3 | 18/25 |
 | saphyr | 0.4.1 | 1.2 | 16/17 |  | 3/3 | 2/3 | 21/25 |
 | eemeli yaml | 2.9.1 | 1.2 | 17/17 |  | 2/3 | 2/3 | 18/25 |
-| PyYAML | 6.0.5 | 1.1 | 12/16 |  | 1/1 | 5/5 | 9/18 |
+| PyYAML | 6.0.5 | 1.1 | 12/16 |  | 1/1 | 5/5 | 10/21 |
 | ruamel.yaml | 0.19.1 | 1.2 | 10/17 |  | 3/3 | 2/3 | 12/25 |
-| go-yaml v2 | 2.4.5 | 1.1 | 10/16 |  | 1/1 | 2/5 | 9/18 |
+| go-yaml v2 | 2.4.5 | 1.1 | 10/16 |  | 1/1 | 2/5 | 11/21 |
 | go-yaml v3 | 3.0.6 | 1.2 | 9/17 | 1 | 2/3 | 1/3 | 6/25 |
 | go-yaml v4 | 4.0.0 | 1.2 | 9/17 | 2 | 2/3 | 1/3 | 15/25 |
 | reference parser | d58347b9 | 1.2 | n/a |  | 3/3 | 2/3 | 20/25 |
@@ -41,8 +41,8 @@ it to, so a low score is not a conformance rate. For conformance, see the
 [YAML test matrix](#conformance).
 
 - **Judged by**: each parser is held to the YAML version it claims. Where
-  YAML 1.1 gives another answer, the row shows both; `unscored` means the 1.1 rule
-  is unclear or missing, so 1.1 parsers skip that case.
+  YAML 1.1 gives another answer, the row shows both; `unscored` cases are not
+  judged under 1.1.
 - **go-yaml v3 and v4** say they support most of YAML 1.2 and keep some 1.1
   behaviour, so they are judged by 1.2. "Documented 1.1 exceptions" counts the
   misses that go-yaml's own documentation describes; the misses still count
@@ -152,12 +152,12 @@ Only acceptance is scored, not whether the parser warns. go-yaml accepts
 | `[:foo]` | `[":foo"]` | PyYAML, go-yaml v2, go-yaml v3: error | As above, for `:` |
 | `a: &x:y b\nc: *x:y` | `{"a": "b", "c": "b"}` | PyYAML, go-yaml v2, go-yaml v3: error | An anchor name may contain `:` ([§6.9.2](https://yaml.org/spec/1.2.2/#692-node-anchors)) |
 | `a: &x b\nc: {*x: d}` | 1.1: `{"a": "b", "c": {"b": "d"}}`<br>1.2: error | go-yaml v3, go-yaml v4: `{"a": "b", "c": {"b": "d"}}` | So `*x:` names an anchor that does not exist; 1.1 has no longest-match rule ([§4.1](https://yaml.org/spec/1.2.2/#41-production-syntax)) |
-| `"\\/"` | 1.1: unscored<br>1.2: `"/"` | go-yaml v3: error | A JSON escape added in 1.2 ([§5.7](https://yaml.org/spec/1.2.2/#57-escaped-characters)) |
+| `"\\/"` | 1.1: error<br>1.2: `"/"` | PyYAML: `"/"`<br>go-yaml v3: error | A JSON escape added in 1.2 ([§5.7](https://yaml.org/spec/1.2.2/#57-escaped-characters)) |
 | `a: [b,\nc]` | error | granit-parser, PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: `{"a": ["b", "c"]}` | Flow content under a key must be indented ([yaml-test-suite 9C9N](https://matrix.yaml.info/details/9C9N.html)) |
 | `k: 'a\nb'` | error | granit-parser, PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: `{"k": "a b"}` | As above, for a quoted scalar |
 | `{a:, b: c}` | 1.1: unscored<br>1.2: `{"a": null, "b": "c"}` | ruamel.yaml, go-yaml v3: `{"a:": null, "b": "c"}` | `:` before a comma ends the key ([§7.4.2](https://yaml.org/spec/1.2.2/#742-flow-mappings)) |
-| `[a,#c\nb]` | 1.1: unscored<br>1.2: error | ruamel.yaml, go-yaml v3: `["a", "b"]` | A comment needs a space before it ([§6.6](https://yaml.org/spec/1.2.2/#66-comments)) |
-| `-\ta` | 1.1: unscored<br>1.2: `["a"]` | ruamel.yaml, go-yaml v3: error | A tab as separation ([§6.2](https://yaml.org/spec/1.2.2/#62-separation-spaces)) |
+| `[a,#c\nb]` | error | PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3: `["a", "b"]` | A comment needs a space before it ([§6.6](https://yaml.org/spec/1.2.2/#66-comments)) |
+| `-\ta` | 1.1: error<br>1.2: `["a"]` | ruamel.yaml, go-yaml v3: error | A tab as separation ([§6.2](https://yaml.org/spec/1.2.2/#62-separation-spaces)) |
 | `a: b\rc: d` | `{"a": "b", "c": "d"}` | eemeli yaml: error | Carriage-return line ends ([§5.4](https://yaml.org/spec/1.2.2/#54-line-break-characters)) |
 | `a: b\u0085c: d` | 1.1: `{"a": "b", "c": "d"}`<br>1.2: error | go-yaml v3, go-yaml v4: `{"a": "b", "c": "d"}` | NEL is a line break only in 1.1 ([§5.4](https://yaml.org/spec/1.2.2/#54-line-break-characters)) |
 | `a: b\n...\n\ufeff---\nc: d` | `{"a": "b"} {"c": "d"}` | PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: error | A byte order mark may start any document ([§9.2](https://yaml.org/spec/1.2.2/#92-streams)) |
