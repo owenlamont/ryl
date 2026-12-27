@@ -176,7 +176,7 @@ impl Decorator<'_> {
                 }
                 self.decorate_collection(node);
             }
-            Node::MultilineFlowSeq(spec) => {
+            Node::MultilineFlow(spec) => {
                 for (_, scalar) in &mut spec.items {
                     let property = self.properties[self.next % self.properties.len()];
                     self.next += 1;

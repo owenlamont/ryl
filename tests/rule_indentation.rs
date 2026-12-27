@@ -507,8 +507,8 @@ fn explicit_keys_latch_the_step_from_their_content() {
         IndentSequencesSetting::True,
         false,
     );
-    let yaml = "? a\n: b\n?\n    k\n:\n    v\n";
-    assert_eq!(hits(yaml, &cfg), vec![wrong(4, 5, 2), wrong(6, 5, 2)]);
+    let yaml = "? a\n: b\n?\n    k\n:\n  v\n";
+    assert_eq!(hits(yaml, &cfg), vec![wrong(6, 3, 4)]);
     assert!(hits("?\n", &cfg).is_empty());
 }
 
@@ -530,6 +530,81 @@ fn multi_line_flow_collections_check_items_and_closers() {
         ]
     );
     assert!(hits("[x,\n a: b\n]\n", &cfg).is_empty());
+}
+
+#[test]
+fn flow_contents_stay_deeper_than_a_block_opened_on_the_same_line() {
+    for (spaces, input, expected) in [
+        (2, "- k: [\n   a]\n", "- k: [\n    a]\n"),
+        (2, "- k: 1\n  j: [\n   a]\n", "- k: 1\n  j: [\n    a]\n"),
+        (2, "- - {\n   a: b}\n", "- - {\n    a: b}\n"),
+        (2, "? - [\n   a]\n", "? - [\n    a]\n"),
+        (2, "x:\n  - k: [\n     a]\n", "x:\n  - k: [\n      a]\n"),
+        (4, "- - - [\n     a]\n", "- - - [\n        a]\n"),
+        (4, "- k: [\n   a]\n", "- k: [\n    a]\n"),
+    ] {
+        let cfg = config(
+            SpacesSetting::Fixed(spaces),
+            IndentSequencesSetting::True,
+            false,
+        );
+        let output = indentation::reindent(input, &cfg);
+        assert_eq!(output.text, expected, "{input:?}");
+        assert!(indentation::check(expected, &cfg).is_empty(), "{input:?}");
+    }
+}
+
+#[test]
+fn consistent_width_comes_from_the_first_line_that_is_deeper() {
+    let cfg = config(
+        SpacesSetting::Consistent,
+        IndentSequencesSetting::Consistent,
+        false,
+    );
+    for (rest, expected) in [
+        ("- k: [\n   a]\n- k: [\n    a]\n", wrong(6, 5, 3)),
+        ("- - - [\n     a]\n- - - [\n      a]\n", wrong(6, 7, 5)),
+        ("- b\n---\nk:\n  a: 1\nj:\n    a: 1\n", wrong(8, 5, 2)),
+    ] {
+        assert_eq!(
+            hits(&format!("? a\n:\n{rest}"), &cfg),
+            [expected],
+            "{rest:?}"
+        );
+    }
+}
+
+#[test]
+fn flush_values_stay_clean_until_a_deeper_line_is_reported() {
+    let cfg = config(
+        SpacesSetting::Consistent,
+        IndentSequencesSetting::True,
+        false,
+    );
+    for input in [
+        "? a\n:\n- b\n? c\n: d\n? e\n:\n- f\n",
+        "? a\n:\n- b\n---\nx:\n- c\n",
+        "? a\n:\n- b\n---\nx: [\n ]\ny:\n- z\n",
+        "[\n]\n---\ny:\n- z\n",
+    ] {
+        assert!(hits(input, &cfg).is_empty(), "{input:?}");
+    }
+}
+
+#[test]
+fn closing_brackets_and_same_line_values_do_not_set_the_consistent_width() {
+    let cfg = config(
+        SpacesSetting::Consistent,
+        IndentSequencesSetting::True,
+        false,
+    );
+    for input in [
+        "x: [\n ]\ny:\n  - z\n",
+        "x: {\n }\ny:\n  - z\n",
+        "x: [\n ]\n? a\n:     b\nk:\n c: 1\n",
+    ] {
+        assert!(hits(input, &cfg).is_empty(), "{input:?}");
+    }
 }
 
 #[test]

@@ -738,7 +738,12 @@ impl<'a> Analyzer<'a> {
     }
 
     fn detect_indent(&mut self, base: isize, found: isize) -> isize {
-        base.saturating_add(*self.spaces.get_or_insert(found - base))
+        let width = self
+            .spaces
+            .filter(|&width| width > 0)
+            .unwrap_or(found - base);
+        self.spaces = Some(width);
+        base.saturating_add(width)
     }
 
     fn step(
@@ -856,10 +861,19 @@ impl<'a> Analyzer<'a> {
                 });
             }
             Kind::FlowMappingStart | Kind::FlowSequenceStart => {
-                let indent = if next.line == token.line {
+                // `check` measures a closer from its own line, so its depth sets no width.
+                let closes = next.is(&[Kind::FlowMappingEnd, Kind::FlowSequenceEnd])
+                    && next_column > self.cur_line_indent;
+                let indent = if closes || next.line == token.line {
                     next_column
                 } else {
-                    self.detect_indent(self.cur_line_indent, next_column)
+                    let indent = self.detect_indent(self.cur_line_indent, next_column);
+                    match self.block_parent().map(|parent| parent.indent) {
+                        Some(block) if indent <= block => {
+                            self.detect_indent(block, next_column)
+                        }
+                        _ => indent,
+                    }
                 };
                 let kind = if token.kind == Kind::FlowMappingStart {
                     ParentKind::FlowMapping
@@ -957,11 +971,13 @@ impl<'a> Analyzer<'a> {
     /// The indent of `key`'s value, whose first token is `next`.
     fn value_indent(&mut self, key: Parent, next: &Token, same_line: bool) -> isize {
         let next_column = self.column(next);
-        if key.explicit_key {
-            self.detect_indent(key.indent, next_column)
-        } else if same_line {
+        // `check` never reports a same-line value, so one must not set the width.
+        let unsettled = self.spaces.is_none_or(|width| width <= 0);
+        if same_line && (unsettled || !key.explicit_key) {
             next_column
-        } else if next.is(&[Kind::BlockSequenceStart, Kind::BlockEntry]) {
+        } else if !key.explicit_key
+            && next.is(&[Kind::BlockSequenceStart, Kind::BlockEntry])
+        {
             self.sequence_value_indent(key.indent, next_column)
         } else {
             self.detect_indent(key.indent, next_column)

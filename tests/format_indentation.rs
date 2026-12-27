@@ -459,8 +459,13 @@ fn large_multi_document_reindent_keeps_strict_verification_and_rollback() {
 #[test]
 fn large_relaxed_only_reindent_keeps_the_final_strict_guard_required() {
     let prefix = format!("# {}\n", "x".repeat(1_000_000));
-    let input = format!("{prefix}key: [\n  value\n  ]\n");
-    let output = reindent(&input, &target(0));
+    let input = format!("{prefix}key: [\nvalue\n]\n");
+    let cfg = Config::new(
+        SpacesSetting::Consistent,
+        IndentSequencesSetting::True,
+        false,
+    );
+    let output = reindent(&input, &cfg);
     assert_eq!(
         output.text.strip_prefix(&prefix),
         Some("key: [\nvalue\n ]\n")

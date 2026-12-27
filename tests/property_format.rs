@@ -752,6 +752,16 @@ fn check_preserved(input: &str, output: &str) -> Result<(), String> {
     check_annotations(input, output)
 }
 
+fn check_strict(text: &str) -> Result<(), String> {
+    ryl_yaml_parser::Parser::new_from_str_with_options(
+        text,
+        ryl_yaml_parser::options! { strict_indentation: true },
+    )
+    .collect::<Result<Vec<_>, _>>()
+    .map(drop)
+    .map_err(|error| format!("strict output: {error}: {text:?}"))
+}
+
 fn check_invariants(
     format: &dyn Fn(&str) -> String,
     input: &str,
@@ -759,12 +769,7 @@ fn check_invariants(
     let once = format(input);
     check_preserved(input, &once)?;
     if once != input {
-        ryl_yaml_parser::Parser::new_from_str_with_options(
-            &once,
-            ryl_yaml_parser::options! { strict_indentation: true },
-        )
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| format!("strict output: {error}: {once:?}"))?;
+        check_strict(&once)?;
     }
     let twice = format(&once);
     if twice != once {
@@ -1581,10 +1586,56 @@ fn has_block_scalar(input: &str) -> bool {
     })
 }
 
+/// Moving every line to the column `check` expects keeps a valid file valid.
+fn check_expected_columns(input: &str, spaces: SpacesSetting) -> Result<(), String> {
+    if check_strict(input).is_err() {
+        return Ok(());
+    }
+    for sequences in [
+        IndentSequencesSetting::True,
+        IndentSequencesSetting::False,
+        IndentSequencesSetting::Consistent,
+    ] {
+        // `check` names no single column here, only "at least" one.
+        if (spaces, sequences)
+            == (SpacesSetting::Consistent, IndentSequencesSetting::True)
+        {
+            continue;
+        }
+        let cfg = indentation::Config::new(spaces, sequences, false);
+        check_strict(&indentation::reindent(input, &cfg).text).map_err(|error| {
+            format!("{spaces:?}, {sequences:?}, {input:?}: {error}")
+        })?;
+    }
+    Ok(())
+}
+
+#[test]
+fn expected_columns_keep_a_flow_collection_inside_its_block() {
+    for input in [
+        "- k: [\n   a\n   ]\n",
+        "- - {\n   a: b\n   }\n",
+        "x:\n  - k: [\n     a\n     ]\n",
+        "- - - [\n     a\n     ]\n",
+        "a:\n  b: 1\nc:\n  - k: [\n     a\n     ]\n",
+    ] {
+        for spaces in (1..=4)
+            .map(SpacesSetting::Fixed)
+            .chain([SpacesSetting::Consistent])
+        {
+            check_expected_columns(input, spaces).unwrap();
+        }
+    }
+}
+
 fn check_reindent(input: &str, width: usize) -> Result<(), String> {
     if representation(input).is_none() {
         return Ok(());
     }
+    check_expected_columns(input, SpacesSetting::Fixed(width))?;
+    check_expected_columns(input, SpacesSetting::Consistent)?;
+    let after_flush_value = format!("? a\n:\n- b\n---\n{input}");
+    check_expected_columns(&after_flush_value, SpacesSetting::Consistent)?;
     let cfg = indentation::Config::new(
         SpacesSetting::Fixed(width),
         IndentSequencesSetting::True,

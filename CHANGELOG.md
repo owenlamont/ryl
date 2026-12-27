@@ -121,6 +121,17 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl format` and `ryl check --fix` no longer lose a blank line below a line that ends
   in a lone carriage return, which could change a block scalar's value.
   ([#1067](https://github.com/owenlamont/ryl/issues/1067))
+- `ryl format` no longer writes invalid YAML for a flow collection opened on the same line
+  as a `-` or `?` block, such as `- k: [`, whose contents it put no deeper than that
+  block. `ryl check` no longer asks for that layout, and `--fix` and `ryl format` repair
+  files already written that way.
+  ([#1071](https://github.com/owenlamont/ryl/issues/1071))
+- With `spaces = "consistent"`, `indentation` takes its width from the first line deeper
+  than its parent. A flush value, such as `- b` under an explicit key's `:`, no longer
+  sets it to 0 and asks for invalid YAML below. A closing bracket on its own line and a
+  value on its `:` line no longer set it either. `spaces = 0` no longer flags every
+  indented line, and takes its width the same way.
+  ([#1071](https://github.com/owenlamont/ryl/issues/1071))
 
 ## v0.31.0
 
