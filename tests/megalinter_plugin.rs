@@ -52,7 +52,8 @@ fn plugin_regex_reads_every_field_of_a_finding() {
     let (_, line) = descriptor
         .split_once("sarif_text_regex: &finding '")
         .expect("finding regex");
-    let finding = Regex::new(line.split_once("'\n").unwrap().0).unwrap();
+    let pattern = line.lines().next().unwrap().strip_suffix('\'').unwrap();
+    let finding = Regex::new(pattern).unwrap();
     let assert_fields = |text: &str, expected: [&str; 6]| {
         let found = finding.captures(text).expect(text);
         let fields = ["path", "line", "column", "severity", "message", "rule"]
