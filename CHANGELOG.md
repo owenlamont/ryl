@@ -83,7 +83,8 @@ summarize user-visible changes from the tagged commits and published release rec
   ([#1060](https://github.com/owenlamont/ryl/issues/1060))
 - `ryl check` rejects a tab that starts a quoted scalar's continuation line in a
   sequence entry, where YAML needs a space first; it already did under a mapping key.
-  `ryl format` and `--fix` repair it.
+  `ryl format` and `--fix` repair it, unless the file has a tab right after a `-` or
+  `?`.
   ([#1060](https://github.com/owenlamont/ryl/issues/1060))
 
 ## v0.31.0
