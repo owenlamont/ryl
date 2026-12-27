@@ -5799,8 +5799,9 @@ Separator (PS) as line breaks. Using those characters as breaks is a syntax erro
 even under `%YAML 1.1`; see [`unicode-line-breaks`](https://ryl-docs.pages.dev/rules/unicode-line-breaks/).
 
 Under an explicit `%YAML 1.1` the value-resolving rules follow 1.1:
-`quoted-strings` keeps quotes that are load-bearing under 1.1 and `truthy`
-flags the 1.1 boolean words. `--fix` only makes edits that preserve the value
+`quoted-strings` keeps quotes that are load-bearing under 1.1, `truthy` flags
+the 1.1 boolean words, and `key-duplicates` with `check-canonical` compares keys
+by their 1.1 values. `--fix` only makes edits that preserve the value
 under the document's *declared* version. The `truthy` fix only re-cases
 `True`/`FALSE` and the like, which are the same boolean under both versions.
 
@@ -6151,11 +6152,6 @@ explains.
 | `- "a\n  \\\n  b"` | 1.1: unscored<br>1.2: error | all but reference parser: `["a b"]` | A continuation line needs a character, and a lone backslash is not one ([§7.3.1](https://yaml.org/spec/1.2.2/#731-double-quoted-style)). ryl accepts it on purpose |
 
 <!-- end -->
-
-[`key-duplicates`](https://ryl-docs.pages.dev/rules/key-duplicates/) with `check-canonical` compares keys
-as YAML 1.2 even in a `%YAML 1.1` document, so it reports `0777` and `777` as
-duplicates there and misses `0777` and `511`
-([ryl issue 1059](https://github.com/owenlamont/ryl/issues/1059), open).
 
 ## Values
 
@@ -8021,8 +8017,8 @@ Source: https://ryl-docs.pages.dev/rules/key-duplicates/
 ## What this rule does
 
 Reports duplicate keys in a single mapping. Optionally also reports
-duplicated `<<` merge keys, keys that are *semantically* equal after YAML 1.2
-core-schema resolution, and keys that collide once `<<` merges are expanded.
+duplicated `<<` merge keys, keys that are *semantically* equal once resolved to
+values, and keys that collide once `<<` merges are expanded.
 
 ## Why this matters
 
@@ -8050,7 +8046,7 @@ forbid-merge-key-shadowing = false   # ryl-only
 | Option | Default | Description |
 | :--- | :--- | :--- |
 | `forbid-duplicated-merge-keys` | `false` | Also report duplicate `<<` merge keys in the same mapping. |
-| `check-canonical` | `false` | **ryl-only.** Compare keys by their YAML 1.2 core-schema canonical form, so `0xB`/`011`/`11` (integer 11) or `Null`/`~` collide, while a quoted `"11"` (a string) stays distinct from the integer `11`. A key carrying a local / non-core tag falls back to literal-text comparison. Also reports *merge-vs-merge* collisions: a `<<` whose merged mappings assign **different values** to the same key (sources that agree, or the same anchor merged twice, are not flagged). |
+| `check-canonical` | `false` | **ryl-only.** Compare keys by their YAML 1.2 core-schema canonical form, so `0xB`/`011`/`11` (integer 11) or `Null`/`~` collide, while a quoted `"11"` (a string) stays distinct from the integer `11`. A document declaring `%YAML 1.1` compares by 1.1 values, as PyYAML reads them. A key carrying a local / non-core tag falls back to literal-text comparison. Also reports *merge-vs-merge* collisions: a `<<` whose merged mappings assign **different values** to the same key (sources that agree, or the same anchor merged twice, are not flagged). |
 | `forbid-merge-key-shadowing` | `false` | **ryl-only.** Also report a key that is set both by a merge and explicitly when the two **values differ** &mdash; the value-changing `<<: *defaults` + override pattern. A redundant override to the merged value is not flagged. (Merge-vs-merge collisions are reported whenever either ryl-only knob is on.) |
 
 `check-canonical` and `forbid-merge-key-shadowing` are configurable only in TOML;
@@ -8098,6 +8094,14 @@ server:
 # 0xB and 11 are both the integer 11
 0xB: a
 11: b
+```
+
+```yaml
+%YAML 1.1
+---
+# YAML 1.1 reads 0777 as octal: both are the integer 511
+0777: a
+511: b
 ```
 
 ```yaml
@@ -8301,8 +8305,8 @@ gamma: 3  # Gamma-specific note.
 - a file-level comment, such as `# ryl disable-file` or `#cloud-config`, would move to the
   first line;
 - sorting would move an alias or an anchor past a definition of the same anchor name;
-- two keys spelled differently load as the same key (`true` and `True`), since
-  the later one wins;
+- two keys spelled differently load as the same key (`true` and `True`, or `yes`
+  and `true` under `%YAML 1.1`), since the later one wins;
 - an entry ends in a keep-chomping (`|+`, `>+`) block scalar, whose value
   absorbs the blank lines after it;
 - a block scalar would move while an entry sits beside a blank line holding spaces or

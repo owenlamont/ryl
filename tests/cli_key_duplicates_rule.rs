@@ -341,6 +341,65 @@ fn canonical_reads_a_sign_after_a_radix_prefix_as_text() {
 }
 
 #[test]
+fn canonical_compares_yaml_1_1_keys_by_their_1_1_values() {
+    let cases = [
+        ("0777", "511", true),
+        ("0777", "777", false),
+        ("yes", "true", true),
+        ("yes", "'yes'", false),
+        ("y", "yes", false),
+        ("22:22", "1342", true),
+        ("1:30.5", "90.5", true),
+        ("08", "8", false),
+        ("08", "'08'", true),
+        ("0x8000000000000000", "9223372036854775808", true),
+        ("9223372036854775808", "'9223372036854775808'", false),
+        ("2026-10-10", "'2026-10-10'", false),
+        ("2026-10-10", "2026-10-10", true),
+        ("~", "null", true),
+        ("!!int \"0777\"", "511", true),
+        ("!!int yes", "true", false),
+        ("!!float 1_000", "1000.0", true),
+        ("!!float 1:30", "90.0", true),
+        ("!!float 0777", "777.0", true),
+        ("!!float yes", "true", false),
+        ("!!str yes", "'yes'", true),
+    ];
+    for (first, second, equal) in cases {
+        let (code, output) = run_toml(
+            "check-canonical = true\n",
+            &format!("%YAML 1.1\n---\n{first}: a\n{second}: b\n"),
+        );
+        assert_eq!(code, i32::from(equal), "{first} and {second}: {output}");
+    }
+}
+
+#[test]
+fn canonical_resolves_each_document_under_its_own_version() {
+    let (code, output) = run_toml(
+        "check-canonical = true\n",
+        "%YAML 1.1\n---\n0777: a\n777: b\n511: c\n...\n---\n0777: a\n777: b\n511: c\n",
+    );
+    assert_eq!(code, 1, "{output}");
+    assert_eq!(output.matches("duplication of key").count(), 2, "{output}");
+    assert!(output.contains("duplication of key \"511\""), "{output}");
+    assert!(output.contains("duplication of key \"777\""), "{output}");
+}
+
+#[test]
+fn canonical_compares_merged_yaml_1_1_values() {
+    let merge = |other| {
+        format!(
+            "%YAML 1.1\n---\na: &a {{x: yes}}\nb: &b {{x: {other}}}\nc:\n  <<: [*a, *b]\n"
+        )
+    };
+    let (code, output) = run_toml("check-canonical = true\n", &merge("true"));
+    assert_eq!(code, 0, "the merged values agree: {output}");
+    let (code, output) = run_toml("check-canonical = true\n", &merge("'yes'"));
+    assert_eq!(code, 1, "a boolean and a string differ: {output}");
+}
+
+#[test]
 fn canonical_treats_a_default_core_tag_as_untagged() {
     let (code, output) = run_toml(
         "check-canonical = true\n",

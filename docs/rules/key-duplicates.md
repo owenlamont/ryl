@@ -3,8 +3,8 @@
 ## What this rule does
 
 Reports duplicate keys in a single mapping. Optionally also reports
-duplicated `<<` merge keys, keys that are *semantically* equal after YAML 1.2
-core-schema resolution, and keys that collide once `<<` merges are expanded.
+duplicated `<<` merge keys, keys that are *semantically* equal once resolved to
+values, and keys that collide once `<<` merges are expanded.
 
 ## Why this matters
 
@@ -32,7 +32,7 @@ forbid-merge-key-shadowing = false   # ryl-only
 | Option | Default | Description |
 | :--- | :--- | :--- |
 | `forbid-duplicated-merge-keys` | `false` | Also report duplicate `<<` merge keys in the same mapping. |
-| `check-canonical` | `false` | **ryl-only.** Compare keys by their YAML 1.2 core-schema canonical form, so `0xB`/`011`/`11` (integer 11) or `Null`/`~` collide, while a quoted `"11"` (a string) stays distinct from the integer `11`. A key carrying a local / non-core tag falls back to literal-text comparison. Also reports *merge-vs-merge* collisions: a `<<` whose merged mappings assign **different values** to the same key (sources that agree, or the same anchor merged twice, are not flagged). |
+| `check-canonical` | `false` | **ryl-only.** Compare keys by their YAML 1.2 core-schema canonical form, so `0xB`/`011`/`11` (integer 11) or `Null`/`~` collide, while a quoted `"11"` (a string) stays distinct from the integer `11`. A document declaring `%YAML 1.1` compares by 1.1 values, as PyYAML reads them. A key carrying a local / non-core tag falls back to literal-text comparison. Also reports *merge-vs-merge* collisions: a `<<` whose merged mappings assign **different values** to the same key (sources that agree, or the same anchor merged twice, are not flagged). |
 | `forbid-merge-key-shadowing` | `false` | **ryl-only.** Also report a key that is set both by a merge and explicitly when the two **values differ** &mdash; the value-changing `<<: *defaults` + override pattern. A redundant override to the merged value is not flagged. (Merge-vs-merge collisions are reported whenever either ryl-only knob is on.) |
 
 `check-canonical` and `forbid-merge-key-shadowing` are configurable only in TOML;
@@ -80,6 +80,14 @@ server:
 # 0xB and 11 are both the integer 11
 0xB: a
 11: b
+```
+
+```yaml
+%YAML 1.1
+---
+# YAML 1.1 reads 0777 as octal: both are the integer 511
+0777: a
+511: b
 ```
 
 ```yaml

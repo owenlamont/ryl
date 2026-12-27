@@ -234,6 +234,18 @@ fn leaves_unsafe_mappings_unsorted_with_a_reason() {
             "two differently spelled keys load as the same key",
         ),
         (
+            "%YAML 1.1\n---\nyes: first\ntrue: last\n",
+            4,
+            1,
+            "two differently spelled keys load as the same key",
+        ),
+        (
+            "9223372036854775808: first\n0x8000000000000000: last\n",
+            2,
+            1,
+            "two differently spelled keys load as the same key",
+        ),
+        (
             "b: |\n  t\n    \na: 1\n",
             4,
             1,

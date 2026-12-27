@@ -8,7 +8,7 @@ use serde_json::{Map, Number, Value};
 use crate::rules::support::yaml_version;
 use crate::yaml_dom::{
     Scalar, core_schema_int, core_schema_suffix, is_core_schema_null,
-    parse_core_schema_fp, parse_core_schema_int,
+    parse_core_schema_int,
 };
 
 const MAX_NODES: usize = 1_000_000;
@@ -133,17 +133,9 @@ fn scalar(
         return Ok(Value::String(raw.into_owned()));
     }
     if yaml11 && suffix == Some("float") {
-        let number = raw.replace('_', "");
-        let decimal = format!("{number}.0");
-        let value = yaml_version::value(&decimal, true, None, true)
-            .or_else(|| yaml_version::value(&number, true, None, true));
-        return if let Some(yaml_version::Value::Float(value)) = value {
-            float(value.0, span)
-        } else {
-            parse_core_schema_fp(&number)
-                .ok_or_else(|| refuse("invalid scalar tag", span))
-                .and_then(|value| float(value, span))
-        };
+        return yaml_version::yaml_1_1_tagged_float(&raw)
+            .ok_or_else(|| refuse("invalid scalar tag", span))
+            .and_then(|value| float(value, span));
     }
     if yaml11 && suffix == Some("bool") {
         match raw.as_ref() {

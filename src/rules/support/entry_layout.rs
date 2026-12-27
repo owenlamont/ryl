@@ -18,6 +18,7 @@ use crate::rules::support::line_syntax::{
     is_magic_first_line, split_lines_inclusive, split_lines_preserve_endings,
 };
 use crate::rules::support::merge_key::is_merge_directive;
+use crate::rules::support::yaml_version::{Version, event_version};
 use crate::text_version::{Analysis, TextVersion, lexical::document_options};
 use crate::yaml_dom::core_schema_suffix;
 
@@ -64,6 +65,7 @@ pub(crate) struct Entry {
 pub(crate) struct Collection {
     pub(crate) path: Vec<Step>,
     pub(crate) sequence: bool,
+    pub(crate) version: Option<Version>,
     /// Why the order of entries here can matter to a node elsewhere.
     pub(crate) shared: Option<&'static str>,
     pub(crate) entries: Vec<Entry>,
@@ -88,6 +90,7 @@ pub(crate) struct Layout<'a> {
     directives: Vec<(usize, bool)>,
     own_line_ytt_directives: Vec<usize>,
     undeclared_alias: bool,
+    version: Option<Version>,
     events: Vec<(Event<'a>, Span)>,
     next: usize,
     /// The position of each block sequence entry's dash, in document order.
@@ -112,6 +115,7 @@ impl<'a> Layout<'a> {
             directives: Vec::new(),
             own_line_ytt_directives: Vec::new(),
             undeclared_alias: input.parsed().has_undeclared_alias(),
+            version: None,
             events: data_events(input).collect(),
             next: 0,
             dashes: Vec::new().into_iter(),
@@ -124,6 +128,9 @@ impl<'a> Layout<'a> {
             if event.is_node() {
                 layout.node(&[], Within::default());
             } else {
+                if let Event::DocumentStart(_, version) = event {
+                    layout.version = version.map(event_version);
+                }
                 layout.next += 1;
             }
         }
@@ -262,6 +269,7 @@ impl<'a> Layout<'a> {
         self.collections.push(Collection {
             path: path.to_vec(),
             sequence,
+            version: self.version,
             shared: within.shared,
             entries,
             style,
