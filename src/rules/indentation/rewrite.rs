@@ -2044,6 +2044,9 @@ impl LineGeometry<'_> {
     pub(crate) const fn has_tail(&self) -> bool {
         !self.line.tail.is_empty()
     }
+    pub(crate) fn renders_empty(&self) -> bool {
+        !self.bom() && self.prefix() == 0 && !self.has_body() && !self.has_tail()
+    }
     pub(crate) const fn has_break(&self) -> bool {
         !self.line.ending.is_empty()
     }

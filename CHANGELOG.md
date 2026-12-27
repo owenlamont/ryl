@@ -113,6 +113,14 @@ summarize user-visible changes from the tagged commits and published release rec
   `ryl format` and `--fix` repair it, unless the file has a tab right after a `-` or
   `?`.
   ([#1060](https://github.com/owenlamont/ryl/issues/1060))
+- `ryl format` applies a `# ryl disable-line rule:new-lines` comment only to the line the
+  comment ends up on. Converting a collection also protected the new lines below its key,
+  and joining or splitting a dash or adding a document marker could move it to the wrong
+  line.
+  ([#1067](https://github.com/owenlamont/ryl/issues/1067))
+- `ryl format` and `ryl check --fix` no longer lose a blank line below a line that ends
+  in a lone carriage return, which could change a block scalar's value.
+  ([#1067](https://github.com/owenlamont/ryl/issues/1067))
 
 ## v0.31.0
 
