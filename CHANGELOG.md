@@ -73,6 +73,7 @@ summarize user-visible changes from the tagged commits and published release rec
   its own line. ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - `key-duplicates` with `check-canonical` compares keys by their YAML 1.1 values in a
   `%YAML 1.1` document, so `0777` equals `511` there and not `777`.
+  `forbid-merge-key-shadowing` compares the values it reports on the same way.
   ([#1059](https://github.com/owenlamont/ryl/issues/1059))
 - `key-ordering --fix` no longer swaps two spellings of one key, which changed the value
   that wins, when they are equal only under `%YAML 1.1` (`yes` and `true`) or are
