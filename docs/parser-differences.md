@@ -197,7 +197,7 @@ These are not scored. "Expected" is the reference parser's result.
 
 | Input | Expected | Parsers that differ | Notes |
 | :--- | :--- | :--- | :--- |
-| `a: |+\n  h\n ` | `{"a": "h\n\n"}` | ryl, granit-parser, saphyr, eemeli yaml, PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3: `{"a": "h\n"}` | The last line is one space, with no line break |
+| `a: |+\n  h\n ` | `{"a": "h\n\n"}` | ryl, granit-parser, saphyr, eemeli yaml, PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3: `{"a": "h\n"}` | The input ends with one space, not shown here, and no line break |
 | `a: |\n  b` | `{"a": "b\n"}` | PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: `{"a": "b"}` | No line break at the end of the file |
 | `"\\uD83D\\uDE00"` | `"😀"` | saphyr, go-yaml v2, go-yaml v3, go-yaml v4: error<br>PyYAML, ruamel.yaml: `"\ud83d\ude00"` | A surrogate pair |
 

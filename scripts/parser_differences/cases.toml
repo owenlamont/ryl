@@ -255,7 +255,7 @@ why = 'A leading document end marker ([§9.2](https://yaml.org/spec/1.2.2/#92-st
 [[silent]]
 yaml = "a: |+\n  h\n "
 yaml12 = '{"a": "h\n\n"}'
-why = 'The last line is one space, with no line break'
+why = 'The input ends with one space, not shown here, and no line break'
 
 [[silent]]
 yaml = "a: |\n  b"

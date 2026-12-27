@@ -525,7 +525,7 @@ reference parser for this EOF shape.
 
 ### A continuation line holding only a backslash
 
-ryl accepts `- "a\n  \\n  b"`, where the second line of the double-quoted scalar
+ryl accepts `- "a\n  \\\n  b"`, where the second line of the double-quoted scalar
 is a lone backslash, and reads `a b`. yamllint accepts it too. The YAML 1.2
 reference parser rejects it: YAML 1.2.2's
 [`s-double-next-line`](https://yaml.org/spec/1.2.2/#rule-s-double-next-line)
