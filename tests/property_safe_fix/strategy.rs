@@ -177,7 +177,7 @@ fn arb_layout() -> impl Strategy<Value = Layout> {
 
 fn arb_seq_item(depth: u32) -> impl Strategy<Value = SeqItem> {
     let body = prop_oneof![
-        4 => arb_node().prop_map(SeqBody::Inline),
+        4 => arb_item_node().prop_map(SeqBody::Inline),
         1 => arb_block_scalar_spec().prop_map(SeqBody::BlockScalar),
         1 => arb_multiline_quoted_spec().prop_map(SeqBody::MultilineQuoted),
         1 => arb_multiline_plain_spec().prop_map(SeqBody::MultilinePlain),
@@ -188,7 +188,7 @@ fn arb_seq_item(depth: u32) -> impl Strategy<Value = SeqItem> {
             .prop_map(|(property, entries)| SeqBody::TaggedMap(property, entries)),
         2 => prop::collection::vec(arb_nested_entry(depth), 1..=3)
             .prop_map(SeqBody::CompactMap),
-        2 => prop::collection::vec((1u8..=3, arb_node()), 1..=3)
+        2 => prop::collection::vec((1u8..=3, arb_item_node()), 1..=3)
             .prop_map(SeqBody::CompactSeq),
         // A tab after a bare `-` refuses the whole document's re-indent.
         1 => prop::option::of(arb_inline_comment().prop_map(|comment| InlineComment {
@@ -196,7 +196,7 @@ fn arb_seq_item(depth: u32) -> impl Strategy<Value = SeqItem> {
             ..comment
         }))
         .prop_map(SeqBody::Empty),
-        1 => prop::collection::vec((1u8..=3, arb_node()), 1..=3)
+        1 => prop::collection::vec((1u8..=3, arb_item_node()), 1..=3)
             .prop_map(SeqBody::BareSeq),
     ];
     (1u8..=3, prop_oneof![3 => Just(2u8), 1 => 1u8..=4], body).prop_map(
@@ -239,7 +239,7 @@ fn arb_block_value(depth: u32) -> BoxedStrategy<Node> {
         3 => arb_block_scalar_spec().prop_map(Node::BlockScalar),
         3 => arb_multiline_quoted_spec().prop_map(Node::MultilineQuoted),
         3 => arb_multiline_plain_spec().prop_map(Node::MultilinePlain),
-        2 => arb_multiline_flow_spec().prop_map(Node::MultilineFlowSeq),
+        2 => arb_multiline_flow_spec().prop_map(Node::MultilineFlow),
     ];
     let Some(below) = depth.checked_sub(1) else {
         return leaves.boxed();
@@ -257,12 +257,29 @@ fn arb_multiline_flow_spec() -> impl Strategy<Value = MultilineFlowSpec> {
         prop::collection::vec((0u8..=3, arb_scalar()), 1..=3),
         0u8..=2,
         any::<bool>(),
+        prop::sample::select(vec!["", "&flow ", "!local "]),
+        any::<bool>(),
+        prop::sample::select(vec![None, Some(""), Some(" # open")]),
     )
-        .prop_map(|(items, closer, trailing_comma)| MultilineFlowSpec {
-            items,
-            closer,
-            trailing_comma,
-        })
+        .prop_map(
+            |(items, closer, trailing_comma, properties, mapping, after_opener)| {
+                MultilineFlowSpec {
+                    properties,
+                    mapping,
+                    after_opener,
+                    items,
+                    closer,
+                    trailing_comma,
+                }
+            },
+        )
+}
+
+fn arb_item_node() -> impl Strategy<Value = Node> {
+    prop_oneof![
+        6 => arb_node(),
+        1 => arb_multiline_flow_spec().prop_map(Node::MultilineFlow),
+    ]
 }
 
 fn arb_multiline_plain_spec() -> impl Strategy<Value = MultilinePlainSpec> {

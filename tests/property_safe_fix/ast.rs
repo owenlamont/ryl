@@ -17,14 +17,19 @@ pub enum Node {
     MultilinePlain(MultilinePlainSpec),
     BlockMap(Vec<BlockEntry>),
     BlockSeq(Vec<SeqItem>),
-    /// A flow sequence with each item after the first on its own line.
-    MultilineFlowSeq(MultilineFlowSpec),
+    /// A flow collection with each item after the first on its own line.
+    MultilineFlow(MultilineFlowSpec),
 }
 
 /// Continuation lines start `1 + extra` columns past the parent's indentation, so they
 /// stay deeper than it, as does the closer.
 #[derive(Debug, Clone)]
 pub struct MultilineFlowSpec {
+    pub properties: &'static str,
+    /// Whether the items are the keys of a mapping.
+    pub mapping: bool,
+    /// Text ending the opener's line, which puts the first item on the next one.
+    pub after_opener: Option<&'static str>,
     pub items: Vec<(u8, Scalar)>,
     pub closer: u8,
     pub trailing_comma: bool,
@@ -293,9 +298,18 @@ impl Node {
             | Self::MultilinePlain(_)
             | Self::BlockMap(_)
             | Self::BlockSeq(_)
-            | Self::MultilineFlowSeq(_) => {
+            | Self::MultilineFlow(_) => {
                 unreachable!("multi-line nodes must be rendered via BlockEntry");
             }
+        }
+    }
+}
+
+impl Node {
+    fn render_item(&self, buffer: &mut String, line_term: &str, base: usize) {
+        match self {
+            Self::MultilineFlow(spec) => spec.render(buffer, line_term, base),
+            node => node.render(buffer),
         }
     }
 }
@@ -343,21 +357,29 @@ impl BlockScalarSpec {
 
 impl MultilineFlowSpec {
     fn render(&self, buffer: &mut String, line_term: &str, base: usize) {
-        buffer.push('[');
+        let (open, close) = if self.mapping { ('{', '}') } else { ('[', ']') };
+        buffer.push_str(self.properties);
+        buffer.push(open);
+        buffer.push_str(self.after_opener.unwrap_or_default());
         for (index, (extra, item)) in self.items.iter().enumerate() {
             if index > 0 {
                 buffer.push(',');
+            }
+            if index > 0 || self.after_opener.is_some() {
                 buffer.push_str(line_term);
                 buffer.push_str(&" ".repeat(base + 1 + usize::from(*extra)));
             }
             item.render(buffer);
+            if self.mapping {
+                buffer.push_str(" : v");
+            }
         }
         if self.trailing_comma {
             buffer.push(',');
         }
         buffer.push_str(line_term);
         buffer.push_str(&" ".repeat(base + 1 + usize::from(self.closer)));
-        buffer.push(']');
+        buffer.push(close);
     }
 }
 
@@ -495,7 +517,7 @@ impl BlockEntry {
             Node::BlockScalar(spec) => spec.render(buffer, line_term, base),
             Node::MultilineQuoted(spec) => spec.render(buffer, line_term, base),
             Node::MultilinePlain(spec) => spec.render(buffer, line_term, base),
-            Node::MultilineFlowSeq(spec) => {
+            Node::MultilineFlow(spec) => {
                 spec.render(buffer, line_term, base);
                 self.render_trailing_comment(buffer);
             }
@@ -562,7 +584,7 @@ impl SeqItem {
         let content = format!("{indent} {}", " ".repeat(usize::from(self.dash_spaces)));
         let base = indent.len();
         match &self.body {
-            SeqBody::Inline(node) => node.render(buffer),
+            SeqBody::Inline(node) => node.render_item(buffer, line_term, base),
             SeqBody::BlockScalar(spec) => spec.render(buffer, line_term, base),
             SeqBody::MultilineQuoted(spec) => spec.render(buffer, line_term, base),
             SeqBody::MultilinePlain(spec) => spec.render(buffer, line_term, base),
@@ -591,7 +613,7 @@ impl SeqItem {
                     }
                     buffer.push('-');
                     push_spaces(buffer, *spaces);
-                    node.render(buffer);
+                    node.render_item(buffer, line_term, content.len());
                 }
             }
             SeqBody::Empty(comment) => {
@@ -608,7 +630,7 @@ impl SeqItem {
                     buffer.push_str(&deeper);
                     buffer.push('-');
                     push_spaces(buffer, *spaces);
-                    node.render(buffer);
+                    node.render_item(buffer, line_term, deeper.len());
                 }
             }
         }

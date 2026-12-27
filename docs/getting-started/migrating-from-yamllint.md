@@ -448,6 +448,32 @@ k:
 **Why ryl differs:** an anchor and a tag together are still the value's properties,
 and where the body starts should not depend on how many of them there are.
 
+### Consistent indentation after a flush value
+
+With `spaces: consistent`, ryl takes the width from the first line that is deeper than its
+parent. yamllint can settle on 0 when the first value sits flush with its key:
+
+```yaml
+? a
+:
+- b
+---
+k:
+  a: 1   # ryl: correct; yamllint: "expected 0 but found 2"
+```
+
+**Why ryl differs:** at column 1, `a` would be a key beside `k` rather than its value.
+
+yamllint also takes the width from a closing bracket on its own line, and from a value on
+its explicit key's `:` line. ryl does not, since neither is checked against the width:
+
+```yaml
+x: [
+ ]
+y:
+  - z   # ryl: correct; yamllint: "expected 1 but found 2"
+```
+
 ### Strict indentation
 
 ryl rejects under-indented flow collections and scalar continuations that yamllint's
@@ -460,7 +486,10 @@ YAML 1.2.2's [separation production 81](https://yaml.org/spec/1.2.2/#rule-s-sepa
 requires `s-flow-line-prefix(n)` inside a flow collection, keeping continuation content
 deeper than the enclosing block.
 ryl therefore places a flow closing `]` or `}` at least one column past the enclosing
-block, where yamllint may request the block's column.
+block, where yamllint may request the block's column. Likewise, where yamllint would put
+a flow collection's contents no deeper than that block, ryl indents them from the block:
+with `spaces: 2`, it expects the `a` of `- k: [\n    a]` at column 5. yamllint expects
+column 3, which the reference parser rejects.
 
 `ryl format`, `check --fix`/`--diff` and editor formatting may repair relaxed-parser
 input only when the output parses strictly and preserves the input's relaxed events.
