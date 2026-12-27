@@ -26,6 +26,8 @@ exclude = [
   '^https://play\.yaml\.com/#',
   # Auth-walled: 403s/redirects bots to login, so it is not link-checkable.
   '^https://chatgpt\.com/',
+  # Reachable, but intermittently answers 500 or resets the connection.
+  '^https://llg\.cubic\.org/',
   # Loopback/preview hosts in doc examples (boundary-anchored so it does not match
   # hosts like localhost.example.com).
   '^https?://(localhost|127\.0\.0\.1|0\.0\.0\.0)([:/]|$)',

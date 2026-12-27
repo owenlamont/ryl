@@ -1,0 +1,115 @@
+# MegaLinter plugin: https://ryl-docs.pages.dev/getting-started/installation/#megalinter
+descriptor_id: YAML
+descriptor_type: format
+descriptor_flavors:
+  - all_flavors
+file_extensions:
+  - .yml
+  - .yaml
+install:
+  dockerfile:
+    - |-
+        RUN python3 -m venv /venvs/ryl && \
+            /venvs/ryl/bin/pip install --no-cache-dir --only-binary :all: ryl==0.31.0 && \
+            ln -sf /venvs/ryl/bin/ryl /usr/local/bin/ryl
+linters:
+  - linter_name: ryl
+    linter_text: |-
+      **ryl** is a fast YAML linter written in Rust. `APPLY_FIXES` applies its safe fixes.
+
+      ryl enables no rules by default, so this linter runs only where MegaLinter finds a ryl config file.
+    linter_url: &url https://ryl-docs.pages.dev/
+    linter_repo: &repo https://github.com/owenlamont/ryl
+    linter_rules_url: https://ryl-docs.pages.dev/rules/
+    linter_rules_configuration_url: https://ryl-docs.pages.dev/getting-started/quickstart/
+    linter_rules_inline_disable_url: https://ryl-docs.pages.dev/directives/
+    linter_rules_ignore_config_url: &ignores https://ryl-docs.pages.dev/file-ignores/
+    linter_spdx_license: &license MIT
+    linter_speed: 5
+    # config_file_name is unset because MegaLinter would pass that file with -c, which
+    # turns off ryl's per-directory config discovery.
+    active_only_if_file_found:
+      - .ryl.toml
+      - ryl.toml
+      - .yamllint
+      - .yamllint.yaml
+      - .yamllint.yml
+    cli_lint_mode: list_of_files
+    supported_cli_lint_modes: &modes
+      - file
+      - list_of_files
+    cli_lint_extra_args:
+      - check
+      - --output-format
+      - parsable
+    cli_lint_fix_arg_name: --fix
+    cli_lint_errors_count: regex_count
+    cli_lint_errors_regex: &errors '(?m)^.+?:\d+:\d+: \[error\] '
+    cli_lint_warnings_count: regex_count
+    cli_lint_warnings_regex: '(?m)^.+?:\d+:\d+: \[warning\] '
+    can_output_sarif: true
+    sarif_text_regex: &finding '^(?P<path>.+?):(?P<line>\d+):(?P<column>\d+): \[(?P<severity>error|warning)\] (?P<message>.+?)(?: \((?P<rule>[a-z-]+)\)(?:; help: .+)?)?$'
+    sarif_text_levels: &levels
+      error: error
+      warning: warning
+    examples:
+      - ryl check myfile.yaml
+      - ryl check --fix myfile.yaml
+    native_install: &native
+      method: pip
+      packages:
+        - ryl==0.31.0
+      requires:
+        - runtime: python
+          version: '>=3.11'
+      platforms:
+        - linux/amd64
+        - linux/arm64
+        - darwin/arm64
+        - windows/amd64
+      unsupported:
+        darwin/amd64: ryl publishes no prebuilt binary for Intel Macs. Use Docker.
+    ide: &ide
+      vscode:
+        - name: ryl
+          url: https://marketplace.visualstudio.com/items?itemName=owenlamont.ryl
+  - linter_name: ryl
+    name: YAML_RYL_FORMAT
+    is_formatter: true
+    linter_text: |-
+      **ryl format** is ryl's YAML formatter. `APPLY_FIXES` rewrites the files; otherwise it lists those it would change.
+    linter_url: *url
+    linter_repo: *repo
+    linter_rules_url: https://ryl-docs.pages.dev/formatter/
+    linter_rules_configuration_url: https://ryl-docs.pages.dev/formatter/
+    linter_rules_inline_disable_url: https://ryl-docs.pages.dev/directives/#formatter-only-suppression
+    linter_rules_ignore_config_url: *ignores
+    linter_spdx_license: *license
+    linter_speed: 5
+    # Repeated, not aliased, because MegaLinter adds YAML_RYL_CONFIG_FILE to the first
+    # linter's list, and a shared list would then activate this linter too.
+    active_only_if_file_found:
+      - .ryl.toml
+      - ryl.toml
+      - .yamllint
+      - .yamllint.yaml
+      - .yamllint.yml
+    cli_lint_mode: list_of_files
+    supported_cli_lint_modes: *modes
+    cli_lint_extra_args:
+      - format
+      - --check
+      - --output-format
+      - parsable
+    cli_lint_fix_remove_args:
+      - --check
+    cli_lint_errors_count: regex_count
+    cli_lint_errors_regex: *errors
+    can_output_sarif: true
+    sarif_text_regex: *finding
+    sarif_text_levels: *levels
+    examples:
+      - ryl format --check myfile.yaml
+      - ryl format myfile.yaml
+    native_install: *native
+    ide: *ide
