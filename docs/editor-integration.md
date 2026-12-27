@@ -4,12 +4,11 @@
 (LSP) server over stdio, so any LSP-capable editor gets ryl's diagnostics and fixes inline
 as you type. It is the same lint and fix engine as the CLI, exposed over the protocol.
 
-A ryl language server is a **linter** provider. It is meant to run *alongside* Red Hat's
-[`yaml-language-server`](https://github.com/redhat-developer/yaml-language-server) (schema
-completion), the way Ruff runs alongside Pylance: editors attach both and merge their
-diagnostics. ryl validates configured associations and opted-in
-[schema header directives](rules/schema.md#in-file-directives) and shows schema titles
-and descriptions on hover, alongside diagnostic explanations.
+The server lints, formats and validates YAML against [JSON Schemas](rules/schema.md). You
+choose the schemas in your config, or in opted-in
+[schema header directives](rules/schema.md#in-file-directives); hovering a key or value
+shows its schema title and description. ryl does not offer completion, or look up schemas
+by file name in a catalog such as SchemaStore.
 
 ## What it provides
 
