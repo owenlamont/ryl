@@ -163,7 +163,7 @@ flowchart LR
 
 | Decision | Why | Source |
 | --- | --- | --- |
-| **`ryl server` reuses the check engine.** The default-on LSP feature is a thin protocol adapter; it complements the YAML schema server in an editor. | Reusing the check engine keeps editor and CLI results aligned while a schema server handles complementary features. | [Decision](https://github.com/owenlamont/ryl/pull/316) |
+| **`ryl server` reuses the check engine.** The default-on LSP feature is a thin protocol adapter. | Reusing the check engine keeps editor and CLI results aligned. | [Decision](https://github.com/owenlamont/ryl/pull/316) |
 | **A client receives one diagnostics channel.** Pull-capable clients get pull diagnostics; push is used only when the client lacks pull support, avoiding duplicates. | Clients supporting both channels otherwise display each finding twice. | [Decision](https://github.com/owenlamont/ryl/pull/324) |
 | **Unchanged workspace pulls wait for a change.** Result IDs report unchanged files, and a fully idle workspace request waits for an edit, watched-file event, or config change. | Immediate idle replies caused the client to rescan every two seconds; waiting avoids repeated full walks. | [Decision](https://github.com/owenlamont/ryl/pull/424) |
 | **Format Document uses `ryl format`.** Editor formatting follows the formatter even without enabled lint rules; Fix All stays a lint-fix action. | Editor formatting must use formatter settings even with no enabled lint rules, while Fix All applies lint fixes. | [Decision](https://github.com/owenlamont/ryl/pull/583) |

@@ -150,10 +150,9 @@ In GitHub Actions, use [ryl-action](https://github.com/marketplace/actions/ryl-a
   `-` cannot be combined with other inputs; `--fix` cannot read from
   stdin, but `--diff` can.
 - `ryl server` runs ryl as a Language Server (LSP) over stdio, giving
-  editors inline diagnostics, a `source.fixAll.ryl` code action, and
-  formatting via `ryl format`. It complements Red Hat's
-  `yaml-language-server` rather than replacing it, and is built in by
-  default (a minimal binary without it builds with
+  editors inline diagnostics, JSON Schema validation and hover, a
+  `source.fixAll.ryl` code action, and formatting via `ryl format`. It is built in
+  by default (a minimal binary without it builds with
   `cargo install ryl --no-default-features`). See
   <https://ryl-docs.pages.dev/editor-integration/>.
 - Run `ryl --help` for the authoritative CLI reference.
