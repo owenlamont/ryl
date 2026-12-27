@@ -122,6 +122,14 @@ hooks = [
     pass_filenames = false
   },
   {
+    id = "parser-differences",
+    name = "docs/parser-differences.md matches its results",
+    language = "system",
+    entry = "uv run scripts/parser_differences/run.py --check",
+    files = '^(docs/parser-differences\.md|scripts/parser_differences/.*)$',
+    pass_filenames = false
+  },
+  {
     # Comment-to-code ratio gate; needs `tokei` + `uv` on PATH (see AGENTS.md global
     # tools). Scoped to src .rs so it runs only when Rust source changes, but reads the
     # whole src tree (`pass_filenames = false`).

@@ -80,7 +80,7 @@ ryl honours it per document, and it overrides `target-version`:
 | `%YAML 1.2` | Resolved as YAML 1.2, for 1.2 readers only. |
 | `%YAML 1.1` (or `1.0`) | Resolve scalar values as YAML 1.1; parse structure with the YAML 1.2 grammar. |
 | `%YAML 1.3`+ (higher minor) | Processed as YAML 1.2 with a warning, as the spec directs. |
-| `%YAML 2.0`+ (higher major) | Rejected as an error; the spec requires rejecting a higher major version. |
+| `%YAML 2.0`+ (higher major) | Rejected as an error; the spec says a higher major version should be rejected. |
 | two `%YAML` directives in one document | Rejected as an error, even when both name the same version. |
 
 YAML 1.2 does not treat Unicode Next Line (NEL), Line Separator (LS), or Paragraph
@@ -218,17 +218,20 @@ setting that changes which version's values the reader resolves, each run to
 confirm the change. [In Defense of YAML][posit-yaml] covers
 why the two versions differ.
 
-Last verified: 2026-11-02.
+Last verified: 2026-11-02, and 2026-12-27 for PyYAML, ruamel.yaml, `go.yaml.in`,
+`sigs.k8s.io/yaml`, `gopkg.in/yaml.v3`, eemeli `yaml` and saphyr.
+[YAML parser differences](parser-differences.md) compares more inputs, including
+invalid ones.
 
 | Reader | Version | Undeclared | `%YAML 1.2` | `%YAML 1.1` | Version option | Used by |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| [PyYAML][pyyaml] `safe_load` | 6.0.3 | 1.1 | No change | No change | No | [yamllint][yamllint], [Ansible][ansible] |
+| [PyYAML][pyyaml] `safe_load` | 6.0.5 | 1.1 | No change | No change | No | [yamllint][yamllint], [Ansible][ansible] |
 | [ruamel.yaml][ruamel], default and `typ='safe'` | 0.19.1 | 1.2, except `1_000`, `0b1010` and `2026-10-10` load as non-strings | No change | 1.1 | `yaml.version = (1, 1)`, or via `%YAML` | [pre-commit-hooks][pre-commit-hooks] |
 | [py-yaml12][py-yaml12] | 0.2.0 | 1.2 | No change | No change | No | |
-| [`gopkg.in/yaml.v2`][yaml-v2-old], [`go.yaml.in/yaml/v2`][yaml-v2] | 2.4.0, 2.4.4 | 1.1, except `0o17` is 15 and `22:22` and `2026-10-10` are strings | Rejected | No change | No | |
+| [`gopkg.in/yaml.v2`][yaml-v2-old], [`go.yaml.in/yaml/v2`][yaml-v2] | 2.4.0, 2.4.5 | 1.1, except `0o17` is 15 and `22:22` and `2026-10-10` are strings | Rejected | No change | No | |
 | [`sigs.k8s.io/yaml`][k8s-yaml] | 1.6.0 | As go-yaml v2, with numbers as `float64` | Rejected | No change | No | [Kubernetes][kubernetes], [Helm][helm] |
 | [`gopkg.in/yaml.v3`][yaml-v3-old], [`go.yaml.in/yaml/v3`][yaml-v3] | 3.0.1, 3.0.6 | `yes`, `on` and `22:22` are strings, but `0777` is 511, `1_000` and `0b1010` integers and `2026-10-10` a time; into a `bool` field `yes` is `true` | Rejected | No change | No | |
-| [`go.yaml.in/yaml/v4`][yaml-v4] | 4.0.0-rc.8 (pre-release) | As go-yaml v3 | Rejected | No change | No | [Docker Compose][compose] (pins rc.6) |
+| [`go.yaml.in/yaml/v4`][yaml-v4] | 4.0.0 | As go-yaml v3 | Rejected | No change | No | [Docker Compose][compose] |
 | [goccy/go-yaml][goccy] | 1.19.2 | 1.2, except `0777` is 511 and `1_000` and `0b1010` are integers | No change | No change | No | |
 | [js-yaml][js-yaml] | 5.5.0 | 1.2 | No change | No change | `schema: YAML11_SCHEMA` | |
 | [js-yaml][js-yaml] | 4.3.2 | 1.2, except `0b1010` is 10 and `2026-10-10` a `Date` | No change | No change | No | [ESLint][eslint] (`@eslint/eslintrc`) |
@@ -239,7 +242,7 @@ Last verified: 2026-11-02.
 | [YamlDotNet][yamldotnet] | 18.1.0 | Every scalar a string; into a `bool` or `int` field `yes` is `true`, `0777` 511, `1_000` 1000 and `0b1010` 10 | No change | No change | `WithAttemptingUnquotedStringTypeDeserialization` reads `0777` as 777; nothing selects 1.1 | |
 | [serde_yaml][serde-yaml] (deprecated) | 0.9.34 | 1.2, except `0777` is a string and `0b1010` is 10 | No change | No change | No | |
 | [serde_yml][serde-yml] | 0.0.13 | 1.2 | No change | No change | No | |
-| [saphyr][saphyr] | 0.3.3 | 1.2 | No change | No change | No | |
+| [saphyr][saphyr] | 0.4.1 | 1.2 | No change | No change | No | |
 
 "Rejected" means the reader refuses the whole file
 (`found incompatible YAML document`), so Kubernetes, Helm and Docker Compose
