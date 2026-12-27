@@ -311,6 +311,7 @@ impl Frame {
             retained: Vec::new(),
             origin: None,
             anchor: None,
+            unanchored: 0,
             last_line: 0,
             prefix: 0,
             column: 0,
@@ -517,6 +518,8 @@ struct Builder<'a, 'b> {
     retained: Vec<Range<usize>>,
     origin: Option<usize>,
     anchor: Option<usize>,
+    /// How many of the last lines hold only generated tokens.
+    unanchored: usize,
     last_line: usize,
     prefix: usize,
     column: usize,
@@ -563,10 +566,26 @@ impl<'a> Builder<'a, '_> {
         }
     }
 
-    fn source(&mut self, mut range: Range<usize>) {
-        let original = self.source_line(range.start);
+    /// Anchors the line to `byte`, with those above it that hold no source and do not
+    /// open a source line.
+    fn anchor(&mut self, byte: usize) -> usize {
+        let original = self.source_line(byte);
         self.origin.get_or_insert(original);
-        self.anchor.get_or_insert(range.start);
+        self.anchor.get_or_insert(byte);
+        let first = self.lines.len() - std::mem::take(&mut self.unanchored);
+        let mut above = first.checked_sub(1).map(|index| self.lines[index].origin);
+        for line in &mut self.lines[first..] {
+            if above.replace(line.origin) == Some(line.origin)
+                && let Some(bridge) = &mut line.bridge
+            {
+                (bridge.start, bridge.end) = (byte, byte);
+            }
+        }
+        original
+    }
+
+    fn source(&mut self, mut range: Range<usize>) {
+        let original = self.anchor(range.start);
         if self.input.byte_line_starts()[original] == range.start
             && self.starts[original] > range.start
         {
@@ -655,9 +674,7 @@ impl<'a> Builder<'a, '_> {
         replacement: &'a crate::format::layout::pieces::Replacement,
     ) {
         let first = self.position();
-        let original = self.source_line(range.start);
-        self.origin.get_or_insert(original);
-        self.anchor.get_or_insert(range.start);
+        self.anchor(range.start);
         match replacement.piece() {
             Piece::Text(text) => self.text(text),
             Piece::Spaces(count) => self.spaces(count),
@@ -703,7 +720,6 @@ impl<'a> Builder<'a, '_> {
         }));
         let origin = self.source_line(anchor);
         self.origin.get_or_insert(origin);
-        self.anchor.get_or_insert(anchor);
     }
 
     fn structure(&mut self, structure: Structure, plan: &Plan) {
@@ -738,7 +754,10 @@ impl<'a> Builder<'a, '_> {
         let origin = self.origin.take().unwrap_or(fallback);
         let at =
             self.starts[origin.min(self.starts.len() - 1)].min(self.input.text().len());
-        let anchor = self.anchor.take().unwrap_or(at);
+        let anchor = self.anchor.take().unwrap_or_else(|| {
+            self.unanchored += 1;
+            at
+        });
         let mut parts = std::mem::take(&mut self.parts);
         let body = if let [RetainedPart::Source(text)] = parts.as_slice() {
             Some(*text)

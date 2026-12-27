@@ -177,3 +177,12 @@ fn fix_document_end_no_spurious_break_before_marker_on_trailing_cr() {
         "trailing bare CR already terminates the line, so no extra break before ..."
     );
 }
+
+#[test]
+fn fix_trimming_a_blank_line_below_a_lone_cr_keeps_the_blank_line() {
+    let out = fixed_bytes(
+        "rules:\n  trailing-spaces: enable\n",
+        b"k: |\r  a\r  \n  b\n",
+    );
+    assert_eq!(out, b"k: |\r  a\r\r  b\n");
+}

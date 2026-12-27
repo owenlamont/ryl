@@ -1,7 +1,7 @@
 use super::frame::{LineMap, View};
 use crate::directives::Directives;
 use crate::fix::Passes;
-use crate::rules::support::span_utils::BytePos;
+use crate::rules::{new_lines, support::span_utils::BytePos};
 use crate::text_version::Analysis;
 
 pub(super) struct Guard {
@@ -73,8 +73,39 @@ impl Guard {
             && self.range(start, end).all(|line| self.line(rule, line))
     }
 
-    pub(super) fn allows_line(&self, rule: &str, at: BytePos) -> bool {
-        self.range(at, at).all(|line| self.line(rule, line))
+    /// A joined line's break comes from the last source line it joins.
+    pub(super) fn ending_line(
+        &self,
+        line: &super::VirtualLine<'_>,
+        source: &str,
+    ) -> usize {
+        let at = source.substr_range(line.ending).map_or_else(
+            || line.source_anchor(source),
+            |range| BytePos::new(range.start),
+        );
+        *self.range(at, at).start()
+    }
+
+    /// Of the lines a split makes, `disable-line` covers only the first.
+    pub(super) fn allows_ending(&self, line: usize, split: bool) -> bool {
+        if split {
+            !self.directives.is_range_disabled(new_lines::ID, line + 1)
+        } else {
+            self.line(new_lines::ID, line)
+        }
+    }
+
+    /// A marker inserted at `at` is a new line below the one that ends there.
+    pub(super) fn allows_marker_ending(&self, at: BytePos, source: &str) -> bool {
+        let above = source[..at.get()]
+            .trim_end_matches('\u{feff}')
+            .len()
+            .checked_sub(1)
+            .map_or(0, |byte| {
+                let byte = BytePos::new(byte);
+                self.range(byte, byte).start() + 1
+            });
+        !self.directives.is_range_disabled(new_lines::ID, above)
     }
 
     pub(super) fn allows_any(&self, rule: &str, start: BytePos, end: BytePos) -> bool {

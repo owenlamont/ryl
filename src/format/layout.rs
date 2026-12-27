@@ -6,8 +6,7 @@ use crate::rules::support::collection_style;
 use crate::rules::support::span_utils::BytePos;
 use crate::rules::{
     braces, brackets, colons, commas, comments, comments_indentation, document_end,
-    document_start, empty_lines, hyphens, indentation, new_lines, quoted_strings,
-    trailing_spaces,
+    document_start, empty_lines, hyphens, indentation, quoted_strings, trailing_spaces,
 };
 use crate::text_version::Analysis;
 use crate::text_version::TextVersion;
@@ -1183,7 +1182,7 @@ impl<'a> DocumentPlan<'a> {
     fn assemble(
         input: Analysis<'a>,
         passes: &Passes<'_>,
-        mut layout: indentation::Layout<'a>,
+        layout: indentation::Layout<'a>,
         targets: indentation::Targets,
         presentation: Presentation,
         (refused, inconsistent): (
@@ -1210,18 +1209,6 @@ impl<'a> DocumentPlan<'a> {
             ),
         }
         .resolve();
-        if endings.normalizes() {
-            for line in &mut layout.lines {
-                let allowed = guard.as_ref().is_none_or(|guard| {
-                    guard.allows_line(new_lines::ID, line.source_anchor(input.text()))
-                });
-                let target = endings.line(line.ending, allowed);
-                if target != line.ending {
-                    line.ending = target;
-                    dirty = true;
-                }
-            }
-        }
         let plan = Self {
             input,
             layout,
@@ -1585,14 +1572,37 @@ impl DocumentPlan<'_> {
 
 impl DocumentPlan<'_> {
     fn finish_endings(&mut self) {
-        if !self.endings.normalizes() {
-            return;
+        let source = self.input.text();
+        let mut owner = None;
+        let mut above = "";
+        for index in 0..self.layout.lines.len() {
+            let line = &self.layout.lines[index];
+            if self.removed(self.input.byte_line_starts()[line.origin]) {
+                continue;
+            }
+            let allowed = self.guard.as_ref().is_none_or(|guard| {
+                let at = guard.ending_line(line, source);
+                guard.allows_ending(at, owner.replace(at) == Some(at))
+            });
+            let mut target = self.endings.line(line.ending, allowed);
+            // A lone CR and an empty line's LF would read as one CRLF.
+            if above == "\r"
+                && target == "\n"
+                && self.layout.geometry(index, &self.targets).renders_empty()
+            {
+                target = above;
+            }
+            above = target;
+            if target != line.ending {
+                self.layout.lines[index].ending = target;
+                self.dirty = true;
+            }
         }
         for (at, _, text) in &mut self.boundaries {
             let allowed = self
                 .guard
                 .as_ref()
-                .is_none_or(|guard| guard.allows_line(new_lines::ID, *at));
+                .is_none_or(|guard| guard.allows_marker_ending(*at, source));
             *text = self.endings.boundary(std::mem::take(text), allowed);
         }
     }
@@ -1946,7 +1956,7 @@ impl DocumentPlan<'_> {
             bom: line.bom(),
             content: line.scalar_content().kind(),
             allowed: self.guard.as_ref().is_none_or(|guard| {
-                // A converted line can open with a token anchored on the line above.
+                // A converted line's anchor can sit in the indent an ignored sibling pins.
                 let anchor = line.source_anchor().max(BytePos::new(site.full.start));
                 guard.allows(crate::rules::line_length::ID, anchor, anchor)
             }),
@@ -2483,18 +2493,12 @@ impl<'a> LayoutTargets<'a> {
                 .map(|index| self.0.layout.geometry(index, &self.0.targets)),
         );
         if let Some(final_newline) = final_newline {
-            let last = self
-                .0
+            self.0
                 .layout
                 .lines
                 .last_mut()
-                .expect("nonempty input has a line");
-            last.ending = final_newline.materialize();
-            let allowed = self.0.guard.as_ref().is_none_or(|guard| {
-                guard
-                    .allows_line(new_lines::ID, last.source_anchor(self.0.input.text()))
-            });
-            last.ending = self.0.endings.line(last.ending, allowed);
+                .expect("nonempty input has a line")
+                .ending = final_newline.materialize();
             self.0.dirty = true;
         }
         self.0.trim(passes);

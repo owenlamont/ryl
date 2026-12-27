@@ -425,7 +425,8 @@ impl Directives {
         before > 0 && self.format_lines[before - 1].contains(&line)
     }
 
-    pub(crate) fn is_rule_disabled(&self, rule: &str, line: usize) -> bool {
+    /// Whether `rule` is disabled on `line` by more than a `disable-line`.
+    pub(crate) fn is_range_disabled(&self, rule: &str, line: usize) -> bool {
         self.file_wide.contains(rule)
             || self
                 .block_snapshots
@@ -433,6 +434,10 @@ impl Directives {
                 .rev()
                 .find(|(at, _)| *at <= line)
                 .is_some_and(|(_, set)| set.contains(rule))
+    }
+
+    pub(crate) fn is_rule_disabled(&self, rule: &str, line: usize) -> bool {
+        self.is_range_disabled(rule, line)
             || self
                 .line_disabled
                 .get(&line)

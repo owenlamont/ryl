@@ -55,9 +55,6 @@ impl Candidate {
 }
 
 impl Target {
-    pub(super) const fn normalizes(&self) -> bool {
-        self.normalized.is_some()
-    }
     pub(super) fn line<'a>(&self, retained: &'a str, allowed: bool) -> &'a str {
         self.normalized
             .filter(|_| allowed && !retained.is_empty())
