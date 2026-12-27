@@ -14,6 +14,8 @@ summarize user-visible changes from the tagged commits and published release rec
 - The TOML-only `forbid-empty-keys` option of `empty-values` reports mapping entries with
   no key, such as `: value`. It is off by default.
   ([#1017](https://github.com/owenlamont/ryl/issues/1017))
+- A MegaLinter plugin runs `ryl check` and `ryl format`, with fixes.
+  ([#1061](https://github.com/owenlamont/ryl/issues/1061))
 
 ### Changed
 

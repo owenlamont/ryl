@@ -1,0 +1,97 @@
+//! The `MegaLinter` plugin descriptor stays in step with ryl's releases and output.
+
+use std::fs;
+use std::path::Path;
+
+use regex::Regex;
+use tempfile::tempdir;
+
+use crate::common::cli::{run, ryl};
+
+/// `None` in the published crate, which does not package the plugin.
+fn descriptor() -> Option<String> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    fs::read_to_string(
+        root.join("mega-linter-plugin-ryl/ryl.megalinter-descriptor.yml"),
+    )
+    .ok()
+}
+
+#[test]
+fn plugin_installs_one_of_the_two_newest_releases() {
+    let Some(descriptor) = descriptor() else {
+        return;
+    };
+    let changelog =
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("CHANGELOG.md"))
+            .unwrap();
+    let releases: Vec<_> = changelog
+        .lines()
+        .filter_map(|line| line.strip_prefix("## v")?.split_whitespace().next())
+        .take(2)
+        .collect();
+    let pins: Vec<_> = Regex::new(r"ryl==([\d.]+)")
+        .unwrap()
+        .captures_iter(&descriptor)
+        .map(|pin| pin.extract::<1>().1[0])
+        .collect();
+    assert_eq!(pins.len(), 2, "expected a Docker and a native pin");
+    assert_eq!(pins[0], pins[1], "the Docker and native pins differ");
+    assert!(
+        releases.contains(&pins[0]),
+        "the plugin installs ryl {}; move it to the newest published release of {releases:?}",
+        pins[0]
+    );
+}
+
+#[test]
+fn plugin_regex_reads_every_field_of_a_finding() {
+    let Some(descriptor) = descriptor() else {
+        return;
+    };
+    let (_, line) = descriptor
+        .split_once("sarif_text_regex: &finding '")
+        .expect("finding regex");
+    let finding = Regex::new(line.split_once("'\n").unwrap().0).unwrap();
+    let fields = |text: &str| {
+        let found = finding.captures(text).expect(text);
+        ["path", "line", "column", "severity", "message", "rule"]
+            .map(|name| found[name].to_owned())
+    };
+
+    let dir = tempdir().unwrap();
+    fs::write(
+        dir.path().join(".ryl.toml"),
+        "[lint.rules.comments]\nlevel = \"warning\"\n",
+    )
+    .unwrap();
+    fs::create_dir(dir.path().join("my dir")).unwrap();
+    let file = Path::new("my dir").join("a.yaml");
+    fs::write(dir.path().join(&file), "a: 1  #x\n").unwrap();
+    let (_, _, output) = run(ryl(dir.path())
+        .current_dir(dir.path())
+        .args(["check", "--output-format", "parsable"])
+        .arg(&file));
+    assert_eq!(
+        fields(output.trim_end()),
+        [
+            file.to_str().unwrap(),
+            "1",
+            "8",
+            "warning",
+            "missing starting space in comment",
+            "comments"
+        ]
+    );
+    assert_eq!(
+        fields(r"C:\my dir\a.yaml:2:3: [error] key (b) repeated (key-duplicates)"),
+        [
+            r"C:\my dir\a.yaml",
+            "2",
+            "3",
+            "error",
+            "key (b) repeated",
+            "key-duplicates"
+        ]
+    );
+}
