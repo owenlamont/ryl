@@ -43,21 +43,6 @@ impl CollectionPrefix {
     }
 }
 
-pub(crate) struct RetainedDash(bool);
-
-impl RetainedDash {
-    pub(super) fn observe(
-        buffer: &str,
-        at: crate::rules::support::span_utils::BytePos,
-    ) -> Self {
-        Self(buffer[..at.get()].ends_with('-'))
-    }
-
-    pub(crate) const fn present(&self) -> bool {
-        self.0
-    }
-}
-
 pub(crate) struct EntrySite {
     inline: Option<usize>,
     above: Option<(usize, RetainedPrefix)>,

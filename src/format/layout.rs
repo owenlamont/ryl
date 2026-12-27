@@ -641,24 +641,6 @@ impl Presentation {
         comments_changed || flow_changed
     }
 
-    fn new(
-        input: Analysis<'_>,
-        passes: &Passes<'_>,
-        layout: &mut indentation::Layout<'_>,
-        cache: &mut HashMap<String, Option<bool>>,
-    ) -> Result<Self, Fallback> {
-        Self::pre_scan(input, passes, cache).and_then(|mut presentation| {
-            presentation.comments(input, passes, layout);
-            presentation.spacing(
-                input,
-                passes.colons,
-                passes.hyphens,
-                passes.property_order,
-            );
-            presentation.settle().map(|()| presentation)
-        })
-    }
-
     fn restyled(&self) -> quoted_strings::Restyled {
         self.styles.restyled()
     }
@@ -1013,46 +995,6 @@ impl Presentation {
         disjoint.then_some(()).ok_or(Fallback::Overlap)
     }
 
-    fn normalized<'a>(
-        input: Analysis<'a>,
-        passes: &Passes<'_>,
-        cache: &mut HashMap<String, Option<bool>>,
-        cfg: &indentation::Config,
-    ) -> Result<(indentation::Layout<'a>, indentation::Candidates, Self), Fallback>
-    {
-        facts::prepare_input(input, passes.line_length.is_some()).and_then(|()| {
-            let mut layout =
-                indentation::Layout::format(input, cfg, passes.directive_scope);
-            layout.trimmed = passes.trailing_spaces;
-            Self::new(input, passes, &mut layout, cache).map(|mut presentation| {
-                for start in layout.joined_starts() {
-                    let at = BytePos::new(start);
-                    presentation.edits.push((at, at, Replacement::Spaces(1)));
-                    layout.reshaped.push((at, at, 1));
-                }
-                presentation
-                    .edits
-                    .sort_by_key(|(start, end, _)| (*start, *end));
-                layout.restyle(presentation.restyled());
-                presentation.drop_split_gaps(input, &mut layout);
-                layout.collapse_scalars(&presentation.edits);
-                let mut targets = layout.targets(
-                    cfg,
-                    &presentation.edits,
-                    &presentation.styles,
-                    passes.line_length.is_some(),
-                );
-                presentation.align_trailing_comments(
-                    input,
-                    passes,
-                    &layout,
-                    &mut targets,
-                );
-                (layout, targets, presentation)
-            })
-        })
-    }
-
     fn stream<'a>(
         input: Analysis<'a>,
         passes: &Passes<'_>,
@@ -1093,7 +1035,6 @@ impl Presentation {
                     ));
                 }
                 presentation.lint_spacing(input, passes);
-                presentation.drop_split_gaps(input, &mut layout);
                 presentation.comments(input, passes, &mut layout);
                 presentation.settle().map(|()| {
                     let mut targets = targets.finish(&layout, &presentation.edits);
@@ -1106,30 +1047,6 @@ impl Presentation {
                     (layout, targets, presentation)
                 })
             })
-    }
-
-    /// Drops the gap after each dash whose mapping a split moves onto its own line, which
-    /// starts at its target column; a refused document gets the gap back.
-    fn drop_split_gaps(
-        &mut self,
-        input: Analysis<'_>,
-        layout: &mut indentation::Layout<'_>,
-    ) {
-        if !layout.shaped {
-            return;
-        }
-        let split = layout.split_targets();
-        self.edits.retain(|&(from, to, ref replacement)| {
-            let Replacement::Spaces(spaces) = *replacement else {
-                return true;
-            };
-            let kept =
-                split.keeps_gap(&hyphens::retained_before(input.text(), from), to);
-            if !kept {
-                layout.reshaped.push((from, to, spaces));
-            }
-            kept
-        });
     }
 
     fn quote_view(
@@ -1211,18 +1128,15 @@ impl<'a> LayoutCandidates<'a> {
                 false,
             )
         });
-        let planned = if input.text().contains('\u{feff}') {
-            Presentation::normalized(input, passes, quotes, &cfg)
-        } else {
-            Presentation::stream(input, passes, quotes, &cfg)
-        };
-        planned.map(|(layout, targets, presentation)| Self {
-            input,
-            layout,
-            targets,
-            presentation,
-            config: cfg,
-        })
+        Presentation::stream(input, passes, quotes, &cfg).map(
+            |(layout, targets, presentation)| Self {
+                input,
+                layout,
+                targets,
+                presentation,
+                config: cfg,
+            },
+        )
     }
 
     fn settle(self, passes: &Passes<'_>) -> Result<LayoutTargets<'a>, Fallback> {
@@ -2363,9 +2277,14 @@ impl<'a> VirtualLine<'a> {
         self.split_at(source, column);
     }
 
-    pub(crate) fn append_parts(&mut self, source: &'a str, below: &Self) {
+    pub(crate) fn append_parts(
+        &mut self,
+        source: &'a str,
+        spaces: usize,
+        below: &Self,
+    ) {
         let mut parts = self.retained_parts();
-        parts.push(RetainedPart::Spaces(1));
+        parts.push(RetainedPart::Spaces(spaces));
         parts.extend(below.retained_parts());
         self.ending = below.ending;
         self.set_parts(source, parts);

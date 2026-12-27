@@ -1850,3 +1850,30 @@ fn a_repair_parses_its_output_again() {
     assert_eq!(output, "[? ]\n");
     assert_eq!(statistics["analyses"], 4, "{statistics}");
 }
+
+#[test]
+fn a_converted_sibling_leaves_a_hyphens_disabled_dash_joined_in_one_pass() {
+    assert_one_pass(
+        "-\n  foo: bar  # ryl disable-line rule:hyphens\n---\n[a, b]\n",
+        "[format]\nsequence-style = 'block'\n",
+        "- foo: bar  # ryl disable-line rule:hyphens\n---\n- a\n- b\n",
+    );
+}
+
+#[test]
+fn a_converted_sibling_leaves_a_split_mapping_continuation_in_place_in_one_pass() {
+    assert_one_pass(
+        "-   k:   c\n       p\n---\n[a, b]\n",
+        "[format]\ndash-on-own-line = true\nsequence-style = 'block'\n",
+        "-\n  k: c\n     p\n---\n- a\n- b\n",
+    );
+}
+
+#[test]
+fn a_converted_sibling_leaves_a_joined_mapping_continuation_in_place_in_one_pass() {
+    assert_one_pass(
+        "-\n    k: c\n     p\n---\n[a, b]\n",
+        "[format]\nsequence-style = 'block'\n",
+        "- k: c\n   p\n---\n- a\n- b\n",
+    );
+}

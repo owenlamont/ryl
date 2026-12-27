@@ -351,19 +351,6 @@ impl<'a> Layout<'a> {
         self.reindex();
     }
 
-    pub(crate) fn consistent(&self, cfg: &Config) -> bool {
-        if let Some(consistent) = self.consistent {
-            return consistent;
-        }
-        let mut analyzer = Analyzer::new(
-            Initial::new(self.input.text(), &self.source_starts),
-            &cfg.with_consistent_spaces(),
-            Mode::Check,
-        );
-        analyzer.format_constraints = Some(&self.directives);
-        analyzer.run(super::normalized_tokens(self.input, &self.source_starts));
-        analyzer.diagnostics.is_empty()
-    }
     pub(crate) fn new(input: Analysis<'a>, cfg: &Config) -> Self {
         Self::with_shapes(input, cfg, false, None, Scope::Lint)
     }
@@ -381,8 +368,9 @@ impl<'a> Layout<'a> {
         layout.converted = Some(Box::new(frame));
         layout.shaped = true;
         if let Some(own_line) = cfg.dash_on_own_line {
+            let frame = layout.converted.as_ref().expect("the frame was installed");
             let tokens = super::projected::tokens(
-                layout.converted.as_ref().expect("the frame was installed"),
+                frame,
                 input,
                 super::normalized_tokens(input, &layout.source_starts),
             );
@@ -390,30 +378,33 @@ impl<'a> Layout<'a> {
             let mut candidates = Vec::new();
             while let Some(entry) = tokens.next() {
                 let Some(start) = tokens.peek() else { break };
-                candidates.extend(shape::from_tokens(
+                let Some(mut candidate) = shape::from_tokens(
                     &entry,
                     start,
                     &hyphens::dash_gap(layout.lines.get(entry.line)),
                     own_line,
                     &layout.directives,
                     true,
-                ));
+                ) else {
+                    continue;
+                };
+                let at = start.start;
+                if frame.form_at(at).is_none() {
+                    candidate.measure_split(input.text(), &layout.source_starts, at);
+                }
+                candidates.push(candidate);
             }
             let mut comments = crate::rules::comments::RetainedComments::default();
             for (event, span) in input.event_iter() {
                 if matches!(event, ryl_yaml_parser::Event::Comment(..)) {
-                    let position = layout
-                        .converted
-                        .as_ref()
-                        .expect("the frame was installed")
-                        .source_position(
-                            input,
-                            crate::rules::support::span_utils::marker_byte_offset(
-                                span.start,
-                            )
-                            .get(),
-                            false,
-                        );
+                    let position = frame.source_position(
+                        input,
+                        crate::rules::support::span_utils::marker_byte_offset(
+                            span.start,
+                        )
+                        .get(),
+                        false,
+                    );
                     comments.record_line(position.line);
                 }
             }
@@ -536,7 +527,9 @@ impl<'a> Layout<'a> {
 
     pub(crate) fn consistent_except(&self, cfg: &Config, refused: &[Refusal]) -> bool {
         if refused.is_empty() {
-            return self.consistent(cfg);
+            return self
+                .consistent
+                .expect("a plan without edits checked its width");
         }
         let mut analyzer = Analyzer::new(
             Initial::new(self.input.text(), &self.source_starts),
@@ -1097,15 +1090,6 @@ impl<'a> Layout<'a> {
                 spacing,
             )
         })
-    }
-
-    /// The byte each mapping a split moves onto its own line starts at.
-    pub(crate) fn split_targets(&self) -> super::SplitTargets {
-        super::SplitTargets::new(self.shapes().split)
-    }
-
-    pub(crate) fn joined_starts(&self) -> Vec<usize> {
-        self.shapes().joined
     }
 
     fn shapes(&self) -> Shapes {

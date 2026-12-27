@@ -5,22 +5,6 @@ use crate::rules::support::collection_style::RetainedContext;
 use crate::rules::{comments::RetainedComments, hyphens};
 use crate::text_version::model::Mapping;
 
-pub(crate) struct SplitTargets(Vec<usize>);
-
-impl SplitTargets {
-    pub(super) const fn new(starts: Vec<usize>) -> Self {
-        Self(starts)
-    }
-
-    pub(crate) fn keeps_gap(
-        &self,
-        dash: &hyphens::RetainedDash,
-        end: crate::rules::support::span_utils::BytePos,
-    ) -> bool {
-        !dash.present() || self.0.binary_search(&end.get()).is_err()
-    }
-}
-
 pub(super) struct Candidate {
     recipe: Recipe,
     tight: bool,
@@ -29,8 +13,26 @@ pub(super) struct Candidate {
 #[derive(Clone)]
 pub(super) struct Recipe {
     line: usize,
-    split: Option<usize>,
+    split: Option<Split>,
     dash: usize,
+}
+
+#[derive(Clone, Copy)]
+struct Split {
+    column: usize,
+    drift: isize,
+}
+
+impl Candidate {
+    /// Puts the row a split adds at the column its mapping has in the source, which the
+    /// lines below it are indented against.
+    pub(super) fn measure_split(&mut self, source: &str, starts: &[usize], at: usize) {
+        if let Some(split) = &mut self.recipe.split {
+            let line = starts.partition_point(|&start| start <= at) - 1;
+            let column = source[starts[line]..at].chars().count();
+            split.drift = super::to_isize(column) - super::to_isize(split.column);
+        }
+    }
 }
 
 impl Recipe {
@@ -39,7 +41,7 @@ impl Recipe {
     }
 
     pub(super) fn into_parts(self) -> (usize, Option<usize>, usize) {
-        (self.line, self.split, self.dash)
+        (self.line, self.split.map(|split| split.column), self.dash)
     }
 }
 
@@ -99,7 +101,10 @@ pub(super) fn from_event(
         Some(Candidate {
             recipe: Recipe {
                 line,
-                split: Some(site.column()),
+                split: Some(Split {
+                    column: site.column(),
+                    drift: 0,
+                }),
                 dash,
             },
             tight: false,
@@ -124,12 +129,14 @@ pub(super) fn from_tokens(
     gap: &hyphens::DashGap<'_>,
     own_line: bool,
     permissions: &Directives,
-    tight_joins: bool,
+    formatting: bool,
 ) -> Option<Candidate> {
     if entry.kind != Kind::BlockEntry
         || start.kind != Kind::BlockMappingStart
-        || permissions.is_disabled(hyphens::ID, entry.line + 1)
-        || permissions.is_disabled(hyphens::ID, start.line + 1)
+        || (!formatting
+            && [entry.line, start.line]
+                .iter()
+                .any(|line| permissions.is_disabled(hyphens::ID, line + 1)))
         || permissions.is_format_mapping_disabled(start.start)
     {
         return None;
@@ -138,7 +145,10 @@ pub(super) fn from_tokens(
         Some(Candidate {
             recipe: Recipe {
                 line: entry.line,
-                split: Some(start.column),
+                split: Some(Split {
+                    column: start.column,
+                    drift: 0,
+                }),
                 dash: entry.column,
             },
             tight: false,
@@ -146,7 +156,7 @@ pub(super) fn from_tokens(
     } else if !own_line
         && start.line == entry.line + 1
         && (start.column > entry.column + 1
-            || (tight_joins && start.column == entry.column + 1))
+            || (formatting && start.column == entry.column + 1))
         && gap.ends_at(entry.column + 1)
     {
         Some(Candidate {
@@ -199,7 +209,7 @@ pub(super) struct Rows(Vec<Row>);
 struct Row {
     line: usize,
     delta: isize,
-    split: Option<usize>,
+    split: Option<Split>,
 }
 
 impl Rows {
@@ -208,10 +218,11 @@ impl Rows {
         mut position: crate::format::layout::frame::Position,
     ) -> crate::format::layout::frame::Position {
         let row = &self.0[position.line.min(self.0.len() - 1)];
-        position.line = row.line
-            + usize::from(row.split.is_some_and(|column| position.column >= column));
-        position.column = position.column.saturating_add_signed(row.delta);
-        position.byte_column = position.byte_column.saturating_add_signed(row.delta);
+        let below = row.split.filter(|split| position.column >= split.column);
+        let delta = below.map_or(row.delta, |split| split.drift);
+        position.line = row.line + usize::from(below.is_some());
+        position.column = position.column.saturating_add_signed(delta);
+        position.byte_column = position.byte_column.saturating_add_signed(delta);
         position
     }
 }
@@ -229,14 +240,14 @@ pub(super) fn apply_projected<'a>(
         let output = lines.len();
         let recipe = recipes.next_if(|recipe| recipe.line == index);
         if let Some(recipe) = recipe {
-            if let Some(column) = recipe.split {
+            if let Some(split) = recipe.split {
                 rows.push(Row {
                     line: output,
                     delta: 0,
-                    split: Some(column),
+                    split: Some(split),
                 });
-                let mut below = current.split_at(source, column);
-                below.prefix = column;
+                let mut below = current.split_at(source, split.column);
+                below.prefix = split.column.saturating_add_signed(split.drift);
                 current.truncate_at(source, recipe.dash + 1);
                 current.ending =
                     crate::format::layout::line_endings::split(source, current.ending)
@@ -252,14 +263,15 @@ pub(super) fn apply_projected<'a>(
                 let (_, below) = physical
                     .next()
                     .expect("a join has a following mapping line");
+                let spaces = below.prefix.saturating_sub(recipe.dash + 1).max(1);
                 rows.push(Row {
                     line: output,
-                    delta: super::to_isize(recipe.dash + 2)
+                    delta: super::to_isize(recipe.dash + 1 + spaces)
                         - super::to_isize(below.prefix),
                     split: None,
                 });
                 current.truncate_at(source, recipe.dash + 1);
-                current.append_parts(source, &below);
+                current.append_parts(source, spaces, &below);
                 lines.push(current);
             }
         } else {

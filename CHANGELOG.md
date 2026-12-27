@@ -66,6 +66,9 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl format` re-indents a document in which a comment follows an empty block scalar,
   such as `- >+`, instead of refusing it as unsafe.
   ([#1036](https://github.com/owenlamont/ryl/issues/1036))
+- When `ryl format` converts one collection to block or flow style, it no longer
+  misplaces a value continued under another list entry, or leaves that entry's dash on
+  its own line. ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 
 ## v0.31.0
 
