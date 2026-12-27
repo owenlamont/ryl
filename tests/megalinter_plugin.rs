@@ -53,10 +53,11 @@ fn plugin_regex_reads_every_field_of_a_finding() {
         .split_once("sarif_text_regex: &finding '")
         .expect("finding regex");
     let finding = Regex::new(line.split_once("'\n").unwrap().0).unwrap();
-    let fields = |text: &str| {
+    let assert_fields = |text: &str, expected: [&str; 6]| {
         let found = finding.captures(text).expect(text);
-        ["path", "line", "column", "severity", "message", "rule"]
-            .map(|name| found[name].to_owned())
+        let fields = ["path", "line", "column", "severity", "message", "rule"]
+            .map(|name| found.name(name).map_or("", |field| field.as_str()));
+        assert_eq!(fields, expected, "{text}");
     };
 
     let dir = tempdir().unwrap();
@@ -67,31 +68,60 @@ fn plugin_regex_reads_every_field_of_a_finding() {
     .unwrap();
     fs::create_dir(dir.path().join("my dir")).unwrap();
     let file = Path::new("my dir").join("a.yaml");
-    fs::write(dir.path().join(&file), "a: 1  #x\n").unwrap();
-    let (_, _, output) = run(ryl(dir.path())
-        .current_dir(dir.path())
-        .args(["check", "--output-format", "parsable"])
-        .arg(&file));
-    assert_eq!(
-        fields(output.trim_end()),
-        [
-            file.to_str().unwrap(),
-            "1",
-            "8",
-            "warning",
-            "missing starting space in comment",
-            "comments"
-        ]
-    );
-    assert_eq!(
-        fields(r"C:\my dir\a.yaml:2:3: [error] key (b) repeated (key-duplicates)"),
+    let path = file.to_str().unwrap();
+    for (input, ending, [line, column, severity, message, rule]) in [
+        (
+            "a: 1  #x\n",
+            " (comments)",
+            [
+                "1",
+                "8",
+                "warning",
+                "missing starting space in comment",
+                "comments",
+            ],
+        ),
+        (
+            "%YAML 1.3\n---\na: 1\n",
+            "processing as YAML 1.2",
+            [
+                "1",
+                "1",
+                "warning",
+                "YAML version 1.3 is newer than 1.2; processing as YAML 1.2",
+                "",
+            ],
+        ),
+        (
+            "a: [1,\n2]\n",
+            " can repair it",
+            [
+                "2",
+                "1",
+                "error",
+                "syntax error: invalid indentation",
+                "syntax",
+            ],
+        ),
+    ] {
+        fs::write(dir.path().join(&file), input).unwrap();
+        let (_, _, output) = run(ryl(dir.path())
+            .current_dir(dir.path())
+            .args(["check", "--output-format", "parsable"])
+            .arg(&file));
+        let output = output.trim_end();
+        assert!(output.ends_with(ending), "{output}");
+        assert_fields(output, [path, line, column, severity, message, rule]);
+    }
+    assert_fields(
+        r"C:\my dir\a.yaml:2:3: [error] key (b) repeated (key-duplicates)",
         [
             r"C:\my dir\a.yaml",
             "2",
             "3",
             "error",
             "key (b) repeated",
-            "key-duplicates"
-        ]
+            "key-duplicates",
+        ],
     );
 }
