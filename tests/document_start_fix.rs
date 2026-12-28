@@ -259,6 +259,7 @@ fn removal_normalizes_blank_lines_in_one_format_pass() {
             .unwrap();
             for (input, expected) in [
                 ("---\n\n\na: 1\n", "a: 1\n"),
+                ("\n---\n\na: 1\n", "a: 1\n"),
                 (
                     "---\n# c\n\na: 1\n",
                     if settings.contains("= 0") {

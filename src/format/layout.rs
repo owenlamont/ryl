@@ -1375,8 +1375,14 @@ impl<'a> DocumentPlan<'a> {
             .get(line + 1)
             .copied()
             .unwrap_or(self.input.text().len());
+        let index = self.layout.project_line(line, edit.0.get());
+        let marker = &mut self.layout.lines[index];
         if edit.1.get() == end {
             self.removed.push(starts[line]..end);
+        } else if marker.body == "---" {
+            // A conversion moved the root below its marker.
+            marker.body = &marker.body[..0];
+            marker.ending = &marker.ending[..0];
         } else {
             self.edits.push(plan_edit(edit));
         }
@@ -2504,6 +2510,10 @@ impl<'a> LayoutTargets<'a> {
             self.0.empty_lines(&cfg);
         }
         self.0.removed.sort_by_key(|range| range.start);
+        // A run of blank lines spans the marker removed inside it.
+        self.0
+            .removed
+            .dedup_by(|inner, outer| inner.end <= outer.end);
         let edits = &mut self.0.edits;
         let boundaries = &mut self.0.boundaries;
         edits.sort_by_key(|(start, end, _)| (start.get(), end.get()));

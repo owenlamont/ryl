@@ -2072,3 +2072,15 @@ fn a_block_collection_holding_marker_text_does_not_become_flow() {
         "- - ab: --- a\n    c: d\n",
     );
 }
+
+#[test]
+fn removing_a_marker_converts_the_root_beside_it_in_one_pass() {
+    let settings = "[format]\ndocument-start = 'remove'\nsequence-style = 'block'\nmapping-style = 'block'\n";
+    for (input, expected) in [
+        ("--- [a, b]\n", "- a\n- b\n"),
+        ("# c\n--- {a:   1}\n", "# c\na: 1\n"),
+        ("--- &x [a, b]\n", "&x\n- a\n- b\n"),
+    ] {
+        assert_one_pass(input, settings, expected);
+    }
+}
