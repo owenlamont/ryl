@@ -41,7 +41,6 @@ pub(super) struct Geometry {
     /// Where text starts, unless the line is blank or indented past its prefix.
     pub(super) text_column: Option<usize>,
     pub(super) allowed: bool,
-    pub(super) guarded_directive_tail: bool,
 }
 
 pub(super) struct Line<'a> {
@@ -57,7 +56,6 @@ pub(super) struct AllowedLine(Geometry, bool);
 pub(super) struct Tail {
     pub(super) ends_in_break: bool,
     pub(super) directive: bool,
-    pub(super) guarded_directive: bool,
 }
 
 pub(super) struct FoldBreak {
@@ -102,7 +100,6 @@ impl ScalarTarget {
 
     pub(super) fn allow_line(&self, line: Geometry) -> Option<AllowedLine> {
         let allowed = line.allowed
-            && !(line.index == self.last && line.guarded_directive_tail)
             && (!self.style.is_folded() || line.text_column == Some(self.indent));
         (allowed || self.preference.is_some()).then_some(AllowedLine(line, allowed))
     }

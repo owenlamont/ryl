@@ -425,23 +425,42 @@ impl Directives {
         before > 0 && self.format_lines[before - 1].contains(&line)
     }
 
-    /// Whether `rule` is disabled on `line` by more than a `disable-line`.
-    pub(crate) fn is_range_disabled(&self, rule: &str, line: usize) -> bool {
-        self.file_wide.contains(rule)
-            || self
-                .block_snapshots
-                .iter()
-                .rev()
-                .find(|(at, _)| *at <= line)
-                .is_some_and(|(_, set)| set.contains(rule))
+    /// Whether a `disable-line` directive names `line`.
+    pub(crate) fn targets_line(&self, line: usize) -> bool {
+        self.line_disabled.contains_key(&line)
     }
 
     pub(crate) fn is_rule_disabled(&self, rule: &str, line: usize) -> bool {
-        self.is_range_disabled(rule, line)
+        let before = self.block_snapshots.partition_point(|(at, _)| *at <= line);
+        self.file_wide.contains(rule)
             || self
                 .line_disabled
                 .get(&line)
                 .is_some_and(|set| set.contains(rule))
+            || before > 0 && self.block_snapshots[before - 1].1.contains(rule)
+    }
+
+    /// `new-lines` is one decision for the file: whether it is disabled on any line up to
+    /// the first key or value.
+    pub(crate) fn keeps_endings(
+        &self,
+        input: crate::text_version::Analysis<'_>,
+    ) -> bool {
+        use ryl_yaml_parser::Event;
+        let content = input
+            .event_iter()
+            .skip_while(|(event, _)| !event.is_node())
+            .find(|(event, _)| {
+                !matches!(
+                    event,
+                    Event::SequenceStart(..)
+                        | Event::MappingStart(..)
+                        | Event::Comment(..)
+                )
+            })
+            .map_or(input.line_count() + 1, |(_, span)| span.start.line());
+        (1..=content)
+            .any(|line| self.is_rule_disabled(crate::rules::new_lines::ID, line))
     }
 
     /// Whether `rule` is disabled anywhere, used to skip reconciliation in `--fix`.

@@ -726,7 +726,7 @@ impl<'a> Planner<'a> {
         if !site.clear() {
             return None;
         }
-        if site.indicators().widened() {
+        if site.indicators().widened() || self.initial.joins_kept_quotes(&site) {
             return None;
         }
         let (body, characters) = self.flow_body(index, true)?;

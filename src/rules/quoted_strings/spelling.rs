@@ -137,6 +137,7 @@ impl<'a> Retained<'a> {
                 !self.text.is_empty()
                     && !self.text.contains([',', '[', ']', '{', '}'])
                     && !self.text.starts_with([':', '?'])
+                    && !target::marker_needs_column(self.text)
             }
             ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted => true,
             ScalarStyle::Literal | ScalarStyle::Folded => false,

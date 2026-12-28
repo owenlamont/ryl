@@ -37,11 +37,11 @@ pub(super) fn join(source: &mut TextVersion<'_>, directives: &Directives) -> boo
         ));
         if (first..=last).any(|line| directives.is_disabled(line_length::ID, line + 1))
             || (!scalar.style.is_folded()
-                && comments::directive_tail(
-                    input,
+                && comments::directive_after(
+                    input.text(),
                     BytePos::new(range.end + scalar.style.quote_width()),
                 )
-                .inline())
+                .is_some())
         {
             continue;
         }
