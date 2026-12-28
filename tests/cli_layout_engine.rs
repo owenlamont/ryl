@@ -2104,3 +2104,12 @@ fn a_block_collection_does_not_join_a_line_whose_directive_keeps_quotes() {
         assert_one_pass(input, "[format]\nmapping-style = 'flow'\n", expected);
     }
 }
+
+#[test]
+fn a_quoted_line_starting_with_a_hash_keeps_its_indentation_beside_a_conversion() {
+    assert_one_pass(
+        "- {k: 'a\n    #'}\n---\n[b]\n",
+        "[format]\nsequence-style = 'block'\n",
+        "- {k: 'a\n    #'}\n---\n- b\n",
+    );
+}

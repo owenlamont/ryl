@@ -87,6 +87,10 @@ summarize user-visible changes from the tagged commits and published release rec
   `# ryl disable-line rule:quoted-strings` comment is above it. Three runs could give
   three different results.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- `ryl format` no longer moves the last line of a quoted string to the start of the line
+  when the line starts with `#`, the string is in a flow collection and another collection
+  is converted. The output was invalid YAML.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - `ryl format` folds long items in one run when converting their collection to block style
   moves a trailing directive comment onto the key's line. It needed a second run.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
