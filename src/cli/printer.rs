@@ -32,27 +32,19 @@ pub(crate) struct RecordStream<'a> {
 
 impl<'a> RecordStream<'a> {
     /// Truncate every sink and open each `GitLab` array, for records of `paths`.
-    ///
-    /// # Errors
-    ///
-    /// Propagates the first truncation failure.
     pub fn start<'p>(
         targets: &'a [OutputTarget],
         sinks: Vec<OutputSink>,
         paths: impl IntoIterator<Item = &'p Path>,
-    ) -> Result<Self, String> {
+    ) -> Self {
         let project_root = report_project_root();
-        let mut writers: Vec<_> = sinks
-            .into_iter()
-            .map(|sink| sink.start().map(|writer| (writer, Ok(()))))
-            .collect::<std::io::Result<_>>()
-            .map_err(|err| write_output_error(&err))?;
+        let mut writers: Vec<_> = sinks.into_iter().map(OutputSink::start).collect();
         for (target, (writer, status)) in targets.iter().zip(&mut writers) {
             if target.format == OutputFormat::Gitlab {
                 then(status, || writer.write_all(b"["));
             }
         }
-        Ok(Self {
+        Self {
             targets,
             writers,
             junit: targets
@@ -75,7 +67,7 @@ impl<'a> RecordStream<'a> {
             }),
             project_root,
             status: Ok(()),
-        })
+        }
     }
 
     /// Open then start every target. For paths with no `--fix` ordering constraint (empty
@@ -83,12 +75,12 @@ impl<'a> RecordStream<'a> {
     ///
     /// # Errors
     ///
-    /// Propagates an open or truncation failure.
+    /// Propagates an open failure.
     pub fn open<'p>(
         targets: &'a [OutputTarget],
         paths: impl IntoIterator<Item = &'p Path>,
     ) -> Result<Self, String> {
-        Self::start(targets, open_targets(targets)?, paths)
+        Ok(Self::start(targets, open_targets(targets)?, paths))
     }
 
     /// Replay a file's captured stderr, through the console target when it owns stderr so

@@ -1,12 +1,15 @@
 use std::fs::File;
 use std::io::{BufWriter, IsTerminal, Write};
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use clap::{ArgMatches, ValueEnum};
 use ryl::cli_support::{lexical_abspath, sanitize_control};
 use ryl::config::YamlLintConfig;
 use ryl::config_schema::{OutputDestination, OutputTable};
-use same_file::Handle;
+#[cfg(not(unix))]
+use same_file::Handle as FileIdentity;
 
 use crate::cli::args::{CliFormat, LintArgs};
 use crate::cli::deprecation;
@@ -215,26 +218,29 @@ fn detect_output_format(choice: CliFormat) -> OutputFormat {
     }
 }
 
-/// An opened output destination. A file is opened create+write but **not** truncate, so its
-/// contents survive until [`OutputSink::start`] truncates it: a later target failing to
-/// open then cannot destroy an existing artifact (a freshly created one may be left empty
-/// if a later target aborts; see [`open_destination`]).
+/// An opened output destination, with truncation deferred until output starts.
 pub(crate) enum OutputSink {
     /// Buffered stdout or stderr.
     Stream(Box<dyn Write>),
-    /// A `--output-file` target, truncated when the output starts.
+    /// A `--output-file` target.
     File(File),
 }
 
 impl OutputSink {
-    /// The writer for this sink's complete contents, a file truncated first to clear any
-    /// prior artifact.
-    pub fn start(self) -> std::io::Result<Box<dyn Write>> {
+    /// The writer for this sink, with the result of first truncating a regular file.
+    pub fn start(self) -> (Box<dyn Write>, std::io::Result<()>) {
         match self {
-            Self::Stream(writer) => Ok(writer),
+            Self::Stream(writer) => (writer, Ok(())),
             Self::File(file) => {
-                file.set_len(0)?;
-                Ok(Box::new(BufWriter::new(file)))
+                // A pipe or a device such as a terminal cannot be truncated.
+                let truncated = file.metadata().and_then(|metadata| {
+                    if metadata.is_file() {
+                        file.set_len(0)
+                    } else {
+                        Ok(())
+                    }
+                });
+                (Box::new(BufWriter::new(file)), truncated)
             }
         }
     }
@@ -275,9 +281,7 @@ fn open_destination(destination: &Destination) -> Result<OutputSink, String> {
 }
 
 /// Open every destination up front (so an unopenable `--output-file` fails before `--fix`
-/// mutates any source), then reject two outputs resolving to the same file. The collision
-/// check runs after opening so `same_file::Handle` can resolve symlink/hard link/aliased
-/// parents.
+/// mutates any source), then check for collisions, including newly created files.
 ///
 /// # Errors
 ///
@@ -361,36 +365,37 @@ fn reject_duplicate_streams(targets: &[OutputTarget]) -> Result<(), String> {
     Ok(())
 }
 
-/// A path's identity for collision checks: its lexical absolute form (covering a
-/// not-yet-created destination) plus, when it exists, its file identity via
-/// `same_file::Handle`. Shared by the output-output and output-input collision guards.
+#[cfg(unix)]
+type FileIdentity = (u64, u64);
+
 struct PathIdentity<'a> {
     display: &'a Path,
     abs: PathBuf,
-    handle: Option<Handle>,
+    file: Option<FileIdentity>,
 }
 
 impl<'a> PathIdentity<'a> {
     fn of(path: &'a Path) -> Self {
+        // Opening a FIFO for reading here could block before its writer starts.
+        #[cfg(unix)]
+        let file = path.metadata().ok().map(|meta| (meta.dev(), meta.ino()));
+        #[cfg(not(unix))]
+        let file = FileIdentity::from_path(path).ok();
         Self {
             display: path,
             abs: lexical_abspath(path),
-            handle: Handle::from_path(path).ok(),
+            file,
         }
     }
 
     /// Whether `self` and `other` are lexically equal or (when `self` exists) the same
     /// underlying file, so a symlink or hard link is caught.
     fn same_file(&self, other: &PathIdentity) -> bool {
-        self.abs == other.abs || (self.handle.is_some() && self.handle == other.handle)
+        self.abs == other.abs || (self.file.is_some() && self.file == other.file)
     }
 }
 
-/// No two `--output-file` targets may resolve to the same file (the second would clobber the
-/// first). Called from [`open_targets`] after opening, so `same_file::Handle` resolves a
-/// shared symlink/hard link/aliased parent that a lexical comparison alone would miss. An
-/// existing file without read permission cannot be identity-checked and is matched lexically
-/// only: an adversarial, non-real-world case.
+/// Refuse two `--output-file` targets that resolve to the same file.
 fn reject_colliding_output_files(targets: &[OutputTarget]) -> Result<(), String> {
     let outputs: Vec<PathIdentity> =
         output_file_paths(targets).map(PathIdentity::of).collect();

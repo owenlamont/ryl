@@ -618,6 +618,7 @@ fn output_file_writes_report_and_leaves_streams_clean() {
     let cfg = disable_doc_start_config(dir.path());
     let file = dirty_yaml(dir.path());
     let report = dir.path().join("report.xml");
+    fs::write(&report, "stale report".repeat(100)).unwrap();
 
     let exe = env!("CARGO_BIN_EXE_ryl");
     let (code, stdout, stderr) = run(Command::new(exe)
@@ -643,6 +644,132 @@ fn output_file_writes_report_and_leaves_streams_clean() {
         written.contains("<testsuites"),
         "the report file holds the junit document: {written}"
     );
+    assert!(!written.contains("stale report"), "{written}");
+}
+
+#[cfg(unix)]
+#[test]
+fn output_file_writes_report_to_piped_stdout() {
+    check_output_file_descriptor("/dev/stdout");
+}
+
+#[cfg(unix)]
+#[test]
+fn output_file_writes_report_to_piped_stderr() {
+    check_output_file_descriptor("/dev/stderr");
+}
+
+#[cfg(unix)]
+#[test]
+fn output_file_writes_report_to_piped_fd() {
+    check_output_file_descriptor("/dev/fd/3");
+}
+
+#[cfg(unix)]
+#[test]
+fn output_file_accepts_a_device_that_cannot_be_truncated() {
+    let dir = tempdir().unwrap();
+    let cfg = disable_doc_start_config(dir.path());
+    let (code, stdout, stderr) = run(Command::new(env!("CARGO_BIN_EXE_ryl"))
+        .args([
+            "check",
+            "--output-format",
+            "gitlab",
+            "-o",
+            "/dev/null",
+            "-c",
+        ])
+        .arg(&cfg)
+        .arg(dirty_yaml(dir.path())));
+    assert_eq!(code, 1, "{stderr}");
+    assert!(stdout.is_empty() && stderr.is_empty(), "{stdout}{stderr}");
+}
+
+#[cfg(unix)]
+fn check_output_file_descriptor(path: &str) {
+    use common::cli::run_with_deadline;
+
+    let dir = tempdir().unwrap();
+    let cfg = disable_doc_start_config(dir.path());
+    let file = dirty_yaml(dir.path());
+    let (code, stdout, stderr) = run_with_deadline(
+        Command::new("sh")
+            .args(["-c", r#"exec 3>&1; exec "$@""#, "sh"])
+            .arg(env!("CARGO_BIN_EXE_ryl"))
+            .args([
+                "check",
+                "--output-format",
+                "gitlab",
+                "--output-file",
+                path,
+                "-c",
+            ])
+            .arg(&cfg)
+            .arg(&file),
+    );
+    assert_eq!(code, 1, "{path}: {stderr}");
+    let (report, other) = if path == "/dev/stderr" {
+        (stderr, stdout)
+    } else {
+        (stdout, stderr)
+    };
+    assert!(other.is_empty(), "{path}: {other}");
+    assert_gitlab_report(&report);
+}
+
+#[cfg(unix)]
+#[test]
+fn output_file_sends_complete_report_to_a_fifo_reader() {
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    use common::cli::{make_pipe, output_tuple, wait_with_deadline};
+
+    let dir = tempdir().unwrap();
+    let cfg = disable_doc_start_config(dir.path());
+    let file = dirty_yaml(dir.path());
+    let fifo = dir.path().join("report.fifo");
+    let received = dir.path().join("received.json");
+    make_pipe(&fifo);
+
+    let reader = Command::new("cat")
+        .arg(&fifo)
+        .stdout(fs::File::create(&received).unwrap())
+        .spawn()
+        .unwrap();
+    let writer = common::cli::ryl(dir.path())
+        .args(["check", "--output-format", "gitlab", "--output-file"])
+        .arg(&fifo)
+        .arg("-c")
+        .arg(&cfg)
+        .arg(&file)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let writer = wait_with_deadline(writer, deadline);
+    let reader = wait_with_deadline(reader, deadline);
+
+    let (code, stdout, stderr) =
+        output_tuple(writer.expect("ryl finished writing to the FIFO"));
+    assert_eq!(code, 1, "{stderr}");
+    assert!(stdout.is_empty() && stderr.is_empty(), "{stdout}{stderr}");
+    assert!(
+        reader
+            .expect("cat received EOF from the FIFO")
+            .status
+            .success()
+    );
+    assert_gitlab_report(&fs::read_to_string(received).unwrap());
+}
+
+#[cfg(unix)]
+fn assert_gitlab_report(report: &str) {
+    let entries: Vec<serde_json::Value> = serde_json::from_str(report).unwrap();
+    assert_eq!(entries.len(), 1, "{report}");
+    assert_eq!(entries[0]["check_name"], "new-line-at-end-of-file");
 }
 
 #[test]

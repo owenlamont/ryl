@@ -1,6 +1,8 @@
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
+#[cfg(unix)]
+use std::process::Child;
 use std::process::{Command, Output, Stdio};
 #[cfg(unix)]
 use std::time::{Duration, Instant};
@@ -85,19 +87,26 @@ pub fn make_pipe(path: &Path) {
 /// Like [`run`], for a `cmd` that a pipe could keep waiting.
 #[cfg(unix)]
 pub fn run_with_deadline(cmd: &mut Command) -> (i32, String, String) {
-    let mut child = cmd
+    let child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .expect("spawn ryl");
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let output = wait_with_deadline(child, Instant::now() + Duration::from_secs(30))
+        .unwrap_or_else(|| panic!("still running: {cmd:?}"));
+    output_tuple(output)
+}
+
+#[cfg(unix)]
+pub fn wait_with_deadline(mut child: Child, deadline: Instant) -> Option<Output> {
     while child.try_wait().expect("wait").is_none() {
         if Instant::now() > deadline {
             child.kill().expect("kill");
-            panic!("still running: {cmd:?}");
+            child.wait().expect("reap killed child");
+            return None;
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    output_tuple(child.wait_with_output().expect("wait"))
+    Some(child.wait_with_output().expect("wait"))
 }
