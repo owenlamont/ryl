@@ -409,7 +409,6 @@ impl<'cfg> KeyDuplicatesState<'cfg> {
     // Anchors are document-scoped, but the merge budget spans the whole lint run
     // (a multi-document payload cannot escape the bound).
     fn reset(&mut self) {
-        self.walker.reset();
         self.anchor_keys.clear();
         self.anchor_vids.clear();
     }
@@ -615,7 +614,7 @@ impl<'cfg> KeyDuplicatesState<'cfg> {
         tag: Option<&Cow<'_, Tag>>,
         span: Span,
     ) {
-        let context = self.walker.begin_node();
+        let context = self.walker.node();
         let expand = self.config.expand_merges();
         if !context.key_root() {
             if expand {
@@ -625,7 +624,6 @@ impl<'cfg> KeyDuplicatesState<'cfg> {
                 let vid = scalar_vid(value, style, tag, self.yaml11);
                 self.place_node_vid(vid, anchor_id);
             }
-            self.walker.finish_node(context);
             return;
         }
 
@@ -662,12 +660,10 @@ impl<'cfg> KeyDuplicatesState<'cfg> {
                 map.pending_merge = Some(pos);
             }
         }
-
-        self.walker.finish_node(context);
     }
 
     fn handle_alias(&mut self, anchor_id: usize) {
-        let context = self.walker.begin_node();
+        self.walker.node();
         if self.config.expand_merges() {
             let vid = self
                 .anchor_vids
@@ -691,7 +687,6 @@ impl<'cfg> KeyDuplicatesState<'cfg> {
             }
             self.place_node_vid(vid, 0);
         }
-        self.walker.finish_node(context);
     }
 
     fn host_accepts_anchor(&mut self, anchor_id: usize) -> bool {

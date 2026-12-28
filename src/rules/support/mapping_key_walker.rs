@@ -1,84 +1,72 @@
+/// Tracks key and value positions through a document's node events. Every document closes
+/// what it opens, so nothing carries over to the next.
 pub(crate) struct Walker<T, M = ()> {
-    containers: Vec<ContainerState<T, M>>,
-    key_depth: usize,
+    containers: Vec<Container<T, M>>,
+}
+
+struct Container<T, M> {
+    in_key: bool,
+    metadata: M,
+    mapping: Option<MappingState<T>>,
+}
+
+struct MappingState<T> {
+    expect_key: bool,
+    payload: T,
 }
 
 impl<T, M> Walker<T, M> {
     pub(crate) const fn new() -> Self {
         Self {
             containers: Vec::new(),
-            key_depth: 0,
         }
     }
 
-    pub(crate) fn reset(&mut self) {
-        self.containers.clear();
-        self.key_depth = 0;
-    }
-
-    pub(crate) fn enter_mapping(&mut self, mapping: T, metadata: M) {
-        let context = self.begin_node();
-        self.containers.push(ContainerState {
-            key_context: context.active,
+    pub(crate) fn enter_mapping(&mut self, payload: T, metadata: M) {
+        self.enter(
             metadata,
-            mapping: Some(MappingState {
+            Some(MappingState {
                 expect_key: true,
-                payload: mapping,
+                payload,
             }),
-        });
+        );
     }
 
     pub(crate) fn enter_sequence(&mut self, metadata: M) {
-        let context = self.begin_node();
-        self.containers.push(ContainerState {
-            key_context: context.active,
+        self.enter(metadata, None);
+    }
+
+    fn enter(&mut self, metadata: M, mapping: Option<MappingState<T>>) {
+        let in_key = self.node().active();
+        self.containers.push(Container {
+            in_key,
             metadata,
-            mapping: None,
+            mapping,
         });
     }
 
     pub(crate) fn exit_container(&mut self) {
-        if let Some(container) = self.containers.pop()
-            && container.key_context
-            && self.key_depth > 0
-        {
-            self.key_depth -= 1;
-        }
+        self.containers.pop();
     }
 
-    pub(crate) fn begin_node(&mut self) -> NodeContext {
-        let mut key_root = false;
-        if let Some(ContainerState {
-            mapping: Some(mapping),
-            ..
-        }) = self.containers.last_mut()
-        {
-            if mapping.expect_key {
-                key_root = true;
-                mapping.expect_key = false;
-            } else {
-                mapping.expect_key = true;
-            }
+    /// Advances past the next scalar, alias or collection. Every node must be counted:
+    /// a skipped one would swap the keys and values after it.
+    pub(crate) fn node(&mut self) -> NodeContext {
+        let Some(parent) = self.containers.last_mut() else {
+            return NodeContext {
+                active: false,
+                key_root: false,
+            };
+        };
+        let key_root = parent.mapping.as_mut().is_some_and(|mapping| {
+            let is_key = mapping.expect_key;
+            mapping.expect_key = !is_key;
+            is_key
+        });
+        NodeContext {
+            active: key_root || parent.in_key,
+            key_root,
         }
-        let active = key_root || self.key_depth > 0;
-        if active {
-            self.key_depth += 1;
-        }
-        NodeContext { active, key_root }
-    }
-
-    pub(crate) const fn finish_node(&mut self, context: NodeContext) {
-        if context.active && self.key_depth > 0 {
-            self.key_depth -= 1;
-        }
-    }
-
-    /// Advance past a node that occupies a key/value slot but needs no inspection
-    /// (an `Alias`). The `begin_node`/`finish_node` pair is required: skipping it
-    /// desyncs the mapping's key/value alternation and misclassifies later entries.
-    pub(crate) fn skip_node(&mut self) {
-        let context = self.begin_node();
-        self.finish_node(context);
     }
 
     pub(crate) fn expects_key(&self) -> bool {
@@ -106,17 +94,6 @@ impl<T, M> Walker<T, M> {
             .iter()
             .any(|container| predicate(&container.metadata))
     }
-}
-
-struct ContainerState<T, M> {
-    key_context: bool,
-    metadata: M,
-    mapping: Option<MappingState<T>>,
-}
-
-struct MappingState<T> {
-    expect_key: bool,
-    payload: T,
 }
 
 #[derive(Copy, Clone)]

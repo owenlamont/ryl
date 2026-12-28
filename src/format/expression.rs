@@ -178,9 +178,6 @@ pub(crate) fn select(
     let mut selected = Vec::new();
     for (event, span) in input.event_iter() {
         match event {
-            Event::StreamStart | Event::DocumentStart(..) | Event::DocumentEnd => {
-                walker.reset();
-            }
             Event::MappingStart(..) | Event::SequenceStart(..) => {
                 let path = child_path(&mut walker);
                 if matches!(event, Event::MappingStart(..)) {
@@ -192,7 +189,7 @@ pub(crate) fn select(
             Event::MappingEnd | Event::SequenceEnd => walker.exit_container(),
             Event::Scalar(value, ..) => {
                 let path = child_path(&mut walker);
-                let context = walker.begin_node();
+                let context = walker.node();
                 if context.key_root() {
                     let key = walker
                         .current_mapping_mut()
@@ -210,11 +207,10 @@ pub(crate) fn select(
                         Selected::new(Arc::clone(entry), value.into_owned()),
                     ));
                 }
-                walker.finish_node(context);
             }
             Event::Alias(_) => {
                 child_path(&mut walker);
-                walker.skip_node();
+                walker.node();
             }
             _ => {}
         }

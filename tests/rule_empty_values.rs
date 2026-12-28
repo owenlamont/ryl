@@ -106,6 +106,14 @@ fn ignores_flow_sequences() {
 }
 
 #[test]
+fn ignores_empty_nodes_outside_mappings_and_block_sequences() {
+    let cfg = resolve_config("rules:\n  empty-values: enable\n");
+    for yaml in ["---\n---\na: 1\n", "[!!str , a]\n"] {
+        assert_eq!(empty_values::check(yaml, &cfg), [], "{yaml}");
+    }
+}
+
+#[test]
 fn handles_alias_nodes() {
     let yaml = "anchors:\n  value: &id 1\nusage:\n  alias: *id\n";
     let cfg = resolve_config("rules:\n  empty-values: enable\n");

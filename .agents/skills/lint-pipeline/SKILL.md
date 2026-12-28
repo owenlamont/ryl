@@ -284,6 +284,9 @@ comment shifts, folding and boundary finishing. Set
 `RYL_LAYOUT_STATS` to a JSONL destination to record per-input fallback reasons,
 traversal/emission counts and elapsed time during development.
 
+Dash reshaping considers untagged, unanchored block mappings whose immediate parent
+is a sequence.
+
 Both plans collect shared header, comment, sparse spacing and folding facts during
 lexical scanning. The input buffers the unresolved line, projects tokens against
 settled local gaps and quotes, and feeds the indentation analyzer directly.

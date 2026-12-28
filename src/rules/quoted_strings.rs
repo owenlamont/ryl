@@ -46,7 +46,7 @@ use crate::rules::support::mapping_key_walker::Walker;
 use crate::rules::support::span_utils::{
     BytePos, apply_replacements, marker_byte_offset,
 };
-use crate::rules::support::yaml_version::{Readers, Version, event_version};
+use crate::rules::support::yaml_version::{Readers, event_version};
 use crate::rules::{colons, indentation};
 use crate::user_regex::compile_option;
 
@@ -373,11 +373,10 @@ impl<'cfg> QuotedStringsReceiver<'cfg> {
 impl SpannedEventReceiver<'_> for QuotedStringsReceiver<'_> {
     fn on_event(&mut self, event: Event<'_>, span: Span) {
         match event {
-            Event::StreamStart => self.state.reset_stream(),
             Event::DocumentStart(_, version) => {
-                self.state.document_start(version.map(event_version));
+                self.state.current_readers =
+                    Readers::of(version.map(event_version), self.state.config.target);
             }
-            Event::DocumentEnd => self.state.document_end(),
             Event::SequenceStart(style, _, _) => {
                 self.state.enter_sequence(style);
             }
@@ -394,7 +393,9 @@ impl SpannedEventReceiver<'_> for QuotedStringsReceiver<'_> {
                     &mut self.diagnostics,
                 );
             }
-            Event::Alias(_) => self.state.skip_node(),
+            Event::Alias(_) => {
+                self.state.walker.node();
+            }
             _ => {}
         }
     }
@@ -421,21 +422,6 @@ impl<'cfg> QuotedStringsState<'cfg> {
         }
     }
 
-    fn reset_stream(&mut self) {
-        self.walker.reset();
-        self.consistent_quote_style = None;
-        self.current_readers = Readers::of(None, self.config.target);
-    }
-
-    fn document_start(&mut self, version: Option<Version>) {
-        self.walker.reset();
-        self.current_readers = Readers::of(version, self.config.target);
-    }
-
-    fn document_end(&mut self) {
-        self.walker.reset();
-    }
-
     fn enter_mapping(&mut self, style: StructureStyle) {
         self.walker
             .enter_mapping((), RetainedContext::from_style(style));
@@ -450,10 +436,6 @@ impl<'cfg> QuotedStringsState<'cfg> {
         self.walker.exit_container();
     }
 
-    fn skip_node(&mut self) {
-        self.walker.skip_node();
-    }
-
     fn handle_scalar(
         &mut self,
         style: ScalarStyle,
@@ -462,11 +444,9 @@ impl<'cfg> QuotedStringsState<'cfg> {
         span: Span,
         diagnostics: &mut Vec<Violation>,
     ) {
-        let context = self.walker.begin_node();
-        let active_key = context.active();
+        let active_key = self.walker.node().active();
         let model = scalar_model(value, tag, active_key, self.current_readers);
         if target::skip_scalar(self.config, style, &model, self.context()) {
-            self.walker.finish_node(context);
             return;
         }
 
@@ -479,8 +459,6 @@ impl<'cfg> QuotedStringsState<'cfg> {
         ) {
             diagnostics.push(violation);
         }
-
-        self.walker.finish_node(context);
     }
 
     fn context(&self) -> RetainedContext {
@@ -898,7 +876,7 @@ pub(crate) fn retained_flow_scalars(
     let mut retained = Vec::new();
     for (event, span) in input.event_iter() {
         state.visit_event(event, &span, |state, style, value, tag, span| {
-            let context = state.walker.begin_node();
+            let context = state.walker.node();
             let model =
                 scalar_model(value, tag, context.active(), state.current_readers);
             if style == ScalarStyle::Plain
@@ -914,7 +892,6 @@ pub(crate) fn retained_flow_scalars(
             {
                 retained.push(marker_byte_offset(span.start).get());
             }
-            state.walker.finish_node(context);
         });
     }
     retained
@@ -973,7 +950,7 @@ pub(crate) fn format_replacements<'a>(
         {
             source.visit_event(original, &span, |source, _, _, _, _| {
                 fixer.state.source_context = Some(source.context());
-                source.skip_node();
+                source.walker.node();
             });
             fixer.on_event(event, span);
         }
@@ -1110,7 +1087,6 @@ struct FixState<'cfg> {
     config: &'cfg Config,
     buffer: &'cfg str,
     walker: Walker<(), RetainedContext>,
-    seeded_consistent_quote_style: target::ConsistentStyle,
     consistent_quote_style: target::ConsistentStyle,
     current_readers: Readers,
     plain_scalar_cache: HashMap<String, Option<bool>>,
@@ -1186,11 +1162,10 @@ impl<'cfg> FixState<'cfg> {
         visit_scalar: impl FnOnce(&mut Self, ScalarStyle, &str, Option<&Tag>, &Span),
     ) {
         match event {
-            Event::StreamStart => self.reset_stream(),
             Event::DocumentStart(_, version) => {
-                self.document_start(version.map(event_version));
+                self.current_readers =
+                    Readers::of(version.map(event_version), self.config.target);
             }
-            Event::DocumentEnd => self.document_end(),
             Event::SequenceStart(style, _, _) => {
                 self.enter_sequence(style);
             }
@@ -1201,7 +1176,9 @@ impl<'cfg> FixState<'cfg> {
             Event::Scalar(value, style, _, tag) => {
                 visit_scalar(self, style, value.as_ref(), tag.as_deref(), span);
             }
-            Event::Alias(_) => self.skip_node(),
+            Event::Alias(_) => {
+                self.walker.node();
+            }
             _ => {}
         }
     }
@@ -1223,7 +1200,6 @@ impl<'cfg> FixState<'cfg> {
             config,
             buffer,
             walker: Walker::new(),
-            seeded_consistent_quote_style: consistent_quote_style,
             consistent_quote_style,
             current_readers: Readers::of(None, config.target),
             plain_scalar_cache: HashMap::new(),
@@ -1231,21 +1207,6 @@ impl<'cfg> FixState<'cfg> {
             projected: None,
             source_context: None,
         }
-    }
-
-    fn reset_stream(&mut self) {
-        self.walker.reset();
-        self.consistent_quote_style = self.seeded_consistent_quote_style;
-        self.current_readers = Readers::of(None, self.config.target);
-    }
-
-    fn document_start(&mut self, version: Option<Version>) {
-        self.walker.reset();
-        self.current_readers = Readers::of(version, self.config.target);
-    }
-
-    fn document_end(&mut self) {
-        self.walker.reset();
     }
 
     fn enter_mapping(&mut self, style: StructureStyle) {
@@ -1262,10 +1223,6 @@ impl<'cfg> FixState<'cfg> {
         self.walker.exit_container();
     }
 
-    fn skip_node(&mut self) {
-        self.walker.skip_node();
-    }
-
     fn context(&self) -> RetainedContext {
         RetainedContext::enclosing(&self.walker)
     }
@@ -1279,23 +1236,20 @@ impl<'cfg> FixState<'cfg> {
         format: bool,
         settle: bool,
     ) -> Option<Replacement> {
-        let context = self.walker.begin_node();
-        let active_key = context.active();
+        let active_key = self.walker.node().active();
         let model = scalar_model(value, tag, active_key, self.current_readers);
         let mode = if format {
             target::Mode::Format
         } else {
             target::Mode::Fix
         };
-        let replacement = self.compute_fix(model, style, span, mode).map(|first| {
+        self.compute_fix(model, style, span, mode).map(|first| {
             if settle {
                 self.settle_scalar(value, active_key, first)
             } else {
                 first
             }
-        });
-        self.walker.finish_node(context);
-        replacement
+        })
     }
 
     fn collect_consistent_quote_style(
@@ -1305,15 +1259,13 @@ impl<'cfg> FixState<'cfg> {
         tag: Option<&Tag>,
         span: &Span,
     ) {
-        let context = self.walker.begin_node();
-        let active_key = context.active();
+        let active_key = self.walker.node().active();
         self.consistent_quote_style.observe(
             self.config,
             &scalar_model(value, tag, active_key, self.current_readers),
             scalar_initial(self.buffer, style, span),
             self.context(),
         );
-        self.walker.finish_node(context);
     }
 
     fn compute_fix(

@@ -1,9 +1,7 @@
 use super::input::MappingSite;
 use super::{Kind, SpacesSetting, Token};
 use crate::directives::Directives;
-use crate::rules::support::collection_style::RetainedContext;
 use crate::rules::{comments::RetainedComments, hyphens};
-use crate::text_version::model::Mapping;
 
 pub(super) struct Candidate {
     recipe: Recipe,
@@ -76,18 +74,7 @@ impl<'a> TightJoins<'a> {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(super) struct MappingAdmission(());
-
-impl MappingAdmission {
-    pub(super) fn new(model: &Mapping, context: RetainedContext) -> Option<Self> {
-        (model.in_sequence() && !model.has_properties() && !context.in_flow())
-            .then_some(Self(()))
-    }
-}
-
 pub(super) fn from_event(
-    _admission: MappingAdmission,
     site: MappingSite,
     entry: &hyphens::EntrySite,
     own_line: bool,

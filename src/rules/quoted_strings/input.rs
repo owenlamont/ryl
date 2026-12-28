@@ -184,13 +184,14 @@ pub(super) fn constrain_keys(
                         collection_key,
                     ));
                 }
-                walker.skip_node();
+                walker.node();
             }
-            Event::Alias(_) => walker.skip_node(),
+            Event::Alias(_) => {
+                walker.node();
+            }
             Event::MappingStart(..) => walker.enter_mapping((), simple.is_some()),
             Event::SequenceStart(..) => walker.enter_sequence(simple.is_some()),
             Event::MappingEnd | Event::SequenceEnd => walker.exit_container(),
-            Event::DocumentStart(..) => walker.reset(),
             _ => {}
         }
     }

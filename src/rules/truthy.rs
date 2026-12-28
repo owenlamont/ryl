@@ -15,9 +15,7 @@ use crate::rules::support::mapping_key_walker::Walker;
 use crate::rules::support::span_utils::{
     BytePos, apply_replacements, marker_byte_offset,
 };
-use crate::rules::support::yaml_version::{
-    Readers, Respelling, Version, event_version,
-};
+use crate::rules::support::yaml_version::{Readers, Respelling, event_version};
 use crate::text_version::Analysis;
 
 pub const ID: &str = "truthy";
@@ -126,15 +124,6 @@ impl<'cfg> TruthyState<'cfg> {
         }
     }
 
-    fn document_start(&mut self, version: Option<Version>) {
-        self.readers = Readers::of(version, self.config.target);
-        self.walker.reset();
-    }
-
-    fn document_end(&mut self) {
-        self.walker.reset();
-    }
-
     fn is_bad_truthy(&self, value: &str) -> bool {
         let base = if self.readers == Readers::Yaml12 {
             &TRUTHY_VALUES_YAML_1_2[..]
@@ -153,7 +142,7 @@ impl<'cfg> TruthyState<'cfg> {
         diagnostics: &mut Vec<Violation>,
         replacements: &mut Vec<Replacement>,
     ) {
-        let context = self.walker.begin_node();
+        let context = self.walker.node();
         if plain_untagged
             && (!context.active() || self.config.check_keys)
             && self.is_bad_truthy(value)
@@ -193,8 +182,6 @@ impl<'cfg> TruthyState<'cfg> {
                 hidden_unsafe_fix,
             });
         }
-
-        self.walker.finish_node(context);
     }
 }
 
@@ -222,11 +209,10 @@ impl<'cfg, 'text> TruthyReceiver<'cfg, 'text> {
 impl SpannedEventReceiver<'_> for TruthyReceiver<'_, '_> {
     fn on_event(&mut self, event: Event<'_>, span: Span) {
         match event {
-            Event::StreamStart => self.state.document_start(None),
             Event::DocumentStart(_, version) => {
-                self.state.document_start(version.map(event_version));
+                self.state.readers =
+                    Readers::of(version.map(event_version), self.state.config.target);
             }
-            Event::DocumentEnd => self.state.document_end(),
             Event::SequenceStart(_, _, _) => self.state.walker.enter_sequence(()),
             Event::SequenceEnd | Event::MappingEnd => {
                 self.state.walker.exit_container();
@@ -242,7 +228,9 @@ impl SpannedEventReceiver<'_> for TruthyReceiver<'_, '_> {
                     &mut self.replacements,
                 );
             }
-            Event::Alias(_) => self.state.walker.skip_node(),
+            Event::Alias(_) => {
+                self.state.walker.node();
+            }
             _ => {}
         }
     }
