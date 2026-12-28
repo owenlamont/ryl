@@ -1880,131 +1880,90 @@ fn a_converted_sibling_leaves_a_joined_mapping_continuation_in_place_in_one_pass
 }
 
 #[test]
-fn a_key_line_disabling_new_lines_leaves_its_converted_rows_unprotected() {
-    assert_one_pass(
-        "k: [a, \"b\", [c]]  # ryl disable-line rule:new-lines\r\n",
-        "[format]\nline-ending = 'lf'\nsequence-style = 'block'\n",
-        "k:  # ryl disable-line rule:new-lines\r\n  - a\n  - b\n  - - c\n",
-    );
-}
-
-#[test]
-fn a_joined_dash_keeps_the_ending_its_mapping_line_protects() {
-    assert_one_pass(
-        "-\r\n  k: v  # ryl disable-line rule:new-lines\r\n- w\r\n",
-        "[format]\nline-ending = 'lf'\n",
-        "- k: v  # ryl disable-line rule:new-lines\r\n- w\n",
-    );
-}
-
-#[test]
-fn a_collapsed_scalar_keeps_the_ending_its_last_line_protects() {
-    assert_one_pass(
-        "k: 'a\r\n  b'  # ryl disable-line rule:new-lines\r\nl: w\r\n",
-        "[format]\nline-ending = 'lf'\n",
-        "k: a b  # ryl disable-line rule:new-lines\r\nl: w\n",
-    );
-}
-
-#[test]
-fn a_disabled_range_keeps_the_endings_of_split_and_converted_lines() {
-    assert_one_pass(
-        "# ryl disable rule:new-lines\r\n- k: [a]\r\n# ryl enable rule:new-lines\r\n- w\r\n",
-        "[format]\nline-ending = 'lf'\ndash-on-own-line = true\nsequence-style = 'block'\n",
-        "# ryl disable rule:new-lines\r\n-\r\n  k:\r\n    - a\r\n# ryl enable rule:new-lines\n- w\n",
-    );
-    assert_one_pass(
-        "# ryl disable rule:new-lines\r\n- k: a\r\n# ryl enable rule:new-lines\r\n- w\r\n",
-        "[format]\nline-ending = 'lf'\ndash-on-own-line = true\n",
-        "# ryl disable rule:new-lines\r\n-\r\n  k: a\r\n# ryl enable rule:new-lines\n- w\n",
-    );
-}
-
-#[test]
-fn blank_lines_below_a_protected_lone_cr_survive_line_ending_normalisation() {
+fn a_directive_up_to_the_first_key_or_value_keeps_every_line_ending() {
+    let settings = "[format]\nline-ending = 'lf'\ndocument-start = 'add'\ndocument-end = 'add'\ndash-on-own-line = true\nsequence-style = 'block'\n";
     for (input, expected) in [
         (
-            "k: |  # ryl disable-line rule:new-lines\r\r\r  x\r",
-            "k: |  # ryl disable-line rule:new-lines\r\r\r  x\n",
+            "a: 1  # ryl disable-line rule:new-lines\nb: 2",
+            "---\na: 1  # ryl disable-line rule:new-lines\nb: 2\n...\n",
         ),
         (
-            "-\r  k: |  # ryl disable-line rule:new-lines\r\r    x\r",
-            "- k: |  # ryl disable-line rule:new-lines\r\r    x\n",
+            "# ryl disable-line rule:new-lines\n- a: 1\n  b: 2\n",
+            "---\n# ryl disable-line rule:new-lines\n-\n  a: 1\n  b: 2\n...\n",
         ),
         (
-            "k: 'a\r  b'  # ryl disable-line rule:new-lines\r\rl: w\r",
-            "k: a b  # ryl disable-line rule:new-lines\r\rl: w\n",
+            "k: [a, b]  # ryl disable-line rule:new-lines\nl: c\n",
+            "---\nk:  # ryl disable-line rule:new-lines\n  - a\n  - b\nl: c\n...\n",
+        ),
+        (
+            "# ryl disable-line rule:new-lines\n--- [a, b]\n",
+            "# ryl disable-line rule:new-lines\n---\n- a\n- b\n...\n",
+        ),
+        (
+            "---  # ryl disable-line rule:new-lines\n# header\na: 1\n",
+            "---  # ryl disable-line rule:new-lines\n# header\na: 1\n...\n",
+        ),
+        (
+            "# only comments\n# ryl disable-line rule:new-lines\n\n",
+            "# only comments\n# ryl disable-line rule:new-lines\n",
         ),
     ] {
-        assert_one_pass(input, "[format]\nline-ending = 'lf'\n", expected);
+        let crlf = |text: &str| text.replace('\n', "\r\n");
+        assert_one_pass(&crlf(input), settings, &crlf(expected));
     }
 }
 
 #[test]
-fn reindenting_keeps_a_scalars_blank_first_line_below_a_protected_lone_cr() {
-    assert_one_pass(
-        "x:\n  a: |  # ryl disable-line rule:new-lines\r\r    b\n",
-        "indent-width = 4\n[format]\nline-ending = 'lf'\n",
-        "x:\n    a: |  # ryl disable-line rule:new-lines\r\r        b\n",
-    );
-}
-
-#[test]
-fn a_disable_line_comment_does_not_protect_an_inserted_marker() {
-    assert_one_pass(
-        "a: 1  # ryl disable-line rule:new-lines\r\n",
-        "[format]\nline-ending = 'lf'\ndocument-start = 'add'\ndocument-end = 'add'\n",
-        "---\na: 1  # ryl disable-line rule:new-lines\r\n...\n",
-    );
-}
-
-#[test]
-fn a_disabled_range_protects_the_markers_inserted_inside_it() {
-    assert_one_pass(
-        "# ryl disable rule:new-lines\r\na: 1\r\n",
-        "[format]\nline-ending = 'lf'\ndocument-start = 'add'\ndocument-end = 'add'\n",
-        "---\n# ryl disable rule:new-lines\r\na: 1\r\n...\r\n",
-    );
-}
-
-#[test]
-fn a_directive_above_a_split_dash_protects_only_the_dash_line() {
-    for input in [
-        "# ryl disable-line rule:new-lines\r\n- x: 1\r\n  y: 2\r\n",
-        "# ryl disable-line rule:new-lines\r\n- {x: 1, y: 2}\r\n",
+fn a_directive_below_the_first_key_or_value_keeps_no_line_ending() {
+    for (settings, input, expected) in [
+        (
+            "",
+            "a: 1\nb: 2  # ryl disable-line rule:new-lines\n",
+            "a: 1\nb: 2  # ryl disable-line rule:new-lines\n",
+        ),
+        (
+            "",
+            "a: 1\n# ryl disable rule:new-lines\nb: 2\n",
+            "a: 1\n# ryl disable rule:new-lines\nb: 2\n",
+        ),
+        (
+            "document-end = 'add'\n",
+            "a: 1\n# ryl disable-line rule:new-lines\n---\nb: 2\n",
+            "a: 1\n# ryl disable-line rule:new-lines\n...\n---\nb: 2\n...\n",
+        ),
     ] {
         assert_one_pass(
-            input,
-            "[format]\nline-ending = 'lf'\ndash-on-own-line = true\nmapping-style = 'block'\n",
-            "# ryl disable-line rule:new-lines\n-\r\n  x: 1\n  y: 2\n",
+            &input.replace('\n', "\r\n"),
+            &format!("[format]\nline-ending = 'lf'\n{settings}"),
+            expected,
         );
     }
 }
 
 #[test]
-fn a_directive_above_an_expanded_flow_collection_protects_its_opening_line() {
+fn removing_a_marker_whose_directive_keeps_line_endings_keeps_them() {
     assert_one_pass(
-        "# ryl disable-line rule:new-lines\r\n[{aaaa: 1, bbbb: 2}]\r\n",
-        "line-length = 16\n[format]\nline-ending = 'lf'\nmapping-expand = 'auto'\nsequence-expand = 'auto'\n",
-        "# ryl disable-line rule:new-lines\n[\r\n  {\n    aaaa: 1,\n    bbbb: 2,\n  },\n]\n",
+        "---  # ryl disable-line rule:new-lines\r\na: 1\r\n",
+        "[format]\nline-ending = 'lf'\ndocument-start = 'remove'\n",
+        "# ryl disable-line rule:new-lines\r\na: 1\r\n",
     );
 }
 
 #[test]
-fn a_scalar_collapsed_above_a_conversion_does_not_shift_its_protected_ending() {
+fn prose_wrapped_in_a_file_that_keeps_its_line_endings_uses_them() {
     assert_one_pass(
-        "j: 'a\r\n  b'\r\nk: [c]  # ryl disable-line rule:new-lines\r\n",
-        "[format]\nline-ending = 'lf'\nsequence-style = 'block'\n",
-        "j: a b\nk:  # ryl disable-line rule:new-lines\r\n  - c\n",
+        "# ryl disable-line rule:new-lines\r\nk: aaa bbb ccc\r\n",
+        "line-length = 10\n[format]\nline-ending = 'lf'\nprose-wrap = 'always'\n",
+        "# ryl disable-line rule:new-lines\r\nk: aaa bbb\r\n  ccc\r\n",
     );
 }
 
 #[test]
-fn a_key_line_disabling_new_lines_leaves_lone_brackets_unprotected() {
+fn a_blank_line_below_a_format_disabled_lone_cr_survives_line_ending_normalisation() {
     assert_one_pass(
-        "k: [{aaaa: 1, bbbb: 2}]  # ryl disable-line rule:new-lines\r\n",
-        "line-length = 16\n[format]\nline-ending = 'lf'\nmapping-expand = 'auto'\nsequence-expand = 'auto'\n",
-        "k: [  # ryl disable-line rule:new-lines\r\n  {\n    aaaa: 1,\n    bbbb: 2,\n  },\n ]\n",
+        "a:   1\r# ryl format-disable\rb:   2\r# ryl format-enable\r\rc:   3\r",
+        "[format]\nline-ending = 'lf'\n",
+        "a: 1\n# ryl format-disable\rb:   2\r# ryl format-enable\r\rc: 3\n",
     );
 }
 

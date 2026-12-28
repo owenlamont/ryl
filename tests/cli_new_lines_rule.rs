@@ -4,7 +4,7 @@ use std::process::Command;
 use tempfile::tempdir;
 
 use crate::common;
-use common::cli::{command_output, run};
+use common::cli::{command_output, run, ryl_on};
 
 #[test]
 fn unix_type_reports_crlf() {
@@ -107,4 +107,22 @@ fn platform_type_uses_detected_newline() {
         );
     }
     assert!(output.contains("new-lines"), "rule id missing: {output}");
+}
+
+#[test]
+fn check_and_fix_treat_a_directive_as_covering_the_whole_file() {
+    let config = "[lint]\nfixable = ['ALL']\n[lint.rules]\nnew-lines = 'enable'\n";
+    let kept = "# ryl disable-line rule:new-lines\r\na: 1\r\nb: 2\r\n";
+    let marker = "---  # ryl disable-line rule:new-lines\r\n# header\r\na: 1\r\n";
+    let below = "a: 1\r\nb: 2  # ryl disable-line rule:new-lines\r\n";
+    for (input, reported, fixed) in [
+        (kept, 0, kept),
+        (marker, 0, marker),
+        (below, 1, &below.replace("\r\n", "\n")),
+    ] {
+        let (code, _, stderr, _) = ryl_on(Some(config), input, &["check"]);
+        assert_eq!(code, reported, "{input:?}: {stderr}");
+        let (code, _, stderr, after) = ryl_on(Some(config), input, &["check", "--fix"]);
+        assert_eq!((code, after.as_str()), (0, fixed), "{input:?}: {stderr}");
+    }
 }

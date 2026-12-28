@@ -32,6 +32,9 @@ key:   value  # ryl disable-line rule:colons   # this line only
 other:   value                                 # the line below the directive
 ```
 
+[`new-lines`](rules/new-lines.md#inline-directives) is the exception: it is decided once
+for the file, so `disable-line` never protects a single line's ending.
+
 ### Block
 
 `disable` switches rules off from its line onward; `enable` switches them back

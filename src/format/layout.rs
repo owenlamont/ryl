@@ -1202,7 +1202,8 @@ impl<'a> DocumentPlan<'a> {
         dirty |= targets.deltas().iter().any(|&delta| delta != 0)
             || !targets.gaps().is_empty()
             || layout.shaped;
-        let endings = match passes.new_lines {
+        let keeps_endings = guard.as_ref().is_some_and(|guard| guard.keeps_endings);
+        let endings = match passes.new_lines.filter(|_| !keeps_endings) {
             Some(cfg) => line_endings::Candidate::Configured(cfg),
             None => line_endings::Candidate::Retained(
                 crate::rules::support::line_syntax::buffer_newline(input.text()),
@@ -1573,18 +1574,16 @@ impl DocumentPlan<'_> {
 impl DocumentPlan<'_> {
     fn finish_endings(&mut self) {
         let source = self.input.text();
-        let mut owner = None;
         let mut above = "";
         for index in 0..self.layout.lines.len() {
             let line = &self.layout.lines[index];
             if self.removed(self.input.byte_line_starts()[line.origin]) {
                 continue;
             }
-            let allowed = self.guard.as_ref().is_none_or(|guard| {
-                let at = guard.ending_line(line, source);
-                guard.allows_ending(at, owner.replace(at) == Some(at))
-            });
-            let mut target = self.endings.line(line.ending, allowed);
+            let mut target = match &self.guard {
+                Some(guard) if guard.pins_ending(line, source) => line.ending,
+                _ => self.endings.line(line.ending),
+            };
             // A lone CR and an empty line's LF would read as one CRLF.
             if above == "\r"
                 && target == "\n"
@@ -1598,12 +1597,8 @@ impl DocumentPlan<'_> {
                 self.dirty = true;
             }
         }
-        for (at, _, text) in &mut self.boundaries {
-            let allowed = self
-                .guard
-                .as_ref()
-                .is_none_or(|guard| guard.allows_marker_ending(*at, source));
-            *text = self.endings.boundary(std::mem::take(text), allowed);
+        for (_, _, text) in &mut self.boundaries {
+            *text = self.endings.boundary(std::mem::take(text));
         }
     }
 }
@@ -2474,9 +2469,16 @@ impl<'a> LayoutTargets<'a> {
         mut self,
         passes: &Passes<'_>,
     ) -> Result<LineTargets<'a>, Fallback> {
+        let policy = passes.final_newline.as_ref();
+        let policy = match &self.0.guard {
+            Some(guard) if guard.keeps_endings => {
+                policy.and(Some(&crate::fix::NewlinePolicy::FirstBreak))
+            }
+            _ => policy,
+        };
         let final_newline = crate::rules::new_line_at_end_of_file::requirement(
             self.0.input.text(),
-            passes.final_newline.as_ref(),
+            policy,
             Guard::permission(
                 self.0.guard.as_deref(),
                 crate::rules::new_line_at_end_of_file::ID,

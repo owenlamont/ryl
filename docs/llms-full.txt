@@ -1300,6 +1300,17 @@ k:
 **Why ryl differs:** an anchor and a tag together are still the value's properties,
 and where the body starts should not depend on how many of them there are.
 
+### Directives for line endings
+
+yamllint reports `new-lines` on line 1, so only a directive that covers line 1 silences
+it. ryl also accepts one that covers any line up to the first key or value, because it
+decides line endings once for the file. yamllint reports this CRLF file and ryl does not:
+
+```yaml
+# yamllint disable-line rule:new-lines
+key: value
+```
+
 ### Consistent indentation after a flush value
 
 With `spaces: consistent`, ryl takes the width from the first line that is deeper than its
@@ -4621,6 +4632,9 @@ key:   value  # ryl disable-line rule:colons   # this line only
 # ryl disable-line rule:colons
 other:   value                                 # the line below the directive
 ```
+
+[`new-lines`](https://ryl-docs.pages.dev/rules/new-lines/#inline-directives) is the exception: it is decided once
+for the file, so `disable-line` never protects a single line's ending.
 
 ### Block
 
@@ -8773,6 +8787,16 @@ unfixable = ["new-lines"]
 ```
 
 `ryl format` rewrites line endings to `[format] line-ending`, `lf` by default. It conflicts with a `type` that resolves to a different ending, and with any `type` under `line-ending = "auto"`; see [Conflicting lint rules](https://ryl-docs.pages.dev/formatter/#conflicting-lint-rules).
+
+## Inline directives
+
+Line endings are one decision for the whole file. An [inline directive](https://ryl-docs.pages.dev/directives/)
+that covers any line up to the file's first key or value keeps every ending in the file:
+`ryl check` reports nothing, and `ryl check --fix` and `ryl format` leave the endings
+alone. A directive further down protects nothing, so a `disable-line` comment there does
+not keep its line's ending.
+
+`ryl format` also keeps the endings inside a `# ryl format-disable` region.
 
 ## Related rules
 
