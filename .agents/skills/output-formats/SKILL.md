@@ -29,8 +29,8 @@ The RuboCop/Biome model: `--output-format` is repeatable and each `-o/--output-f
 binds to the most recent `--output-format` (`resolve_cli_targets` recovers CLI order via
 `ArgMatches::indices_of`, so `main` uses `Cli::command().get_matches()` +
 `from_arg_matches`); `-o -` is stdout, a path is a file, none is the format's default
-stream. Console + a report file in one run is therefore supported (closes #285's original
-ask), e.g. `-f auto -f gitlab -o gl.json`.
+stream. On Unix, a CLI output path may also be a device or a named pipe.
+Console and a report file can share a run, e.g. `-f auto -f gitlab -o gl.json`.
 
 ## The `[output]` table
 
@@ -63,9 +63,9 @@ as it arrives (`console_block` + an `append_*` fn for console formats). A `GitLa
 streams too: `GitlabState` carries fingerprint salts across entries only for a path
 prefix several entries share, since a salt key starts with its path. JUnit's root counts
 precede its body, so `JunitReport` holds the rendered body until `RecordStream::finish`
-writes the root. Each target's destination is truncated once, when the stream starts.
+writes the root. Regular files are truncated once, when the stream starts.
 
-A file is opened create+write **without** truncate, then truncated when its stream
+A regular file is opened create+write **without** truncate, then truncated when its stream
 starts, so an *existing* artifact survives a later target failing to open; a
 *freshly*-created destination may be left empty on a rejected run — cleaning it by path
 would race a concurrent writer, so it is left for the failed run, gate CI artifact use on
@@ -83,13 +83,13 @@ fast). An empty/all-ignored input set still emits a valid empty report per targe
   (`reject_duplicate_streams`, ≤1 stdout / ≤1 stderr).
 - `open_targets` rejects two outputs resolving to one file
   (`reject_colliding_output_files`, post-open so file identity resolves
-  symlink/hard-link/aliased-parent destinations — `PathIdentity` = lexical +
-  `same_file::Handle`; an unreadable existing destination matches lexically only, an
-  adversarial case).
+  symlink/hard-link/aliased-parent destinations).
 - `reject_input_collisions` refuses an output that is also a linted input or the
-  `--stdin-filename` (same lexical + `same_file::Handle` match), so a report can never
-  truncate the source.
+  `--stdin-filename`, so a report can never truncate the source.
 - `--output-file` `conflicts_with` `--diff` in clap.
+
+Both collision guards use lexical paths and file identity. On Unix, they read
+metadata without opening the path, so a named pipe only opens for writing.
 
 ## Report entries
 

@@ -53,6 +53,9 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Fixed
 
+- `ryl check --output-file` can write to a named pipe, `/dev/null`, or `/dev/stdout`
+  when that is a pipe or a terminal. It failed or hung on each.
+  ([#1072](https://github.com/owenlamont/ryl/issues/1072))
 - `key-ordering --fix` no longer crashes on a mapping with an explicit key that has no
   text, such as `?` alone. ([#986](https://github.com/owenlamont/ryl/issues/986))
 - `key-ordering --fix` no longer moves a comment to the first line where it would take

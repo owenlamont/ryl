@@ -128,7 +128,7 @@ fn lint_and_exit(
     let after = before_fix
         .as_mut()
         .map(|stats| std::mem::take(&mut stats.after));
-    let mut stream = RecordStream::start(targets, sinks, file_paths(files))?;
+    let mut stream = RecordStream::start(targets, sinks, file_paths(files));
     let mut summary = LintSummary::default();
     let mut fixed = 0;
     let emit = |idx: usize, (outcome, stderr): (LintOutcome, Vec<u8>)| {
