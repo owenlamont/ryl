@@ -2045,3 +2045,30 @@ fn a_dash_a_directive_above_covers_keeps_its_mapping_on_the_line() {
         );
     }
 }
+
+#[test]
+fn quotes_around_a_marker_in_a_flow_collection_are_kept_in_one_pass() {
+    let lint = "[lint.rules.quoted-strings]\nrequired = 'only-when-needed'\ncheck-keys = true\n";
+    for (input, expected) in [
+        ("[\n\"--- a\", \"b\"]\n", "[\n  '--- a', b]\n"),
+        ("{\n\"...\": \"b\"}\n", "{\n  '...': b}\n"),
+        ("[\"--- a\", \"---b\"]\n", "['--- a', ---b]\n"),
+    ] {
+        assert_one_pass(input, "[format]\n", expected);
+        let config = ryl::config::YamlLintConfig::from_toml_str(lint).unwrap();
+        let path = std::path::Path::new("case.yaml");
+        assert_eq!(
+            ryl::lint::lint_str(expected, path, &config, std::path::Path::new(".")),
+            []
+        );
+    }
+}
+
+#[test]
+fn a_block_collection_holding_marker_text_does_not_become_flow() {
+    assert_one_pass(
+        "- [{ab: '--- a', c: d}]\n",
+        "line-length = 21\n[format]\nsequence-style = 'flow'\nmapping-style = 'flow'\n",
+        "- - ab: --- a\n    c: d\n",
+    );
+}

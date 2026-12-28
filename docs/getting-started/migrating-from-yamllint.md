@@ -448,6 +448,18 @@ k:
 **Why ryl differs:** an anchor and a tag together are still the value's properties,
 and where the body starts should not depend on how many of them there are.
 
+### Quoted document markers in flow collections
+
+With `quoted-strings: {required: only-when-needed}`, yamllint reports these quotes as
+redundant and ryl does not:
+
+```yaml
+['--- a', b]
+```
+
+**Why ryl differs:** if the list is ever broken so that the string starts a line, the
+bare text would be read as a document marker.
+
 ### Directives for line endings
 
 yamllint reports `new-lines` on line 1, so only a directive that covers line 1 silences

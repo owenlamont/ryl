@@ -71,6 +71,11 @@ summarize user-visible changes from the tagged commits and published release rec
   that a `# ryl disable-line` comment above it covers. The first run applied the
   directive and the second did not.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- `ryl format` keeps the quotes on a string that starts with a `---` or `...` marker
+  inside a flow collection, as in `['--- a', b]`. It removed them, in a second run if the
+  string started a line. `quoted-strings` no longer reports them as redundant. A block
+  collection holding such text without quotes stays block, as one holding `a, b` does.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - `ryl format` folds long items in one run when converting their collection to block style
   moves a trailing directive comment onto the key's line. It needed a second run.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))

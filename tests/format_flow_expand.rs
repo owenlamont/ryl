@@ -381,7 +381,7 @@ fn flow_style_measures_children_under_an_anchor_and_a_tag_from_their_key() {
          !!bool FALSE, \"--- x\": &a2 !!str '2002-12-14', z: '0o+7'}}}\n",
         "[format]\nsequence-style = 'block'\nmapping-style = 'flow'\n",
         "x:\n  o'41': &a3 !!str\n    '9223372036854775808': '2002-12-14'\n    0o+7: ! \
-         {':&\"{&🦀': !!bool FALSE, --- x: &a2 !!str '2002-12-14', z: 0o+7}\n",
+         {':&\"{&🦀': !!bool FALSE, '--- x': &a2 !!str '2002-12-14', z: 0o+7}\n",
     );
 }
 
@@ -455,9 +455,9 @@ fn a_block_conversion_measures_nested_flow_with_final_spellings() {
 fn flow_style_indents_a_converted_body_from_an_anchored_empty_key() {
     formats(
         "&a2 : [ '', ['it''s \"x\": y',&a3 'yes',\"--- x\",], ]\n",
-        "indent-width = 4\nline-length = 40\n[format]\nsequence-style = 'flow'\n\
+        "indent-width = 4\nline-length = 42\n[format]\nsequence-style = 'flow'\n\
          mapping-style = 'flow'\nsequence-expand = 'auto'\nmapping-expand = 'auto'\n",
-        "&a2 :\n    - ''\n    - ['it''s \"x\": y', &a3 'yes', --- x]\n",
+        "&a2 :\n    - ''\n    - ['it''s \"x\": y', &a3 'yes', '--- x']\n",
     );
 }
 
@@ -465,9 +465,9 @@ fn flow_style_indents_a_converted_body_from_an_anchored_empty_key() {
 fn an_explicit_keys_value_indents_from_the_mapping() {
     formats(
         "? &a2\n: [ -9223372036854775809, ['it''s \"x\": y',&a3 'yes',\"--- x\",], ]\n",
-        "indent-width = 4\nline-length = 40\n[format]\nsequence-style = 'flow'\n\
+        "indent-width = 4\nline-length = 42\n[format]\nsequence-style = 'flow'\n\
          mapping-style = 'flow'\nsequence-expand = 'auto'\nmapping-expand = 'auto'\n",
-        "? &a2\n:\n    - -9223372036854775809\n    - ['it''s \"x\": y', &a3 'yes', --- x]\n",
+        "? &a2\n:\n    - -9223372036854775809\n    - ['it''s \"x\": y', &a3 'yes', '--- x']\n",
     );
 }
 

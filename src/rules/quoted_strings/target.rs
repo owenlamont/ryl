@@ -149,7 +149,8 @@ impl Candidate<'_> {
             || value.contains('\u{feff}')
             || marker_needs_quotes(value, self.placement.column, self.placement.colon)
             || (self.placement.context.in_flow()
-                && value.contains([',', '[', ']', '{', '}']))
+                && (marker_needs_column(value)
+                    || value.contains([',', '[', ']', '{', '}'])))
             || contains_plain_indicator_token(value)
             || (double
                 && (value.contains('\t')

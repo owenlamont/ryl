@@ -125,6 +125,12 @@ and remedies. Quote additions inside implicit collection keys, or past an implic
 scalar key's length limit, are refused with a notice.
 Scalars inside implicit collection keys never gain quotes.
 
+## Document markers in flow collections
+
+In a flow collection, quotes on a string that starts with a `---` or `...` marker, as in
+`['--- a', b]`, are never redundant: at the start of a line the bare text would end the
+document. `ryl check` accepts them, and `--fix` and `ryl format` keep them.
+
 ## YAML 1.1 values with `required = "only-when-needed"`
 
 Unless the document declares `%YAML 1.2` or
