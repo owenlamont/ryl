@@ -37,6 +37,35 @@ const MARKERS: &[&str] = &[
     "---@\n# c\n",
 ];
 
+/// Entries of a root sequence whose layout depends on a line before them or a directive:
+/// `@` ends a line, and `^` starts one, where a directive can go.
+const ITEMS: &[&str] = &[
+    "- - [  # c\n    m]@\n",
+    "- k: [\n     m, \"--- n\"]@\n",
+    "- b:\n    c: 1\n",
+    "- {b: {c: 1}}@\n",
+    "^- \"a\": 1\n  \"b\":   2\n",
+    "^-   \"a\":   1\n    b: 2@\n",
+    "^-  |@\n  x\n",
+    "-\n  -  \"c\"@\n",
+    "- ? a\n  :   \"b\"@\n",
+    "- [\n  \"---\", \"... x\"]@\n",
+    "- x: 'a\n    b'\n",
+    "- ? a\n  : k: [\n      m]@\n    l:\n      n: 1\n",
+    "- [{ab: '--- a', c: d}]@\n",
+    "- {k: {'a\n    #'}}@\n",
+    "- [x,'a\n    b']@\n",
+    "^-\n  \"a\": 1\n",
+];
+
+/// Root flow collections with a marker-like string at the start of a line.
+const ROOTS: &[&str] = &[
+    "",
+    "",
+    "[\n\"--- a\", b]\n---\n",
+    "{\n\"...\": \"b\"}\n---\n",
+];
+
 proptest! {
     #![proptest_config(ProptestConfig {
         failure_persistence: crate::property::failure_persistence!("property_format_suppression"),
@@ -93,5 +122,47 @@ proptest! {
         prop_assert_eq!(lint_str(&output, Path::new("case.yaml"), &lint, Path::new(".")), []);
         crate::property::reference::check_strict_events(&input, &output).map_err(TestCaseError::fail)?;
         prop_assert_eq!(format_str(&output, &cfg, Path::new("case.yaml"), &[]), output);
+    }
+    #[test]
+    fn a_root_sequence_settles_in_one_run_whatever_follows_it(
+        root in prop::sample::select(ROOTS),
+        items in prop::collection::vec((prop::sample::select(ITEMS), prop::option::of(prop::sample::select(vec!["hyphens", "colons", "quoted-strings", "indentation"]))), 1..5),
+        style in prop::sample::select(vec!["block", "flow", "preserve"]),
+        own_line in any::<bool>(),
+        indent_sequences in any::<bool>(),
+        width in prop::option::of(1usize..5),
+        line_length in prop::option::of(15usize..30),
+    ) {
+        let input: String = items
+            .iter()
+            .map(|(item, rule)| {
+                // A conversion elsewhere decides how the body beside a held gap is indented.
+                let holds_gap = |rule: &&str| match *rule {
+                    "hyphens" => item.contains("-  "),
+                    "colons" => item.contains("  :  "),
+                    _ => false,
+                };
+                let directive = rule.filter(|rule| !holds_gap(rule)).map_or_else(String::new, |rule| format!("# ryl disable-line rule:{rule}"));
+                let (inline, above) = if directive.is_empty() { (String::new(), String::new()) } else { (format!("  {directive}"), format!("{directive}\n")) };
+                item.replace('@', &inline).replace('^', &above)
+            })
+            .collect();
+        let input = format!("{root}{input}");
+        let width = width.map_or_else(String::new, |width| format!("indent-width = {width}\n"));
+        let line_length = line_length.map_or_else(String::new, |length| format!("line-length = {length}\n"));
+        let settings = format!("{width}{line_length}[format]\nsequence-style = '{style}'\nmapping-style = '{style}'\ndash-on-own-line = {own_line}\nindent-sequences = {indent_sequences}\n");
+        let cfg = YamlLintConfig::from_toml_str(&settings).unwrap();
+        let format = |text: &str| format_str(text, &cfg, Path::new("case.yaml"), &[]);
+        let output = format(&input);
+        crate::property::reference::check_strict_events(&input, &output).map_err(TestCaseError::fail)?;
+        prop_assert_eq!(&format(&output), &output, "settings {:?}; input {:?}", settings, input);
+        for neighbour in ["x\n", "[a, b]\n", "- a\n"] {
+            let beside = format(&format!("{input}---\n{neighbour}"));
+            prop_assert!(beside.starts_with(&format!("{output}---\n")), "settings {settings:?}; input {input:?}; alone {output:?}; beside {beside:?}");
+        }
+        if width.is_empty() && !input.contains("# ryl") {
+            let lint = YamlLintConfig::from_toml_str(&format!("[lint.rules.indentation]\nindent-sequences = {indent_sequences}\n")).unwrap();
+            prop_assert_eq!(lint_str(&output, Path::new("case.yaml"), &lint, Path::new(".")), [], "settings {:?}; input {:?}", settings, input);
+        }
     }
 }
