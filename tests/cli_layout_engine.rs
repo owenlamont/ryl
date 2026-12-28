@@ -2084,3 +2084,23 @@ fn removing_a_marker_converts_the_root_beside_it_in_one_pass() {
         assert_one_pass(input, settings, expected);
     }
 }
+
+#[test]
+fn a_block_collection_does_not_join_a_line_whose_directive_keeps_quotes() {
+    for (input, expected) in [
+        (
+            "# ryl disable-line rule:quoted-strings\n- \"a\": 1\n  \"b\": 2\n",
+            "# ryl disable-line rule:quoted-strings\n- \"a\": 1\n  b: 2\n",
+        ),
+        (
+            "# ryl disable rule:quoted-strings\n- \"a\": 1\n  \"b\": 2\n",
+            "# ryl disable rule:quoted-strings\n- {\"a\": 1, \"b\": 2}\n",
+        ),
+        (
+            "# ryl disable-line rule:quoted-strings\n-\n  a: 1\n",
+            "# ryl disable-line rule:quoted-strings\n- a: 1\n",
+        ),
+    ] {
+        assert_one_pass(input, "[format]\nmapping-style = 'flow'\n", expected);
+    }
+}

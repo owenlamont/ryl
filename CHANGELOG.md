@@ -83,6 +83,10 @@ summarize user-visible changes from the tagged commits and published release rec
   with `---`, as in `--- [a, b]`. It left the whole file unformatted without a message.
   It also removes a blank line after the marker in one run.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- `ryl format` with a `flow` style no longer joins a block collection onto a line whose
+  `# ryl disable-line rule:quoted-strings` comment is above it. Three runs could give
+  three different results.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - `ryl format` folds long items in one run when converting their collection to block style
   moves a trailing directive comment onto the key's line. It needed a second run.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
