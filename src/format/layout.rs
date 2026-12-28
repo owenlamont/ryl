@@ -1909,16 +1909,20 @@ impl DocumentPlan<'_> {
                 let Some(mut target) = candidate.settle(cfg) else {
                     return Ok(());
                 };
-                let directive =
-                    comments::directive_tail(self.input, BytePos::new(full.end));
+                let directive = comments::directive_after(
+                    self.input.text(),
+                    BytePos::new(full.end),
+                );
                 let site = FoldSite {
                     quotes,
                     before_indent,
                     tail: folding::Tail {
                         ends_in_break: self.input.text()[..full.end]
                             .ends_with(['\n', '\r']),
-                        directive: directive.inline(),
-                        guarded_directive: self.guard.is_some() && directive.guarded(),
+                        directive: directive.is_some_and(|at| {
+                            let at = at.get();
+                            self.layout.project_line(line_of(at), at) == last
+                        }),
                     },
                     full,
                 };
@@ -1951,7 +1955,6 @@ impl DocumentPlan<'_> {
                 let anchor = line.source_anchor().max(BytePos::new(site.full.start));
                 guard.allows(crate::rules::line_length::ID, anchor, anchor)
             }),
-            guarded_directive_tail: site.tail.guarded_directive,
         };
         let Some(geometry) = target.allow_line(geometry) else {
             return Ok(());

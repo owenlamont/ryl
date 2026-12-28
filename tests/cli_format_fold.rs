@@ -119,6 +119,22 @@ fn a_disable_line_guards_only_the_line_it_precedes_after_block_conversion() {
 }
 
 #[test]
+fn a_trailing_directive_leaves_items_converted_onto_other_lines_foldable() {
+    let config = format!("{FOLD}sequence-style = 'block'\n");
+    let input =
+        "---\nk: [aaa bbb ccc ddd eee fff]  # ryl disable-line rule:line-length\n";
+    let expected = "---\nk:  # ryl disable-line rule:line-length\n  - aaa bbb ccc ddd\n    eee fff\n";
+    for source in [input, expected] {
+        let (code, _, stderr, after) = ryl_on(Some(&config), source, &["format"]);
+        assert_eq!(
+            (code, after.as_str()),
+            (0, expected),
+            "{source:?}: {stderr}"
+        );
+    }
+}
+
+#[test]
 fn markdown_regions_fold_from_their_own_column() {
     let dir = tempdir().unwrap();
     let config = format!("{FOLD}[files]\nmarkdown = ['*.md']\n");
