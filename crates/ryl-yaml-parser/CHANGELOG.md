@@ -22,6 +22,8 @@
   `k:\n \ta: 1` and `-\tk: v`, and a tab-indented blank line inside a plain scalar.
 - A block scalar at the root of a document counts its indentation indicator from -1, so
   `|2` indents its content by one space and `|1` by none.
+- A comment indented less than an indentation indicator asks ends an empty block scalar,
+  as in `a: |4\n  # c`.
 
 ### Removed
 
