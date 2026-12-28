@@ -431,17 +431,13 @@ impl Directives {
     }
 
     pub(crate) fn is_rule_disabled(&self, rule: &str, line: usize) -> bool {
+        let before = self.block_snapshots.partition_point(|(at, _)| *at <= line);
         self.file_wide.contains(rule)
             || self
                 .line_disabled
                 .get(&line)
                 .is_some_and(|set| set.contains(rule))
-            || self
-                .block_snapshots
-                .iter()
-                .rev()
-                .find(|(at, _)| *at <= line)
-                .is_some_and(|(_, set)| set.contains(rule))
+            || before > 0 && self.block_snapshots[before - 1].1.contains(rule)
     }
 
     /// `new-lines` is one decision for the file: whether it is disabled on any line up to

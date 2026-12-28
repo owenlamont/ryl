@@ -97,6 +97,9 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl format` folds long items in one run when converting their collection to block style
   moves a trailing directive comment onto the key's line. It needed a second run.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- `ryl format` no longer slows down sharply on a file with thousands of `# ryl disable`
+  and `# ryl enable` comments.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - `ryl check --output-file` can write to a named pipe, `/dev/null`, or `/dev/stdout`
   when that is a pipe or a terminal. It failed or hung on each.
   ([#1072](https://github.com/owenlamont/ryl/issues/1072))
