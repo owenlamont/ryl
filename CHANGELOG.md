@@ -57,11 +57,54 @@ summarize user-visible changes from the tagged commits and published release rec
   ([#1021](https://github.com/owenlamont/ryl/issues/1021))
 - Release builds now remap Rust source paths instead of recording where they were built.
   ([#1021](https://github.com/owenlamont/ryl/issues/1021))
+- A `# ryl disable-line rule:new-lines` comment no longer protects a single line's ending.
+  `new-lines` is now decided once for the file. A directive that covers any line up to the
+  first key or value keeps every ending, in `ryl check`, `check --fix` and `ryl format`.
+  One further down keeps none, where it used to leave a file with mixed endings.
+  `# ryl format-disable` regions still keep theirs in `ryl format`.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 
 ### Fixed
 
 - JUnit and GitLab reports preserve literal backslashes in Unix filenames.
   ([#1089](https://github.com/owenlamont/ryl/issues/1089))
+- `ryl format` output passes `indentation` when the first indented line follows an open
+  bracket in a nested item, such as `- - [`. The rest of the file now takes the width
+  `ryl check` reads from that line, often 4. `ryl check` rejected the output before.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- With `dash-on-own-line = true`, `ryl format` no longer moves a mapping off the line
+  that a `# ryl disable-line` comment above it covers. The first run applied the
+  directive and the second did not.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- `ryl format` keeps the quotes on a string that starts with a `---` or `...` marker
+  inside a flow collection, as in `['--- a', b]`. It removed them, in a second run if the
+  string started a line. `quoted-strings` no longer reports them as redundant. A block
+  collection holding such text without quotes stays block, as one holding `a, b` does.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- Removing `---` no longer drops an empty first document that has a comment, as in
+  `---  # note` followed by another `---`. The file lost one document.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- With `document-start = "remove"`, `ryl format` converts a collection that shares a line
+  with `---`, as in `--- [a, b]`. It left the whole file unformatted without a message.
+  It also removes a blank line after the marker in one run.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- `ryl format` with a `flow` style no longer joins a block collection onto a line whose
+  `# ryl disable-line rule:quoted-strings` comment is above it. Three runs could give
+  three different results.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- `ryl format` no longer moves the last line of a quoted string to the start of the line
+  when the line starts with `#`, the string is in a flow collection and another collection
+  is converted. The output was invalid YAML.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- `ryl format` writes one space, not two, after a comma that had none when it joins the
+  quoted string that follows onto one line.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- `ryl format` folds long items in one run when converting their collection to block style
+  moves a trailing directive comment onto the key's line. It needed a second run.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- `ryl format` no longer slows down sharply on a file with thousands of `# ryl disable`
+  and `# ryl enable` comments.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - `ryl check --output-file` can write to a named pipe, `/dev/null`, or `/dev/stdout`
   when that is a pipe or a terminal. It failed or hung on each.
   ([#1072](https://github.com/owenlamont/ryl/issues/1072))
@@ -124,11 +167,6 @@ summarize user-visible changes from the tagged commits and published release rec
   sequence entry, where YAML needs a space first; it already did under a mapping key.
   `ryl format` and `--fix` repair it.
   ([#1060](https://github.com/owenlamont/ryl/issues/1060))
-- `ryl format` applies a `# ryl disable-line rule:new-lines` comment only to the line the
-  comment ends up on. Converting a collection also protected the new lines below its key,
-  and joining or splitting a dash or adding a document marker could move it to the wrong
-  line.
-  ([#1067](https://github.com/owenlamont/ryl/issues/1067))
 - `ryl format` and `ryl check --fix` no longer lose a blank line below a line that ends
   in a lone carriage return, which could change a block scalar's value.
   ([#1067](https://github.com/owenlamont/ryl/issues/1067))
@@ -174,6 +212,9 @@ summarize user-visible changes from the tagged commits and published release rec
   A block scalar now also moves with its key when `# ryl format-disable` is the next
   line, and `- - >7` with a blank body no longer needs a second run.
   ([#1085](https://github.com/owenlamont/ryl/issues/1085))
+- A comment after a tab, below an empty block scalar such as `a: |`, is no longer a syntax
+  error when nothing but comments follows it in the document.
+  ([#1088](https://github.com/owenlamont/ryl/issues/1088))
 
 ## v0.31.0
 

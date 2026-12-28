@@ -289,6 +289,15 @@ impl<'a> Initial<'a> {
             .between(self.sites[node].start, self.sites[node].end)
     }
 
+    /// Whether a `disable-line` directive keeps the quotes on the line `site` would join.
+    pub(super) fn joins_kept_quotes(&self, site: &FlowSite<'_>) -> bool {
+        let starts = self.source.byte_line_starts();
+        let line = starts.partition_point(|&start| start <= site.start);
+        let directives = self.source.directives();
+        directives.targets_line(line)
+            && directives.is_disabled(quoted_strings::ID, line)
+    }
+
     fn line_start(&self, at: usize) -> usize {
         self.source.text()[..at]
             .rfind(['\n', '\r'])

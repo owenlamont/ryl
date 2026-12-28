@@ -344,11 +344,10 @@ pub(crate) fn retained_first_line(line: &str) -> RetainedFirstLine {
     ))
 }
 
-pub(crate) use input::DirectiveTail;
-
-pub(crate) const fn directive_tail(
-    source: crate::text_version::Analysis<'_>,
-    end: BytePos,
-) -> DirectiveTail<'_> {
-    DirectiveTail::new(source, end)
+/// Where a directive comment starts on the line `end` is on.
+pub(crate) fn directive_after(source: &str, end: BytePos) -> Option<BytePos> {
+    let mut lines = source[end.get()..].split(['\r', '\n']);
+    let (before, comment) = lines.next().unwrap_or_default().split_once('#')?;
+    crate::directives::directive_scope(comment)
+        .map(|_| BytePos::new(end.get() + before.len()))
 }

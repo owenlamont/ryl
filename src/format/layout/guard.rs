@@ -1,7 +1,7 @@
 use super::frame::{LineMap, View};
 use crate::directives::Directives;
 use crate::fix::Passes;
-use crate::rules::{new_lines, support::span_utils::BytePos};
+use crate::rules::support::span_utils::BytePos;
 use crate::text_version::Analysis;
 
 pub(super) struct Guard {
@@ -9,6 +9,7 @@ pub(super) struct Guard {
     starts: Vec<usize>,
     last: usize,
     projected: Option<LineMap>,
+    pub(super) keeps_endings: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -47,6 +48,7 @@ impl Guard {
             Directives::scoped_per_line(input, &passes.per_line, passes.directive_scope)
         };
         Some(Box::new(Self {
+            keeps_endings: directives.keeps_endings(input),
             directives,
             starts: input.byte_line_starts().to_vec(),
             last: input.line_count().saturating_sub(1),
@@ -73,39 +75,19 @@ impl Guard {
             && self.range(start, end).all(|line| self.line(rule, line))
     }
 
-    /// A joined line's break comes from the last source line it joins.
-    pub(super) fn ending_line(
+    /// Whether a formatter directive covers `line`'s ending. A joined line's break comes
+    /// from the last source line it joins.
+    pub(super) fn pins_ending(
         &self,
         line: &super::VirtualLine<'_>,
         source: &str,
-    ) -> usize {
+    ) -> bool {
         let at = source.substr_range(line.ending).map_or_else(
             || line.source_anchor(source),
             |range| BytePos::new(range.start),
         );
-        *self.range(at, at).start()
-    }
-
-    /// Of the lines a split makes, `disable-line` covers only the first.
-    pub(super) fn allows_ending(&self, line: usize, split: bool) -> bool {
-        if split {
-            !self.directives.is_range_disabled(new_lines::ID, line + 1)
-        } else {
-            self.line(new_lines::ID, line)
-        }
-    }
-
-    /// A marker inserted at `at` is a new line below the one that ends there.
-    pub(super) fn allows_marker_ending(&self, at: BytePos, source: &str) -> bool {
-        let above = source[..at.get()]
-            .trim_end_matches('\u{feff}')
-            .len()
-            .checked_sub(1)
-            .map_or(0, |byte| {
-                let byte = BytePos::new(byte);
-                self.range(byte, byte).start() + 1
-            });
-        !self.directives.is_range_disabled(new_lines::ID, above)
+        self.directives
+            .is_format_disabled(self.range(at, at).start() + 1)
     }
 
     pub(super) fn allows_any(&self, rule: &str, start: BytePos, end: BytePos) -> bool {

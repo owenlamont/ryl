@@ -354,9 +354,10 @@ pub(crate) fn lint_with_analysis(
     let directives =
         crate::directives::Directives::parse_per_line_with_analysis(input, &per_line);
     diagnostics.retain(|problem| {
-        !problem
-            .rule
-            .is_some_and(|rule| directives.is_disabled(rule, problem.line))
+        !problem.rule.is_some_and(|rule| {
+            directives.is_disabled(rule, problem.line)
+                || (rule == new_lines::ID && directives.keeps_endings(input))
+        })
     });
 
     if let Some(warning) = higher_minor_version_warning(content) {

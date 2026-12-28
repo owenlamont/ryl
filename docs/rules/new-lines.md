@@ -67,6 +67,16 @@ unfixable = ["new-lines"]
 
 `ryl format` rewrites line endings to `[format] line-ending`, `lf` by default. It conflicts with a `type` that resolves to a different ending, and with any `type` under `line-ending = "auto"`; see [Conflicting lint rules](../formatter.md#conflicting-lint-rules).
 
+## Inline directives
+
+Line endings are one decision for the whole file. An [inline directive](../directives.md)
+that covers any line up to the file's first key or value keeps every ending in the file:
+`ryl check` reports nothing, and `ryl check --fix` and `ryl format` leave the endings
+alone. A directive further down protects nothing, so a `disable-line` comment there does
+not keep its line's ending.
+
+`ryl format` also keeps the endings inside a `# ryl format-disable` region.
+
 ## Related rules
 
 - [`new-line-at-end-of-file`](new-line-at-end-of-file.md) &mdash; controls

@@ -176,8 +176,13 @@ pub(super) fn settle(
         .into_iter()
         .filter_map(|candidate| {
             let recipe = candidate.recipe;
-            if recipe.split.is_some() && comments.line(recipe.line) {
-                if !joins.permissions.is_disabled(hyphens::ID, recipe.line + 1) {
+            let commented = comments.line(recipe.line);
+            if recipe.split.is_some()
+                && (commented || joins.permissions.targets_line(recipe.line + 1))
+            {
+                if commented
+                    && !joins.permissions.is_disabled(hyphens::ID, recipe.line + 1)
+                {
                     kept.push((recipe.line + 1, recipe.dash + 1));
                 }
                 None

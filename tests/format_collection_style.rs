@@ -65,8 +65,8 @@ fn flow_reconsideration_uses_split_dash_spacing() {
 fn plain_marker_keys_keep_the_safe_collection_context() {
     let cfg = config(MAPPINGS);
     for (input, expected) in [
-        ("{\"--- x\": \"a\n b\"}\n", "{--- x: a b}\n"),
-        ("{\"... x\": \"a\n b\"}\n", "{... x: a b}\n"),
+        ("{\"--- x\": \"a\n b\"}\n", "'--- x': a b\n"),
+        ("{\"... x\": \"a\n b\"}\n", "'... x': a b\n"),
         ("{--- x: a}\n", "{--- x: a}\n"),
         ("{\"--- x\": \"a\"}\n", "'--- x': a\n"),
         ("{\"---\": \"a\n b\"}\n", "---: a b\n"),

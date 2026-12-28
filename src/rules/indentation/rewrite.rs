@@ -409,10 +409,12 @@ impl<'a> Layout<'a> {
                     comments.record_line(position.line);
                 }
             }
+            let directives =
+                Directives::parse_format_projected(input, frame, &layout.lines);
             let (recipes, kept) = shape::settle(
                 candidates,
                 &comments,
-                &shape::TightJoins::new(cfg.spaces, &layout.directives),
+                &shape::TightJoins::new(cfg.spaces, &directives),
                 &layout.starts,
             );
             layout.converted_shapes = recipes;

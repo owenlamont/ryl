@@ -55,9 +55,9 @@ impl Candidate {
 }
 
 impl Target {
-    pub(super) fn line<'a>(&self, retained: &'a str, allowed: bool) -> &'a str {
+    pub(super) fn line<'a>(&self, retained: &'a str) -> &'a str {
         self.normalized
-            .filter(|_| allowed && !retained.is_empty())
+            .filter(|_| !retained.is_empty())
             .unwrap_or(retained)
     }
 
@@ -65,8 +65,8 @@ impl Target {
         self.folding
     }
 
-    pub(super) fn boundary(&self, text: String, allowed: bool) -> String {
-        match self.normalized.filter(|_| allowed) {
+    pub(super) fn boundary(&self, text: String) -> String {
+        match self.normalized {
             Some(newline) => text
                 .replace("\r\n", "\n")
                 .replace('\r', "\n")

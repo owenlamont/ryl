@@ -200,10 +200,13 @@ pub(crate) fn align_projected(
         .enumerate()
         .map(|(index, line)| {
             let original = retained[line.origin];
+            let start = source.byte_line_starts()[line.origin];
+            let anchor = line.source_anchor(source.text()).get();
             let kind = if matches!(
                 original.kind,
                 LineKind::ScalarBody | LineKind::ScalarTrailingComment
-            ) {
+            ) || source.text()[start..anchor].trim().is_empty()
+            {
                 original.kind
             } else {
                 classify_line_kind(line.content())

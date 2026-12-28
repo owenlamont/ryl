@@ -1880,131 +1880,90 @@ fn a_converted_sibling_leaves_a_joined_mapping_continuation_in_place_in_one_pass
 }
 
 #[test]
-fn a_key_line_disabling_new_lines_leaves_its_converted_rows_unprotected() {
-    assert_one_pass(
-        "k: [a, \"b\", [c]]  # ryl disable-line rule:new-lines\r\n",
-        "[format]\nline-ending = 'lf'\nsequence-style = 'block'\n",
-        "k:  # ryl disable-line rule:new-lines\r\n  - a\n  - b\n  - - c\n",
-    );
-}
-
-#[test]
-fn a_joined_dash_keeps_the_ending_its_mapping_line_protects() {
-    assert_one_pass(
-        "-\r\n  k: v  # ryl disable-line rule:new-lines\r\n- w\r\n",
-        "[format]\nline-ending = 'lf'\n",
-        "- k: v  # ryl disable-line rule:new-lines\r\n- w\n",
-    );
-}
-
-#[test]
-fn a_collapsed_scalar_keeps_the_ending_its_last_line_protects() {
-    assert_one_pass(
-        "k: 'a\r\n  b'  # ryl disable-line rule:new-lines\r\nl: w\r\n",
-        "[format]\nline-ending = 'lf'\n",
-        "k: a b  # ryl disable-line rule:new-lines\r\nl: w\n",
-    );
-}
-
-#[test]
-fn a_disabled_range_keeps_the_endings_of_split_and_converted_lines() {
-    assert_one_pass(
-        "# ryl disable rule:new-lines\r\n- k: [a]\r\n# ryl enable rule:new-lines\r\n- w\r\n",
-        "[format]\nline-ending = 'lf'\ndash-on-own-line = true\nsequence-style = 'block'\n",
-        "# ryl disable rule:new-lines\r\n-\r\n  k:\r\n    - a\r\n# ryl enable rule:new-lines\n- w\n",
-    );
-    assert_one_pass(
-        "# ryl disable rule:new-lines\r\n- k: a\r\n# ryl enable rule:new-lines\r\n- w\r\n",
-        "[format]\nline-ending = 'lf'\ndash-on-own-line = true\n",
-        "# ryl disable rule:new-lines\r\n-\r\n  k: a\r\n# ryl enable rule:new-lines\n- w\n",
-    );
-}
-
-#[test]
-fn blank_lines_below_a_protected_lone_cr_survive_line_ending_normalisation() {
+fn a_directive_up_to_the_first_key_or_value_keeps_every_line_ending() {
+    let settings = "[format]\nline-ending = 'lf'\ndocument-start = 'add'\ndocument-end = 'add'\ndash-on-own-line = true\nsequence-style = 'block'\n";
     for (input, expected) in [
         (
-            "k: |  # ryl disable-line rule:new-lines\r\r\r  x\r",
-            "k: |  # ryl disable-line rule:new-lines\r\r\r  x\n",
+            "a: 1  # ryl disable-line rule:new-lines\nb: 2",
+            "---\na: 1  # ryl disable-line rule:new-lines\nb: 2\n...\n",
         ),
         (
-            "-\r  k: |  # ryl disable-line rule:new-lines\r\r    x\r",
-            "- k: |  # ryl disable-line rule:new-lines\r\r    x\n",
+            "# ryl disable-line rule:new-lines\n- a: 1\n  b: 2\n",
+            "---\n# ryl disable-line rule:new-lines\n- a: 1\n  b: 2\n...\n",
         ),
         (
-            "k: 'a\r  b'  # ryl disable-line rule:new-lines\r\rl: w\r",
-            "k: a b  # ryl disable-line rule:new-lines\r\rl: w\n",
+            "k: [a, b]  # ryl disable-line rule:new-lines\nl: c\n",
+            "---\nk:  # ryl disable-line rule:new-lines\n  - a\n  - b\nl: c\n...\n",
+        ),
+        (
+            "# ryl disable-line rule:new-lines\n--- [a, b]\n",
+            "# ryl disable-line rule:new-lines\n---\n- a\n- b\n...\n",
+        ),
+        (
+            "---  # ryl disable-line rule:new-lines\n# header\na: 1\n",
+            "---  # ryl disable-line rule:new-lines\n# header\na: 1\n...\n",
+        ),
+        (
+            "# only comments\n# ryl disable-line rule:new-lines\n\n",
+            "# only comments\n# ryl disable-line rule:new-lines\n",
         ),
     ] {
-        assert_one_pass(input, "[format]\nline-ending = 'lf'\n", expected);
+        let crlf = |text: &str| text.replace('\n', "\r\n");
+        assert_one_pass(&crlf(input), settings, &crlf(expected));
     }
 }
 
 #[test]
-fn reindenting_keeps_a_scalars_blank_first_line_below_a_protected_lone_cr() {
-    assert_one_pass(
-        "x:\n  a: |  # ryl disable-line rule:new-lines\r\r    b\n",
-        "indent-width = 4\n[format]\nline-ending = 'lf'\n",
-        "x:\n    a: |  # ryl disable-line rule:new-lines\r\r        b\n",
-    );
-}
-
-#[test]
-fn a_disable_line_comment_does_not_protect_an_inserted_marker() {
-    assert_one_pass(
-        "a: 1  # ryl disable-line rule:new-lines\r\n",
-        "[format]\nline-ending = 'lf'\ndocument-start = 'add'\ndocument-end = 'add'\n",
-        "---\na: 1  # ryl disable-line rule:new-lines\r\n...\n",
-    );
-}
-
-#[test]
-fn a_disabled_range_protects_the_markers_inserted_inside_it() {
-    assert_one_pass(
-        "# ryl disable rule:new-lines\r\na: 1\r\n",
-        "[format]\nline-ending = 'lf'\ndocument-start = 'add'\ndocument-end = 'add'\n",
-        "---\n# ryl disable rule:new-lines\r\na: 1\r\n...\r\n",
-    );
-}
-
-#[test]
-fn a_directive_above_a_split_dash_protects_only_the_dash_line() {
-    for input in [
-        "# ryl disable-line rule:new-lines\r\n- x: 1\r\n  y: 2\r\n",
-        "# ryl disable-line rule:new-lines\r\n- {x: 1, y: 2}\r\n",
+fn a_directive_below_the_first_key_or_value_keeps_no_line_ending() {
+    for (settings, input, expected) in [
+        (
+            "",
+            "a: 1\nb: 2  # ryl disable-line rule:new-lines\n",
+            "a: 1\nb: 2  # ryl disable-line rule:new-lines\n",
+        ),
+        (
+            "",
+            "a: 1\n# ryl disable rule:new-lines\nb: 2\n",
+            "a: 1\n# ryl disable rule:new-lines\nb: 2\n",
+        ),
+        (
+            "document-end = 'add'\n",
+            "a: 1\n# ryl disable-line rule:new-lines\n---\nb: 2\n",
+            "a: 1\n# ryl disable-line rule:new-lines\n...\n---\nb: 2\n...\n",
+        ),
     ] {
         assert_one_pass(
-            input,
-            "[format]\nline-ending = 'lf'\ndash-on-own-line = true\nmapping-style = 'block'\n",
-            "# ryl disable-line rule:new-lines\n-\r\n  x: 1\n  y: 2\n",
+            &input.replace('\n', "\r\n"),
+            &format!("[format]\nline-ending = 'lf'\n{settings}"),
+            expected,
         );
     }
 }
 
 #[test]
-fn a_directive_above_an_expanded_flow_collection_protects_its_opening_line() {
+fn removing_a_marker_whose_directive_keeps_line_endings_keeps_them() {
     assert_one_pass(
-        "# ryl disable-line rule:new-lines\r\n[{aaaa: 1, bbbb: 2}]\r\n",
-        "line-length = 16\n[format]\nline-ending = 'lf'\nmapping-expand = 'auto'\nsequence-expand = 'auto'\n",
-        "# ryl disable-line rule:new-lines\n[\r\n  {\n    aaaa: 1,\n    bbbb: 2,\n  },\n]\n",
+        "---  # ryl disable-line rule:new-lines\r\na: 1\r\n",
+        "[format]\nline-ending = 'lf'\ndocument-start = 'remove'\n",
+        "# ryl disable-line rule:new-lines\r\na: 1\r\n",
     );
 }
 
 #[test]
-fn a_scalar_collapsed_above_a_conversion_does_not_shift_its_protected_ending() {
+fn prose_wrapped_in_a_file_that_keeps_its_line_endings_uses_them() {
     assert_one_pass(
-        "j: 'a\r\n  b'\r\nk: [c]  # ryl disable-line rule:new-lines\r\n",
-        "[format]\nline-ending = 'lf'\nsequence-style = 'block'\n",
-        "j: a b\nk:  # ryl disable-line rule:new-lines\r\n  - c\n",
+        "# ryl disable-line rule:new-lines\r\nk: aaa bbb ccc\r\n",
+        "line-length = 10\n[format]\nline-ending = 'lf'\nprose-wrap = 'always'\n",
+        "# ryl disable-line rule:new-lines\r\nk: aaa bbb\r\n  ccc\r\n",
     );
 }
 
 #[test]
-fn a_key_line_disabling_new_lines_leaves_lone_brackets_unprotected() {
+fn a_blank_line_below_a_format_disabled_lone_cr_survives_line_ending_normalisation() {
     assert_one_pass(
-        "k: [{aaaa: 1, bbbb: 2}]  # ryl disable-line rule:new-lines\r\n",
-        "line-length = 16\n[format]\nline-ending = 'lf'\nmapping-expand = 'auto'\nsequence-expand = 'auto'\n",
-        "k: [  # ryl disable-line rule:new-lines\r\n  {\n    aaaa: 1,\n    bbbb: 2,\n  },\n ]\n",
+        "a:   1\r# ryl format-disable\rb:   2\r# ryl format-enable\r\rc:   3\r",
+        "[format]\nline-ending = 'lf'\n",
+        "a: 1\n# ryl format-disable\rb:   2\r# ryl format-enable\r\rc: 3\n",
     );
 }
 
@@ -2014,5 +1973,157 @@ fn an_ignored_sibling_leaves_a_collapsed_scalar_foldable_beside_a_conversion() {
         "k: [a]\nl:\n  - 'alpha beta\n    gamma delta'\n  # ryl format-ignore\n  -    'b'\n",
         "line-length = 20\n[format]\nprose-wrap = 'always'\nsequence-style = 'block'\n",
         "k:\n  - a\nl:\n  - alpha beta gamma\n    delta\n  # ryl format-ignore\n  -    'b'\n",
+    );
+}
+
+#[test]
+fn a_file_takes_the_width_check_reads_from_a_bracket_in_a_nested_item() {
+    let lint = "[lint.rules]\nindentation = 'enable'\n";
+    for (input, expected) in [
+        (
+            "- - [  # c\n    m]\n  - b:\n      c: 1\n---\nx:\n  y: 1\n",
+            "- - [  # c\n    m]\n  - b:\n        c: 1\n---\nx:\n    y: 1\n",
+        ),
+        (
+            "? a\n: b: {\n    c: 1}\n  d:\n    - 1\n",
+            "? a\n: b:\n    c: 1\n  d:\n    - 1\n",
+        ),
+        (
+            "? a\n: b: {  # c\n    d: 'e\n    f:'}\n  g:\n    - 1\n",
+            "? a\n: b: {  # c\n    d: 'e\n    f:'}\n  g:\n      - 1\n",
+        ),
+        (
+            "- - [\n    a]\n  - {\n    a: 1}\n",
+            "- - [\n    a]\n  - a: 1\n",
+        ),
+        (
+            "- - [  # c\n    m]\n  - {b: {c: 1}}\n",
+            "- - [  # c\n    m]\n  - b:\n        c: 1\n",
+        ),
+        (
+            "-  |\n  x\n- - [  # c\n    m]\n- b:\n    c: 1\n",
+            "- |\n    x\n- - [  # c\n    m]\n- b:\n      c: 1\n",
+        ),
+        (
+            "- a:\n    b: 1\n- - [  # c\n    m]\n  - b:\n      c: 1\n",
+            "- a:\n    b: 1\n- - [  # c\n    m]\n  - b:\n      c: 1\n",
+        ),
+    ] {
+        let settings = format!("[format]\nmapping-style = 'block'\n{lint}");
+        assert_one_pass(input, &settings, expected);
+        let config = ryl::config::YamlLintConfig::from_toml_str(lint).unwrap();
+        let path = std::path::Path::new("case.yaml");
+        assert_eq!(
+            ryl::lint::lint_str(expected, path, &config, std::path::Path::new(".")),
+            []
+        );
+    }
+}
+
+#[test]
+fn a_dash_a_directive_above_covers_keeps_its_mapping_on_the_line() {
+    for (kept, tidied) in [
+        (
+            "# ryl disable-line rule:quoted-strings\n- \"a\": 1\n",
+            "\"b\": 2",
+        ),
+        ("# ryl disable-line rule:colons\n- a:   1\n", "b:   2"),
+    ] {
+        assert_one_pass(
+            &format!("{kept}- {tidied}\n"),
+            "[format]\ndash-on-own-line = true\n",
+            &format!("{kept}-\n  b: 2\n"),
+        );
+        let (code, _, diagnostics, _) = common::cli::ryl_on(
+            Some("[format]\ndash-on-own-line = true\n"),
+            kept,
+            &["format", "--check", "--no-cache"],
+        );
+        assert_eq!(
+            (code, diagnostics.as_str()),
+            (0, "1 file already formatted\n")
+        );
+    }
+}
+
+#[test]
+fn quotes_around_a_marker_in_a_flow_collection_are_kept_in_one_pass() {
+    let lint = "[lint.rules.quoted-strings]\nrequired = 'only-when-needed'\ncheck-keys = true\n";
+    for (input, expected) in [
+        ("[\n\"--- a\", \"b\"]\n", "[\n  '--- a', b]\n"),
+        ("{\n\"...\": \"b\"}\n", "{\n  '...': b}\n"),
+        ("[\"--- a\", \"---b\"]\n", "['--- a', ---b]\n"),
+    ] {
+        assert_one_pass(input, "[format]\n", expected);
+        let config = ryl::config::YamlLintConfig::from_toml_str(lint).unwrap();
+        let path = std::path::Path::new("case.yaml");
+        assert_eq!(
+            ryl::lint::lint_str(expected, path, &config, std::path::Path::new(".")),
+            []
+        );
+    }
+}
+
+#[test]
+fn a_block_collection_holding_marker_text_does_not_become_flow() {
+    assert_one_pass(
+        "- [{ab: '--- a', c: d}]\n",
+        "line-length = 21\n[format]\nsequence-style = 'flow'\nmapping-style = 'flow'\n",
+        "- - ab: --- a\n    c: d\n",
+    );
+}
+
+#[test]
+fn removing_a_marker_converts_the_root_beside_it_in_one_pass() {
+    let settings = "[format]\ndocument-start = 'remove'\nsequence-style = 'block'\nmapping-style = 'block'\n";
+    for (input, expected) in [
+        ("--- [a, b]\n", "- a\n- b\n"),
+        ("# c\n--- {a:   1}\n", "# c\na: 1\n"),
+        ("--- &x [a, b]\n", "&x\n- a\n- b\n"),
+    ] {
+        assert_one_pass(input, settings, expected);
+    }
+}
+
+#[test]
+fn a_block_collection_does_not_join_a_line_whose_directive_keeps_quotes() {
+    for (input, expected) in [
+        (
+            "# ryl disable-line rule:quoted-strings\n- \"a\": 1\n  \"b\": 2\n",
+            "# ryl disable-line rule:quoted-strings\n- \"a\": 1\n  b: 2\n",
+        ),
+        (
+            "# ryl disable rule:quoted-strings\n- \"a\": 1\n  \"b\": 2\n",
+            "# ryl disable rule:quoted-strings\n- {\"a\": 1, \"b\": 2}\n",
+        ),
+        (
+            "# ryl disable-line rule:quoted-strings\n-\n  a: 1\n",
+            "# ryl disable-line rule:quoted-strings\n- a: 1\n",
+        ),
+    ] {
+        assert_one_pass(input, "[format]\nmapping-style = 'flow'\n", expected);
+    }
+}
+
+#[test]
+fn a_quoted_line_starting_with_a_hash_keeps_its_indentation_beside_a_conversion() {
+    assert_one_pass(
+        "- {k: 'a\n    #'}\n---\n[b]\n",
+        "[format]\nsequence-style = 'block'\n",
+        "- {k: 'a\n    #'}\n---\n- b\n",
+    );
+}
+
+#[test]
+fn a_string_joined_after_a_comma_gets_one_space() {
+    assert_one_pass("[x,'a\n  b']\n", "[format]\n", "[x, a b]\n");
+}
+
+#[test]
+fn a_gap_kept_before_a_one_line_value_leaves_its_document_indented() {
+    assert_one_pass(
+        "x:\n    y: 1\nl:\n  -   a  # ryl disable-line rule:hyphens\nz:\n  - b:\n        c: 1\n",
+        "[lint.rules]\nindentation = 'enable'\nhyphens = 'enable'\n",
+        "x:\n  y: 1\nl:\n  -   a  # ryl disable-line rule:hyphens\nz:\n  - b:\n      c: 1\n",
     );
 }

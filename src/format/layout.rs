@@ -1202,7 +1202,8 @@ impl<'a> DocumentPlan<'a> {
         dirty |= targets.deltas().iter().any(|&delta| delta != 0)
             || !targets.gaps().is_empty()
             || layout.shaped;
-        let endings = match passes.new_lines {
+        let keeps_endings = guard.as_ref().is_some_and(|guard| guard.keeps_endings);
+        let endings = match passes.new_lines.filter(|_| !keeps_endings) {
             Some(cfg) => line_endings::Candidate::Configured(cfg),
             None => line_endings::Candidate::Retained(
                 crate::rules::support::line_syntax::buffer_newline(input.text()),
@@ -1374,8 +1375,14 @@ impl<'a> DocumentPlan<'a> {
             .get(line + 1)
             .copied()
             .unwrap_or(self.input.text().len());
+        let index = self.layout.project_line(line, edit.0.get());
+        let marker = &mut self.layout.lines[index];
         if edit.1.get() == end {
             self.removed.push(starts[line]..end);
+        } else if marker.body == "---" {
+            // A conversion moved the root below its marker.
+            marker.body = &marker.body[..0];
+            marker.ending = &marker.ending[..0];
         } else {
             self.edits.push(plan_edit(edit));
         }
@@ -1573,18 +1580,16 @@ impl DocumentPlan<'_> {
 impl DocumentPlan<'_> {
     fn finish_endings(&mut self) {
         let source = self.input.text();
-        let mut owner = None;
         let mut above = "";
         for index in 0..self.layout.lines.len() {
             let line = &self.layout.lines[index];
             if self.removed(self.input.byte_line_starts()[line.origin]) {
                 continue;
             }
-            let allowed = self.guard.as_ref().is_none_or(|guard| {
-                let at = guard.ending_line(line, source);
-                guard.allows_ending(at, owner.replace(at) == Some(at))
-            });
-            let mut target = self.endings.line(line.ending, allowed);
+            let mut target = match &self.guard {
+                Some(guard) if guard.pins_ending(line, source) => line.ending,
+                _ => self.endings.line(line.ending),
+            };
             // A lone CR and an empty line's LF would read as one CRLF.
             if above == "\r"
                 && target == "\n"
@@ -1598,12 +1603,8 @@ impl DocumentPlan<'_> {
                 self.dirty = true;
             }
         }
-        for (at, _, text) in &mut self.boundaries {
-            let allowed = self
-                .guard
-                .as_ref()
-                .is_none_or(|guard| guard.allows_marker_ending(*at, source));
-            *text = self.endings.boundary(std::mem::take(text), allowed);
+        for (_, _, text) in &mut self.boundaries {
+            *text = self.endings.boundary(std::mem::take(text));
         }
     }
 }
@@ -1909,16 +1910,20 @@ impl DocumentPlan<'_> {
                 let Some(mut target) = candidate.settle(cfg) else {
                     return Ok(());
                 };
-                let directive =
-                    comments::directive_tail(self.input, BytePos::new(full.end));
+                let directive = comments::directive_after(
+                    self.input.text(),
+                    BytePos::new(full.end),
+                );
                 let site = FoldSite {
                     quotes,
                     before_indent,
                     tail: folding::Tail {
                         ends_in_break: self.input.text()[..full.end]
                             .ends_with(['\n', '\r']),
-                        directive: directive.inline(),
-                        guarded_directive: self.guard.is_some() && directive.guarded(),
+                        directive: directive.is_some_and(|at| {
+                            let at = at.get();
+                            self.layout.project_line(line_of(at), at) == last
+                        }),
                     },
                     full,
                 };
@@ -1951,7 +1956,6 @@ impl DocumentPlan<'_> {
                 let anchor = line.source_anchor().max(BytePos::new(site.full.start));
                 guard.allows(crate::rules::line_length::ID, anchor, anchor)
             }),
-            guarded_directive_tail: site.tail.guarded_directive,
         };
         let Some(geometry) = target.allow_line(geometry) else {
             return Ok(());
@@ -2409,13 +2413,18 @@ fn visit_body<'a>(
         let start = part.as_ptr() as usize - source.as_ptr() as usize;
         let end = start + part.len();
         let mut at = start;
+        let bridged = line
+            .bridge
+            .as_ref()
+            .is_some_and(|bridge| bridge.start == end);
         let first = edits.partition_point(|(from, end, _)| {
             end.get() < start || (end.get() == start && from < end)
         });
         edits[first..]
             .iter()
             .take_while(|(from, to, _)| {
-                from.get() < end || (piece != 1 && from.get() == end && *to == *from)
+                from.get() < end
+                    || (piece != 1 && !bridged && from.get() == end && *to == *from)
             })
             .try_for_each(|(from, to, text)| {
                 let result = (start <= from.get() && to.get() <= end)
@@ -2471,9 +2480,16 @@ impl<'a> LayoutTargets<'a> {
         mut self,
         passes: &Passes<'_>,
     ) -> Result<LineTargets<'a>, Fallback> {
+        let policy = passes.final_newline.as_ref();
+        let policy = match &self.0.guard {
+            Some(guard) if guard.keeps_endings => {
+                policy.and(Some(&crate::fix::NewlinePolicy::FirstBreak))
+            }
+            _ => policy,
+        };
         let final_newline = crate::rules::new_line_at_end_of_file::requirement(
             self.0.input.text(),
-            passes.final_newline.as_ref(),
+            policy,
             Guard::permission(
                 self.0.guard.as_deref(),
                 crate::rules::new_line_at_end_of_file::ID,
@@ -2499,6 +2515,10 @@ impl<'a> LayoutTargets<'a> {
             self.0.empty_lines(&cfg);
         }
         self.0.removed.sort_by_key(|range| range.start);
+        // A run of blank lines spans the marker removed inside it.
+        self.0
+            .removed
+            .dedup_by(|inner, outer| inner.end <= outer.end);
         let edits = &mut self.0.edits;
         let boundaries = &mut self.0.boundaries;
         edits.sort_by_key(|(start, end, _)| (start.get(), end.get()));

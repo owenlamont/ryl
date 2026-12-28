@@ -303,8 +303,9 @@ pub fn arb_fold_document() -> impl Strategy<Value = String> {
                 prop::sample::select(vec!["ééé", "🦀"]),
                 prop::sample::select(vec![">", ">+", ">3"]),
                 0..3_usize,
-            ).prop_map(|(key, header, blanks)| {
-                format!("{key}: {header}\n{}", "\n".repeat(blanks))
+                prop::sample::select(vec!["", "\t# note\n", " \t# note\n"]),
+            ).prop_map(|(key, header, blanks, tail)| {
+                format!("{key}: {header}\n{}{tail}", "\n".repeat(blanks))
             }),
         ],
         prop_oneof![Just("\n"), Just("\r\n"), Just("\r")],
