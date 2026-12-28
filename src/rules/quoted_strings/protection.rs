@@ -3,7 +3,7 @@ mod input;
 use super::Restyled;
 use crate::text_version::Analysis;
 use input::{Block, Blocks};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 pub(crate) struct Protection {
     lines: HashSet<usize>,
@@ -29,19 +29,6 @@ fn scanner_indent(block: &Block<'_>) -> usize {
     })
 }
 
-fn root_indents(blocks: &Blocks<'_>) -> HashMap<usize, usize> {
-    blocks
-        .blocks()
-        .filter(input::Block::root)
-        .filter_map(|block| {
-            block
-                .indicator()
-                .and_then(|digit| digit.checked_sub(1))
-                .map(|indent| (block.start(), indent as usize))
-        })
-        .collect()
-}
-
 pub(crate) fn protection(
     source: Analysis<'_>,
     restyled: &Restyled,
@@ -61,12 +48,10 @@ fn select_protection(blocks: &Blocks<'_>, restyled: &Restyled) -> Option<Protect
             protected.extend(start..=last);
         }
     }
-    let roots = root_indents(blocks);
     let mut keep_blank_eof = false;
     for block in blocks.blocks() {
         protected.remove(&block.header());
-        let root = roots.get(&block.start()).copied();
-        let indent = root.unwrap_or_else(|| scanner_indent(&block));
+        let indent = scanner_indent(&block);
         for line in block.header() + 1..=block.end_line() {
             if blocks.line(line).is_some_and(|text| {
                 text.bytes() <= indent && text.spaces() && !blocks.content_blank(line)
@@ -78,10 +63,8 @@ fn select_protection(blocks: &Blocks<'_>, restyled: &Restyled) -> Option<Protect
                 {
                     keep_blank_eof = true;
                 }
-            } else if (block.chomp() == Some('+')
-                && blocks.line(line).is_some_and(|text| text.blank_tabs()))
-                || (root.is_some()
-                    && blocks.line(line).is_some_and(|text| text.spaces()))
+            } else if block.chomp() == Some('+')
+                && blocks.line(line).is_some_and(|text| text.blank_tabs())
             {
                 protected.insert(line);
             }
@@ -99,16 +82,14 @@ pub(crate) fn content_blank_lines(source: Analysis<'_>) -> HashSet<usize> {
 
 fn select_content_blanks(blocks: &Blocks<'_>) -> HashSet<usize> {
     let mut content = HashSet::new();
-    let roots = root_indents(blocks);
     for block in blocks.blocks() {
-        let indicator = block.indicator();
         let blank_only = block.followed()
             && block.header() < block.end_line()
             && block.preceding_spaces();
-        let indent = if let Some(indent) = roots.get(&block.start()) {
-            *indent
+        let indent = if block.explicit_root() {
+            scanner_indent(&block)
         } else if blank_only {
-            block.compact_indent() + indicator.map_or(1, |digit| digit as usize)
+            block.compact_indent() + block.indicator().unwrap_or(1)
         } else {
             continue;
         };
@@ -136,7 +117,6 @@ pub(crate) fn final_blank(source: Analysis<'_>) -> FinalBlank {
 }
 
 fn select_final_blank(blocks: &Blocks<'_>) -> FinalBlank {
-    let roots = root_indents(blocks);
     let line = blocks
         .line(blocks.count())
         .expect("a document with a missing end is nonempty");
@@ -153,11 +133,9 @@ fn select_final_blank(blocks: &Blocks<'_>) -> FinalBlank {
             {
                 return None;
             }
-            let root = roots.get(&block.start()).copied();
-            let indent = root.unwrap_or_else(|| scanner_indent(&block));
-            Some(if line.bytes() <= indent {
+            Some(if line.bytes() <= scanner_indent(&block) {
                 FinalBlank::Trim
-            } else if root.is_some() && block.chomp().is_some() {
+            } else if block.explicit_root() && block.chomp().is_some() {
                 FinalBlank::Refuse
             } else {
                 FinalBlank::Keep
@@ -235,9 +213,7 @@ fn final_break(blocks: &Blocks<'_>) -> bool {
             block.chomp() == Some('+')
                 && block.end_line() >= blocks.count()
                 && block.header() + 1 < blocks.count()
-                && block
-                    .break_indicator()
-                    .is_some_and(|indent| width <= indent)
+                && block.indicator().is_some_and(|digit| width < digit)
         })
 }
 

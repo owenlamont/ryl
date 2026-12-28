@@ -498,9 +498,7 @@ pub(crate) fn reference_terminal_block_value(
     };
     let header = BLOCK_HEADER.captures(header_line.trim_end_matches(['\r', '\n']))?;
     let indicator = &header[1];
-    let (indent, root_explicit) = if let Some(explicit) =
-        indicator.bytes().find(u8::is_ascii_digit)
-    {
+    let indent = if let Some(explicit) = indicator.bytes().find(u8::is_ascii_digit) {
         let marker = header.get(1)?;
         let prefix = &header_line[..marker.start()];
         let leading = prefix.bytes().take_while(|byte| *byte == b' ').count();
@@ -543,7 +541,7 @@ pub(crate) fn reference_terminal_block_value(
             parent += usize::from(explicit - b'0');
         }
         if root {
-            (parent, true)
+            parent
         } else if body
             .iter()
             .all(|line| line.trim_matches([' ', '\r', '\n']).is_empty())
@@ -552,19 +550,16 @@ pub(crate) fn reference_terminal_block_value(
             && prefix[colon + 1..].starts_with(' ')
             && prefix[colon + 1..].contains(':')
         {
-            (
-                block_parent_column(prefix) + usize::from(explicit - b'0'),
-                false,
-            )
+            block_parent_column(prefix) + usize::from(explicit - b'0')
         } else if body
             .iter()
             .all(|line| line.trim_matches([' ', '\r', '\n']).is_empty())
             && let Some(dash) = prefix.rfind("- ")
             && prefix.rfind(':') < Some(dash)
         {
-            (dash + usize::from(explicit - b'0'), false)
+            dash + usize::from(explicit - b'0')
         } else {
-            (span.indent.unwrap_or(parent), false)
+            span.indent.unwrap_or(parent)
         }
     } else if followed
         && body
@@ -572,25 +567,17 @@ pub(crate) fn reference_terminal_block_value(
             .all(|line| line.trim_matches([' ', '\r', '\n']).is_empty())
     {
         let marker = header.get(1)?;
-        (
-            block_parent_column(&header_line[..marker.start()]) + 1,
-            false,
-        )
+        block_parent_column(&header_line[..marker.start()]) + 1
     } else {
-        (
-            body.iter()
-                .find(|line| !line.trim_matches([' ', '\r', '\n']).is_empty())
-                .map(|line| line.bytes().take_while(|byte| *byte == b' ').count())
-                .unwrap_or_else(|| {
-                    body.iter()
-                        .map(|line| {
-                            line.bytes().take_while(|byte| *byte == b' ').count()
-                        })
-                        .max()
-                        .unwrap_or(0)
-                }),
-            false,
-        )
+        body.iter()
+            .find(|line| !line.trim_matches([' ', '\r', '\n']).is_empty())
+            .map(|line| line.bytes().take_while(|byte| *byte == b' ').count())
+            .unwrap_or_else(|| {
+                body.iter()
+                    .map(|line| line.bytes().take_while(|byte| *byte == b' ').count())
+                    .max()
+                    .unwrap_or(0)
+            })
     };
     let chunks: Vec<_> = body
         .iter()
@@ -602,28 +589,6 @@ pub(crate) fn reference_terminal_block_value(
             )
         })
         .collect();
-    let loaded = if root_explicit {
-        // the parser counts root explicit indentation one level deeper than the
-        // reference.
-        let mut adjusted = lines[..first - 1].concat();
-        for line in body {
-            adjusted.push(' ');
-            adjusted.push_str(line);
-        }
-        Cow::Owned(
-            Scanner::new(StrInput::new(&adjusted))
-                .map_while(Result::ok)
-                .find_map(|token| match token.into_parts().1 {
-                    TokenType::Scalar(
-                        ScalarStyle::Literal | ScalarStyle::Folded,
-                        value,
-                    ) => Some(value.into_owned()),
-                    _ => None,
-                })?,
-        )
-    } else {
-        Cow::Borrowed(loaded)
-    };
     let mut value = if body
         .iter()
         .all(|line| line.trim_matches([' ', '\r', '\n']).is_empty())

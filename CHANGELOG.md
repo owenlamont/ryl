@@ -136,6 +136,11 @@ summarize user-visible changes from the tagged commits and published release rec
   ([#1069](https://github.com/owenlamont/ryl/issues/1069))
 - Adding `---` skips any document after the first that starts with two byte order marks,
   where it used to write invalid YAML. ([#1069](https://github.com/owenlamont/ryl/issues/1069))
+- The indentation number of a block scalar at the root of a document counts from -1, as
+  YAML 1.2 requires: `|2` indents its content by one space and `|1` by none. ryl read
+  `|2` as two, so it dropped a leading space from the value, reported valid content at
+  one space as a syntax error, and `ryl format` could remove a value's trailing spaces.
+  ([#1063](https://github.com/owenlamont/ryl/issues/1063))
 
 ## v0.31.0
 

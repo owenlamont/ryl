@@ -222,7 +222,7 @@ fn arb_sequence() -> impl Strategy<Value = String> {
 fn arb_root() -> impl Strategy<Value = String> {
     (
         prop_oneof![Just(""), Just("--- "), Just("%YAML 1.1\n--- ")],
-        arb_value(),
+        prop_oneof![arb_value(), arb_block_scalar(1)],
     )
         .prop_map(|(prefix, value)| format!("{prefix}{value}\n"))
 }
@@ -364,7 +364,14 @@ pub fn under_indented_break(output: &str, breaks: &[(usize, usize)]) -> Option<u
                     .expect("str input has byte offsets")
                     ..span.end.byte_offset().expect("str input has byte offsets"),
                 blocks.last().copied(),
-                if style == ScalarStyle::Plain { 1 } else { 2 },
+                if matches!(
+                    style,
+                    ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted
+                ) {
+                    2
+                } else {
+                    1
+                },
             )),
             _ => {}
         }
