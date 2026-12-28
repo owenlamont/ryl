@@ -1100,6 +1100,7 @@ impl<'cfg> FixState<'cfg> {
         &mut self,
         value: &str,
         active_key: bool,
+        column: usize,
         replacement: Replacement,
     ) -> Replacement {
         let (start, end, spelling) = replacement;
@@ -1107,6 +1108,10 @@ impl<'cfg> FixState<'cfg> {
         if style == ScalarStyle::Plain {
             return (start, end, spelling);
         }
+        let column = self
+            .projected
+            .filter(|_| target::marker_needs_column(value))
+            .map_or(column, |frame| frame.column(start.get()));
         let suffix = if active_key && self.adjacent_colon(end) {
             ":x"
         } else {
@@ -1126,7 +1131,7 @@ impl<'cfg> FixState<'cfg> {
             .chars()
             .count();
         let span = Span::new(
-            Marker::new(0, 1, 0).with_byte_offset(Some(0)),
+            Marker::new(0, 1, column).with_byte_offset(Some(0)),
             Marker::new(chars, end_line, end_column).with_byte_offset(Some(text.len())),
         );
         let mut local = FixState::new(self.config, &buffer);
@@ -1245,7 +1250,7 @@ impl<'cfg> FixState<'cfg> {
         };
         self.compute_fix(model, style, span, mode).map(|first| {
             if settle {
-                self.settle_scalar(value, active_key, first)
+                self.settle_scalar(value, active_key, span.start.col(), first)
             } else {
                 first
             }

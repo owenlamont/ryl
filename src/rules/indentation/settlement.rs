@@ -94,7 +94,7 @@ impl<'a> Refusals<'a> {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 pub(super) struct Content {
     first: Option<char>,
     second: Option<char>,
@@ -102,16 +102,12 @@ pub(super) struct Content {
 }
 
 impl Content {
-    pub(super) fn extend(&mut self, chars: impl Iterator<Item = char>) {
-        for ch in chars {
-            if self.first.is_none() {
-                if ch != ' ' {
-                    self.first = Some(ch);
-                }
-            } else {
-                self.second.get_or_insert(ch);
-                self.rest_nonblank |= !matches!(ch, ' ' | '\t');
-            }
+    pub(super) fn of(text: &str) -> Self {
+        let mut chars = text.trim_start_matches(' ').chars();
+        Self {
+            first: chars.next(),
+            second: chars.clone().next(),
+            rest_nonblank: chars.any(|ch| !matches!(ch, ' ' | '\t')),
         }
     }
 

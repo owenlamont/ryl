@@ -43,6 +43,36 @@ use representation::{
 };
 
 #[test]
+fn root_marker_text_stays_off_column_zero() {
+    for (pass, input, expected) in [
+        ("format/default", " --- x\n", " --- x\n"),
+        ("format/default", " ... x\r\n", " ... x\n"),
+        ("format/default", "a\n...\n --- x\n", "a\n...\n --- x\n"),
+        ("format/default", " a\n --- b\n", " a\n --- b\n"),
+        ("format/default", " a\n ...", " a\n ...\n"),
+        (
+            "format/default",
+            "  a: 1\n  --- b: 2\n",
+            "  a: 1\n  --- b: 2\n",
+        ),
+        ("format/default", " \"--- x\"\n", " --- x\n"),
+        ("format/default", " '--- a\n b'\n", " --- a b\n"),
+        ("format/default", " \"---\n ---\ta\"\n", " --- ---\ta\n"),
+        ("format/default", "k: \"---\ta\"\n", "k: ---\ta\n"),
+        ("format/default", " --- : 1\n", "---: 1\n"),
+        ("format/default", " ---x\n", "---x\n"),
+        ("format/required", " --- x\n", "'--- x'\n"),
+    ] {
+        reference::check_strict_events(input, expected).unwrap();
+        assert_eq!(
+            check_pass(named_pass(pass), input).unwrap(),
+            expected,
+            "{input:?}"
+        );
+    }
+}
+
+#[test]
 fn auto_flow_keeps_collection_properties_on_separate_lines() {
     for (kind, width, input) in [
         ("sequence", 5, "a: &x\n  !!seq\n  - b\n"),

@@ -219,6 +219,43 @@ fn arb_sequence() -> impl Strategy<Value = String> {
     .prop_map(|entries| entries.concat())
 }
 
+/// A root node away from column zero, any line of which may be marker text there.
+fn arb_indented_root() -> impl Strategy<Value = String> {
+    let line = || {
+        (
+            1..=3usize,
+            prop::sample::select(vec!["---", "...", "---x", "b"]),
+            prop::sample::select(vec!["", " a", "\ta", " a b c d"]),
+        )
+            .prop_map(|(indent, word, rest)| {
+                (" ".repeat(indent), format!("{word}{rest}"))
+            })
+    };
+    (
+        prop_oneof![Just(""), Just("---\n"), Just("a\n...\n"), Just("&a\n")],
+        line(),
+        prop::option::of(line()),
+        0..6,
+    )
+        .prop_map(|(prefix, (indent, first), next, form)| {
+            let more = next
+                .as_ref()
+                .map_or_else(String::new, |(indent, text)| format!("\n{indent}{text}"));
+            let key = next.map_or_else(String::new, |(_, text)| {
+                format!("\n{indent}\"{text}\": 2\n{indent}{text} z: 3")
+            });
+            let node = match form {
+                0 => format!("{first}{more}"),
+                1 => format!("'{first}{more}'"),
+                2 => format!("\"{first}{more}\""),
+                3 => format!("{first}: 1{key}"),
+                4 => format!("y: 1{key}"),
+                _ => format!("[{first}{more}]"),
+            };
+            format!("{prefix}{indent}{node}\n")
+        })
+}
+
 fn arb_root() -> impl Strategy<Value = String> {
     (
         prop_oneof![Just(""), Just("--- "), Just("%YAML 1.1\n--- ")],
@@ -233,6 +270,7 @@ pub fn arb_fold_document() -> impl Strategy<Value = String> {
             3 => arb_mapping(),
             2 => arb_sequence(),
             1 => arb_root(),
+            1 => arb_indented_root(),
             1 => (
                 prop::sample::select(vec!["ééé", "🦀"]),
                 prop::sample::select(vec![">", ">+", ">3"]),

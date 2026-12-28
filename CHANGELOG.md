@@ -144,6 +144,17 @@ summarize user-visible changes from the tagged commits and published release rec
   `|2` as two, so it dropped a leading space from the value, reported valid content at
   one space as a syntax error, and `ryl format` could remove a value's trailing spaces.
   ([#1063](https://github.com/owenlamont/ryl/issues/1063))
+- `ryl format` no longer moves root text that starts with `---` or `...` to column 0,
+  where it became a document marker and changed or broke the file. It reports such a
+  document and leaves it indented.
+  ([#1079](https://github.com/owenlamont/ryl/issues/1079))
+- Removing `---` no longer loses a quoted root value that starts with `---` or `...`, as
+  in `--- "--- a"`. ([#1079](https://github.com/owenlamont/ryl/issues/1079))
+- Adding `---` no longer skips or misplaces the marker for a document whose first line is
+  indented text starting with `...`.
+  ([#1079](https://github.com/owenlamont/ryl/issues/1079))
+- `ryl format` settles a double-quoted value such as `"---<tab>a"`, with a literal tab,
+  in one run instead of two. ([#1079](https://github.com/owenlamont/ryl/issues/1079))
 
 ## v0.31.0
 

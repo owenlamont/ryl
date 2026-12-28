@@ -8,8 +8,10 @@ mod input;
 mod target;
 pub(crate) use input::starts;
 
+use ryl_yaml_parser::ScalarStyle;
+
 use crate::config::YamlLintConfig;
-use crate::rules::support::line_syntax::buffer_newline;
+use crate::rules::support::line_syntax::{buffer_newline, starts_with_document_marker};
 use crate::text_version::{Analysis, TextVersion};
 
 pub const ID: &str = "document-start";
@@ -136,11 +138,12 @@ fn removal(input: Analysis<'_>) -> Option<Edit> {
     let tail = &buffer[after..];
     let spaces = tail.len() - tail.trim_start_matches([' ', '\t']).len();
     let content = &tail[spaces..];
-    if ["---", "..."].into_iter().any(|marker| {
-        content.strip_prefix(marker).is_some_and(|rest| {
-            rest.is_empty() || rest.starts_with([' ', '\t', '\r', '\n'])
-        })
-    }) {
+    // Kept even before a quoted root, since another rule may drop the quotes.
+    if let ryl_yaml_parser::Event::Scalar(value, style, ..) = &event
+        && !matches!(style, ScalarStyle::Literal | ScalarStyle::Folded)
+        && span.start.byte_offset() == Some(after + spaces)
+        && starts_with_document_marker(value)
+    {
         return None;
     }
     let ending = if content.starts_with("\r\n") {

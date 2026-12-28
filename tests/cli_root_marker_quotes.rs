@@ -235,3 +235,50 @@ fn markdown_regions_keep_root_marker_quotes() {
         }
     }
 }
+
+#[test]
+fn a_root_that_would_become_a_marker_is_reported_and_stays_indented() {
+    for (config, input, expected) in [
+        ("[format]\n", " a\n --- b\n", " a\n --- b\n"),
+        (
+            "[format]\nmapping-style = 'block'\n",
+            "  {a: 1, --- b: 2}\n",
+            "  a: 1\n  --- b: 2\n",
+        ),
+    ] {
+        let (_, _, stderr, output) = ryl_on(Some(config), input, &["format"]);
+        assert_eq!(output, expected, "{input:?}");
+        assert!(
+            stderr.contains("cannot re-indent this document safely"),
+            "{input:?}: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn a_start_marker_stays_before_root_marker_text() {
+    for (input, expected) in [
+        ("--- '--- a'\n", "--- --- a\n"),
+        ("--- \"...\"\n", "--- ...\n"),
+        ("--- |\n  --- a\n", "|\n  --- a\n"),
+    ] {
+        let (code, _, stderr, output) = ryl_on(
+            Some("[format]\ndocument-start = 'remove'\n"),
+            input,
+            &["format"],
+        );
+        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(output, expected, "{input:?}");
+    }
+}
+
+#[test]
+fn a_document_starting_with_indented_end_marker_text_gets_its_start_marker() {
+    let (code, _, stderr, output) = ryl_on(
+        Some("[lint.rules.document-start]\n"),
+        "---\na\n...\n ... b: 1\n",
+        &["check", "--fix"],
+    );
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(output, "---\na\n...\n---\n ... b: 1\n");
+}
