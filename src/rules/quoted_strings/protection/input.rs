@@ -85,9 +85,6 @@ impl Block<'_> {
     pub(super) fn header(&self) -> usize {
         self.header.line
     }
-    pub(super) fn start(&self) -> usize {
-        self.header.span.start.index()
-    }
     pub(super) fn start_line(&self) -> usize {
         self.header.span.start.line()
     }
@@ -109,17 +106,24 @@ impl Block<'_> {
     pub(super) fn start_column(&self) -> usize {
         self.header.span.start.col()
     }
-    pub(super) fn root(&self) -> bool {
-        self.source.parsed().root_scalars.get(&self.start())
-            == Some(&self.header.span.end.index())
+    /// Whether this is a document's root node with an indentation indicator.
+    pub(super) fn explicit_root(&self) -> bool {
+        self.indicator().is_some()
+            && self
+                .source
+                .parsed()
+                .root_scalars
+                .get(&self.header.span.start.index())
+                == Some(&self.header.span.end.index())
     }
-    pub(super) fn indicator(&self) -> Option<u32> {
+    pub(super) fn indicator(&self) -> Option<usize> {
         self.source
             .line_content(self.header.line - 1)
             .chars()
             .skip(self.header.column)
             .take_while(|ch| !ch.is_whitespace() && *ch != '#')
             .find_map(|ch| ch.to_digit(10))
+            .map(|digit| digit as usize)
     }
     pub(super) fn followed(&self) -> bool {
         self.header
@@ -234,15 +238,6 @@ impl Block<'_> {
             .line_contents_from(self.header.line)
             .take_while(|line| line.trim().is_empty())
             .any(|line| !line.is_empty())
-    }
-    pub(super) fn break_indicator(&self) -> Option<usize> {
-        self.source
-            .line_content(self.header.line - 1)
-            .chars()
-            .skip(self.header.column)
-            .find(|&ch| ch != '+')
-            .and_then(|ch| ch.to_digit(10))
-            .map(|digit| digit as usize)
     }
     pub(super) fn folded(&self) -> bool {
         self.source

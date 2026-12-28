@@ -3083,7 +3083,6 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
     #[allow(clippy::too_many_lines)]
     fn scan_block_scalar(&mut self, literal: bool) -> Result<Token<'input>, ScanError> {
         let start_mark = self.mark;
-        let mut indent: usize = 0;
         let mut trailing_blank: bool;
         let mut leading_blank: bool = false;
         let style = if literal {
@@ -3121,24 +3120,19 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
 
         self.ensure_current_char_is_printable()?;
 
-        if (self.indent >= 0 || increment > 0) && self.input.look_ch() == '\t' {
+        // A root node's parent indentation is -1, so its content can start at column 0.
+        let mut indent = (self.indent + increment.max(1) as isize) as usize;
+        if indent > 0 && self.input.look_ch() == '\t' {
             return Err(ScanError::from_kind(
                 start_mark,
                 ErrorKind::TabAtBlockScalarStart,
             ));
         }
 
-        if increment > 0 {
-            indent = if self.indent >= 0 {
-                (self.indent + increment as isize) as usize
-            } else {
-                increment
-            }
-        }
-
         // Scan the leading line breaks and determine the indentation level if needed.
-        if indent == 0 {
-            self.skip_block_scalar_first_line_indent(&mut indent, &mut trailing_breaks);
+        if increment == 0 {
+            indent = indent
+                .max(self.skip_block_scalar_first_line_indent(&mut trailing_breaks));
         } else {
             self.skip_block_scalar_indent(indent, &mut trailing_breaks);
         }
@@ -3324,13 +3318,9 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
 
     /// Determine the indentation level for a block scalar from the first line of its contents.
     ///
-    /// The function skips over whitespace-only lines and sets `indent` to the longest
+    /// The function skips over whitespace-only lines and returns the width of the longest
     /// whitespace line that was encountered.
-    fn skip_block_scalar_first_line_indent(
-        &mut self,
-        indent: &mut usize,
-        breaks: &mut usize,
-    ) {
+    fn skip_block_scalar_first_line_indent(&mut self, breaks: &mut usize) -> usize {
         let mut max_indent = 0;
         loop {
             // Consume all spaces. Tabs cannot be used as indentation.
@@ -3353,15 +3343,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             }
         }
 
-        // In case a YAML document looks like:
-        // ```yaml
-        // |
-        // foo
-        // bar
-        // ```
-        // We need to set the indent to 0 and not 1. In all other cases, the indent must be at
-        // least 1. When in the above example, `self.indent` will be set to -1.
-        *indent = max_indent.max((self.indent + 1) as usize);
+        max_indent
     }
 
     fn fetch_flow_scalar(&mut self, single: bool) -> ScanResult {

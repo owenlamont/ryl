@@ -1386,6 +1386,13 @@ fn formatting_cases() {
             None,
         ),
         ("parse error", yaml, "x.yaml", "a:   [1\n", None),
+        (
+            "root indentation indicator",
+            yaml,
+            "x.yaml",
+            "|1 \n\ttext  \n",
+            Some("|1\n\ttext  \n"),
+        ),
     ] {
         let dir = project(config);
         let (mut client, _init) = Client::launch(None, None);

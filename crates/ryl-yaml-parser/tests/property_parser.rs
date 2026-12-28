@@ -195,7 +195,7 @@ proptest! {
 
     #[test]
     fn yaml_like_text_keeps_backends_in_agreement(
-        input in "([-?:,#&*!|>'\"%@` \t\r\n\\[\\]{}a-c.é]|---|\\.\\.\\.){0,96}"
+        input in "([-?:,#&*!|>'\"%@` \t\r\n\\[\\]{}a-c.é]|[|>][1-3]|---|\\.\\.\\.){0,96}"
     ) {
         check_raw_text(&input);
     }

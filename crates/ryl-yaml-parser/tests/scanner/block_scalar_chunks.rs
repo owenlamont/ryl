@@ -74,7 +74,7 @@ fn long_lines_preserve_folding_chomping_indentation_and_line_breaks() {
         ('>', ScalarStyle::Folded, " "),
     ] {
         for newline in ["\n", "\r", "\r\n"] {
-            for indent in ["", "2"] {
+            for indent in ["", "3"] {
                 for (chomp, tail) in [("-", ""), ("", "\n"), ("+", "\n\n")] {
                     let source = format!(
                         "{indicator}{indent}{chomp}{newline}  {run}{newline}  {run}{newline}{newline}---{newline}tail{newline}"
@@ -179,7 +179,7 @@ fn eof_indentation_preserves_real_blank_lines_and_more_indented_content() {
         }
         // Beyond the required indentation, spaces are content and must not be discarded.
         for (chomp, expected) in [("-", "é\n "), ("", "é\n \n"), ("+", "é\n \n")] {
-            let source = format!("{indicator}2{chomp}\n  é\n   ");
+            let source = format!("{indicator}3{chomp}\n  é\n   ");
             let events = parse_all_inputs(&source);
             assert_eq!(block_scalar(&events).0, expected, "{source:?}");
         }
@@ -198,9 +198,9 @@ fn empty_block_scalar_at_eof_preserves_yaml_suite_chomping() {
                     ("", ""),
                     ("-", ""),
                     ("+", kept),
-                    ("2", ""),
-                    ("2-", ""),
-                    ("2+", kept),
+                    ("3", ""),
+                    ("3-", ""),
+                    ("3+", kept),
                 ] {
                     let source = format!(
                         "{indicator}{header}{newline}{}  ",
@@ -405,5 +405,37 @@ fn assert_source_failure_after_indentation_tail(
             Marker::new(source.chars().count(), 3, tail.len()),
             "{source:?}"
         );
+    }
+}
+
+#[test]
+fn root_indentation_indicators_count_from_minus_one() {
+    for (source, expected) in [
+        ("|1\ntext\n", "text\n"),
+        ("|1\n\ttext\n", "\ttext\n"),
+        ("|1\n \ntext\n", " \ntext\n"),
+        ("|1\n# text\n", "# text\n"),
+        ("|1+\n\ntext\n\n", "\ntext\n\n"),
+        ("|1\r\na\r\nb\r\n", "a\nb\n"),
+        (">1-\na\nb\n", "a b"),
+        ("|1\ntext\n---\nnext\n", "text\n"),
+        ("|1\n...\n", ""),
+        ("|1\n---text\n", "---text\n"),
+        ("|2\n  text\n", " text\n"),
+        ("|2\n text\n# comment\n", "text\n"),
+        ("|-2\n \ttext\n", "\ttext"),
+        ("--- &a |2\n  text\n", " text\n"),
+        ("|9\n        text\n", "text\n"),
+        ("a: |2\n   text\n", " text\n"),
+    ] {
+        let events = parse_all_inputs(source);
+        assert_eq!(block_scalar(&events).0, expected, "{source:?}");
+    }
+    for (source, kind) in [
+        ("|2\n\ttext\n", ErrorKind::TabAtBlockScalarStart),
+        ("|2\ntext\n", ErrorKind::InvalidBlockScalarIndent),
+        ("|3\n text\n", ErrorKind::InvalidBlockScalarIndent),
+    ] {
+        assert_eq!(*error_all_inputs(source).kind(), kind, "{source:?}");
     }
 }

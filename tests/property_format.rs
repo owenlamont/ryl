@@ -27,6 +27,7 @@ use ryl::config::{TargetVersion, YamlLintConfig};
 use ryl::fix::apply_safe_fixes;
 use ryl::lint::lint_str;
 use ryl::rules::indentation::{self, IndentSequencesSetting, SpacesSetting};
+use ryl_yaml_parser::{Event, Parser};
 
 use config::{synthetic_base_dir, synthetic_path};
 use fold::{arb_fold_document, inserted_breaks, under_indented_break};
@@ -441,6 +442,32 @@ fn root_explicit_block_scalar_properties_keep_reference_value() {
         let cfg = YamlLintConfig::from_toml_str("[format]").unwrap();
         let output = ryl::format::format_str(input, &cfg, synthetic_path(), &[]);
         check_values(input, &output).unwrap();
+    }
+}
+
+#[test]
+fn rewriting_a_root_block_scalar_counts_its_indicator_from_minus_one() {
+    let format = "[format]\n";
+    let fold = "line-length = 9\n[format]\nfold-long-lines = true\n";
+    let fix = "[lint.rules]\ntrailing-spaces = 'enable'\ndocument-end = 'enable'\n";
+    for (config, input, expected) in [
+        (format, "|1 \n\ttext  \n", "|1\n\ttext  \n"),
+        (format, "|1 \n# text  \n \n", "|1\n# text  \n \n"),
+        (format, "|2 \n  text\n ", "|2\n  text\n"),
+        (format, "|+2\n text\n  ", "|+2\n text\n  \n"),
+        (fold, ">2\n aaa bbb ccc\n", ">2\n aaa bbb\n ccc\n"),
+        (fold, ">1\naaa bbb ---\n", ">1\naaa bbb ---\n"),
+        (fix, "|1 \n# text  \n \n", "|1\n# text  \n \n...\n"),
+        (fix, "|2 \n text  \n \n", "|2\n text  \n\n...\n"),
+    ] {
+        let cfg = YamlLintConfig::from_toml_str(config).unwrap();
+        let output = if config == fix {
+            apply_safe_fixes(input, &cfg, synthetic_path(), synthetic_base_dir())
+        } else {
+            ryl::format::format_str(input, &cfg, synthetic_path(), &[])
+        };
+        assert_eq!(output, expected, "{input:?}");
+        reference::check_strict_events(input, &output).unwrap();
     }
 }
 
@@ -1301,15 +1328,31 @@ proptest! {
     fn root_explicit_block_scalar_keeps_reference_value(
         style in prop::sample::select(vec!['|', '>']),
         chomp in prop::sample::select(vec!["", "-", "+"]),
-        indent in 1usize..=4,
+        digit in 1usize..=4,
+        extra in 0usize..=2,
+        text in prop::sample::select(vec!["x", "\tx", "# x", "---x", "a b c d e f"]),
+        blank in 0usize..=4,
         marker in any::<bool>(),
+        ended in any::<bool>(),
     ) {
-        let input = format!("{}{style}{indent}{chomp}\n{}x\n{}\n",
-            if marker { "---\n" } else { "" },
-            " ".repeat(indent), " ".repeat(indent));
-        let cfg = YamlLintConfig::from_toml_str("[format]").unwrap();
-        check_invariants(&|text| ryl::format::format_str(text, &cfg, synthetic_path(), &[]), &input)
-            .map_err(TestCaseError::fail)?;
+        let body = format!("{}{text}", " ".repeat(digit - 1 + extra));
+        let blank_ended = format!("{}{style}{digit}{chomp}\n{body}\n{}\n",
+            if marker { "---\n" } else { "" }, " ".repeat(blank));
+        let input = format!("{blank_ended}{body}{}", if ended { "\n" } else { "" });
+        let events: Vec<_> = Parser::new_from_str(&input).map_while(Result::ok).collect();
+        let parsed = events.iter().find_map(|(event, _)| match event {
+            Event::Scalar(value, ..) => Some(value.replace('\n', "\\n").replace('\t', "\\t")),
+            _ => None,
+        });
+        prop_assert_eq!(parsed.map(|value| vec![value]), reference::sorted_values(&input));
+        for pass in [
+            named_pass("format/default"),
+            named_pass("format/non-defaults"),
+            named_pass("fix/yamllint-default"),
+        ] {
+            check_pass(pass, &input).map_err(TestCaseError::fail)?;
+            check_pass(pass, &blank_ended).map_err(TestCaseError::fail)?;
+        }
     }
 
     #[test]

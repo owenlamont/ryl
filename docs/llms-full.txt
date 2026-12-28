@@ -1454,15 +1454,20 @@ parser rejects a plain scalar containing U+FEFF; the quoted form preserves the c
 
 ### Root block scalar with an explicit indentation indicator
 
-For `|2\n  x\n  `, the reference parser emits `=VAL | x\n \n`:
-the second space on each body line is content. The same reading applies to
-`|-2`, `>2`, `|2+`, and a root scalar in a multi-document stream.
-`ryl format` and `ryl check --fix` preserve the final space, and
-`trailing-spaces` does not report it; yamllint reports that last line.
-YAML 1.2.2's [bare-document production](https://yaml.org/spec/1.2.2/#rule-l-bare-document)
-places the root node at indentation `-1`, so `|2` gives a content indent of one.
-ryl's parser currently reads `|2\n  x\n` as `x\n`, one space short
-([ryl issue 1063](https://github.com/owenlamont/ryl/issues/1063)).
+The number in a header such as `|2` counts from the parent's indentation. YAML 1.2.2's
+[bare-document production](https://yaml.org/spec/1.2.2/#rule-l-bare-document) puts a
+document's root node at indentation `-1`, so there `|2` indents its content by one space
+and `|1` by none. ryl and the reference parser agree; yamllint counts from 0:
+
+| Input | ryl | yamllint |
+| :--- | :--- | :--- |
+| `>2\n  x\n` | `" x\n"` | `"x\n"` |
+| `>2\n x\n` | `"x\n"` | syntax error |
+| `>1\n\ttext\n` | `"\ttext\n"` | syntax error |
+
+The rule covers `|2`, `>-2`, `|2+` and the root scalar of every document in a stream. A
+final line of spaces past the indentation is content too, so in `|2\n  x\n  ` ryl keeps
+the last line's spaces and `trailing-spaces` does not report them; yamllint does.
 
 ### Root block scalar starting with a tab
 
