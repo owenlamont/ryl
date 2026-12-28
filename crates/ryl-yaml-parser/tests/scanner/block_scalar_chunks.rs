@@ -439,3 +439,28 @@ fn root_indentation_indicators_count_from_minus_one() {
         assert_eq!(*error_all_inputs(source).kind(), kind, "{source:?}");
     }
 }
+
+#[test]
+fn a_less_indented_comment_ends_an_empty_scalar_with_an_indicator() {
+    for (source, expected) in [
+        ("a: |4\n  # c\n", ""),
+        ("|4\n  # c\n", ""),
+        ("- >2-\n # c", ""),
+        ("a: |2+\n\n # c\n", "\n"),
+        ("a: |4+\n    \n  \n   # c\n", "\n\n"),
+        ("a: |4\r\n  # c\r\n      # d\r\nb: 1\r\n", ""),
+        ("a: |2\n  # c\n", "# c\n"),
+        ("a: |2\n     \n # c\n", "   \n"),
+        ("a: |\n  # c\n", "# c\n"),
+    ] {
+        let events = parse_all_inputs(source);
+        assert_eq!(block_scalar(&events).0, expected, "{source:?}");
+    }
+    for source in ["a: |4\n  x\n", "|4\n  ---\n"] {
+        assert_eq!(
+            *error_all_inputs(source).kind(),
+            ErrorKind::InvalidBlockScalarIndent,
+            "{source:?}"
+        );
+    }
+}

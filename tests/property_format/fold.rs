@@ -138,6 +138,10 @@ fn arb_block_scalar(base: usize) -> impl Strategy<Value = String> {
             move |(first, rest)| std::iter::once(indent(0, first)).chain(rest).collect()
         ),
         1 => prop::collection::vec(blank(), 0..=2),
+        1 => prop::collection::vec(blank(), 0..=2).prop_map(|mut body| {
+            body.push(" # note".to_string());
+            body
+        }),
     ];
     (
         prop_oneof![Just(">"), Just("|")],

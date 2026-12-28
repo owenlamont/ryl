@@ -155,6 +155,10 @@ summarize user-visible changes from the tagged commits and published release rec
   ([#1079](https://github.com/owenlamont/ryl/issues/1079))
 - `ryl format` settles a double-quoted value such as `"---<tab>a"`, with a literal tab,
   in one run instead of two. ([#1079](https://github.com/owenlamont/ryl/issues/1079))
+- A comment after an empty block scalar with an indentation number, such as `a: |4`, may
+  be indented less than the scalar's content. ryl reported a syntax error and
+  `ryl format` skipped the file.
+  ([#1080](https://github.com/owenlamont/ryl/issues/1080))
 
 ## v0.31.0
 

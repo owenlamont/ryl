@@ -3166,19 +3166,13 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         }
 
         if self.mark.col < indent && (self.mark.col as isize) > self.indent {
-            if self.indent < 0 && self.mark.col == 0 {
-                self.input.lookahead(4);
-                if self.input.next_is_document_start()
-                    || self.input.next_is_document_end()
-                    || self.input.peek() == '#'
-                {
-                    // At the root level, an explicit indentation indicator can still yield an
-                    // empty scalar when the next line is a document marker or comment.
-                    // In this case, the scalar is terminated rather than under-indented.
-                } else {
-                    return Err(self.scan_error(ErrorKind::InvalidBlockScalarIndent));
-                }
-            } else {
+            self.input.lookahead(4);
+            let at_line_start = self.mark.col == 0;
+            let trailing_comment =
+                self.input.peek() == '#' && (increment > 0 || at_line_start);
+            let document_marker =
+                at_line_start && self.input.next_is_document_indicator();
+            if !(trailing_comment || document_marker) {
                 return Err(self.scan_error(ErrorKind::InvalidBlockScalarIndent));
             }
         }

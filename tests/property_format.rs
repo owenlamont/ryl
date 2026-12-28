@@ -476,6 +476,24 @@ fn root_explicit_block_scalar_properties_keep_reference_value() {
 }
 
 #[test]
+fn a_comment_ending_an_empty_block_scalar_stays_a_comment() {
+    for (input, expected) in [
+        ("a: |4 \n  # c\n", "a: |4\n  # c\n"),
+        ("|4 \n  # c\n", "|4\n  # c\n"),
+        (
+            "-   a: |2\n     # c\n    b: 1\n",
+            "- a: |2\n  # c\n  b: 1\n",
+        ),
+        ("a: >4\n  \n  # c \nb: 1\n", "a: >4\n\n# c\nb: 1\n"),
+    ] {
+        reference::check_strict_events(input, expected).unwrap();
+        let output = check_pass(named_pass("format/default"), input).unwrap();
+        assert_eq!(output, expected, "{input:?}");
+        check_pass(named_pass("fix/yamllint-default"), input).unwrap();
+    }
+}
+
+#[test]
 fn rewriting_a_root_block_scalar_counts_its_indicator_from_minus_one() {
     let format = "[format]\n";
     let fold = "line-length = 9\n[format]\nfold-long-lines = true\n";
@@ -1361,11 +1379,13 @@ proptest! {
         digit in 1usize..=4,
         extra in 0usize..=2,
         text in prop::sample::select(vec!["x", "\tx", "# x", "---x", "a b c d e f"]),
+        comment_dedent in 0usize..=3,
         blank in 0usize..=4,
         marker in any::<bool>(),
         ended in any::<bool>(),
     ) {
-        let body = format!("{}{text}", " ".repeat(digit - 1 + extra));
+        let dedent = if text.starts_with('#') { comment_dedent } else { 0 };
+        let body = format!("{}{text}", " ".repeat((digit - 1 + extra).saturating_sub(dedent)));
         let blank_ended = format!("{}{style}{digit}{chomp}\n{body}\n{}\n",
             if marker { "---\n" } else { "" }, " ".repeat(blank));
         let input = format!("{blank_ended}{body}{}", if ended { "\n" } else { "" });
