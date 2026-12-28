@@ -16,6 +16,7 @@ pub(crate) enum CliFormat {
     Parsable,
     Junit,
     Gitlab,
+    Sarif,
 }
 
 #[derive(Parser, Debug)]
@@ -130,7 +131,7 @@ pub(crate) struct LintArgs {
     #[command(flatten)]
     pub source: SourceArgs,
 
-    /// Output format (auto, standard, colored, github, parsable, junit, gitlab). Repeatable:
+    /// Output format (auto, standard, colored, github, parsable, junit, gitlab, sarif). Repeatable:
     /// each `--output-format` may be followed by an `--output-file` to send that format to a
     /// file, so console and report artifacts can be produced together.
     #[arg(
@@ -143,7 +144,7 @@ pub(crate) struct LintArgs {
 
     /// Destination for the preceding `--output-format` (a path, or `-` for stdout).
     /// Repeatable; each binds to the most recent `--output-format`. Default stream
-    /// otherwise: stderr for the console formats, stdout for junit/gitlab.
+    /// otherwise: stderr for the console formats, stdout for reports.
     #[arg(
         short = 'o',
         long = "output-file",

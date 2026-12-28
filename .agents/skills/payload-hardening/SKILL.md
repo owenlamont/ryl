@@ -65,16 +65,14 @@ silently linting nothing. The parser caps nesting recursion (~256), and config r
 
 ## Output
 
-The GitHub format escapes user text (`github_escape_data`/`_property`) so a crafted
-key/anchor/filename can't inject a `::command::` (it is a line-oriented command
-protocol); the streaming console formats run user text through `sanitize_control`.
+The GitHub format uses `github_escape` so a crafted key, anchor or filename cannot
+inject a workflow command. Other console formats escape controls with `sanitize_control`.
 
-The `junit`/`gitlab` report formats are structured data, not command protocols, so the
-analogous risk is breaking out of an XML attribute / JSON string: `sanitize_control`
-first escapes control chars, then `quick-xml` (XML) and `serde_json` (JSON) apply
-structural escaping, and fixed fields (`severity`, `check_name`, the testcase `name`) are
-derived from the rule/level, not the message. `tests/property_report.rs` fuzzes this
-(every output must stay well-formed XML / schema-valid JSON under hostile input).
+JUnit and the JSON reports escape message controls before serialization.
+`quick-xml` and `serde_json` handle structural escaping. SARIF percent-encodes
+the raw report path so its URI can still identify the file. The rule and diagnostic
+level determine each finding's classification. `tests/property_report.rs` checks
+well-formed XML and schema-valid JSON under hostile input.
 
 ## Guards
 

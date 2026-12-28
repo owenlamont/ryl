@@ -55,7 +55,7 @@ pub(crate) fn run_lint(
     }
 
     // `--diff` has its own unified-diff output, so skip config `[output]`: a config report
-    // target must not block it. An explicit CLI `--format junit|gitlab` still conflicts via
+    // target must not block it. An explicit CLI report format still conflicts via
     // the CLI-derived targets `validate_targets` reads regardless.
     let run_config = if args.lint.fix.diff {
         None

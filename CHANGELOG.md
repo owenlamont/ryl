@@ -7,6 +7,9 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Added
 
+- `ryl check --output-format sarif` and `[output.sarif]` write SARIF 2.1.0 reports for
+  GitHub code scanning and other SARIF consumers.
+  ([#1089](https://github.com/owenlamont/ryl/issues/1089))
 - The TOML-only `sequence-ordering` rule reports, and with `--fix` sorts, the arrays you
   name under `orders`, by their text or by one key of each mapping. It is off without
   `orders`, `ALL` included, since the order of a YAML sequence is data.
@@ -57,6 +60,8 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Fixed
 
+- JUnit and GitLab reports preserve literal backslashes in Unix filenames.
+  ([#1089](https://github.com/owenlamont/ryl/issues/1089))
 - `ryl check --output-file` can write to a named pipe, `/dev/null`, or `/dev/stdout`
   when that is a pipe or a terminal. It failed or hung on each.
   ([#1072](https://github.com/owenlamont/ryl/issues/1072))

@@ -1,10 +1,10 @@
-//! Property tests for the report emitters (`ryl::report::render_junit`/`render_gitlab`).
+//! Property tests for the JUnit, GitLab and SARIF report emitters.
 //!
 //! These fuzz the *output* path the deterministic `report_formats.rs` tests only sample:
 //! arbitrary [`ReportEntry`] lists with hostile paths and messages (control characters, XML
 //! and JSON metacharacters, line separators, multibyte) are rendered and checked against
 //! oracle-free invariants. The headline ones are escaping/injection robustness: JUnit output
-//! must *always* re-parse as well-formed XML, and GitLab output must *always* parse as JSON
+//! must *always* re-parse as well-formed XML, and GitLab/SARIF must *always* parse as JSON
 //! and validate against the vendored schema (the same contract the deterministic test uses).
 
 use std::collections::HashSet;
@@ -15,9 +15,11 @@ use proptest::prelude::*;
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use ryl::cli_support::github_escape;
-use ryl::report::{ReportEntry, render_gitlab, render_junit};
+use ryl::report::{ReportEntry, render_gitlab, render_junit, render_sarif};
 use ryl::{LintProblem, Severity};
 use serde_json::Value;
+
+use crate::report_formats::SARIF_SCHEMA;
 
 /// The published GitLab contract, compiled once and reused across every generated case.
 static GITLAB_SCHEMA: LazyLock<Validator> = LazyLock::new(|| {
@@ -38,6 +40,10 @@ fn arb_char() -> impl Strategy<Value = char> {
         Just('0'),
         Just(' '),
         Just('/'),
+        Just('\\'),
+        Just('#'),
+        Just('%'),
+        Just('?'),
         Just('.'),
         Just('-'),
         Just('<'),
@@ -185,6 +191,30 @@ proptest! {
                 fingerprints.insert(fingerprint.to_owned()),
                 "duplicate fingerprint {fingerprint} within a report"
             );
+        }
+    }
+
+    #[test]
+    fn sarif_output_is_always_valid_and_schema_conformant(owned in arb_entries()) {
+        let entries = borrow_entries(&owned);
+        let bytes = render_sarif(&entries);
+        let json: Value = serde_json::from_slice(&bytes)
+            .map_err(|err| TestCaseError::fail(format!("invalid JSON: {err}")))?;
+        prop_assert!(SARIF_SCHEMA.is_valid(&json), "invalid SARIF: {json}");
+
+        let run = &json["runs"][0];
+        let rules: HashSet<_> = run["tool"]["driver"]["rules"].as_array().unwrap()
+            .iter().map(|rule| rule["id"].as_str().unwrap()).collect();
+        let results = run["results"].as_array().unwrap();
+        let expected: usize = entries.iter()
+            .map(|entry| if entry.error.is_some() { 1 } else { entry.problems.len() })
+            .sum();
+        prop_assert_eq!(results.len(), expected);
+        for result in results {
+            prop_assert!(rules.contains(result["ruleId"].as_str().unwrap()));
+            let location = &result["locations"][0]["physicalLocation"];
+            let uri = location["artifactLocation"]["uri"].as_str().unwrap();
+            prop_assert!(!uri.starts_with('/') && !uri.contains([':', '#', '?', '\\']));
         }
     }
 

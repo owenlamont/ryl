@@ -1,19 +1,245 @@
-//! In-process validation of the JUnit XML and GitLab JSON report emitters
-//! (`ryl::report`). GitLab output is checked against the vendored schema
-//! (`tests/fixtures/gitlab-code-quality.schema.json`, the published GitLab contract);
-//! JUnit output is re-parsed with quick-xml so structure and escaping are verified without
-//! an external XSD validator. Driving the emitters directly (rather than the CLI) keeps the
-//! assertions deterministic and exercises every report.rs branch.
+//! Report contracts checked through the emitters and their CLI entry points.
 
 use std::collections::HashMap;
+use std::fs;
+use std::sync::LazyLock;
 
-use jsonschema::validator_for;
+use jsonschema::{Validator, validator_for};
 use quick_xml::Reader;
 use quick_xml::escape::unescape;
 use quick_xml::events::Event;
-use ryl::report::{ReportEntry, render_gitlab, render_junit};
+use ryl::report::{ReportEntry, render_gitlab, render_junit, render_sarif};
+use ryl::rules::ALL_RULE_IDS;
 use ryl::{LintProblem, Severity};
-use serde_json::Value;
+use serde_json::{Value, json};
+
+use crate::common::cli::{run, ryl};
+
+pub(crate) static SARIF_SCHEMA: LazyLock<Validator> = LazyLock::new(|| {
+    let schema: Value =
+        serde_json::from_str(include_str!("fixtures/sarif-2.1.0.schema.json"))
+            .expect("vendored SARIF schema is valid JSON");
+    jsonschema::options()
+        .should_validate_formats(true)
+        .build(&schema)
+        .expect("vendored SARIF schema compiles offline")
+});
+
+fn sarif_run(bytes: &[u8]) -> Value {
+    let mut report: Value =
+        serde_json::from_slice(bytes).expect("SARIF output is valid JSON");
+    SARIF_SCHEMA
+        .validate(&report)
+        .expect("SARIF output satisfies the official schema");
+    assert_eq!(report["version"], "2.1.0");
+    let runs = report["runs"].as_array_mut().unwrap();
+    assert_eq!(runs.len(), 1);
+    runs.pop().unwrap()
+}
+
+#[test]
+fn sarif_catalog_and_findings_match_the_schema() {
+    let raw = "bad \"}],{\"ruleId\":\"injected\"\n\u{202e}";
+    let report = sarif_run(&render_sarif(&[
+        ReportEntry {
+            path: "../sub/café #100%?:.yaml".to_owned(),
+            problems: &[
+                problem(3, 5, Severity::Error, Some("commas"), raw),
+                problem(4, 2, Severity::Warning, Some("truthy"), "truthy value"),
+                problem(5, 7, Severity::Error, None, "unexpected token"),
+            ],
+            error: None,
+        },
+        ReportEntry {
+            path: "unreadable.yaml".to_owned(),
+            problems: &[],
+            error: Some("failed to read unreadable.yaml"),
+        },
+    ]));
+    assert_eq!(report["columnKind"], "unicodeCodePoints");
+    let driver = &report["tool"]["driver"];
+    assert_eq!(driver["name"], "ryl");
+    assert_eq!(driver["version"], env!("CARGO_PKG_VERSION"));
+    let rules = driver["rules"].as_array().unwrap();
+    assert!(rules.iter().all(|rule| {
+        ["shortDescription", "fullDescription", "help"]
+            .iter()
+            .all(|key| {
+                rule[key]["text"]
+                    .as_str()
+                    .is_some_and(|text| !text.is_empty())
+            })
+            && rule["helpUri"].is_string()
+    }));
+    assert_eq!(
+        rules
+            .iter()
+            .map(|rule| rule["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ALL_RULE_IDS
+            .into_iter()
+            .chain(["syntax", "error", "unformatted"])
+            .collect::<Vec<_>>(),
+    );
+    let results = report["results"].as_array().unwrap();
+    assert_eq!(
+        results
+            .iter()
+            .map(|result| (
+                result["ruleId"].as_str().unwrap(),
+                result["level"].as_str().unwrap()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("commas", "error"),
+            ("truthy", "warning"),
+            ("syntax", "error"),
+            ("error", "error")
+        ],
+    );
+    assert_eq!(
+        results[0]["message"]["text"],
+        raw.replace('\n', "\\u{a}").replace('\u{202e}', "\\u{202e}")
+    );
+    let location = |index: usize| &results[index]["locations"][0]["physicalLocation"];
+    assert_eq!(
+        location(0)["artifactLocation"]["uri"],
+        "../sub/caf%C3%A9%20%23100%25%3F%3A.yaml"
+    );
+    assert_eq!(
+        location(0)["region"],
+        json!({"startLine": 3, "startColumn": 5})
+    );
+    assert_eq!(
+        location(3)["region"],
+        json!({"startLine": 1, "startColumn": 1})
+    );
+}
+
+#[test]
+fn sarif_check_uses_config_and_streams_alongside_gitlab() {
+    let dir = tempfile::tempdir().unwrap();
+    let gitlab = dir.path().join("gl.json");
+    let config = dir.path().join(".ryl.toml");
+    let dirty = dir.path().join("sub").join("dirty #%.yaml");
+    fs::create_dir(dirty.parent().unwrap()).unwrap();
+    fs::write(&dirty, "café: [1,  2]\n").unwrap();
+    let ryl = || {
+        let mut cmd = ryl(dir.path());
+        cmd.env("CI_PROJECT_DIR", dir.path());
+        cmd
+    };
+    fs::write(&config, "[lint.rules]\ncommas = 'enable'\n[output.sarif]\n").unwrap();
+    let (code, stdout, stderr) =
+        run(ryl().args(["check", "-c"]).arg(&config).arg(&dirty));
+    assert_eq!(code, 1, "{stderr}");
+    let report = sarif_run(stdout.as_bytes());
+    let result = &report["results"][0];
+    assert_eq!(result["ruleId"], "commas");
+    assert_eq!(
+        result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+        "sub/dirty%20%23%25.yaml"
+    );
+    assert_eq!(
+        result["locations"][0]["physicalLocation"]["region"]["startColumn"],
+        11
+    );
+
+    let sarif = dir.path().join("out.sarif");
+    let (code, stdout, stderr) = run(ryl()
+        .args(["check", "-c"])
+        .arg(&config)
+        .args(["-f", "gitlab", "-o"])
+        .arg(&gitlab)
+        .args(["-f", "sarif", "-o"])
+        .arg(&sarif)
+        .arg(&dirty));
+    assert_eq!(code, 1, "{stderr}");
+    assert!(stdout.is_empty());
+    assert_eq!(sarif_run(&fs::read(sarif).unwrap()), report);
+    let gitlab: Value = serde_json::from_slice(&fs::read(gitlab).unwrap()).unwrap();
+    assert_eq!(gitlab[0]["check_name"], "commas");
+}
+
+#[test]
+fn sarif_empty_check_and_diff_conflict() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("clean.yaml");
+    fs::write(&file, "a: b\n").unwrap();
+    let (code, stdout, stderr) = run(ryl(dir.path())
+        .args(["check", "--enable", "commas", "--output-format", "sarif"])
+        .arg(&file));
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(sarif_run(stdout.as_bytes())["results"], json!([]));
+
+    let (code, stdout, stderr) = run(ryl(dir.path())
+        .args([
+            "check",
+            "--enable",
+            "commas",
+            "--output-format",
+            "sarif",
+            "--diff",
+        ])
+        .arg(&file));
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stdout.is_empty());
+    assert!(stderr.contains("`--output-format sarif`"), "{stderr}");
+}
+
+#[test]
+fn sarif_check_keeps_a_complete_report_after_a_failed_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let (code, stdout, stderr) = run(ryl(dir.path())
+        .env("CI_PROJECT_DIR", dir.path())
+        .args(["check", "--fix", "--enable", "commas", "-f", "sarif"])
+        .arg(dir.path().join("missing.yaml")));
+    assert_eq!(code, 2, "{stderr}");
+    let report = sarif_run(stdout.as_bytes());
+    let results = report["results"].as_array().unwrap();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0]["ruleId"], "error");
+    assert_eq!(
+        results[0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+        "missing.yaml"
+    );
+}
+
+#[test]
+fn sarif_format_check_declares_the_unformatted_rule() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("dirty.yaml");
+    fs::write(&file, "a:    b\n").unwrap();
+    let (code, stdout, stderr) = run(ryl(dir.path())
+        .args(["format", "--check", "--output-format", "sarif"])
+        .arg(&file));
+    assert_eq!(code, 1, "{stderr}");
+    let report = sarif_run(stdout.as_bytes());
+    assert_eq!(report["results"][0]["ruleId"], "unformatted");
+}
+
+#[cfg(unix)]
+#[test]
+fn reports_preserve_literal_backslashes_in_unix_filenames() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("a\\b\u{202e}.yaml");
+    fs::write(&file, "a: [1,  2]\n").unwrap();
+    let gitlab = dir.path().join("gl.json");
+    let (code, stdout, stderr) = run(ryl(dir.path())
+        .env("CI_PROJECT_DIR", dir.path())
+        .args(["check", "--enable", "commas", "-f", "gitlab", "-o"])
+        .arg(&gitlab)
+        .args(["-f", "sarif"])
+        .arg(&file));
+    assert_eq!(code, 1, "{stderr}");
+    let report = sarif_run(stdout.as_bytes());
+    assert_eq!(
+        report["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+        "a%5Cb%E2%80%AE.yaml"
+    );
+    let gitlab: Value = serde_json::from_slice(&fs::read(gitlab).unwrap()).unwrap();
+    assert_eq!(gitlab[0]["location"]["path"], "a\\b\\u{202e}.yaml");
+}
 
 fn problem(
     line: usize,

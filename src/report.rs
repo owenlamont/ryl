@@ -1,9 +1,4 @@
-//! Report formats, written one entry at a time: `JUnit` XML and `GitLab` code quality JSON.
-//!
-//! All user text is sanitized before serialization so it cannot break out of the
-//! structure: `JUnit` via `xml_sanitize` (control chars plus the U+FFFE/U+FFFF
-//! noncharacters XML forbids), `GitLab` via [`sanitize_control`], then quick-xml /
-//! `serde_json` apply structural escaping.
+//! `JUnit`, GitLab Code Quality and SARIF reports, written one entry at a time.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -13,10 +8,12 @@ use std::io::Write;
 use quick_xml::Writer;
 use quick_xml::events::{BytesDecl, BytesEnd, BytesStart, BytesText, Event};
 use serde::Serialize;
+use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use crate::cli_support::sanitize_control;
 use crate::lint::{LintProblem, Severity};
+use crate::rules::ALL_RULE_IDS;
 
 // Writes target an owned `Vec<u8>` whose `io::Write` never fails, so each write is an
 // `expect` rather than a `?` that would leave a dead, uncovered error arm.
@@ -24,13 +21,48 @@ const INFALLIBLE: &str = "writing report output to an in-memory buffer cannot fa
 
 /// One linted file's contribution to a report. `error` (a failed read/write) and
 /// `problems` are mutually exclusive; a clean file has both empty, which `JUnit` renders
-/// as a passing test and `GitLab` omits entirely.
+/// as a passing test and the JSON reports omit.
 #[derive(Debug)]
 pub struct ReportEntry<'a> {
     /// Display path, already relativized to the project root and forward-slashed.
     pub path: String,
     pub problems: &'a [LintProblem],
     pub error: Option<&'a str>,
+}
+
+impl ReportEntry<'_> {
+    fn for_each_finding(
+        &self,
+        mut write: impl FnMut(&str, usize, usize, &str, Severity),
+    ) {
+        if let Some(error) = self.error {
+            write("error", 1, 1, error, Severity::Error);
+        } else {
+            for problem in self.problems {
+                write(
+                    problem.rule.unwrap_or("syntax"),
+                    problem.line,
+                    problem.column,
+                    &problem.message,
+                    problem.level,
+                );
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct JsonArray {
+    has_item: bool,
+}
+
+impl JsonArray {
+    fn append(&mut self, out: &mut Vec<u8>, item: &impl Serialize) {
+        if std::mem::replace(&mut self.has_item, true) {
+            out.push(b',');
+        }
+        serde_json::to_writer(out, item).expect(INFALLIBLE);
+    }
 }
 
 /// Render every entry as a `JUnit` `<testsuites>` document: one `<testsuite>` per file, one
@@ -280,7 +312,7 @@ pub struct GitlabState {
     shared: HashSet<String>,
     seen: HashSet<String>,
     next_salts: HashMap<String, u64>,
-    has_issue: bool,
+    issues: JsonArray,
 }
 
 impl GitlabState {
@@ -297,7 +329,7 @@ impl GitlabState {
             shared,
             seen: HashSet::new(),
             next_salts: HashMap::new(),
-            has_issue: false,
+            issues: JsonArray::default(),
         }
     }
 
@@ -313,46 +345,137 @@ impl GitlabState {
         } else {
             (&mut own.0, &mut own.1)
         };
-        let has_issue = &mut self.has_issue;
-        let mut issue = |check_name: &str, line: usize, message: &str, severity| {
-            if std::mem::replace(has_issue, true) {
-                out.push(b',');
-            }
+        entry.for_each_finding(|rule, line, _, message, level| {
             let issue = make_issue(
                 &entry.path,
-                check_name,
+                rule,
                 line,
                 message,
-                severity,
+                gitlab_severity(entry.error.is_some(), level),
                 seen,
                 next_salts,
             );
-            serde_json::to_writer(&mut *out, &issue)
-                .expect("serializing a report issue to a Vec cannot fail");
-        };
-        if let Some(error) = entry.error {
-            issue("error", 1, error, "blocker");
+            self.issues.append(out, &issue);
+        });
+    }
+}
+
+/// Render one SARIF 2.1.0 run.
+#[must_use]
+pub fn render_sarif(entries: &[ReportEntry]) -> Vec<u8> {
+    let mut buffer = SarifState::header();
+    let mut state = SarifState::default();
+    for entry in entries {
+        state.append(&mut buffer, entry);
+    }
+    buffer.extend_from_slice(SarifState::FOOTER);
+    buffer
+}
+
+/// State for a streamed SARIF run.
+#[derive(Default)]
+pub struct SarifState {
+    results: JsonArray,
+}
+
+impl SarifState {
+    pub const FOOTER: &'static [u8] = b"]}]}\n";
+
+    /// Write the run metadata up to the opening bracket of its results array.
+    ///
+    /// # Panics
+    ///
+    /// Serialization to an in-memory buffer cannot fail.
+    #[must_use]
+    pub fn header() -> Vec<u8> {
+        let rules: Vec<_> = ALL_RULE_IDS
+            .map(|id| {
+                sarif_rule(
+                    id,
+                    &format!("YAML lint rule: {id}"),
+                    &format!("https://ryl-docs.pages.dev/rules/{id}/"),
+                )
+            })
+            .into_iter()
+            .chain([
+                sarif_rule(
+                    "syntax",
+                    "YAML syntax error",
+                    "https://ryl-docs.pages.dev/output-formats/",
+                ),
+                sarif_rule(
+                    "error",
+                    "File processing error",
+                    "https://ryl-docs.pages.dev/output-formats/",
+                ),
+                sarif_rule(
+                    "unformatted",
+                    "File would be reformatted",
+                    "https://ryl-docs.pages.dev/formatter/",
+                ),
+            ])
+            .collect();
+        let mut out = br#"{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0","runs":[{"tool":"#.to_vec();
+        serde_json::to_writer(
+            &mut out,
+            &json!({"driver": {"name": "ryl", "version": env!("CARGO_PKG_VERSION"), "rules": rules}}),
+        )
+        .expect(INFALLIBLE);
+        out.extend_from_slice(br#","columnKind":"unicodeCodePoints","results":["#);
+        out
+    }
+
+    /// Append one file's results.
+    pub fn append(&mut self, out: &mut Vec<u8>, entry: &ReportEntry) {
+        let uri = sarif_uri(&entry.path);
+        entry.for_each_finding(|rule, line, column, message, level| {
+            self.results.append(
+                out,
+                &json!({
+                    "ruleId": rule,
+                    "level": level.as_str(),
+                    "message": {"text": sanitize_control(message)},
+                    "locations": [{"physicalLocation": {
+                        "artifactLocation": {"uri": uri},
+                        "region": {"startLine": line, "startColumn": column},
+                    }}],
+                }),
+            );
+        });
+    }
+}
+
+fn sarif_rule(id: &str, text: &str, uri: &str) -> serde_json::Value {
+    json!({
+        "id": id,
+        "shortDescription": {"text": text},
+        "fullDescription": {"text": text},
+        "help": {"text": text},
+        "helpUri": uri,
+    })
+}
+
+fn sarif_uri(path: &str) -> String {
+    let mut uri = String::with_capacity(path.len());
+    for byte in path.trim_start_matches('/').bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
+            uri.push(char::from(byte));
         } else {
-            for problem in entry.problems {
-                issue(
-                    problem.rule.unwrap_or("syntax"),
-                    problem.line,
-                    &problem.message,
-                    gitlab_severity(problem.level),
-                );
-            }
+            write!(uri, "%{byte:02X}").expect("writing to a String is infallible");
         }
     }
+    uri
 }
 
 fn salt_group(path: &str) -> &str {
     path.split('\0').next().unwrap_or_default()
 }
 
-fn gitlab_severity(level: Severity) -> &'static str {
-    match level {
-        Severity::Error => "major",
-        Severity::Warning => "minor",
+fn gitlab_severity(processing_error: bool, level: Severity) -> &'static str {
+    match (processing_error, level) {
+        (true, _) => "blocker",
+        (_, Severity::Error) => "major",
+        (_, Severity::Warning) => "minor",
     }
 }
 

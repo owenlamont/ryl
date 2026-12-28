@@ -22,11 +22,12 @@ pub(crate) enum OutputFormat {
     Parsable,
     Junit,
     Gitlab,
+    Sarif,
 }
 
 impl OutputFormat {
-    /// Streaming formats emit per diagnostic; junit/gitlab buffer all and serialize once.
-    pub const fn is_streaming(self) -> bool {
+    /// Console formats emit diagnostic blocks without a document wrapper.
+    pub const fn is_console(self) -> bool {
         matches!(
             self,
             Self::Standard | Self::Colored | Self::Github | Self::Parsable
@@ -47,7 +48,7 @@ pub(crate) struct OutputTarget {
 }
 
 fn default_destination(format: OutputFormat) -> Destination {
-    if format.is_streaming() {
+    if format.is_console() {
         Destination::Stderr
     } else {
         Destination::Stdout
@@ -206,6 +207,7 @@ fn detect_output_format(choice: CliFormat) -> OutputFormat {
         CliFormat::Parsable => OutputFormat::Parsable,
         CliFormat::Junit => OutputFormat::Junit,
         CliFormat::Gitlab => OutputFormat::Gitlab,
+        CliFormat::Sarif => OutputFormat::Sarif,
         CliFormat::Auto => {
             if github_env_active() {
                 OutputFormat::Github
@@ -329,9 +331,9 @@ pub(crate) fn validate_targets(
 /// `--diff` with a report format is a usage error: the diff path emits only its patch, so the
 /// report would never be produced.
 fn reject_diff_report_conflict(targets: &[OutputTarget]) -> Result<(), String> {
-    if targets.iter().any(|target| !target.format.is_streaming()) {
+    if targets.iter().any(|target| !target.format.is_console()) {
         return Err(
-            "error: `--diff` cannot be combined with `--output-format junit` or `--output-format gitlab`"
+            "error: `--diff` cannot be combined with `--output-format junit`, `--output-format gitlab`, or `--output-format sarif`"
                 .to_string(),
         );
     }

@@ -2,7 +2,7 @@
 name: output-formats
 description: >-
   Use when changing `--output-format`/`--output-file`, the `[output]` TOML table, or
-  the JUnit/GitLab report writers. Covers the repeatable-target model, the
+  the JUnit, GitLab and SARIF report writers. Covers the repeatable-target model, the
   CLI > config > default precedence, every exit-2 guard on conflicting
   destinations, and the GitLab fingerprint contract.
 ---
@@ -16,8 +16,8 @@ User docs: `docs/output-formats.md`.
 For `check`, select with `--output-format`/`-f` (`--format` is a visible yamllint alias).
 The streaming console formats
 `standard`/`colored`/`github`/`parsable` default to **stderr**; the whole-document
-report formats `junit` (JUnit XML via `quick-xml`) and `gitlab` (GitLab Code Quality
-JSON via `serde_json`) default to **stdout**. `auto` never selects junit/gitlab.
+report formats `junit` (JUnit XML), `gitlab` (GitLab Code Quality JSON) and
+`sarif` (SARIF 2.1.0 JSON) default to **stdout**. `auto` selects a console format.
 
 GitHub output emits the unsafe-fix hint as `::notice::` and the deprecated directive
 summary as `::warning::`, both on stderr. The summary has no location; it counts
@@ -47,7 +47,7 @@ else the inputs-anchored project
 config so `ryl check .` honors a project `.ryl.toml`; a malformed config is propagated —
 the empty-input case has no per-file discovery to surface it, so an invalid `[output]`
 still errors). `--diff` skips config `[output]` (it has its own unified-diff output), so
-only an explicit CLI `--output-format junit|gitlab` conflicts with it.
+only an explicit CLI report format conflicts with it.
 
 ## `ryl format --check`
 
@@ -59,11 +59,13 @@ keeps the default console target.
 
 `LintSummary::record` does the shared filter+tally once per file into a format-agnostic
 `FileRecord{path,kept,error,diff}`, and `RecordStream::push` renders it to every target
-as it arrives (`console_block` + an `append_*` fn for console formats). A `GitLab` array
-streams too: `GitlabState` carries fingerprint salts across entries only for a path
-prefix several entries share, since a salt key starts with its path. JUnit's root counts
-precede its body, so `JunitReport` holds the rendered body until `RecordStream::finish`
-writes the root. Regular files are truncated once, when the stream starts.
+as it arrives (`console_block` + an `append_*` fn for console formats). GitLab issues
+and SARIF results share the finding loop and JSON array writer. SARIF writes its rule
+catalog before streaming results. `GitlabState` carries fingerprint salts across
+entries only for a path prefix several entries share, since a salt key starts with its
+path. JUnit's root counts precede its body, so `JunitReport` holds the rendered body
+until `RecordStream::finish` writes the root. Regular files are truncated once, when
+the stream starts.
 
 A regular file is opened create+write **without** truncate, then truncated when its stream
 starts, so an *existing* artifact survives a later target failing to open; a
@@ -73,7 +75,7 @@ the exit code. An error that aborts a started run leaves a report of the files b
 still a complete document: `RecordStream`'s `Drop` closes each report. `open_targets`
 opens all destinations before `--fix` mutates (unopenable `-o` fails
 fast). An empty/all-ignored input set still emits a valid empty report per target
-(a `RecordStream` with no records → `[]` / `<testsuites ...>`).
+(an empty GitLab array, JUnit `<testsuites>` or SARIF `results` array).
 
 ## Guards (each exit 2)
 
@@ -102,8 +104,10 @@ GitLab severity maps error->`major`, warning->`minor`, a file processing failure
 its `fingerprint` is a stable SHA-256 (`sha2`) of `(path, rule, message)` — deliberately
 NOT line/column, so an edit that shifts the line keeps the issue tracked — salted to stay
 unique within a report (`DefaultHasher` would not be stable across toolchains). A clean
-file is a passing JUnit testcase and is omitted from GitLab.
+file is a passing JUnit testcase and contributes no GitLab or SARIF findings.
 
 Output is validated against authoritative sources in tests: GitLab against the vendored
-`tests/fixtures/gitlab-code-quality.schema.json` (via the `jsonschema` dev-dep), JUnit by
-re-parsing with `quick-xml`.
+`tests/fixtures/gitlab-code-quality.schema.json`, SARIF against the vendored OASIS
+`tests/fixtures/sarif-2.1.0.schema.json`, and JUnit by re-parsing with `quick-xml`.
+SARIF encodes the relative path before control-character escaping, so the URI still
+identifies the original file.

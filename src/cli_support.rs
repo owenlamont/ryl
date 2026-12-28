@@ -203,11 +203,18 @@ pub fn github_escape(value: &str, property: bool) -> String {
 /// so a crafted filename cannot inject.
 #[must_use]
 pub fn report_display_path(display: &Path, project_root: &Path) -> String {
+    sanitize_control(&report_relative_path(display, project_root)).into_owned()
+}
+
+/// Project-relative report path with native separators normalized to slashes.
+#[must_use]
+pub fn report_relative_path(display: &Path, project_root: &Path) -> String {
     let absolute = lexical_abspath(display);
     let root = lexical_abspath(project_root);
     let relative = relativize(&absolute, &root);
-    let text = relative.to_string_lossy().replace('\\', "/");
-    sanitize_control(&text).into_owned()
+    relative
+        .to_string_lossy()
+        .replace(std::path::MAIN_SEPARATOR, "/")
 }
 
 /// `target` relative to `base` (both absolute, lexically normalized), with `..` for the
