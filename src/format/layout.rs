@@ -2413,13 +2413,18 @@ fn visit_body<'a>(
         let start = part.as_ptr() as usize - source.as_ptr() as usize;
         let end = start + part.len();
         let mut at = start;
+        let bridged = line
+            .bridge
+            .as_ref()
+            .is_some_and(|bridge| bridge.start == end);
         let first = edits.partition_point(|(from, end, _)| {
             end.get() < start || (end.get() == start && from < end)
         });
         edits[first..]
             .iter()
             .take_while(|(from, to, _)| {
-                from.get() < end || (piece != 1 && from.get() == end && *to == *from)
+                from.get() < end
+                    || (piece != 1 && !bridged && from.get() == end && *to == *from)
             })
             .try_for_each(|(from, to, text)| {
                 let result = (start <= from.get() && to.get() <= end)

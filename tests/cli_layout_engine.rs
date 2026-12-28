@@ -2113,3 +2113,8 @@ fn a_quoted_line_starting_with_a_hash_keeps_its_indentation_beside_a_conversion(
         "- {k: 'a\n    #'}\n---\n- b\n",
     );
 }
+
+#[test]
+fn a_string_joined_after_a_comma_gets_one_space() {
+    assert_one_pass("[x,'a\n  b']\n", "[format]\n", "[x, a b]\n");
+}

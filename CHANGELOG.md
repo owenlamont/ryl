@@ -91,6 +91,9 @@ summarize user-visible changes from the tagged commits and published release rec
   when the line starts with `#`, the string is in a flow collection and another collection
   is converted. The output was invalid YAML.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- `ryl format` writes one space, not two, after a comma that had none when it joins the
+  quoted string that follows onto one line.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - `ryl format` folds long items in one run when converting their collection to block style
   moves a trailing directive comment onto the key's line. It needed a second run.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
