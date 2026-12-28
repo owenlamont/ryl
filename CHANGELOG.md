@@ -63,6 +63,10 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Fixed
 
+- `ryl format` output passes `indentation` when the first indented line follows an open
+  bracket in a nested item, such as `- - [`. The rest of the file now takes the width
+  `ryl check` reads from that line, often 4. `ryl check` rejected the output before.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - `ryl format` folds long items in one run when converting their collection to block style
   moves a trailing directive comment onto the key's line. It needed a second run.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))

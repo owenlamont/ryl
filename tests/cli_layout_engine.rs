@@ -1975,3 +1975,47 @@ fn an_ignored_sibling_leaves_a_collapsed_scalar_foldable_beside_a_conversion() {
         "k:\n  - a\nl:\n  - alpha beta gamma\n    delta\n  # ryl format-ignore\n  -    'b'\n",
     );
 }
+
+#[test]
+fn a_file_takes_the_width_check_reads_from_a_bracket_in_a_nested_item() {
+    let lint = "[lint.rules]\nindentation = 'enable'\n";
+    for (input, expected) in [
+        (
+            "- - [  # c\n    m]\n  - b:\n      c: 1\n---\nx:\n  y: 1\n",
+            "- - [  # c\n    m]\n  - b:\n        c: 1\n---\nx:\n    y: 1\n",
+        ),
+        (
+            "? a\n: b: {\n    c: 1}\n  d:\n    - 1\n",
+            "? a\n: b:\n    c: 1\n  d:\n    - 1\n",
+        ),
+        (
+            "? a\n: b: {  # c\n    d: 'e\n    f:'}\n  g:\n    - 1\n",
+            "? a\n: b: {  # c\n    d: 'e\n    f:'}\n  g:\n      - 1\n",
+        ),
+        (
+            "- - [\n    a]\n  - {\n    a: 1}\n",
+            "- - [\n    a]\n  - a: 1\n",
+        ),
+        (
+            "- - [  # c\n    m]\n  - {b: {c: 1}}\n",
+            "- - [  # c\n    m]\n  - b:\n        c: 1\n",
+        ),
+        (
+            "-  |\n  x\n- - [  # c\n    m]\n- b:\n    c: 1\n",
+            "- |\n    x\n- - [  # c\n    m]\n- b:\n      c: 1\n",
+        ),
+        (
+            "- a:\n    b: 1\n- - [  # c\n    m]\n  - b:\n      c: 1\n",
+            "- a:\n    b: 1\n- - [  # c\n    m]\n  - b:\n      c: 1\n",
+        ),
+    ] {
+        let settings = format!("[format]\nmapping-style = 'block'\n{lint}");
+        assert_one_pass(input, &settings, expected);
+        let config = ryl::config::YamlLintConfig::from_toml_str(lint).unwrap();
+        let path = std::path::Path::new("case.yaml");
+        assert_eq!(
+            ryl::lint::lint_str(expected, path, &config, std::path::Path::new(".")),
+            []
+        );
+    }
+}
