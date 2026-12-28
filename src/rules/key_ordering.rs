@@ -197,9 +197,6 @@ impl<'cfg> KeyOrderingReceiver<'cfg> {
 impl SpannedEventReceiver<'_> for KeyOrderingReceiver<'_> {
     fn on_event(&mut self, event: Event<'_>, span: Span) {
         match event {
-            Event::StreamStart => self.state.reset_stream(),
-            Event::DocumentStart(..) => self.state.document_start(),
-            Event::DocumentEnd => self.state.document_end(),
             Event::SequenceStart(_, _, _) => self.state.enter_sequence(),
             Event::SequenceEnd | Event::MappingEnd => self.state.exit_container(),
             Event::MappingStart(_, _, _) => self.state.enter_mapping(),
@@ -209,7 +206,7 @@ impl SpannedEventReceiver<'_> for KeyOrderingReceiver<'_> {
             }
             Event::Alias(_) => {
                 self.state.step();
-                self.state.skip_node();
+                self.state.walker.node();
             }
             _ => {}
         }
@@ -227,18 +224,6 @@ impl<'cfg> KeyOrderingState<'cfg> {
             config,
             walker: Walker::new(),
         }
-    }
-
-    fn reset_stream(&mut self) {
-        self.walker.reset();
-    }
-
-    fn document_start(&mut self) {
-        self.walker.reset();
-    }
-
-    fn document_end(&mut self) {
-        self.walker.reset();
     }
 
     fn enter_mapping(&mut self) {
@@ -276,10 +261,6 @@ impl<'cfg> KeyOrderingState<'cfg> {
             .map_or_else(Vec::new, |path| [path.as_slice(), &[step]].concat())
     }
 
-    fn skip_node(&mut self) {
-        self.walker.skip_node();
-    }
-
     fn exit_container(&mut self) {
         self.walker.exit_container();
     }
@@ -290,16 +271,14 @@ impl<'cfg> KeyOrderingState<'cfg> {
         span: Span,
         diagnostics: &mut Vec<Violation>,
     ) {
-        let context = self.walker.begin_node();
+        let context = self.walker.node();
         let state = self.walker.current_mapping_mut();
         let Some(state) = state.filter(|_| context.key_root()) else {
-            self.walker.finish_node(context);
             return;
         };
         let absent = value == "~" && span.is_empty();
         state.key = Some(if absent { "" } else { value }.to_owned());
         if !state.order.ranks(value) {
-            self.walker.finish_node(context);
             return;
         }
         let keys = &mut state.keys;
@@ -312,7 +291,6 @@ impl<'cfg> KeyOrderingState<'cfg> {
                 message: format!("wrong ordering of key \"{value}\" in mapping"),
             });
         }
-        self.walker.finish_node(context);
     }
 }
 

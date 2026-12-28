@@ -20,7 +20,7 @@ rather than shipping silently. Work this checklist (the `property-tests` and
    note where applicable. Prefer parser scanner/event tokens over char heuristics; if
    the rule tracks key/value position, advance the shared
    `support::mapping_key_walker::Walker` on *every* node event, including
-   `Event::Alias` (`Walker::skip_node`), or key/value alternation desyncs.
+   `Event::Alias` (`Walker::node`), or key/value alternation desyncs.
 2. **Register** in `src/rules/mod.rs`: `pub mod <rule>;` plus the `ID` in `ALL_RULE_IDS`
    — and in `RYL_ONLY_RULE_IDS` when yamllint has no equivalent (that reserves it to
    TOML config; see the YAML-vs-TOML note in `AGENTS.md`).

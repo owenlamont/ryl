@@ -1870,37 +1870,35 @@ fn reshape_events<'a>(
     own_line: bool,
     joins: &shape::TightJoins<'_>,
 ) -> Vec<(usize, usize)> {
-    use crate::rules::support::collection_style::RetainedContext;
-    use crate::text_version::model::{Container, Mapping};
-    use ryl_yaml_parser::Event;
-    let mut stack = Vec::new();
+    use ryl_yaml_parser::{Event, StructureStyle};
+    let mut in_sequence = Vec::new();
     let mut candidates = Vec::new();
     let mut comments = crate::rules::comments::RetainedComments::default();
     for (event, span) in input.event_iter() {
         match event {
             Event::Comment(..) => comments.record(span),
             Event::MappingStart(style, anchor, tag) => {
-                let model = Mapping::new(stack.last().copied(), anchor, tag.is_some());
-                if let Some(admission) = shape::MappingAdmission::new(
-                    &model,
-                    RetainedContext::from_style(style),
-                ) && joins.mapping_allowed(
-                    span.start
-                        .byte_offset()
-                        .expect("string events have byte offsets"),
-                ) {
+                if in_sequence.last() == Some(&true)
+                    && anchor == 0
+                    && tag.is_none()
+                    && style == StructureStyle::Block
+                    && joins.mapping_allowed(
+                        span.start
+                            .byte_offset()
+                            .expect("string events have byte offsets"),
+                    )
+                {
                     candidates.extend(shape::from_event(
-                        admission,
                         MappingSite::observe(span.start),
                         &hyphens::entry_site(input, span.start),
                         own_line,
                     ));
                 }
-                stack.push(Container::Mapping);
+                in_sequence.push(false);
             }
-            Event::SequenceStart(..) => stack.push(Container::Sequence),
+            Event::SequenceStart(..) => in_sequence.push(true),
             Event::MappingEnd | Event::SequenceEnd => {
-                stack.pop();
+                in_sequence.pop();
             }
             _ => {}
         }

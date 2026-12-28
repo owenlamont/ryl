@@ -86,7 +86,7 @@ Windows/MSVC: ensure the `llvm-tools-preview` component is installed (already li
   positions instead of importing the crate-private helper.
 - Rules using the shared `crate::rules::support::mapping_key_walker::Walker` to track
   key/value position must advance it for *every* node-producing event, including
-  `Event::Alias` (call `Walker::skip_node`). An alias in value position (`k: *a`, or a
+  `Event::Alias` (call `Walker::node`). An alias in value position (`k: *a`, or a
   `<<: *base` merge) that does not advance the walker desyncs the key/value alternation,
   so the following key is read as a value and vice-versa. Exercise rules with aliases in
   both key and value position.

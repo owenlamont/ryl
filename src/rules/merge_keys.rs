@@ -53,15 +53,11 @@ struct MergeKeysReceiver {
 impl SpannedEventReceiver<'_> for MergeKeysReceiver {
     fn on_event(&mut self, event: Event<'_>, span: Span) {
         match event {
-            Event::StreamStart | Event::DocumentStart(..) | Event::DocumentEnd => {
-                self.walker.reset();
-            }
             Event::MappingStart(..) => self.walker.enter_mapping((), ()),
             Event::SequenceStart(..) => self.walker.enter_sequence(()),
             Event::MappingEnd | Event::SequenceEnd => self.walker.exit_container(),
             Event::Scalar(value, style, _anchor, tag) => {
-                let context = self.walker.begin_node();
-                if context.key_root()
+                if self.walker.node().key_root()
                     && is_merge_directive(value.as_ref(), style, tag.as_ref())
                 {
                     self.violations.push(Violation {
@@ -70,9 +66,10 @@ impl SpannedEventReceiver<'_> for MergeKeysReceiver {
                         message: format!("forbidden merge key \"{value}\""),
                     });
                 }
-                self.walker.finish_node(context);
             }
-            Event::Alias(_) => self.walker.skip_node(),
+            Event::Alias(_) => {
+                self.walker.node();
+            }
             _ => {}
         }
     }

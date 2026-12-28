@@ -4,10 +4,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use ryl_yaml_parser::{
-    Event, Placement, ScalarStyle, Scanner, Span, StrInput, StructureStyle, Tag,
-    TokenType,
-};
+use ryl_yaml_parser::{Event, Placement, ScalarStyle, Span, StructureStyle, Tag};
 
 use crate::directives::{Directives, PerLineRuleApply, directive_scope, disables_file};
 use crate::rules::block_scalar_chomping::Header;
@@ -19,7 +16,7 @@ use crate::rules::support::line_syntax::{
 };
 use crate::rules::support::merge_key::is_merge_directive;
 use crate::rules::support::yaml_version::{Version, event_version};
-use crate::text_version::{Analysis, TextVersion, lexical::document_options};
+use crate::text_version::{Analysis, TextVersion, lexical::Kind};
 use crate::yaml_dom::core_schema_suffix;
 
 pub(crate) struct Scalar {
@@ -123,7 +120,7 @@ impl<'a> Layout<'a> {
             colons: Marks::default(),
             headers: input.headers().iter(),
         };
-        let names = layout.scan_tokens(input.text());
+        let names = layout.record_tokens(input);
         while let Some((event, _)) = layout.events.get(layout.next) {
             if event.is_node() {
                 layout.node(&[], Within::default());
@@ -145,36 +142,34 @@ impl<'a> Layout<'a> {
                     ..names.partition_point(|n| n.0 <= entry.end);
                 let names = names[within].iter();
                 entry.names = names
-                    .map(|(_, name, anchor)| (name.clone(), *anchor))
+                    .map(|&(_, name, anchor)| (name.to_owned(), anchor))
                     .collect();
             }
         }
         Some(layout)
     }
 
-    /// Records the comments and indicators in `buffer`, returning the line and name of each
+    /// Records the comments and indicators in `input`, returning the line and name of each
     /// anchor (flagged) and alias.
-    fn scan_tokens(&mut self, buffer: &'a str) -> Vec<(usize, String, bool)> {
+    fn record_tokens(&mut self, input: Analysis<'a>) -> Vec<(usize, &'a str, bool)> {
         let mut names = Vec::new();
         let mut dashes = Vec::new();
-        let mut tokens =
-            Scanner::with_options(StrInput::new(buffer), document_options())
-                .map_while(Result::ok)
-                .map(ryl_yaml_parser::Token::into_parts)
-                .peekable();
-        while let Some((span, token)) = tokens.next() {
+        let text = input.text();
+        let name = |span: Span| &span.slice(text).expect("a source token")[1..];
+        let mut tokens = input.tokens().iter(text).peekable();
+        while let Some((span, kind)) = tokens.next() {
             let line = span.start.line() - 1;
-            match token {
-                TokenType::Key if !span.is_empty() => {
+            match kind {
+                Kind::Key if !span.is_empty() => {
                     self.question_marks.0.push(span.start);
                 }
-                TokenType::Value => self.colons.0.push(span.start),
-                TokenType::Anchor(name) => names.push((line, name.into_owned(), true)),
-                TokenType::Alias(name) => names.push((line, name.into_owned(), false)),
+                Kind::Value => self.colons.0.push(span.start),
+                Kind::Anchor => names.push((line, name(span), true)),
+                Kind::Alias => names.push((line, name(span), false)),
                 // The token sits past the dash's blanks and inline comment.
-                TokenType::BlockEntry => {
+                Kind::BlockEntry => {
                     let gap_end = match tokens.peek() {
-                        Some((comment, TokenType::Comment(_)))
+                        Some((comment, Kind::Comment { .. }))
                             if comment.start.line() == span.start.line() =>
                         {
                             comment.start.col()
@@ -188,12 +183,12 @@ impl<'a> Layout<'a> {
                     let col = dash.chars().count() - 1;
                     dashes.push((line, col));
                 }
-                TokenType::Comment(comment) => {
-                    let own_line = comment.placement() != Placement::Right;
-                    if own_line && is_ytt_directive(comment.text()) {
+                Kind::Comment { text, placement } => {
+                    let own_line = placement != Placement::Right;
+                    if own_line && is_ytt_directive(text) {
                         self.own_line_ytt_directives.push(line);
                     }
-                    match directive_scope(comment.text()) {
+                    match directive_scope(text) {
                         Some(true) if !own_line => {}
                         Some(line_scoped) => self.directives.push((line, line_scoped)),
                         None => {}

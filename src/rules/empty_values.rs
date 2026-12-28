@@ -7,6 +7,7 @@
 use ryl_yaml_parser::{Event, ScalarStyle, Span, SpannedEventReceiver, StructureStyle};
 
 use crate::config::YamlLintConfig;
+use crate::rules::support::mapping_key_walker::Walker;
 use crate::text_version::lexical::Kind;
 
 pub const ID: &str = "empty-values";
@@ -118,21 +119,9 @@ fn empty_key_violations(
     })
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct NodeContext {
-    mapping: Option<(StructureStyle, NodePosition)>,
-    in_block_sequence: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum NodePosition {
-    Key,
-    Value,
-}
-
 struct EmptyValuesReceiver<'cfg> {
     config: &'cfg Config,
-    containers: Vec<ContainerState>,
+    walker: Walker<(), StructureStyle>,
     diagnostics: Vec<Violation>,
     previous: Span,
     /// The spans of the event before each empty key and of the key.
@@ -143,139 +132,78 @@ impl<'cfg> EmptyValuesReceiver<'cfg> {
     fn new(config: &'cfg Config) -> Self {
         Self {
             config,
-            containers: Vec::new(),
+            walker: Walker::new(),
             diagnostics: Vec::new(),
             previous: Span::default(),
             empty_keys: Vec::new(),
         }
     }
 
-    fn reset(&mut self) {
-        self.containers.clear();
-    }
-
-    fn begin_node(&mut self) -> NodeContext {
-        let mapping = if let Some(ContainerState::Mapping { style, expect_key }) =
-            self.containers.last_mut()
-        {
-            if *expect_key {
-                *expect_key = false;
-                Some((*style, NodePosition::Key))
-            } else {
-                *expect_key = true;
-                Some((*style, NodePosition::Value))
-            }
-        } else {
-            None
-        };
-
-        let in_block_sequence = matches!(
-            self.containers.last(),
-            Some(ContainerState::Sequence {
-                style: StructureStyle::Block,
-            })
-        );
-
-        NodeContext {
-            mapping,
-            in_block_sequence,
+    fn handle_scalar(&mut self, scalar: ScalarStyle, span: Span) {
+        let key = self.walker.node().key_root();
+        if !span.is_empty() {
+            return;
         }
-    }
-
-    fn pop_container(&mut self) {
-        let _ = self.containers.pop();
-    }
-
-    fn handle_scalar(&mut self, style: ScalarStyle, span: Span, ctx: NodeContext) {
-        if span.is_empty() {
-            if let Some((style, NodePosition::Value)) = ctx.mapping {
-                match style {
-                    StructureStyle::Block if self.config.forbid_block_mappings => {
-                        self.record(span, BLOCK_MAPPING_MESSAGE);
-                    }
-                    StructureStyle::Flow if self.config.forbid_flow_mappings => {
-                        self.record(span, FLOW_MAPPING_MESSAGE);
-                    }
-                    _ => {}
-                }
-                return;
-            }
-
-            if ctx.mapping.is_some()
-                && style == ScalarStyle::Plain
-                && self.config.forbid_empty_keys
-            {
+        if key {
+            if scalar == ScalarStyle::Plain && self.config.forbid_empty_keys {
                 self.empty_keys.push((self.previous, span));
             }
-
-            if ctx.in_block_sequence && self.config.forbid_block_sequences {
-                self.record(span, BLOCK_SEQUENCE_MESSAGE);
+            return;
+        }
+        let mapping = self.walker.current_mapping_mut().is_some();
+        let Some(&mut style) = self.walker.current_metadata_mut() else {
+            return;
+        };
+        let (forbidden, message) = match (mapping, style) {
+            (true, StructureStyle::Block) => {
+                (self.config.forbid_block_mappings, BLOCK_MAPPING_MESSAGE)
             }
+            (true, StructureStyle::Flow) => {
+                (self.config.forbid_flow_mappings, FLOW_MAPPING_MESSAGE)
+            }
+            (false, StructureStyle::Block) => {
+                (self.config.forbid_block_sequences, BLOCK_SEQUENCE_MESSAGE)
+            }
+            (false, StructureStyle::Flow) => return,
+        };
+        if forbidden {
+            self.diagnostics.push(Violation {
+                line: span.start.line(),
+                column: span.start.col() + 1 + usize::from(mapping),
+                message: message.to_owned(),
+            });
         }
     }
-
-    fn record(&mut self, span: Span, message: &str) {
-        let line = span.start.line();
-        let column =
-            if let Some(ContainerState::Mapping { .. }) = self.containers.last() {
-                span.start.col() + 2
-            } else {
-                span.start.col() + 1
-            };
-        self.diagnostics.push(Violation {
-            line,
-            column,
-            message: message.to_string(),
-        });
-    }
-}
-
-enum ContainerState {
-    Mapping {
-        style: StructureStyle,
-        expect_key: bool,
-    },
-    Sequence {
-        style: StructureStyle,
-    },
 }
 
 impl SpannedEventReceiver<'_> for EmptyValuesReceiver<'_> {
     fn on_event(&mut self, event: Event<'_>, span: Span) {
         match event {
-            Event::StreamStart
-            | Event::DocumentStart(..)
-            | Event::StreamEnd
-            | Event::DocumentEnd => {
-                self.reset();
-            }
             Event::MappingStart(style, _, _) => {
-                self.begin_node();
                 // Implicit mappings in flow sequences keep the legacy block-mapping diagnostic.
                 let style = if style == StructureStyle::Flow && span.is_empty() {
                     StructureStyle::Block
                 } else {
                     style
                 };
-                self.containers.push(ContainerState::Mapping {
-                    style,
-                    expect_key: true,
-                });
+                self.walker.enter_mapping((), style);
             }
             Event::SequenceStart(style, _, _) => {
-                self.begin_node();
-                self.containers.push(ContainerState::Sequence { style });
+                self.walker.enter_sequence(style);
             }
             Event::MappingEnd | Event::SequenceEnd => {
-                self.pop_container();
+                self.walker.exit_container();
             }
             Event::Scalar(_, style, _, _) => {
-                let ctx = self.begin_node();
-                self.handle_scalar(style, span, ctx);
+                self.handle_scalar(style, span);
             }
             Event::Alias(_) => {
-                self.begin_node();
+                self.walker.node();
             }
+            Event::StreamStart
+            | Event::DocumentStart(..)
+            | Event::DocumentEnd
+            | Event::StreamEnd => {}
             _ => return,
         }
         self.previous = span;

@@ -65,32 +65,6 @@ impl Node {
     }
 }
 
-pub(crate) struct Mapping {
-    parent: Option<Container>,
-    properties: bool,
-}
-
-impl Mapping {
-    pub(crate) const fn new(
-        parent: Option<Container>,
-        anchor: usize,
-        tagged: bool,
-    ) -> Self {
-        Self {
-            parent,
-            properties: anchor != 0 || tagged,
-        }
-    }
-
-    pub(crate) const fn in_sequence(&self) -> bool {
-        matches!(self.parent, Some(Container::Sequence))
-    }
-
-    pub(crate) const fn has_properties(&self) -> bool {
-        self.properties
-    }
-}
-
 #[derive(Clone, Copy)]
 pub(crate) struct Comment<'a> {
     value: &'a str,
