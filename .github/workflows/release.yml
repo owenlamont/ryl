@@ -510,6 +510,42 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: gh release upload "$RELEASE_TAG" -R "${GITHUB_REPOSITORY}" release-assets/* --clobber
 
+  # mise ties a packslip to this workflow's file name, and no packslip failure may hold up
+  # a release, so every packslip step continues on error.
+  sign-packslip:
+    name: Sign packslip
+    needs:
+      - draft-github-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        continue-on-error: true
+        with:
+          pattern: release-binaries-*
+          merge-multiple: true
+          path: release-assets
+      - name: Create and sign the packslip
+        uses: jdx/packslip@9c99dc0dc4b5607684826dfbb1ffbb1cb27f2041  # v1.12.1
+        continue-on-error: true
+        timeout-minutes: 10
+        with:
+          artifacts: release-assets/*
+          bin: ryl
+          attest: link
+          upload: false
+          resources: |-
+            skill/ryl=repo:skills/ryl
+            completion/bash,zsh,fish,powershell=exec:ryl --generate-completions {shell}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        continue-on-error: true
+        with:
+          name: packslip
+          path: packslip/packslip.sigstore.json
+          if-no-files-found: error
+
   publish-crates:
     name: Publish to crates.io
     runs-on: ubuntu-latest
@@ -921,6 +957,7 @@ jobs:
       - publish-crates
       - publish-pypi
       - publish_npm_meta
+      - sign-packslip
     if: >-
       startsWith(github.ref, 'refs/tags/v') &&
       (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish == true))
@@ -928,6 +965,16 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        continue-on-error: true
+        with:
+          name: packslip
+      - name: Attach the packslip
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: gh release upload "$RELEASE_TAG" -R "${GITHUB_REPOSITORY}" packslip.sigstore.json --clobber
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

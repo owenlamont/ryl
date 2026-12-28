@@ -236,6 +236,10 @@ description: >-
   crates.io/PyPI/NPM publishing succeeds, with its body copied from that version's
   `CHANGELOG.md` section. Reruns update an existing draft's body and skip publish steps
   for a version that already exists.
+- `sign-packslip` signs a packslip that `finalize-github-release` attaches before
+  publishing. Its failures don't stop a release and can't be repaired afterwards, since
+  published releases are immutable. Check that `packslip.sigstore.json` is among the
+  release's assets, then try `mise use packslip:github.com/owenlamont/ryl`.
 - The `publish-winget` job syncs the winget-pkgs fork with upstream before submitting,
   because `wingetcreate` cannot fast-forward it and `--submit` fails with "The forked
   repository could not be synced with the upstream commits" once it falls behind. If that

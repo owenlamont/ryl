@@ -16,6 +16,10 @@ summarize user-visible changes from the tagged commits and published release rec
   ([#1017](https://github.com/owenlamont/ryl/issues/1017))
 - A MegaLinter plugin runs `ryl check` and `ryl format`, with fixes.
   ([#1061](https://github.com/owenlamont/ryl/issues/1061))
+- Each release carries a signed [packslip](https://packslip.dev/), which lists ryl's
+  binaries, shell completions and Agent Skill for installers such as mise. The
+  installation docs now cover mise.
+  ([#1076](https://github.com/owenlamont/ryl/issues/1076))
 
 ### Changed
 
