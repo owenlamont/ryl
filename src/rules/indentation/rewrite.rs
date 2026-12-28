@@ -1581,14 +1581,14 @@ impl<'a> Layout<'a> {
             let Some(&delta) = deltas.get(line) else {
                 continue;
             };
-            let virtual_line = &self.lines[line];
-            refused.block_tail(
-                virtual_line.origin,
-                crate::rules::comments_indentation::retained_line(virtual_line),
-                delta,
-                body,
-                content,
-            );
+            let tail = &self.lines[line];
+            if crate::rules::comments_indentation::is_comment(tail) {
+                refused.block_tail(
+                    tail.origin,
+                    super::to_isize(tail.prefix) + delta,
+                    content + body,
+                );
+            }
         }
         let document = |line: usize| self.starts.partition_point(|&at| at <= line);
         let still = OnceCell::new();
@@ -2004,10 +2004,7 @@ fn settle(lines: &[VirtualLine<'_>], shifts: &[Option<Shift>]) -> Vec<isize> {
         );
         let delta = match shifts[line] {
             Some(shift) => shift.delta(),
-            None if crate::rules::comments_indentation::retained_line(content)
-                .column()
-                .is_some() =>
-            {
+            None if crate::rules::comments_indentation::is_comment(content) => {
                 match (following.peek().map(|(_, target)| *target), previous) {
                     (Some((found, delta)), _) if found == column => delta,
                     (_, Some((found, delta))) if found == column => delta,

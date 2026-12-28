@@ -197,17 +197,26 @@ fn arb_mapping() -> impl Strategy<Value = String> {
 }
 
 fn arb_commented_block_scalar() -> impl Strategy<Value = String> {
-    (1..=4usize, 1..=3usize, 0..=2usize, 0..=2usize, arb_plain()).prop_map(
-        |(gap, indicator, extra, short, text)| {
-            let content = 1 + gap + indicator;
-            format!(
-                "-{}key: |{indicator}\n{}{text}\n{}# note\n",
-                " ".repeat(gap),
-                " ".repeat(content + extra),
-                " ".repeat(content - 1 - short),
-            )
-        },
+    (
+        1..=4usize,
+        prop_oneof![Just("key:"), Just("-")],
+        1..=3usize,
+        prop::option::of((0..=2usize, arb_plain())),
+        0..=2usize,
+        prop_oneof![3 => Just("note"), 1 => Just("ryl format-disable")],
     )
+        .prop_map(|(gap, parent, indicator, text, short, comment)| {
+            let content = 1 + gap + indicator;
+            let outside = " ".repeat(content - 1 - short);
+            let body = text.map_or_else(
+                || outside.clone(),
+                |(extra, text)| format!("{}{text}", " ".repeat(content + extra)),
+            );
+            format!(
+                "-{}{parent} |{indicator}\n{body}\n{outside}# {comment}\n",
+                " ".repeat(gap)
+            )
+        })
 }
 
 fn arb_sequence() -> impl Strategy<Value = String> {

@@ -120,15 +120,12 @@ impl Block<'_> {
     pub(super) fn compact_indent(&self) -> usize {
         let line = self.source.line_content(self.header.line - 1);
         let mut rest = line.trim_start_matches(' ');
-        if let Some(after) = rest.strip_prefix(':')
-            && after.starts_with(' ')
-        {
-            rest = after.trim_start_matches(' ');
-        }
+        let mut parent = line.len() - rest.len();
         while let Some(after) = rest
-            .strip_prefix('-')
+            .strip_prefix(['-', '?', ':'])
             .filter(|after| after.starts_with(' '))
         {
+            parent = line.len() - rest.len();
             rest = after.trim_start_matches(' ');
         }
         let mut key = rest;
@@ -145,7 +142,7 @@ impl Block<'_> {
         {
             line.len() - rest.len()
         } else {
-            line.len() - line.trim_start_matches(' ').len()
+            parent
         }
     }
     pub(super) fn literal(&self) -> bool {

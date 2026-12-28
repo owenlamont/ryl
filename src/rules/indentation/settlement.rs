@@ -1,6 +1,5 @@
 use super::{Cause, Gap};
 use crate::directives::Directives;
-use crate::rules::comments_indentation::RetainedLine;
 
 pub(super) struct Refusals<'a> {
     starts: &'a [usize],
@@ -72,17 +71,8 @@ impl<'a> Refusals<'a> {
         self.refuse(line, Cause::Unfollowable(line + 1));
     }
 
-    pub(super) fn block_tail(
-        &mut self,
-        line: usize,
-        comment: RetainedLine,
-        delta: isize,
-        body: isize,
-        content: isize,
-    ) {
-        if let Some(column) = comment.column()
-            && super::to_isize(column) + delta >= content + body
-        {
+    pub(super) fn block_tail(&mut self, line: usize, comment: isize, content: isize) {
+        if comment >= content {
             self.refuse(line, Cause::Changed(line + 1));
         }
     }

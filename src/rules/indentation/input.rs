@@ -142,6 +142,11 @@ impl<'a> Initial<'a> {
         )
     }
 
+    pub(super) fn origin(self, index: usize) -> Option<usize> {
+        let lines = self.lines.expect("target input has projected lines");
+        lines.get(index).map(|line| line.origin)
+    }
+
     pub(super) fn prefix(self, index: usize) -> usize {
         self.lines.expect("target input has projected lines")[index].prefix
     }

@@ -496,6 +496,51 @@ fn a_comment_after_an_indicated_block_scalar_stays_out_of_its_value() {
 }
 
 #[test]
+fn a_tab_before_a_comment_does_not_count_towards_a_block_scalars_indent() {
+    for input in ["k: |1\n  x\n\t# c\n", "k: |\n\n\t# c\n"] {
+        let (code, _, stderr, _) = crate::common::cli::ryl_on(
+            Some("[format]\n"),
+            input,
+            &["format", "--check"],
+        );
+        assert_eq!(code, 0, "{input:?}: {stderr}");
+    }
+}
+
+#[test]
+fn a_block_scalar_moves_with_its_key_when_format_disable_follows() {
+    let indicated = "-   key: >1\n        x\n# ryl format-disable\n";
+    for (config, input, expected) in [
+        ("", indicated, "- key: >1\n      x\n# ryl format-disable\n"),
+        (
+            "dash-on-own-line = true\n",
+            indicated,
+            "-\n  key: >1\n      x\n# ryl format-disable\n",
+        ),
+        (
+            "",
+            "k:\n- |\n  x\n# ryl format-disable\n",
+            "k:\n  - |\n      x\n# ryl format-disable\n",
+        ),
+    ] {
+        reference::check_strict_events(input, expected).unwrap();
+        let config = format!("[format]\n{config}");
+        let (_, _, stderr, output) =
+            crate::common::cli::ryl_on(Some(&config), input, &["format"]);
+        assert_eq!(output, expected, "{stderr}");
+    }
+}
+
+#[test]
+fn a_blank_block_scalar_in_a_nested_sequence_is_trimmed_in_one_pass() {
+    for opener in ["-", "?"] {
+        let input = format!("{opener}    - >7\n          \n{opener} t\n");
+        let output = check_pass(named_pass("format/default"), &input).unwrap();
+        assert_eq!(output, format!("{opener} - >7\n\n{opener} t\n"));
+    }
+}
+
+#[test]
 fn a_comment_ending_an_empty_block_scalar_stays_a_comment() {
     for (input, expected) in [
         ("a: |4 \n  # c\n", "a: |4\n  # c\n"),

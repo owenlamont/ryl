@@ -1105,10 +1105,13 @@ impl<'a> Analyzer<'a> {
         if !block && last <= token.line {
             return;
         }
-        let fixed = self.format_constraints.is_some_and(|permissions| {
-            (token.line + 1..=token.end_line + 1)
-                .any(|line| permissions.is_format_disabled(line))
-        });
+        let (initial, constraints) = (self.initial, self.format_constraints);
+        let held = |line| {
+            constraints.zip(initial.origin(line)).is_some_and(
+                |(permissions, origin)| permissions.is_format_disabled(origin + 1),
+            )
+        };
+        let fixed = (token.line..=last).any(held);
         let indicator = block
             .then(|| self.initial.scalar(token).indentation_indicator())
             .flatten();
@@ -1133,7 +1136,12 @@ impl<'a> Analyzer<'a> {
             && indicator.is_none()
         {
             let found = to_isize(indent);
-            self.expected_scalar_indent(token, style, found) - found
+            let parent = self.block_parent().map_or(-1, |parent| parent.indent);
+            if held(last + 1) && found > parent {
+                0
+            } else {
+                self.expected_scalar_indent(token, style, found) - found
+            }
         } else {
             self.block_parent().map_or(0, |parent| {
                 parent.indent - self.initial.block_column(parent.origin)
