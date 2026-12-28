@@ -10,12 +10,10 @@ impl<'a> Projected<'a> {
     }
 
     pub(super) fn has_comments_after(&self, last: usize) -> bool {
-        self.lines[last + 1..]
-            .iter()
-            .any(|line| super::retained_line(line).column().is_some())
+        self.lines[last + 1..].iter().any(super::is_comment)
     }
 
     pub(super) fn comment(&self, line: usize) -> bool {
-        super::retained_line(&self.lines[line]).column().is_some()
+        super::is_comment(&self.lines[line])
     }
 }

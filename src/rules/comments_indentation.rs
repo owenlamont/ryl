@@ -29,26 +29,8 @@ mod target;
 pub const ID: &str = "comments-indentation";
 pub const MESSAGE: &str = "comment not indented like content";
 
-#[derive(Clone, Copy)]
-pub(crate) struct RetainedLine {
-    column: Option<usize>,
-}
-
-impl RetainedLine {
-    pub(crate) const fn column(self) -> Option<usize> {
-        self.column
-    }
-}
-
-pub(crate) fn retained_line(
-    line: &crate::format::layout::VirtualLine<'_>,
-) -> RetainedLine {
-    let text = line.content().trim_start();
-    RetainedLine {
-        column: text
-            .starts_with('#')
-            .then_some(line.prefix + line.content().len() - text.len()),
-    }
+pub(crate) fn is_comment(line: &crate::format::layout::VirtualLine<'_>) -> bool {
+    line.content().trim_start().starts_with('#')
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
