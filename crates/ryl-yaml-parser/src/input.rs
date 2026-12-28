@@ -41,7 +41,8 @@ pub trait BorrowedInput<'a>: Input {
 }
 
 pub use crate::char_traits::{
-    is_alpha, is_blank, is_blank_or_breakz, is_break, is_breakz, is_flow, is_z,
+    is_alpha, is_blank, is_blank_or_breakz, is_break, is_breakz, is_flow, is_printable,
+    is_z,
 };
 
 /// Interface for a source of characters.

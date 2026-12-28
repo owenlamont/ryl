@@ -126,7 +126,7 @@ fn prepare_candidate(
     input: Analysis<'_>,
     passes: &Passes<'_>,
     tracking: &mut PassTracking<'_>,
-    quotes: &mut HashMap<String, Option<bool>>,
+    quotes: &mut HashMap<String, bool>,
 ) -> Result<(Option<String>, Kept), Fallback> {
     let mut settled = true;
     if let Some(cfg) = passes.collection_style {
@@ -179,7 +179,7 @@ fn prepare_converted<'a>(
     input: Analysis<'a>,
     passes: &Passes<'_>,
     tracking: &mut PassTracking<'_>,
-    cache: &mut HashMap<String, Option<bool>>,
+    cache: &mut HashMap<String, bool>,
     config: collection_style::Config,
     collections: &mut collection_style::Plan,
     observed: Option<ConvertedLines<'a>>,
@@ -227,7 +227,7 @@ fn prepare_converted<'a>(
 fn prepare_selected<'a>(
     input: Analysis<'a>,
     passes: &Passes<'_>,
-    cache: &mut HashMap<String, Option<bool>>,
+    cache: &mut HashMap<String, bool>,
     config: collection_style::Config,
     collections: &mut collection_style::Plan,
     initially_selected: bool,
@@ -287,7 +287,7 @@ fn prepare_selected<'a>(
 fn finish_selected(
     input: Analysis<'_>,
     passes: &Passes<'_>,
-    cache: &mut HashMap<String, Option<bool>>,
+    cache: &mut HashMap<String, bool>,
     collections: &mut collection_style::Plan,
 ) -> Result<(Option<String>, Kept), Fallback> {
     converted_presentation(input, passes, cache, collections, None).and_then(
@@ -317,7 +317,7 @@ type ConvertedLines<'a> = frame::FrameRows<'a>;
 fn converted_presentation<'a>(
     input: Analysis<'a>,
     passes: &Passes<'_>,
-    cache: &mut HashMap<String, Option<bool>>,
+    cache: &mut HashMap<String, bool>,
     collections: &mut collection_style::Plan,
     observed: Option<ConvertedLines<'a>>,
 ) -> Result<(Presentation, Option<ConvertedLines<'a>>), Fallback> {
@@ -490,7 +490,7 @@ fn format_document_refused<'a>(
 fn block_spellings(
     input: Analysis<'_>,
     passes: &Passes<'_>,
-    cache: &mut HashMap<String, Option<bool>>,
+    cache: &mut HashMap<String, bool>,
     collections: &collection_style::Plan,
 ) -> collection_style::BlockSpellings {
     collection_style::BlockSpellings::new(
@@ -510,7 +510,7 @@ fn block_spellings(
 fn flow_spellings(
     input: Analysis<'_>,
     passes: &Passes<'_>,
-    cache: &mut HashMap<String, Option<bool>>,
+    cache: &mut HashMap<String, bool>,
     collections: &collection_style::Plan,
 ) -> Option<quoted_strings::FlowSpellings> {
     passes
@@ -529,7 +529,7 @@ fn flow_spellings(
 fn collection_spellings(
     input: Analysis<'_>,
     passes: &Passes<'_>,
-    cache: &mut HashMap<String, Option<bool>>,
+    cache: &mut HashMap<String, bool>,
     collections: &collection_style::Plan,
     form: collection_style::Form,
 ) -> Vec<(BytePos, BytePos, quoted_strings::Spelling)> {
@@ -676,7 +676,7 @@ impl Presentation {
     fn pre_scan(
         input: Analysis<'_>,
         passes: &Passes<'_>,
-        cache: &mut HashMap<String, Option<bool>>,
+        cache: &mut HashMap<String, bool>,
     ) -> Result<Self, Fallback> {
         Self::pre_scan_view(input, passes, cache, None)
     }
@@ -704,7 +704,7 @@ impl Presentation {
     fn pre_scan_view(
         input: Analysis<'_>,
         passes: &Passes<'_>,
-        cache: &mut HashMap<String, Option<bool>>,
+        cache: &mut HashMap<String, bool>,
         projected: Option<&frame::View<'_, '_>>,
     ) -> Result<Self, Fallback> {
         let mut presentation = Self::quote_view(input, passes, cache, projected)?;
@@ -997,7 +997,7 @@ impl Presentation {
     fn stream<'a>(
         input: Analysis<'a>,
         passes: &Passes<'_>,
-        cache: &mut HashMap<String, Option<bool>>,
+        cache: &mut HashMap<String, bool>,
         cfg: &indentation::Config,
     ) -> Result<(indentation::Layout<'a>, indentation::Candidates, Self), Fallback>
     {
@@ -1051,7 +1051,7 @@ impl Presentation {
     fn quote_view(
         input: Analysis<'_>,
         passes: &Passes<'_>,
-        quotes: &mut HashMap<String, Option<bool>>,
+        quotes: &mut HashMap<String, bool>,
         projected: Option<&frame::View<'_, '_>>,
     ) -> Result<Self, Fallback> {
         let mut edits = Vec::new();
@@ -1088,7 +1088,7 @@ impl Presentation {
                     return Err(Fallback::Verification);
                 }
             }
-            styles = quoted_strings::selected_styles(&next);
+            styles = quoted_strings::Styles::selected(&next);
             next.into_iter().try_for_each(|(start, end, text)| {
                 let text = text.into_text();
                 if text.contains(['\n', '\r']) {
@@ -1117,7 +1117,7 @@ impl<'a> LayoutCandidates<'a> {
     fn observe(
         input: Analysis<'a>,
         passes: &Passes<'_>,
-        quotes: &mut HashMap<String, Option<bool>>,
+        quotes: &mut HashMap<String, bool>,
     ) -> Result<Self, Fallback> {
         stats::count(stats::Counter::Plan);
         let cfg = passes.indentation.unwrap_or_else(|| {
@@ -1169,7 +1169,7 @@ impl<'a> EmitPlan<'a> {
     fn new(
         input: Analysis<'a>,
         passes: &Passes<'_>,
-        quotes: &mut HashMap<String, Option<bool>>,
+        quotes: &mut HashMap<String, bool>,
     ) -> Result<Self, Fallback> {
         LayoutCandidates::observe(input, passes, quotes)
             .and_then(|candidates| candidates.settle(passes))
@@ -1894,13 +1894,7 @@ impl DocumentPlan<'_> {
                         .map_or(0, |index| self.targets.scalar_owners()[index].1)
                 });
                 let existing = (first + 1..=last)
-                    .find(|&line| {
-                        !self
-                            .layout
-                            .geometry(line, &self.targets)
-                            .scalar_content()
-                            .blank()
-                    })
+                    .find(|&line| !self.layout.geometry(line, &self.targets).is_blank())
                     .map(|line| self.prefix(line))
                     .filter(|&prefix| prefix > 0);
                 let candidate = folding::ScalarCandidate {
@@ -1921,11 +1915,8 @@ impl DocumentPlan<'_> {
                     quotes,
                     before_indent,
                     tail: folding::Tail {
-                        ends_in_break: quoted_strings::retained_tail(
-                            self.input.text(),
-                            BytePos::new(full.end),
-                        )
-                        .ends_in_break(),
+                        ends_in_break: self.input.text()[..full.end]
+                            .ends_with(['\n', '\r']),
                         directive: directive.inline(),
                         guarded_directive: self.guard.is_some() && directive.guarded(),
                     },
@@ -1954,7 +1945,7 @@ impl DocumentPlan<'_> {
                 line.prefix()
             },
             bom: line.bom(),
-            content: line.scalar_content().kind(),
+            text_column: line.text_column(),
             allowed: self.guard.as_ref().is_none_or(|guard| {
                 // A converted line's anchor can sit in the indent an ignored sibling pins.
                 let anchor = line.source_anchor().max(BytePos::new(site.full.start));

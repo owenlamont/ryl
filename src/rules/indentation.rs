@@ -459,7 +459,7 @@ impl Normalizer<'_> {
             LexicalKind::DocumentStart | LexicalKind::DocumentEnd => Kind::Marker,
             LexicalKind::Anchor | LexicalKind::Tag => Kind::Property,
             LexicalKind::Scalar { style, empty } => {
-                let style = quoted_strings::retained_layout_style(*style);
+                let style = quoted_strings::LayoutStyle::retained(*style);
                 if style.is_block() {
                     // the parser starts a block scalar at its content, PyYAML at
                     // `|`/`>`.

@@ -1,10 +1,10 @@
-use crate::rules::quoted_strings::{self, RetainedRegions};
+use crate::rules::quoted_strings;
 use crate::text_version::Analysis;
 
 pub(super) struct Indicators<'a> {
     text: &'a str,
     start: usize,
-    scalars: RetainedRegions<'a>,
+    scalars: &'a crate::text_version::ParsedFacts,
 }
 
 impl<'a> Indicators<'a> {
@@ -12,7 +12,7 @@ impl<'a> Indicators<'a> {
         Self {
             text: &input.text()[range.clone()],
             start: range.start,
-            scalars: quoted_strings::retained_regions(input),
+            scalars: input.parsed(),
         }
     }
 
@@ -23,7 +23,7 @@ impl<'a> Indicators<'a> {
             .match_indices(['-', '?', ':'])
             .filter(|(at, _)| {
                 (*at == 0 || self.text[..*at].ends_with(' '))
-                    && !self.scalars.contains(self.start + at)
+                    && !self.scalars.scalar_contains(self.start + at)
             })
             .map(|(at, _)| {
                 let spaces = self.text[at + 1..]
@@ -85,7 +85,7 @@ impl Extent {
             Kind::BlockEnd => ExtentKind::Close,
             Kind::Comment { .. } => ExtentKind::Comment,
             Kind::Scalar { style, .. }
-                if quoted_strings::retained_layout_style(*style).is_block() =>
+                if quoted_strings::LayoutStyle::retained(*style).is_block() =>
             {
                 ExtentKind::BlockScalar
             }

@@ -128,5 +128,5 @@ pub(crate) fn content_blank_lines_with_analysis(input: Analysis<'_>) -> HashSet<
 }
 
 pub(crate) fn clears_line(line: &crate::rules::indentation::LineGeometry<'_>) -> bool {
-    !line.has_tail() && line.scalar_content().horizontal_whitespace()
+    !line.has_tail() && line.only_spaces_and_tabs()
 }

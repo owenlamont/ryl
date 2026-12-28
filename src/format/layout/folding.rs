@@ -1,4 +1,4 @@
-use crate::rules::quoted_strings::{ContentKind as Content, LayoutStyle};
+use crate::rules::quoted_strings::LayoutStyle;
 
 use super::Fallback;
 mod input;
@@ -38,7 +38,8 @@ pub(super) struct Geometry {
     pub(super) prefix: usize,
     pub(super) retained_prefix: usize,
     pub(super) bom: bool,
-    pub(super) content: Content,
+    /// Where text starts, unless the line is blank or indented past its prefix.
+    pub(super) text_column: Option<usize>,
     pub(super) allowed: bool,
     pub(super) guarded_directive_tail: bool,
 }
@@ -102,8 +103,7 @@ impl ScalarTarget {
     pub(super) fn allow_line(&self, line: Geometry) -> Option<AllowedLine> {
         let allowed = line.allowed
             && !(line.index == self.last && line.guarded_directive_tail)
-            && (!self.style.is_folded()
-                || (line.prefix == self.indent && line.content == Content::Text));
+            && (!self.style.is_folded() || line.text_column == Some(self.indent));
         (allowed || self.preference.is_some()).then_some(AllowedLine(line, allowed))
     }
 

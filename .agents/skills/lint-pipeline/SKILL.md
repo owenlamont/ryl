@@ -214,7 +214,7 @@ wins over optional-quote removal. Incompatible choices warn with remedies.
 Already-plain flow scalars retain their spelling under compatibility patterns; a
 collection stays in flow if converting to block would require quoting one of those
 scalars, including width-driven conversions.
-Plain-to-quoted multiline recipes retain physical lines without quoted-source
+Plain-to-quoted multiline spellings retain physical lines without quoted-source
 unescaping. Quote growth
 that would exceed an implicit key's length limit is refused and reported.
 Inline directives are honoured by both. A YAML config gets the `[format]` defaults.
@@ -247,10 +247,10 @@ plain scalars need no quote decision when quoted-strings requirements are disabl
 block scalars stay exempt.
 
 Keep scalar and comment selection in their `target` modules, using the semantic views
-in `text_version::model` and narrow observations. Quote eligibility precedes a selected
-spelling recipe; source copying materializes the recipe without choosing a style.
-Quote observations privately borrow that scalar's content and expose lazy predicates,
-without a text getter.
+in `text_version::model` and narrow observations. One `quoted_strings` `Candidate` decides
+each scalar: `check` reports its `verdict`, a fix writes its `spelling`, and the two
+differ only through what the caller puts in the `Candidate`. Quote observations privately
+borrow that scalar's content and expose lazy predicates, without a text getter.
 Spacing resolves an observed `GapRequest` into a private `IndentationGap` before the
 indentation analyzer consumes it. Folding settles a scalar candidate and permits a line
 before choosing breaks. Line-ending targets resolve before emission. These decision
