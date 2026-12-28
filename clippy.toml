@@ -12,7 +12,9 @@ allowed-duplicate-crates = [
     # postcard's cobs is on thiserror 2.x and dirs-next reaches 1.x only on Redox.
     "thiserror",
     "thiserror-impl",
-    # ring pins windows-sys 0.52 while the other Windows dependencies use 0.61.
+    # parking_lot_core and windows-sys 0.61 use windows-link 0.2; windows-sys 0.101 uses 0.101.
+    "windows-link",
+    # ring pins windows-sys 0.52 while the other Windows dependencies use 0.61 or 0.101.
     "windows-sys",
 ]
 excessive-nesting-threshold = 5
