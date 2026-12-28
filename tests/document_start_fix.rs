@@ -168,6 +168,7 @@ fn removal_keeps_required_boundaries_and_moves_inline_content() {
         ("---\ra: 1\r", "a: 1\r"),
         ("---\n...\n", "---\n...\n"),
         ("---\n---\na: 1\n", "---\n---\na: 1\n"),
+        ("---  # c\n---\na: 1\n", "---  # c\n---\na: 1\n"),
         ("...\n---\na: 1\n", "...\n---\na: 1\n"),
         ("%YAML 1.2\n---\na: 1\n", "%YAML 1.2\n---\na: 1\n"),
         (

@@ -76,6 +76,9 @@ summarize user-visible changes from the tagged commits and published release rec
   string started a line. `quoted-strings` no longer reports them as redundant. A block
   collection holding such text without quotes stays block, as one holding `a, b` does.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- Removing `---` no longer drops an empty first document that has a comment, as in
+  `---  # note` followed by another `---`. The file lost one document.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - `ryl format` folds long items in one run when converting their collection to block style
   moves a trailing directive comment onto the key's line. It needed a second run.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))

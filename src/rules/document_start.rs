@@ -130,7 +130,8 @@ fn removal(input: Analysis<'_>) -> Option<Edit> {
     events
         .find(|(event, _)| matches!(event, ryl_yaml_parser::Event::DocumentStart(..)))
         .expect("starts found a document start in the same event stream");
-    let (event, span) = events.next()?;
+    let (event, span) = events
+        .find(|(event, _)| !matches!(event, ryl_yaml_parser::Event::Comment(..)))?;
     if matches!(event, ryl_yaml_parser::Event::Scalar(..)) && span.is_empty() {
         return None;
     }
