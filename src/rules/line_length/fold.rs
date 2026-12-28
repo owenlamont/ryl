@@ -114,7 +114,7 @@ impl Foldables {
                 None
             }
             Kind::Scalar { style, .. } => {
-                self.scalar(range, quoted_strings::retained_layout_style(*style));
+                self.scalar(range, quoted_strings::LayoutStyle::retained(*style));
                 None
             }
             _ => None,

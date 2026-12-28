@@ -2066,10 +2066,19 @@ impl LineGeometry<'_> {
     pub(crate) const fn has_break(&self) -> bool {
         !self.line.ending.is_empty()
     }
-    pub(crate) fn scalar_content(
-        &self,
-    ) -> crate::rules::quoted_strings::LineContent<'_> {
-        crate::rules::quoted_strings::line_content(self.line.content())
+    pub(crate) fn is_blank(&self) -> bool {
+        self.line.content().trim().is_empty()
+    }
+    pub(crate) fn text_column(&self) -> Option<usize> {
+        let content = self.line.content();
+        (!content.is_empty() && !content.starts_with([' ', '\t']))
+            .then(|| self.prefix())
+    }
+    pub(crate) fn only_spaces_and_tabs(&self) -> bool {
+        self.line
+            .content()
+            .bytes()
+            .all(|ch| matches!(ch, b' ' | b'\t'))
     }
 }
 

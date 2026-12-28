@@ -642,7 +642,7 @@ impl<'a> Builder<'a, '_> {
         if let Some((node, style)) = empty {
             let at = plan.span(node).start.get();
             self.token(
-                Symbol::Empty(quoted_strings::retained_layout_style(style)),
+                Symbol::Empty(quoted_strings::LayoutStyle::retained(style)),
                 at,
                 0,
             );

@@ -20,11 +20,13 @@ impl Protection {
 }
 
 fn scanner_indent(block: &Block<'_>) -> usize {
-    block.indent().unwrap_or_else(|| {
-        if block.empty() || block.start_line() == block.header() {
+    block.header.span.indent.unwrap_or_else(|| {
+        if block.header.span.is_empty()
+            || block.header.span.start.line() == block.header.line
+        {
             usize::MAX
         } else {
-            block.start_column()
+            block.header.span.start.col()
         }
     })
 }
@@ -33,10 +35,7 @@ pub(crate) fn protection(
     source: Analysis<'_>,
     restyled: &Restyled,
 ) -> Option<Protection> {
-    select_protection(&Blocks::new(source), restyled)
-}
-
-fn select_protection(blocks: &Blocks<'_>, restyled: &Restyled) -> Option<Protection> {
+    let blocks = Blocks::new(source);
     if !blocks.valid() {
         return None;
     }
@@ -50,20 +49,20 @@ fn select_protection(blocks: &Blocks<'_>, restyled: &Restyled) -> Option<Protect
     }
     let mut keep_blank_eof = false;
     for block in blocks.blocks() {
-        protected.remove(&block.header());
+        protected.remove(&block.header.line);
         let indent = scanner_indent(&block);
-        for line in block.header() + 1..=block.end_line() {
+        for line in block.header.line + 1..=block.end_line() {
             if blocks.line(line).is_some_and(|text| {
                 text.bytes() <= indent && text.spaces() && !blocks.content_blank(line)
             }) {
                 protected.remove(&line);
-                if block.chomp() == Some('+')
+                if block.header.chomping == Some('+')
                     && line == blocks.count()
                     && !blocks.ends_in_break()
                 {
                     keep_blank_eof = true;
                 }
-            } else if block.chomp() == Some('+')
+            } else if block.header.chomping == Some('+')
                 && blocks.line(line).is_some_and(|text| text.blank_tabs())
             {
                 protected.insert(line);
@@ -77,14 +76,11 @@ fn select_protection(blocks: &Blocks<'_>, restyled: &Restyled) -> Option<Protect
 }
 
 pub(crate) fn content_blank_lines(source: Analysis<'_>) -> HashSet<usize> {
-    select_content_blanks(&Blocks::new(source))
-}
-
-fn select_content_blanks(blocks: &Blocks<'_>) -> HashSet<usize> {
+    let blocks = Blocks::new(source);
     let mut content = HashSet::new();
     for block in blocks.blocks() {
         let blank_only = block.followed()
-            && block.header() < block.end_line()
+            && block.header.line < block.end_line()
             && block.preceding_spaces();
         let indent = if block.explicit_root() {
             scanner_indent(&block)
@@ -93,7 +89,7 @@ fn select_content_blanks(blocks: &Blocks<'_>) -> HashSet<usize> {
         } else {
             continue;
         };
-        for line in block.header() + 1..=block.end_line() {
+        for line in block.header.line + 1..=block.end_line() {
             if blocks
                 .line(line)
                 .is_some_and(|text| text.bytes() > indent && text.spaces())
@@ -113,20 +109,17 @@ pub(crate) enum FinalBlank {
 }
 
 pub(crate) fn final_blank(source: Analysis<'_>) -> FinalBlank {
-    select_final_blank(&Blocks::new(source))
-}
-
-fn select_final_blank(blocks: &Blocks<'_>) -> FinalBlank {
+    let blocks = Blocks::new(source);
     let line = blocks
         .line(blocks.count())
         .expect("a document with a missing end is nonempty");
     blocks
         .blocks()
         .find_map(|block| {
-            if block.header() >= blocks.count()
+            if block.header.line >= blocks.count()
                 || block
                     .end_line()
-                    .saturating_sub(usize::from(block.end_column() == 0))
+                    .saturating_sub(usize::from(block.header.span.end.col() == 0))
                     != blocks.count()
                 || line.empty()
                 || !line.spaces()
@@ -135,7 +128,7 @@ fn select_final_blank(blocks: &Blocks<'_>) -> FinalBlank {
             }
             Some(if line.bytes() <= scanner_indent(&block) {
                 FinalBlank::Trim
-            } else if block.explicit_root() && block.chomp().is_some() {
+            } else if block.explicit_root() && block.header.chomping.is_some() {
                 FinalBlank::Refuse
             } else {
                 FinalBlank::Keep
@@ -156,13 +149,7 @@ pub(crate) fn preserved_lines(
     source: Analysis<'_>,
     empty: &crate::rules::empty_lines::BlankLines<'_>,
 ) -> Option<Preserved> {
-    select_preserved(&Blocks::new(source), empty)
-}
-
-fn select_preserved(
-    blocks: &Blocks<'_>,
-    empty: &crate::rules::empty_lines::BlankLines<'_>,
-) -> Option<Preserved> {
+    let blocks = Blocks::new(source);
     if !blocks.valid() {
         return None;
     }
@@ -173,16 +160,19 @@ fn select_preserved(
         protected[start..end].fill(true);
     }
     for block in blocks.blocks() {
-        let blank_only_literal =
-            block.literal() && block.chomp().is_none() && block.following_blanks() >= 2;
-        if block.chomp() == Some('+') || blank_only_literal {
+        let blank_only_literal = block.literal()
+            && block.header.chomping.is_none()
+            && block.following_blanks() >= 2;
+        if block.header.chomping == Some('+') || blank_only_literal {
             continue;
         }
         let last = block.end_line()
             - usize::from(
-                block.end_column() == 0 || block.empty() || block.next_token(),
+                block.header.span.end.col() == 0
+                    || block.header.span.is_empty()
+                    || block.next_token(),
             );
-        for line in (block.header() + 1..=last)
+        for line in (block.header.line + 1..=last)
             .rev()
             .take_while(|line| empty.empty(*line - 1))
         {
@@ -195,24 +185,21 @@ fn select_preserved(
 }
 
 pub(crate) fn may_turn_ambiguous(source: Analysis<'_>) -> bool {
-    Blocks::new(source)
-        .blocks()
-        .any(|block| block.chomp() == Some('+') || block.leading_blank_has_whitespace())
+    Blocks::new(source).blocks().any(|block| {
+        block.header.chomping == Some('+') || block.leading_blank_has_whitespace()
+    })
 }
 
 pub(crate) fn drops_final_break(source: Analysis<'_>) -> bool {
-    final_break(&Blocks::new(source))
-}
-
-fn final_break(blocks: &Blocks<'_>) -> bool {
+    let blocks = Blocks::new(source);
     let Some(width) = blocks.final_whitespace_width() else {
         return false;
     };
     blocks.last_block_rooted()
         && blocks.last().is_some_and(|block| {
-            block.chomp() == Some('+')
+            block.header.chomping == Some('+')
                 && block.end_line() >= blocks.count()
-                && block.header() + 1 < blocks.count()
+                && block.header.line + 1 < blocks.count()
                 && block.indicator().is_some_and(|digit| width < digit)
         })
 }
@@ -220,12 +207,7 @@ fn final_break(blocks: &Blocks<'_>) -> bool {
 pub(crate) fn folded_tail(
     source: Analysis<'_>,
 ) -> Option<crate::rules::support::span_utils::BytePos> {
-    select_folded_tail(&Blocks::new(source))
-}
-
-fn select_folded_tail(
-    blocks: &Blocks<'_>,
-) -> Option<crate::rules::support::span_utils::BytePos> {
+    let blocks = Blocks::new(source);
     if blocks.ends_in_break() {
         return None;
     }

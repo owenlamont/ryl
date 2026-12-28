@@ -78,33 +78,12 @@ impl Line<'_> {
 
 pub(super) struct Block<'a> {
     source: Analysis<'a>,
-    header: &'a Header,
+    pub(super) header: &'a Header,
 }
 
 impl Block<'_> {
-    pub(super) fn header(&self) -> usize {
-        self.header.line
-    }
-    pub(super) fn start_line(&self) -> usize {
-        self.header.span.start.line()
-    }
     pub(super) fn end_line(&self) -> usize {
         self.header.span.end.line()
-    }
-    pub(super) fn end_column(&self) -> usize {
-        self.header.span.end.col()
-    }
-    pub(super) fn empty(&self) -> bool {
-        self.header.span.is_empty()
-    }
-    pub(super) fn chomp(&self) -> Option<char> {
-        self.header.chomping
-    }
-    pub(super) fn indent(&self) -> Option<usize> {
-        self.header.span.indent
-    }
-    pub(super) fn start_column(&self) -> usize {
-        self.header.span.start.col()
     }
     /// Whether this is a document's root node with an indentation indicator.
     pub(super) fn explicit_root(&self) -> bool {
@@ -186,8 +165,10 @@ impl Block<'_> {
         self.source
             .get_line(self.end_line() - 1)
             .is_some_and(|line| {
-                line.chars().take(self.end_column()).all(|ch| ch == ' ')
-                    && line.chars().nth(self.end_column()).is_some()
+                line.chars()
+                    .take(self.header.span.end.col())
+                    .all(|ch| ch == ' ')
+                    && line.chars().nth(self.header.span.end.col()).is_some()
             })
     }
 }

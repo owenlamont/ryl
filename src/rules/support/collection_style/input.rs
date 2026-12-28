@@ -209,7 +209,7 @@ impl<'a> Initial<'a> {
                     }
                 })
                 .unwrap_or((style, &self.source.text()[site.start..site.end]));
-            quoted_strings::retained_spelling(style, text)
+            quoted_strings::Retained::new(style, text)
         })
     }
 

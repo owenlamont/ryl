@@ -9,7 +9,7 @@ pub(crate) struct Spelling(String);
 pub(crate) struct LayoutStyle(ScalarStyle);
 
 impl LayoutStyle {
-    pub(super) const fn retained(style: ScalarStyle) -> Self {
+    pub(crate) const fn retained(style: ScalarStyle) -> Self {
         Self(style)
     }
 
@@ -49,11 +49,10 @@ impl LayoutStyle {
 pub(crate) struct Styles(Vec<(usize, ScalarStyle)>);
 
 impl Styles {
-    pub(super) fn selected<'a>(
-        replacements: impl Iterator<Item = (usize, &'a Spelling)>,
-    ) -> Self {
+    pub(crate) fn selected(replacements: &[super::Replacement]) -> Self {
         let mut styles: Vec<_> = replacements
-            .map(|(at, spelling)| (at, spelling.style()))
+            .iter()
+            .map(|(at, _, spelling)| (at.get(), spelling.style()))
             .collect();
         styles.sort_by_key(|(at, _)| *at);
         Self(styles)
@@ -115,7 +114,7 @@ pub(crate) struct Retained<'a> {
 }
 
 impl<'a> Retained<'a> {
-    pub(super) const fn new(style: ScalarStyle, text: &'a str) -> Self {
+    pub(crate) const fn new(style: ScalarStyle, text: &'a str) -> Self {
         Self { style, text }
     }
 
@@ -158,28 +157,16 @@ impl<'a> Retained<'a> {
 }
 
 impl Spelling {
-    pub(super) fn materialize(selected: target::Selected, retained: &str) -> Self {
-        let text = match selected.into_recipe() {
-            target::Recipe::Text(text) => text,
-            target::Recipe::RetainedMultiline(QuoteStyle::Single) => {
-                quote_value(&retained.replace("\\\"", "\""), QuoteStyle::Single)
-            }
-            target::Recipe::RetainedMultiline(QuoteStyle::Double) => format!(
-                "\"{}\"",
-                retained
-                    .replace("''", "'")
-                    .replace('\\', "\\\\")
-                    .replace('"', "\\\"")
-            ),
-            target::Recipe::PlainMultiline(QuoteStyle::Single) => {
-                quote_value(retained, QuoteStyle::Single)
-            }
-            target::Recipe::PlainMultiline(QuoteStyle::Double) => format!(
-                "\"{}\"",
-                retained.replace('\\', "\\\\").replace('"', "\\\"")
-            ),
-        };
-        Self(text)
+    pub(super) fn plain(value: &str) -> Self {
+        Self(value.to_owned())
+    }
+
+    pub(super) fn quoted(value: &str, style: QuoteStyle) -> Self {
+        Self(quote_value(value, style))
+    }
+
+    pub(super) fn double(escaped: &str) -> Self {
+        Self(format!("\"{escaped}\""))
     }
 
     pub(super) fn as_str(&self) -> &str {

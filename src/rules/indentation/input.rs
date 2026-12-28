@@ -53,11 +53,11 @@ impl<'a> Initial<'a> {
             .is_empty()
     }
 
-    pub(super) fn scalar(
-        self,
-        token: &super::Token,
-    ) -> crate::rules::quoted_strings::RetainedShape<'a> {
-        crate::rules::quoted_strings::retained_shape(self.text, token.start..token.end)
+    pub(super) fn scalar(self, token: &super::Token) -> ScalarShape<'a> {
+        ScalarShape {
+            buffer: self.text,
+            range: token.start..token.end,
+        }
     }
     pub(super) fn new(text: &'a str, starts: &'a [usize]) -> Self {
         Self {
@@ -144,5 +144,37 @@ impl<'a> Initial<'a> {
 
     pub(super) fn prefix(self, index: usize) -> usize {
         self.lines.expect("target input has projected lines")[index].prefix
+    }
+}
+
+pub(super) struct ScalarShape<'a> {
+    buffer: &'a str,
+    range: std::ops::Range<usize>,
+}
+
+impl ScalarShape<'_> {
+    pub(super) fn indentation_indicator(&self) -> bool {
+        self.buffer[self.range.start + 1..]
+            .chars()
+            .take_while(|&ch| ch.is_ascii_digit() || matches!(ch, '+' | '-'))
+            .any(|ch| ch.is_ascii_digit())
+    }
+
+    pub(super) fn trailing_breaks(&self) -> usize {
+        let from = self.buffer[..self.range.start]
+            .char_indices()
+            .next_back()
+            .map_or(0, |(at, _)| at);
+        self.buffer[from..self.range.end]
+            .char_indices()
+            .rev()
+            .take_while(|(_, ch)| {
+                matches!(ch, ' ' | '\t' | '\n' | '\r' | '\x0b' | '\x0c')
+            })
+            .filter(|(at, ch)| {
+                *ch == '\n'
+                    || (*ch == '\r' && !self.buffer[from + at + 1..].starts_with('\n'))
+            })
+            .count()
     }
 }
