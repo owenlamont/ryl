@@ -153,11 +153,12 @@ pub(super) struct ScalarShape<'a> {
 }
 
 impl ScalarShape<'_> {
-    pub(super) fn indentation_indicator(&self) -> bool {
+    pub(super) fn indentation_indicator(&self) -> Option<isize> {
         self.buffer[self.range.start + 1..]
-            .chars()
-            .take_while(|&ch| ch.is_ascii_digit() || matches!(ch, '+' | '-'))
-            .any(|ch| ch.is_ascii_digit())
+            .bytes()
+            .take_while(|&byte| byte.is_ascii_digit() || matches!(byte, b'+' | b'-'))
+            .find(u8::is_ascii_digit)
+            .map(|digit| isize::from(digit - b'0'))
     }
 
     pub(super) fn trailing_breaks(&self) -> usize {

@@ -476,6 +476,26 @@ fn root_explicit_block_scalar_properties_keep_reference_value() {
 }
 
 #[test]
+fn a_comment_after_an_indicated_block_scalar_stays_out_of_its_value() {
+    let refused = "k:\n-  a: |1\n     x\n   # c\n";
+    for (input, expected) in [
+        (refused, refused),
+        (
+            "k:\n-  a: |2\n     x\n   # c\n",
+            "k:\n  - a: |2\n      x\n     # c\n",
+        ),
+        (
+            "-   a: |4\n          \n     # c\n",
+            "- a: |4\n        \n     # c\n",
+        ),
+    ] {
+        reference::check_strict_events(input, expected).unwrap();
+        let output = check_pass(named_pass("format/default"), input).unwrap();
+        assert_eq!(output, expected, "{input:?}");
+    }
+}
+
+#[test]
 fn a_comment_ending_an_empty_block_scalar_stays_a_comment() {
     for (input, expected) in [
         ("a: |4 \n  # c\n", "a: |4\n  # c\n"),

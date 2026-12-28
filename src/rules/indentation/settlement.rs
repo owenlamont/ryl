@@ -80,12 +80,10 @@ impl<'a> Refusals<'a> {
         body: isize,
         content: isize,
     ) {
-        if let Some(column) = comment.column() {
-            let column = super::to_isize(column);
-            // An indentation indicator can put blank content further right than `content`.
-            if column + delta >= content.max(column + 1) + body {
-                self.refuse(line, Cause::Changed(line + 1));
-            }
+        if let Some(column) = comment.column()
+            && super::to_isize(column) + delta >= content + body
+        {
+            self.refuse(line, Cause::Changed(line + 1));
         }
     }
 

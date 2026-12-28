@@ -163,6 +163,10 @@ summarize user-visible changes from the tagged commits and published release rec
   be indented less than the scalar's content. ryl reported a syntax error and
   `ryl format` skipped the file.
   ([#1080](https://github.com/owenlamont/ryl/issues/1080))
+- `ryl format` no longer moves a comment into the block scalar above it when the scalar
+  has an indentation number and its first line is indented further, such as `a: |1` with
+  text two spaces in. It reports such a document and leaves its indentation as it is.
+  ([#1085](https://github.com/owenlamont/ryl/issues/1085))
 
 ## v0.31.0
 

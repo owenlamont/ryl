@@ -599,8 +599,8 @@ struct Analyzer<'a> {
     paired: bool,
 }
 
-/// The line after a block scalar whose body ends before it, with the body's shift and a
-/// lower bound on its content column.
+/// The line after a block scalar whose body ends before it, with the body's shift and
+/// its content column, or the least it can be for an empty body.
 pub(crate) type BlockTail = (usize, isize, isize);
 
 #[derive(Debug, Clone, Copy)]
@@ -1109,6 +1109,9 @@ impl<'a> Analyzer<'a> {
             (token.line + 1..=token.end_line + 1)
                 .any(|line| permissions.is_format_disabled(line))
         });
+        let indicator = block
+            .then(|| self.initial.scalar(token).indentation_indicator())
+            .flatten();
         let delta = if fixed {
             0
         } else if !block {
@@ -1127,7 +1130,7 @@ impl<'a> Analyzer<'a> {
                     .fold(carried, isize::max)
             })
         } else if let Some((_, indent)) = self.body_indents(token).next()
-            && !self.initial.scalar(token).indentation_indicator()
+            && indicator.is_none()
         {
             let found = to_isize(indent);
             self.expected_scalar_indent(token, style, found) - found
@@ -1137,11 +1140,12 @@ impl<'a> Analyzer<'a> {
             })
         };
         if block && token.end_column == 0 {
-            let content = match self.body_indents(token).next() {
-                Some((_, indent)) => to_isize(indent),
-                None => self
-                    .block_parent()
-                    .map_or(0, |parent| self.initial.block_column(parent.origin) + 1),
+            let parent = self
+                .block_parent()
+                .map_or(-1, |parent| self.initial.block_column(parent.origin));
+            let content = match (indicator, self.body_indents(token).next()) {
+                (None, Some((_, indent))) => to_isize(indent),
+                (indicator, _) => parent + indicator.unwrap_or(1),
             };
             self.block_tails.push((token.end_line, delta, content));
         }

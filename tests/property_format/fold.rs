@@ -196,6 +196,20 @@ fn arb_mapping() -> impl Strategy<Value = String> {
     })
 }
 
+fn arb_commented_block_scalar() -> impl Strategy<Value = String> {
+    (1..=4usize, 1..=3usize, 0..=2usize, 0..=2usize, arb_plain()).prop_map(
+        |(gap, indicator, extra, short, text)| {
+            let content = 1 + gap + indicator;
+            format!(
+                "-{}key: |{indicator}\n{}{text}\n{}# note\n",
+                " ".repeat(gap),
+                " ".repeat(content + extra),
+                " ".repeat(content - 1 - short),
+            )
+        },
+    )
+}
+
 fn arb_sequence() -> impl Strategy<Value = String> {
     prop::collection::vec(
         prop_oneof![
@@ -215,6 +229,7 @@ fn arb_sequence() -> impl Strategy<Value = String> {
             arb_block_scalar(2).prop_map(|body| format!("- {body}\n")),
             (arb_block_scalar(4), arb_value())
                 .prop_map(|(body, value)| format!("- key: {body}\n  other: {value}\n")),
+            arb_commented_block_scalar(),
             (arb_flow_safe(), arb_value())
                 .prop_map(|(key, value)| format!("- ? {key}\n  : {value}\n")),
         ],
