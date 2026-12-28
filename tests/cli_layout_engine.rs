@@ -2118,3 +2118,12 @@ fn a_quoted_line_starting_with_a_hash_keeps_its_indentation_beside_a_conversion(
 fn a_string_joined_after_a_comma_gets_one_space() {
     assert_one_pass("[x,'a\n  b']\n", "[format]\n", "[x, a b]\n");
 }
+
+#[test]
+fn a_gap_kept_before_a_one_line_value_leaves_its_document_indented() {
+    assert_one_pass(
+        "x:\n    y: 1\nl:\n  -   a  # ryl disable-line rule:hyphens\nz:\n  - b:\n        c: 1\n",
+        "[lint.rules]\nindentation = 'enable'\nhyphens = 'enable'\n",
+        "x:\n  y: 1\nl:\n  -   a  # ryl disable-line rule:hyphens\nz:\n  - b:\n      c: 1\n",
+    );
+}
