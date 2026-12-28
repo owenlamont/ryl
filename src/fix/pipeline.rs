@@ -495,7 +495,7 @@ pub(crate) fn repair(
     input: Analysis<'_>,
     passes: &Passes,
 ) -> Option<TextVersion<'static>> {
-    let target = passes.repair_indentation?;
+    let target = passes.repair_indentation.filter(|_| input.parsed().valid)?;
     let spaced = match repair_spacing(input, passes.directive_scope)? {
         Cow::Borrowed(_) => None,
         Cow::Owned(text) => Some(TextVersion::observed(text)),
@@ -525,7 +525,7 @@ pub(crate) fn repair(
     })
 }
 
-/// `input` with [`drop_quoted_tabs`] and a space after each flow `?` that a flow
+/// `input` with [`drop_indentation_tabs`] and a space after each flow `?` that a flow
 /// indicator follows, which relaxed parsing reads as an empty explicit key.
 fn repair_spacing(
     input: Analysis<'_>,
@@ -540,7 +540,7 @@ fn repair_spacing(
         )
     };
     let directives = Directives::scoped(input, scope);
-    let mut spaced = drop_quoted_tabs(input, &directives);
+    let mut spaced = drop_indentation_tabs(input, &directives);
     let mut error = lint::scan(&spaced, true).err().filter(flow_key);
     while let Some(found) = error {
         if directives.is_disabled(indentation::ID, found.marker().line()) {
@@ -557,25 +557,57 @@ fn repair_spacing(
     Some(spaced)
 }
 
-/// `input` without the blanks from the first tab that leads a quoted scalar's
+/// `input` with a space for each tab before a line's first node, which keeps every column,
+/// and without the blanks from the first tab that leads a plain or quoted scalar's
 /// continuation line, which are never content.
-fn drop_quoted_tabs<'a>(input: Analysis<'a>, directives: &Directives) -> Cow<'a, str> {
+fn drop_indentation_tabs<'a>(
+    input: Analysis<'a>,
+    directives: &Directives,
+) -> Cow<'a, str> {
     let source = input.text();
     let mut text = String::new();
     let mut copied = 0;
+    let mut lead_end = 0;
+    let mut content_line = 0;
     for (event, span) in input.event_iter() {
-        let Event::Scalar(_, ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted, ..) =
-            event
-        else {
-            continue;
-        };
-        if (span.start.line()..=span.end.line())
-            .any(|line| directives.is_disabled(indentation::ID, line))
+        if matches!(event, Event::Comment(..))
+            || (span.start.line()..=span.end.line())
+                .any(|line| directives.is_disabled(indentation::ID, line))
         {
             continue;
         }
-        let end = marker_byte_offset(span.end).get();
         let mut at = marker_byte_offset(span.start).get();
+        let end = marker_byte_offset(span.end).get();
+        if span.start.line() > content_line {
+            let from = lead_end.max(input.byte_line_starts()[span.start.line() - 1]);
+            let lead = source.get(from..at).unwrap_or_default();
+            let leads = lead
+                .trim_start_matches([' ', '\t', '-', '?', ':'])
+                .is_empty();
+            if leads && lead.contains('\t') {
+                text.push_str(&source[copied..from]);
+                text.push_str(&lead.replace('\t', " "));
+                copied = at;
+            }
+            lead_end = at;
+            // Block starts and omitted values are zero-width, and the lead goes on past them.
+            if !leads || at < end {
+                content_line = span.start.line();
+            }
+        }
+        if !matches!(
+            event,
+            Event::Scalar(
+                _,
+                ScalarStyle::Plain
+                    | ScalarStyle::SingleQuoted
+                    | ScalarStyle::DoubleQuoted,
+                ..
+            )
+        ) {
+            continue;
+        }
+        lead_end = end;
         while let Some(found) = source[at..end].find(['\n', '\r']) {
             let line = source[at + found + 1..end].trim_start_matches(' ');
             at = end - line.len();

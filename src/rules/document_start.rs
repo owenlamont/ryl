@@ -101,7 +101,10 @@ pub(crate) fn edits_keeping_magic(
     let mut edits = Vec::new();
     let mut offset = 0;
     for (idx, (content, ending)) in lines.iter().enumerate() {
-        if marker_lines.next_if_eq(&(idx + 1)).is_some() {
+        // The formatter's layout holds one byte order mark a line.
+        if marker_lines.next_if_eq(&(idx + 1)).is_some()
+            && !content.starts_with("\u{feff}\u{feff}")
+        {
             let at = BytePos::new(offset + split_bom(content).0.len());
             edits.push((at, at, format!("---{newline}")));
         }

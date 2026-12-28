@@ -765,6 +765,8 @@ pub struct Scanner<'input, T> {
     /// An error strict indentation raises on the next token fetch, after ending the current
     /// token where relaxed scanning continues it.
     next_strict_indentation_error: Option<ScanError>,
+    /// The line whose first token follows a tab, so no block collection may start on it.
+    tab_led_line: Option<usize>,
     /// A stack of markers for opening brackets `[` and `{`.
     flow_markers: smallvec::SmallVec<[(Marker, char); 8]>,
     buf_leading_break: String,
@@ -1244,6 +1246,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             explicit_key_property_seen: false,
             strict_indentation_error: None,
             next_strict_indentation_error: None,
+            tab_led_line: None,
 
             buf_leading_break: String::with_capacity(128),
             buf_trailing_breaks: String::with_capacity(128),
@@ -1850,6 +1853,9 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             && self.leading_whitespace
             && (self.mark.col as isize) < self.strict_tab_indent_limit())
         {
+            if self.leading_whitespace {
+                self.tab_led_line = Some(self.mark.line);
+            }
             self.skip_blank();
             return Ok(());
         }
@@ -2991,13 +2997,14 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         // generate BLOCK-SEQUENCE-START if indented
         self.roll_indent(mark.col, None, TokenType::BlockSequenceStart, mark)?;
         let token_index = self.tokens.len();
-        let found_tabs = self.skip_ws_to_eol(SkipTabs::Yes)?.found_tabs();
-        self.input.lookahead(2);
-        if found_tabs
-            && self.input.next_char_is('-')
-            && is_blank_or_breakz(self.input.peek_nth(1))
-        {
-            return Err(self.scan_error(ErrorKind::InvalidBlockEntryWhitespace));
+        if self.skip_ws_to_eol(SkipTabs::Yes)?.found_tabs() {
+            self.tab_led_line = Some(mark.line);
+            self.input.lookahead(2);
+            if self.input.next_char_is('-')
+                && is_blank_or_breakz(self.input.peek_nth(1))
+            {
+                return Err(self.scan_error(ErrorKind::InvalidBlockEntryWhitespace));
+            }
         }
 
         self.input.lookahead(1);
@@ -3807,10 +3814,13 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
     }
 
     /// Skip the blanks and line breaks after plain scalar content, recording them for folding.
+    /// `blank_line_tab` receives the first tab in the indentation of a blank line, which is
+    /// valid only where the scalar does not continue.
     fn skip_plain_scalar_blanks(
         &mut self,
         indent: isize,
         start_mark: Marker,
+        blank_line_tab: &mut Option<Marker>,
     ) -> ScanResult {
         self.input.lookahead(2);
         while self.input.next_is_blank_or_break() {
@@ -3828,9 +3838,11 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                 self.buf_whitespaces.push(self.input.peek());
                 self.skip_blank();
             } else if (self.mark.col as isize) < indent && self.input.peek() == '\t' {
-                // A tab in the indentation columns is allowed only on an otherwise empty line.
-                self.skip_ws_to_eol(SkipTabs::Yes)?;
-                if !self.input.next_is_breakz() {
+                blank_line_tab.get_or_insert(self.mark);
+                let (chars_consumed, _) =
+                    self.input.skip_ws_to_eol_blanks(SkipTabs::Yes);
+                self.advance(chars_consumed);
+                if self.input.look_ch() != '#' && !self.input.next_is_breakz() {
                     return Err(ScanError::from_kind(
                         start_mark,
                         ErrorKind::TabInPlainScalar,
@@ -3876,6 +3888,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         self.buf_trailing_breaks.clear();
         let mut end_mark = self.mark;
         let mut under_indented = false;
+        let mut blank_line_tab = None;
 
         loop {
             self.input.lookahead(4);
@@ -3913,6 +3926,12 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             if !self.input.next_is_blank_or_breakz()
                 && self.input.next_can_be_plain_scalar(self.flow_level > 0)
             {
+                if let Some(tab) = blank_line_tab.take()
+                    && !under_indented
+                {
+                    let error = ScanError::from_kind(tab, ErrorKind::TabInPlainScalar);
+                    self.reject_indentation(error, false)?;
+                }
                 if std::mem::take(&mut under_indented)
                     && self.next_strict_indentation_error.is_none()
                 {
@@ -3953,7 +3972,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                 break;
             }
 
-            self.skip_plain_scalar_blanks(indent, start_mark)?;
+            self.skip_plain_scalar_blanks(indent, start_mark, &mut blank_line_tab)?;
 
             // Stop before an under-indented continuation. In strict flow context the
             // next token fetch reports its indentation error without consuming the content.
@@ -4274,6 +4293,11 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                     mark,
                     ErrorKind::RecursionLimitExceeded,
                 ));
+            }
+            if self.tab_led_line == Some(mark.line) {
+                let error =
+                    ScanError::from_kind(mark, ErrorKind::TabInBlockIndentation);
+                self.reject_indentation(error, false)?;
             }
             self.indents.push(Indent {
                 indent: self.indent,

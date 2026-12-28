@@ -115,7 +115,7 @@ fn refusal_checks_preserve_output_and_only_report_active_documents() {
 fn a_tab_in_a_document_nothing_moves_in_is_not_refused() {
     for input in [
         "sql: |\n  SELECT\n  \tid\n",
-        "-\ta: 1\n  b: 2\n",
+        "-\t # c\n  a: 1\n",
         "|\n\n  \ttext\n",
     ] {
         for (args, summary) in [

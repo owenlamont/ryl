@@ -286,6 +286,28 @@ fn under_indented_quoted_continuations_are_repaired() {
 }
 
 #[test]
+fn tabs_that_indent_a_node_or_a_blank_line_are_repaired() {
+    for (input, expected) in [
+        ("k:\n \ta: 1\n  b: 2\n", "k:\n  a: 1\n  b: 2\n"),
+        ("-\tk: v\n  b: c\n", "- k: v\n  b: c\n"),
+        ("\ta: 1\n", "a: 1\n"),
+        ("a: b\n\t\n  c\n", "a: b\n\n  c\n"),
+        ("-\t\"one\n\ttwo\"\n", "- \"one\n two\"\n"),
+        ("?\t'one\ntwo'\n", "? 'one\n two'\n"),
+        (
+            "a: 'one\n\ttwo'\nb:\n  -\tc\n",
+            "a: 'one\n two'\nb:\n  - c\n",
+        ),
+    ] {
+        for mode in [Rewrite::Fix, Rewrite::Format] {
+            let (output, notice) = rewrite(input, SourceKind::Yaml, mode);
+            assert_eq!(output.as_deref(), Some(expected), "{input:?}");
+            assert!(notice.contains("repaired it"), "{input:?}: {notice}");
+        }
+    }
+}
+
+#[test]
 fn quoted_continuation_repair_works_without_tokens_from_the_first_parse() {
     let fixed = ryl::fix::apply_safe_fixes(
         "a: 'one\ntwo'\n",
@@ -294,6 +316,64 @@ fn quoted_continuation_repair_works_without_tokens_from_the_first_parse() {
         std::path::Path::new("."),
     );
     assert_eq!(fixed, "a: 'one\n two'\n");
+}
+
+#[test]
+fn a_tab_after_an_omitted_value_is_repaired() {
+    for (input, expected) in [
+        ("- ?\n-\t? &x\n", "- ?\n- ? &x\n"),
+        ("-\t?\t{a: 1}\n-\ta: 1\n", "- ? {a: 1}\n- a: 1\n"),
+    ] {
+        for mode in [Rewrite::Fix, Rewrite::Format] {
+            let (output, notice) = rewrite(input, SourceKind::Yaml, mode);
+            assert_eq!(output.as_deref(), Some(expected), "{input:?}: {notice}");
+        }
+    }
+}
+
+#[test]
+fn a_tab_after_a_multi_line_scalar_is_repaired() {
+    for (input, expected) in [
+        ("{a\n\t- : b}\n---\n-\tk: v\n", "{a\n- : b}\n---\n- k: v\n"),
+        ("- |\n  x\n-\tk: v\n", "- |\n    x\n- k: v\n"),
+        ("- >-\n  x\n-\tk: v\n", "- >-\n    x\n- k: v\n"),
+    ] {
+        let (output, notice) = rewrite(input, SourceKind::Yaml, Rewrite::Fix);
+        assert_eq!(output.as_deref(), Some(expected), "{input:?}: {notice}");
+    }
+}
+
+#[test]
+fn a_repair_reads_a_line_with_many_nodes_in_linear_time() {
+    let measure = |count: usize| {
+        let input = format!(
+            "a: [b\n{}{}]\nc: 'one\n\ttwo'\n",
+            " ".repeat(count),
+            ", b".repeat(count)
+        );
+        let start = std::time::Instant::now();
+        let (output, _) = rewrite(&input, SourceKind::Yaml, Rewrite::Fix);
+        assert!(output.unwrap().ends_with("c: 'one\n two'\n"));
+        start.elapsed()
+    };
+    let small = (0..3).map(|_| measure(4_000)).min().unwrap();
+    let large = (0..3).map(|_| measure(16_000)).min().unwrap();
+    assert!(
+        large <= small * 8 + std::time::Duration::from_millis(50),
+        "4,000 nodes took {small:?}, 16,000 took {large:?}"
+    );
+}
+
+#[test]
+fn a_tab_in_yaml_without_a_complete_parse_is_left_alone() {
+    let input = "?\tk: v\n";
+    let fixed = ryl::fix::apply_safe_fixes(
+        input,
+        &YamlLintConfig::from_toml_str("[format]").unwrap(),
+        std::path::Path::new("case.yaml"),
+        std::path::Path::new("."),
+    );
+    assert_eq!(fixed, input);
 }
 
 #[test]
@@ -336,6 +416,7 @@ fn unsafe_quoted_continuation_repairs_are_refused() {
         "a: \"one\n\ttwo\nb: \"\n",
         "# ryl disable rule:indentation\na: \"one\n\ttwo\"\n",
         "a: \"one\n\ttwo\" # ryl disable-line rule:indentation\n",
+        "-\tk: v # ryl disable-line rule:indentation\n",
     ] {
         for mode in [Rewrite::Fix, Rewrite::Format] {
             let (output, notice) = rewrite(input, SourceKind::Yaml, mode);

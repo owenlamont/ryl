@@ -6,7 +6,7 @@ use tempfile::tempdir;
 use ryl::rules::document_start::{self, Config};
 
 use crate::common;
-use common::cli::{run, ryl, stdin_output};
+use common::cli::{run, ryl, ryl_on, stdin_output};
 
 #[test]
 fn fix_adds_a_marker_to_every_implicit_document() {
@@ -58,6 +58,10 @@ fn fix_adds_a_marker_to_every_implicit_document() {
             "a: 1\n...\n\u{feff}# c\nb: 2\n",
             "---\na: 1\n...\n\u{feff}---\n# c\nb: 2\n",
         ),
+        (
+            "a: 1\n...\n\u{feff}\u{feff}b: 2\n",
+            "---\na: 1\n...\n\u{feff}\u{feff}b: 2\n",
+        ),
         ("\u{feff}#!x\na: 1\n", "\u{feff}#!x\n---\na: 1\n"),
         ("\u{feff}# c\na: 1\n", "\u{feff}---\n# c\na: 1\n"),
     ];
@@ -73,6 +77,26 @@ fn fix_adds_a_marker_to_every_implicit_document() {
             None,
             "not idempotent: {expected:?}"
         );
+    }
+}
+
+#[test]
+fn a_marker_follows_one_byte_order_mark_and_skips_a_document_with_two() {
+    let config = "[lint.rules.document-start]\n[format]\ndocument-start = \"add\"\n";
+    for (input, expected) in [
+        (
+            "a: 1\n...\n\u{feff}b: 2\n",
+            "---\na: 1\n...\n\u{feff}---\nb: 2\n",
+        ),
+        (
+            "a: 1\n...\n\u{feff}\u{feff}b: 2\n",
+            "---\na: 1\n...\n\u{feff}\u{feff}b: 2\n",
+        ),
+    ] {
+        for args in [&["format"][..], &["check", "--fix"]] {
+            let (_, _, stderr, output) = ryl_on(Some(config), input, args);
+            assert_eq!(output, expected, "{args:?} {input:?}: {stderr}");
+        }
     }
 }
 

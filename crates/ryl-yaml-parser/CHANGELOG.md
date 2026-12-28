@@ -18,6 +18,8 @@
   `a: x\u{FEFF}y`. It stays content in a quoted scalar.
 - Strict indentation rejects a tab at a sequence entry's or `?` key's own column where a
   space is needed, as in `- "one\n\ttwo"`.
+- Strict indentation rejects a block collection that starts after a tab, as in
+  `k:\n \ta: 1` and `-\tk: v`, and a tab-indented blank line inside a plain scalar.
 
 ### Removed
 
