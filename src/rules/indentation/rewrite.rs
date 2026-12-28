@@ -12,6 +12,7 @@ use super::{
 use crate::directives::{Directives, Scope};
 use crate::format::layout::{VirtualLine, lines as virtual_lines};
 use crate::rules::hyphens;
+use crate::rules::support::line_syntax::starts_with_document_marker;
 use crate::text_version::{Analysis, TextVersion};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1613,12 +1614,32 @@ impl<'a> Layout<'a> {
         // An empty tail is a literal outside the input.
         let emitted = |text: &str| {
             if text.is_empty() {
-                Content::default()
+                String::new()
             } else {
                 edited(text, text.as_ptr() as usize - source, edits)
             }
         };
-        for virtual_line in &self.lines {
+        let emitted_line = |line: &VirtualLine<'_>| {
+            let mut text = emitted(line.body);
+            for part in line.parts().into_iter().flatten() {
+                text.extend(part.piece().chars());
+            }
+            text
+        };
+        for (virtual_line, &delta) in self.lines.iter().zip(deltas) {
+            if delta < 0 && super::to_isize(virtual_line.prefix) + delta <= 0 {
+                let text = match &virtual_line.bridge {
+                    Some(joined)
+                        if virtual_line.body.is_empty() && joined.parts.is_none() =>
+                    {
+                        emitted(&self.input.text()[joined.start..joined.end])
+                    }
+                    _ => emitted_line(virtual_line),
+                };
+                if starts_with_document_marker(&text) {
+                    refused.unfollowable(virtual_line.origin);
+                }
+            }
             // A tab counts only as the layout emits it, once the edits have run. The
             // edits do not hold trailing-spaces yet: where it runs, a whitespace-only line
             // outside the scalars it protects is blank.
@@ -1634,11 +1655,8 @@ impl<'a> Layout<'a> {
             }
             let line = virtual_line.origin;
             // A joined mapping's tab stays indentation, as on its own line.
-            let tail = emitted(virtual_line.tail);
-            let mut content = emitted(virtual_line.body);
-            for part in virtual_line.parts().into_iter().flatten() {
-                content.extend(part.piece().chars());
-            }
+            let tail = Content::of(&emitted(virtual_line.tail));
+            let content = Content::of(&emitted_line(virtual_line));
             if let Some(candidate) = content.tab_candidate(tail) {
                 let protection = refused
                     .needs_protection(line, candidate, self.trimmed)
@@ -1928,9 +1946,9 @@ fn edited(
     content: &str,
     start: usize,
     edits: &[crate::format::layout::PlanEdit],
-) -> Content {
+) -> String {
     let end = start + content.len();
-    let mut text = Content::default();
+    let mut text = String::new();
     let mut at = start;
     for (from, to, replacement) in
         &edits[edits.partition_point(|(_, to, _)| to.get() < start)..]
@@ -1939,11 +1957,11 @@ fn edited(
         if from > end {
             break;
         }
-        text.extend(content[at - start..from.max(at) - start].chars());
+        text.push_str(&content[at - start..from.max(at) - start]);
         text.extend(replacement.piece().chars());
         at = to.min(end);
     }
-    text.extend(content[at - start..].chars());
+    text.push_str(&content[at - start..]);
     text
 }
 

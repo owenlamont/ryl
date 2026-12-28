@@ -8095,6 +8095,8 @@ change what it parses to. `ryl format --check` and `--diff` then
 [exit `1`](https://ryl-docs.pages.dev/formatter/#exit-codes). When a tab is the cause, one
 report sits at the tab and names it. A tab in a document that needs no re-indenting
 is not reported, and an inline `disable` for this rule leaves a refusal unreported.
+A document with root text such as ` --- x` is left indented and reported too, since at
+column 0 that text is a document marker.
 
 ## Related rules
 

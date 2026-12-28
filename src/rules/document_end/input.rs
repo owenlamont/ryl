@@ -31,7 +31,7 @@ pub(crate) struct RetainedMarker(bool);
 
 impl RetainedMarker {
     pub(super) fn observe(line: &str) -> Self {
-        Self(line.split_whitespace().next() == Some("..."))
+        Self(line.starts_with('.') && line.split_whitespace().next() == Some("..."))
     }
     pub(crate) const fn present(&self) -> bool {
         self.0

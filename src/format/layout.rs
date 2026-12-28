@@ -1521,12 +1521,12 @@ impl DocumentPlan<'_> {
             if document == 0 {
                 return 0;
             }
+            let owner = |marked: usize| {
+                document_starts.partition_point(|&start| start < marked)
+            };
             markers
-                .iter()
-                .find(|(marked, _)| {
-                    document_starts.partition_point(|&start| start < *marked)
-                        == document
-                })
+                .get(markers.partition_point(|&(marked, _)| owner(marked) < document))
+                .filter(|&&(marked, _)| owner(marked) == document)
                 .map_or_else(
                     || {
                         let source = document_starts[document];
