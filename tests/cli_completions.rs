@@ -17,6 +17,10 @@ fn generate_completions_emits_a_script_per_shell() {
             "{shell}: unexpected stderr: {stderr}"
         );
         assert!(
+            stdout.contains("sarif"),
+            "{shell}: missing SARIF completion"
+        );
+        assert!(
             stdout.contains("ryl"),
             "{shell}: completion script should mention the binary: {stdout}"
         );

@@ -479,7 +479,7 @@
     },
     "OutputDestination": {
       "additionalProperties": false,
-      "description": "Where one format's output goes. An absent `path` means the format's default stream\n(stderr for the console formats, stdout for `junit`/`gitlab`); `\"-\"` means stdout; any\nother value is a file path.",
+      "description": "Where one format's output goes. An absent `path` means the format's default stream\n(stderr for the console formats, stdout for report formats); `\"-\"` means stdout; any\nother value is a file path.",
       "properties": {
         "path": {
           "type": [
@@ -559,6 +559,17 @@
             }
           ],
           "description": "One `path:line:col: [level] message (rule)` line per diagnostic."
+        },
+        "sarif": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutputDestination"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "SARIF 2.1.0 JSON report."
         },
         "standard": {
           "anyOf": [

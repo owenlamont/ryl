@@ -5362,6 +5362,7 @@ for editors, CI, and Git forges.
 | `parsable` | One `path:line:col: [level] message (rule)` line per diagnostic | stderr |
 | `junit` | JUnit XML test report | stdout |
 | `gitlab` | GitLab Code Quality JSON report | stdout |
+| `sarif` | SARIF 2.1.0 JSON report | stdout |
 
 The `github` format also emits the unsafe-fix hint as `::notice::` and the
 deprecated `# yamllint` directive summary as `::warning::`, on stderr. The directive
@@ -5372,12 +5373,13 @@ The exit code is the same for every format: `0` when clean, `1` when any error-l
 diagnostic is found, and `2` for a usage or config error, a failed `check --fix`
 write, or `--strict` with only warnings.
 When `check --fix` cannot read or write an input, every selected output includes that
-file as a processing error; JUnit marks its testcase errored and GitLab emits a blocker.
+file as a processing error. JUnit marks its testcase errored, GitLab emits a blocker,
+and SARIF emits an error at line 1.
 
 ## Choosing where output goes
 
 Each format has a default stream: the console formats (`standard`, `colored`, `github`,
-`parsable`) go to **stderr**, and the report formats (`junit`, `gitlab`) go to **stdout**,
+`parsable`) go to **stderr**, and the report formats (`junit`, `gitlab`, `sarif`) go to **stdout**,
 so a report can be redirected into an artifact file:
 
 ```console
@@ -5417,10 +5419,8 @@ An `--output-file` pointing to a regular file overwrites its contents. On Unix,
 named pipe. A named pipe needs a reader before ryl can start writing.
 
 `--diff` previews fixes and ignores `--output-format`, so it combines with
-neither `--output-file` nor `--output-format junit`/`--output-format gitlab`. A clean or
-empty project still produces a valid empty report for each report target (`[]` for
-GitLab, an empty `<testsuites>` for JUnit), so a CI step that ingests the artifact never
-fails on a missing file.
+neither `--output-file` nor a report format. A clean or empty project produces a valid
+empty report for each report target.
 
 ### `ryl format --check`
 
@@ -5537,6 +5537,50 @@ lint:
   artifacts:
     reports:
       codequality: gl-code-quality-report.json
+```
+
+## SARIF 2.1.0
+
+`ryl check --output-format sarif -o ryl.sarif .` writes one run with a rule catalog
+and one result for each diagnostic. Results retain their severity and use one-based
+line and Unicode code point column positions. Artifact URIs are percent-encoded
+paths relative to `CI_PROJECT_DIR` when set, otherwise to the working directory.
+
+To write the same report from project configuration, add this to `.ryl.toml`.
+
+```toml
+[output.sarif]
+path = "ryl.sarif"
+```
+
+This workflow runs from the repository root and uploads the report to GitHub code
+scanning even when ryl exits with findings. The lint step still controls whether
+findings fail the job. [GitHub's SARIF upload guide](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/integrate-with-existing-tools/upload-sarif-file)
+describes which repositories support code scanning.
+
+```yaml
+name: YAML lint
+on: [push, pull_request]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  yaml-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - name: Lint YAML
+        run: uvx ryl check --output-format sarif -o ryl.sarif .
+      - name: Upload SARIF
+        if: ${{ !cancelled() && hashFiles('ryl.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ryl.sarif
 ```
 
 ---

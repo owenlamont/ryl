@@ -1,8 +1,10 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use ryl::cli_support::{github_escape, report_display_path, sanitize_control};
-use ryl::report::{GitlabState, JunitReport, ReportEntry};
+use ryl::cli_support::{
+    github_escape, report_display_path, report_relative_path, sanitize_control,
+};
+use ryl::report::{GitlabState, JunitReport, ReportEntry, SarifState};
 use ryl::{LintProblem, Severity};
 
 use crate::cli::output::{
@@ -24,6 +26,7 @@ pub(crate) struct RecordStream<'a> {
     writers: Vec<(Box<dyn Write>, std::io::Result<()>)>,
     junit: Option<JunitReport>,
     gitlab: Option<GitlabState>,
+    sarif: Option<SarifState>,
     errors_to_stderr: bool,
     project_root: PathBuf,
     /// The first failure among the closed writers, which `finish` reports.
@@ -31,7 +34,7 @@ pub(crate) struct RecordStream<'a> {
 }
 
 impl<'a> RecordStream<'a> {
-    /// Truncate every sink and open each `GitLab` array, for records of `paths`.
+    /// Truncate every sink and write each JSON report header, for records of `paths`.
     pub fn start<'p>(
         targets: &'a [OutputTarget],
         sinks: Vec<OutputSink>,
@@ -39,10 +42,20 @@ impl<'a> RecordStream<'a> {
     ) -> Self {
         let project_root = report_project_root();
         let mut writers: Vec<_> = sinks.into_iter().map(OutputSink::start).collect();
+        let sarif = targets
+            .iter()
+            .any(|target| target.format == OutputFormat::Sarif)
+            .then(SarifState::default);
+        let sarif_header = sarif.as_ref().map(|_| SarifState::header());
         for (target, (writer, status)) in targets.iter().zip(&mut writers) {
-            if target.format == OutputFormat::Gitlab {
-                then(status, || writer.write_all(b"["));
-            }
+            let header = match target.format {
+                OutputFormat::Gitlab => &b"["[..],
+                OutputFormat::Sarif => {
+                    sarif_header.as_deref().expect("SARIF header is kept")
+                }
+                _ => continue,
+            };
+            then(status, || writer.write_all(header));
         }
         Self {
             targets,
@@ -61,8 +74,9 @@ impl<'a> RecordStream<'a> {
                         .collect();
                     GitlabState::new(paths.iter().map(String::as_str))
                 }),
+            sarif,
             errors_to_stderr: !targets.iter().any(|target| {
-                target.format.is_streaming()
+                target.format.is_console()
                     && matches!(&target.destination, Destination::Stderr)
             }),
             project_root,
@@ -108,8 +122,15 @@ impl<'a> RecordStream<'a> {
             eprintln!("error: {message}");
         }
         let mut gitlab = Vec::new();
-        if self.gitlab.is_some() || self.junit.is_some() {
-            let entry = report_entry(record, &self.project_root);
+        let mut sarif = Vec::new();
+        if self.gitlab.is_some() || self.junit.is_some() || self.sarif.is_some() {
+            let mut entry = report_entry(record, &self.project_root);
+            if let Some(state) = &mut self.sarif {
+                state.append(&mut sarif, &entry);
+            }
+            if let std::borrow::Cow::Owned(path) = sanitize_control(&entry.path) {
+                entry.path = path;
+            }
             if let Some(state) = &mut self.gitlab {
                 state.append(&mut gitlab, &entry);
             }
@@ -120,8 +141,13 @@ impl<'a> RecordStream<'a> {
         for (target, (writer, status)) in self.targets.iter().zip(&mut self.writers) {
             let append: fn(&mut Vec<u8>, &Path, &[LintProblem]) = match target.format {
                 OutputFormat::Junit => continue,
-                OutputFormat::Gitlab => {
-                    then(status, || writer.write_all(&gitlab));
+                OutputFormat::Gitlab | OutputFormat::Sarif => {
+                    let bytes = if target.format == OutputFormat::Gitlab {
+                        &gitlab
+                    } else {
+                        &sarif
+                    };
+                    then(status, || writer.write_all(bytes));
                     continue;
                 }
                 OutputFormat::Standard => append_standard,
@@ -158,6 +184,7 @@ impl<'a> RecordStream<'a> {
                     [root, body]
                 }
                 OutputFormat::Gitlab => [b"]\n", b""],
+                OutputFormat::Sarif => [SarifState::FOOTER, b""],
                 _ => [b"", b""],
             };
             then(&mut status, || {
@@ -240,7 +267,7 @@ fn append_diff(out: &mut Vec<u8>, diff: &str, colored: bool) {
 /// display path; the report emitters decide how to render a clean file.
 fn report_entry<'a>(record: &'a FileRecord, project_root: &Path) -> ReportEntry<'a> {
     ReportEntry {
-        path: report_display_path(record.path, project_root),
+        path: report_relative_path(record.path, project_root),
         problems: &record.kept,
         error: record.error.as_deref(),
     }

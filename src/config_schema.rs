@@ -588,6 +588,8 @@ pub struct OutputTable {
     pub junit: Option<OutputDestination>,
     /// `GitLab` Code Quality JSON report.
     pub gitlab: Option<OutputDestination>,
+    /// SARIF 2.1.0 JSON report.
+    pub sarif: Option<OutputDestination>,
 }
 
 impl OutputTable {
@@ -595,7 +597,7 @@ impl OutputTable {
     /// authoritative enumeration of the table's fields, so validation and the CLI don't
     /// hand-maintain a parallel list.
     #[must_use]
-    pub fn entries(&self) -> [(&'static str, Option<&OutputDestination>); 7] {
+    pub fn entries(&self) -> [(&'static str, Option<&OutputDestination>); 8] {
         [
             ("auto", self.auto.as_ref()),
             ("standard", self.standard.as_ref()),
@@ -604,12 +606,13 @@ impl OutputTable {
             ("parsable", self.parsable.as_ref()),
             ("junit", self.junit.as_ref()),
             ("gitlab", self.gitlab.as_ref()),
+            ("sarif", self.sarif.as_ref()),
         ]
     }
 }
 
 /// Where one format's output goes. An absent `path` means the format's default stream
-/// (stderr for the console formats, stdout for `junit`/`gitlab`); `"-"` means stdout; any
+/// (stderr for the console formats, stdout for report formats); `"-"` means stdout; any
 /// other value is a file path.
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
