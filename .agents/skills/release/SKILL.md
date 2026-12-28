@@ -236,6 +236,9 @@ description: >-
   crates.io/PyPI/NPM publishing succeeds, with its body copied from that version's
   `CHANGELOG.md` section. Reruns update an existing draft's body and skip publish steps
   for a version that already exists.
+- `sign-packslip` runs before the draft release, so its failure publishes nothing: re-run
+  the failed jobs. After publishing, try `mise use packslip:github.com/owenlamont/ryl@X.Y.Z`;
+  mise holds back an unversioned install for a day.
 - The `publish-winget` job syncs the winget-pkgs fork with upstream before submitting,
   because `wingetcreate` cannot fast-forward it and `--submit` fails with "The forked
   repository could not be synced with the upstream commits" once it falls behind. If that

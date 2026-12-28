@@ -61,6 +61,7 @@ cargo install ryl                   # cargo
 pixi global install ryl             # conda-forge
 winget install owenlamont.ryl       # winget (Windows)
 brew install ryl                    # Homebrew
+mise use -g aqua:owenlamont/ryl     # mise
 scoop bucket add orb https://github.com/o-l-a-v/scoop-bucket
 scoop install ryl                   # Scoop (Windows, community bucket)
 ```
