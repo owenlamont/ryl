@@ -169,6 +169,9 @@ summarize user-visible changes from the tagged commits and published release rec
   A block scalar now also moves with its key when `# ryl format-disable` is the next
   line, and `- - >7` with a blank body no longer needs a second run.
   ([#1085](https://github.com/owenlamont/ryl/issues/1085))
+- A comment after a tab, below an empty block scalar such as `a: |`, is no longer a syntax
+  error when nothing but comments follows it in the document.
+  ([#1088](https://github.com/owenlamont/ryl/issues/1088))
 
 ## v0.31.0
 

@@ -24,6 +24,8 @@
   `|2` indents its content by one space and `|1` by none.
 - A comment indented less than an indentation indicator asks ends an empty block scalar,
   as in `a: |4\n  # c`.
+- A comment after a tab can follow an empty block scalar when only comments come before
+  the document ends, as in `a: |\n\t# c`.
 
 ### Removed
 

@@ -3122,12 +3122,10 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
 
         // A root node's parent indentation is -1, so its content can start at column 0.
         let mut indent = (self.indent + increment.max(1) as isize) as usize;
-        if indent > 0 && self.input.look_ch() == '\t' {
-            return Err(ScanError::from_kind(
-                start_mark,
-                ErrorKind::TabAtBlockScalarStart,
-            ));
-        }
+        let mut under_indented =
+            (indent > 0 && self.input.look_ch() == '\t').then(|| {
+                ScanError::from_kind(start_mark, ErrorKind::TabAtBlockScalarStart)
+            });
 
         // Scan the leading line breaks and determine the indentation level if needed.
         if increment == 0 {
@@ -3172,7 +3170,11 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                 self.input.peek() == '#' && (increment > 0 || at_line_start);
             let document_marker =
                 at_line_start && self.input.next_is_document_indicator();
-            if !(trailing_comment || document_marker) {
+            if increment > 0 && self.input.peek() == '\t' {
+                under_indented.get_or_insert_with(|| {
+                    ScanError::from_kind(self.mark, ErrorKind::InvalidBlockScalarIndent)
+                });
+            } else if !(trailing_comment || document_marker) {
                 return Err(self.scan_error(ErrorKind::InvalidBlockScalarIndent));
             }
         }
@@ -3254,6 +3256,24 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         } else {
             Span::new(start_mark, self.mark).with_indent(Some(indent))
         };
+
+        // Only `l-comment` allows a tab here, and it can only be followed by the document's end.
+        if let Some(error) = under_indented {
+            let recorded = self.strict_indentation_error.take();
+            let skipped = loop {
+                match self.skip_to_next_token() {
+                    Ok(skipped) if skipped.saw_comment => {}
+                    end => break end,
+                }
+            };
+            self.strict_indentation_error = recorded;
+            self.input.lookahead(4);
+            let document_marker =
+                self.mark.col == 0 && self.input.next_is_document_indicator();
+            if skipped.is_err() || !(document_marker || self.input.next_is_z()) {
+                return Err(error);
+            }
+        }
 
         Ok(Token(span, TokenType::Scalar(style, string.into())))
     }
