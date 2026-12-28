@@ -67,6 +67,10 @@ summarize user-visible changes from the tagged commits and published release rec
   bracket in a nested item, such as `- - [`. The rest of the file now takes the width
   `ryl check` reads from that line, often 4. `ryl check` rejected the output before.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- With `dash-on-own-line = true`, `ryl format` no longer moves a mapping off the line
+  that a `# ryl disable-line` comment above it covers. The first run applied the
+  directive and the second did not.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - `ryl format` folds long items in one run when converting their collection to block style
   moves a trailing directive comment onto the key's line. It needed a second run.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))

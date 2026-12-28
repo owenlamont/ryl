@@ -98,7 +98,8 @@ with it:
 
 `ryl check --fix` does not fix `dash-on-own-line`. `ryl format` joins `-` and its block
 mapping onto one line, or with `[format] dash-on-own-line = true` breaks the mapping
-onto the line below; a dash line carrying an anchor, tag or comment is left as it is.
+onto the line below; a dash line carrying an anchor, tag or comment, or covered by a
+`disable-line` directive above it, is left as it is.
 
 ## Related rules
 

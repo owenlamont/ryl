@@ -425,6 +425,11 @@ impl Directives {
         before > 0 && self.format_lines[before - 1].contains(&line)
     }
 
+    /// Whether a `disable-line` directive names `line`.
+    pub(crate) fn targets_line(&self, line: usize) -> bool {
+        self.line_disabled.contains_key(&line)
+    }
+
     pub(crate) fn is_rule_disabled(&self, rule: &str, line: usize) -> bool {
         self.file_wide.contains(rule)
             || self

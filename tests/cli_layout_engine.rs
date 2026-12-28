@@ -1889,7 +1889,7 @@ fn a_directive_up_to_the_first_key_or_value_keeps_every_line_ending() {
         ),
         (
             "# ryl disable-line rule:new-lines\n- a: 1\n  b: 2\n",
-            "---\n# ryl disable-line rule:new-lines\n-\n  a: 1\n  b: 2\n...\n",
+            "---\n# ryl disable-line rule:new-lines\n- a: 1\n  b: 2\n...\n",
         ),
         (
             "k: [a, b]  # ryl disable-line rule:new-lines\nl: c\n",
@@ -2016,6 +2016,32 @@ fn a_file_takes_the_width_check_reads_from_a_bracket_in_a_nested_item() {
         assert_eq!(
             ryl::lint::lint_str(expected, path, &config, std::path::Path::new(".")),
             []
+        );
+    }
+}
+
+#[test]
+fn a_dash_a_directive_above_covers_keeps_its_mapping_on_the_line() {
+    for (kept, tidied) in [
+        (
+            "# ryl disable-line rule:quoted-strings\n- \"a\": 1\n",
+            "\"b\": 2",
+        ),
+        ("# ryl disable-line rule:colons\n- a:   1\n", "b:   2"),
+    ] {
+        assert_one_pass(
+            &format!("{kept}- {tidied}\n"),
+            "[format]\ndash-on-own-line = true\n",
+            &format!("{kept}-\n  b: 2\n"),
+        );
+        let (code, _, diagnostics, _) = common::cli::ryl_on(
+            Some("[format]\ndash-on-own-line = true\n"),
+            kept,
+            &["format", "--check", "--no-cache"],
+        );
+        assert_eq!(
+            (code, diagnostics.as_str()),
+            (0, "1 file already formatted\n")
         );
     }
 }
