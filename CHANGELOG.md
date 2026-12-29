@@ -170,6 +170,10 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl format` lays out flow collections with empty keys or values, such as `[? ]` or
   `{a:,}`, in one run, and keeps a multi-line scalar indented when a collection near it
   is rewritten.
+- `ryl format` places a closing bracket in one run when the trailing comma before it
+  starts a line. It needed a second run.
+- `ryl format` removes the space before a closing bracket after text that ends in a space
+  and a `?`: `[ready ? ]` becomes `[ready ?]`.
 - When `ryl format` converts one collection to block or flow style, it no longer
   misplaces a value continued under another list entry, or leaves that entry's dash on
   its own line. ([#1062](https://github.com/owenlamont/ryl/issues/1062))

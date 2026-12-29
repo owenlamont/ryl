@@ -841,6 +841,7 @@ impl<'a> Layout<'a> {
         let projection =
             crate::format::layout::projection::Projection::new(self.input, edits);
         let mut styles = styles.cursor();
+        let tokens = tokens.filter(|token| !drops(edits, token));
         let tokens = if let Some(converted) = &self.converted {
             rayon::iter::Either::Right(super::projected::tokens(
                 converted, self.input, tokens,
@@ -1159,6 +1160,7 @@ impl<'a> Layout<'a> {
             });
         let mut tokens =
             super::normalized_tokens_from(input.text(), &self.source_starts, scanner)
+                .filter(|token| !drops(edits, token))
                 .peekable();
         let mut line = std::collections::VecDeque::new();
         std::iter::from_fn(move || {
@@ -2087,4 +2089,12 @@ impl Layout<'_> {
             delta: targets.deltas()[index],
         }
     }
+}
+
+/// Whether `edits`, in text order, delete the comma `token`.
+fn drops(edits: &[crate::format::layout::PlanEdit], token: &super::Token) -> bool {
+    token.kind == Kind::FlowEntry
+        && edits
+            .binary_search_by_key(&token.start, |edit| edit.0.get())
+            .is_ok_and(|index| edits[index].1.get() > token.start)
 }

@@ -42,11 +42,10 @@ pub(super) struct ExplicitKey {
 }
 
 impl ExplicitKey {
-    pub(super) fn observe(text: &str, from: usize, to: usize) -> Self {
-        let bytes = text.as_bytes();
+    pub(super) fn observe(input: Analysis<'_>, from: usize, to: usize) -> Self {
         Self {
-            key: super::explicit_key(bytes, from),
-            single_space: to - from == 1 && bytes.get(from) == Some(&b' '),
+            key: super::explicit_key(input, from),
+            single_space: &input.text()[from..to] == " ",
         }
     }
 }

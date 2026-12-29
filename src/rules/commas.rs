@@ -275,27 +275,37 @@ impl<'a> Closing<'a> {
     /// The end of the text to drop with the trailing comma at `at`, `None` to keep it.
     pub(crate) fn select(
         &self,
-        buffer: &str,
+        input: Analysis<'_>,
         at: usize,
         edits: &mut [crate::rules::support::token_spacing::SpaceEdit],
         closing: &mut Vec<(BytePos, BytePos)>,
     ) -> Option<usize> {
+        let buffer = input.text();
+        let entry = buffer[..at].trim_ascii_end();
+        let after_question =
+            crate::rules::support::token_spacing::explicit_key(input, entry.len());
         let edit = edits.last_mut().filter(|edit| edit.0.get() == at + 1);
         let initial = crate::rules::support::flow_collection::retained_closing(
             buffer.as_bytes(),
             at,
             edit.as_ref().map(|edit| edit.1.get()),
         );
-        if !self.0.select(&initial, edit, closing) {
+        if !self.0.select(&initial, after_question, edit, closing) {
             return None;
         }
-        let mut end = at + 1;
-        if initial.after_question() {
+        let rest = &buffer[at + 1..];
+        let starts_line = buffer[entry.len()..at].contains(['\n', '\r']);
+        let bracket = if starts_line && rest.trim_ascii_start().starts_with([']', '}'])
+        {
+            rest.trim_ascii_start()
+        } else if after_question {
             // The space that ends a `?` also pads the bracket.
-            let rest = &buffer[end..];
-            end += rest.len() - rest.trim_start_matches([' ', '\t']).len();
-            closing.push((BytePos::new(at + 1), BytePos::new(end)));
-        }
+            rest.trim_start_matches([' ', '\t'])
+        } else {
+            return Some(at + 1);
+        };
+        let end = at + 1 + rest.len() - bracket.len();
+        closing.push((BytePos::new(at + 1), BytePos::new(end)));
         Some(end)
     }
 }

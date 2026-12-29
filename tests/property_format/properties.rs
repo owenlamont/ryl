@@ -549,16 +549,12 @@ pub fn arb_flow_pairs() -> impl Strategy<Value = String> {
                 (
                     entries,
                     prop::sample::select(vec!["", " "]),
-                    prop::sample::select(vec![",", ", ", ",\n  "]),
-                    any::<bool>(),
+                    prop::sample::select(vec![",", ", ", ",\n  ", "\n  , "]),
+                    prop::sample::select(vec!["", ",", "\n  ,", "\n  ,\n  "]),
                 )
                     .prop_map(
                         |((open, entries, close), padding, comma, trailing)| {
-                            let last = if trailing && !entries.is_empty() {
-                                ","
-                            } else {
-                                ""
-                            };
+                            let last = if entries.is_empty() { "" } else { trailing };
                             let entries = entries.join(comma);
                             format!("{open}{padding}{entries}{last}{padding}{close}")
                         },

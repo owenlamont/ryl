@@ -178,6 +178,28 @@ fn a_question_mark_alone_keeps_one_space_before_its_bracket() {
 }
 
 #[test]
+fn a_plain_scalar_ending_in_a_question_mark_loses_its_trailing_comma() {
+    formats(
+        "questions: [Prêt ?,\n ]\n",
+        "[format]\n",
+        "questions: [Prêt ?\n ]\n",
+    );
+}
+
+#[test]
+fn a_trailing_comma_that_starts_a_line_leaves_its_bracket_placed() {
+    for (input, expected) in [
+        ("[a\n ,]\n", "[a\n]\n"),
+        ("[a\n  , b\n  ,]\n", "[a\n , b\n]\n"),
+        ("k: [a\n    ,]\n", "k: [a\n ]\n"),
+        ("{a: 1\n  ,}\n", "{a: 1\n}\n"),
+        ("[a\n   ,\n  ]\n", "[a\n]\n"),
+    ] {
+        formats(input, "[format]\n", expected);
+    }
+}
+
+#[test]
 fn an_entry_after_an_empty_value_stays_one_entry() {
     for (toml, expected) in [
         ("sequence-expand='auto'", "[a:, b]\n"),

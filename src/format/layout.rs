@@ -758,12 +758,9 @@ impl Presentation {
                         ),
                         Guard::permission(presentation.guard.as_deref(), commas::ID),
                     );
-                    if let Some(end) = closing.select(
-                        input.text(),
-                        at,
-                        &mut comma_edits,
-                        &mut closing_edits,
-                    ) {
+                    if let Some(end) =
+                        closing.select(input, at, &mut comma_edits, &mut closing_edits)
+                    {
                         comma_edits.retain(|edit| edit.0.get() != at + 1);
                         comma_edits.push((BytePos::new(at), BytePos::new(end), 0));
                     }
@@ -773,14 +770,11 @@ impl Presentation {
         }
         presentation.extend_spaces(
             commas::ID,
-            crate::rules::support::token_spacing::separate_keys(
-                input.text(),
-                comma_edits,
-            ),
+            crate::rules::support::token_spacing::separate_keys(input, comma_edits),
         );
         let close = |edits: Vec<crate::rules::support::token_spacing::SpaceEdit>| {
             crate::rules::support::token_spacing::separate_keys(
-                input.text(),
+                input,
                 edits
                     .into_iter()
                     .filter(|(from, to, _)| {
