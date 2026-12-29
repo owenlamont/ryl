@@ -136,6 +136,10 @@ still grant session access.
 Allowlist updates hold an exclusive sibling-file advisory lock across read-modify-rename;
 acquisition retries for at most 1 s before reporting a failure and granting session access.
 Grants come only from launcher flags/environment, the user allowlist and approval commands.
+`--schema-store` lookup uses the same per-document request (`Request::listed`). Its
+failures are findings, except an ungranted reference, which awaits approval as above.
+`Session::lookups` keeps each result, failures included, until a configuration change or
+approval, so edits do not prepare the schema again.
 Offline disables approval actions and networking. `serve_with_schema_env` injects trusted
 test environment/dependencies and deadlines; `tests/lsp_server/schema.rs` executes
 approval commands.

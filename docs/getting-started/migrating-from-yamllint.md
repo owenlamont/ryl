@@ -989,4 +989,5 @@ Use the TOML-only [`schema`](../rules/schema.md) rule to associate local JSON Sc
 with file globs. The first matching association wins. Remote schemas require
 [independent origin grants](../rules/schema.md#remote-schemas). Opt into Red Hat's two
 [schema comment forms](../rules/schema.md#in-file-directives) with `directives = true`.
-Inline `$schema` data keys and catalogs do not select schemas. Normal ryl directives suppress findings.
+Inline `$schema` data keys do not select schemas;
+[lookup by file name](../rules/schema.md#lookup-by-file-name) is opt-in. Normal ryl directives suppress findings.

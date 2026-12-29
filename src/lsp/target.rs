@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use lsp_types::Diagnostic;
@@ -24,7 +25,7 @@ impl Server {
                     .documents
                     .get(uri)
                     .map(|document| i64::from(document.version));
-                if target.context.config.schema_directives_for(
+                if target.context.config.selects_document_schemas_for(
                     self.uri_path(uri).1.then_some(target.path.as_path()),
                     &target.context.base_dir,
                 ) {
@@ -129,7 +130,7 @@ pub(super) fn prepare_target(
     if !target
         .context
         .config
-        .schema_directives_for(path, &target.context.base_dir)
+        .selects_document_schemas_for(path, &target.context.base_dir)
     {
         return Ok(());
     }
@@ -140,7 +141,9 @@ pub(super) fn prepare_target(
         owner
     };
     let env = schema_preparation::SchemaEnv::discovery(session.env.as_ref(), true);
+    let lookups = Arc::clone(&session.lookups.lock().expect("schema lookup lock"));
     let generation = session.generation.load(Ordering::Relaxed);
+    target.context.config.share_lookups(&lookups);
     let result = target.context.config.prepare_document_schemas(
         text.trim_prefix('\u{feff}'),
         path,
@@ -155,6 +158,9 @@ pub(super) fn prepare_target(
     if let Some(context) =
         session.finish_document(&target.context, &env, generation, result)?
     {
+        context
+            .config
+            .remember_lookup(&lookups, session.limits.retained_bytes);
         target.context = context;
     }
     Ok(())
@@ -192,7 +198,7 @@ pub(super) fn resolve_for_path(
         && let Some(session) = &settings.schema
         && !context
             .as_ref()
-            .is_ok_and(|context| context.config.schema_directives())
+            .is_ok_and(|context| context.config.selects_document_schemas())
     {
         session.record_dependencies(
             path.clone(),

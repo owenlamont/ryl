@@ -32,8 +32,8 @@ custom tag, gets none.
 ## What this rule does
 
 Validates YAML documents against user-supplied JSON Schemas, written in JSON or YAML.
-Schemas are supplied by the project; ryl supplies no application-specific schema
-catalog. No fix is available.
+The project supplies the schemas, or the user opts into
+[lookup by file name](#lookup-by-file-name). No fix is available.
 
 ## Configuration
 
@@ -139,6 +139,52 @@ including body comments that could become headers, and reports an unfixed notice
 Comment-spacing fixes preserve active and near-modeline
 spellings. Formatting keeps these text protections without loading schemas.
 
+## Lookup by file name
+
+ryl carries a list of schemas for well-known YAML files, such as GitHub workflows,
+Compose files and Ansible playbooks, taken from
+[SchemaStore](https://www.schemastore.org/). Lookup is off by default. Turn it on with
+`--schema-store` on `ryl check` or `ryl server`, or with `RYL_SCHEMA_STORE=1`:
+
+```console
+ryl check --schema-store .
+```
+
+The `schema` rule must be enabled too, for example with `schema = "enable"` under
+`[lint.rules]`. No configuration file or editor setting can turn lookup on.
+
+**Before turning it on, consider that:**
+
+- About 90 sites run by other people host the schemas. Each site sees the
+  request, and the request shows that you have a file of that kind.
+- A schema's owner can change it at any time, so results can change without a change to
+  your files or to ryl.
+- A file name can match the wrong schema. ryl cannot tell that a file named
+  `plugin.yml` or `site.yml` belongs to some other tool.
+
+**Which schema applies:**
+
+- An [in-file directive](#in-file-directives) comes first, then the first matching
+  association, then lookup.
+- A listed bare name matches in any folder, including hidden ones, and `*` stays within
+  one folder. Case counts on every platform. Markdown files are never looked up.
+- When several listed schemas cover a file, ryl uses none. The finding names them, so
+  you can add an association for the right one.
+
+**What it may fetch:** for a matched file, only the exact addresses listed for its
+schema. Lookup grants no origin, and every limit under [remote schemas](#remote-schemas)
+still holds. With `--offline`, only cached schemas are used.
+
+A listed schema that cannot be used gives one `cannot validate` finding on the file, at
+the rule's level, and the other rules still run. The causes include a failed download
+and a new reference that needs a grant. In `ryl server`, such a reference shows the usual
+[approval diagnostic](../editor-integration.md#remote-schema-approval) instead. The
+server tries a failed download again after a configuration change or a restart.
+
+The list ships inside ryl and changes only with a ryl release. It leaves out schemas ryl
+cannot load, so some well-known files, including `.pre-commit-config.yaml`, OpenAPI,
+CircleCI and Azure Pipelines files, are not looked up.
+
 ## Loading and limits
 
 Schemas compile during config resolution. Missing files, invalid schemas, unsupported
@@ -193,6 +239,7 @@ ryl check --schema-allow-origin https://schemas.example.org app.yaml
 | User control | Behaviour |
 | :--- | :--- |
 | `--schema-allow-origin ORIGIN` | Repeatable exact HTTPS origin; no wildcard, path, query or fragment. |
+| `--schema-store` / `RYL_SCHEMA_STORE=1` | [Look up schemas by file name](#lookup-by-file-name), approving only the listed addresses. |
 | `RYL_SCHEMA_ALLOWED_ORIGINS` | Comma-separated origins, unioned with CLI grants. |
 | User allowlist | `<user-config-dir>/ryl/allowed-schema-origins`, one origin per line, unioned with grants. The config directory is `$XDG_CONFIG_HOME` when set or the platform's user config directory. |
 | `--offline` / `RYL_OFFLINE=1` | No DNS or HTTP; cached full reference closure required. Stale entries are allowed. |
@@ -232,7 +279,8 @@ More than 1,000,000 possible dynamic-reference edges are refused before expansio
 Projection is bounded to 1,000,000 nodes, 16 MiB of scalar and pointer storage, and
 128 levels. Projection refusals name the exceeded budget and limit.
 A file reports at most 100 validation diagnostics plus a truncation note.
-Users with no schema associations and directives disabled do no schema loading or projection. `ryl format`
+With no schema associations, and directives and lookup off, ryl does no schema loading
+or projection. `ryl format`
 does not load lint schemas.
 
 ## YAML values and locations

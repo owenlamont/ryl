@@ -23,11 +23,16 @@ const MAX_CACHE: u64 = 256 * 1024 * 1024;
 const FRESH: u64 = 24 * 60 * 60;
 
 #[derive(Debug, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is an independent command-line flag"
+)]
 pub struct Options {
     pub allowed_origins: Vec<String>,
     pub offline: bool,
     pub no_cache: bool,
     pub no_progress: bool,
+    pub schema_store: bool,
 }
 
 static OPTIONS: OnceLock<Options> = OnceLock::new();
@@ -212,6 +217,12 @@ pub fn offline(env: &dyn Env) -> bool {
     OPTIONS.get_or_init(Options::default).offline || env_flag(env, "RYL_OFFLINE")
 }
 
+#[must_use]
+pub(crate) fn schema_store(env: &dyn Env) -> bool {
+    OPTIONS.get_or_init(Options::default).schema_store
+        || env_flag(env, "RYL_SCHEMA_STORE")
+}
+
 pub trait Transport: Send + Sync {
     /// # Errors
     /// Returns a redacted failure for transport, framing or size errors.
@@ -221,6 +232,7 @@ pub trait Transport: Send + Sync {
 
 pub struct Network {
     grants: BTreeSet<String>,
+    listed: &'static [&'static str],
     policy: Option<Arc<dyn Policy>>,
     pins: BTreeMap<String, String>,
     cache: Option<PathBuf>,
@@ -318,6 +330,7 @@ impl Network {
         }
         Ok(Self {
             grants,
+            listed: &[],
             policy: env.schema_policy(),
             pins: normalized_pins,
             cache,
@@ -344,15 +357,26 @@ impl Network {
         })
     }
 
+    /// Also approves these exact canonical addresses, and nothing else on their origins.
+    #[must_use]
+    pub fn listing(self, addresses: &'static [&'static str]) -> Self {
+        Self {
+            listed: addresses,
+            ..self
+        }
+    }
+
     /// # Errors
     /// Rejects invalid URLs, missing grants and cancelled preparation.
     pub fn authorize(&self, raw: &str) -> Result<Url, Error> {
         let url = canonical(raw)?;
         let origin = url.origin().ascii_serialization();
+        let granted =
+            self.grants.contains(&origin) || self.listed.contains(&url.as_str());
         if let Some(policy) = &self.policy {
-            policy.check(&url, self.grants.contains(&origin))?;
+            policy.check(&url, granted)?;
         }
-        if !self.grants.contains(&origin) {
+        if !granted {
             return Err(Error::at(
                 &url,
                 &format!(

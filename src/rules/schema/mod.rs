@@ -14,7 +14,10 @@ mod navigation;
 #[doc(hidden)]
 pub mod net;
 mod projection;
+#[doc(hidden)]
+pub mod store;
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -23,7 +26,7 @@ use jsonschema::{Validator, error::ValidationErrorKind};
 use crate::config::{PathGlob, YamlLintConfig};
 use crate::text_version::Analysis;
 
-pub(crate) use loading::prepare;
+pub(crate) use loading::{look_up, prepare};
 
 pub(crate) enum Preparation {
     Ready(Option<Arc<Prepared>>),
@@ -83,7 +86,7 @@ pub(crate) const TRUNCATION: &str = "further schema diagnostics truncated (limit
 #[derive(Clone)]
 pub(crate) struct Prepared {
     pub(crate) associations: Vec<Association>,
-    pub(crate) directives: std::collections::BTreeMap<String, Association>,
+    pub(crate) directives: BTreeMap<String, Association>,
     pub(crate) digest: blake3::Hash,
     pub(crate) bytes: usize,
     pub(crate) resources: usize,
@@ -103,6 +106,40 @@ pub(crate) struct Association {
 impl Association {
     pub(crate) fn matches(&self, path: &Path) -> bool {
         PathGlob::selects(&self.files, path)
+    }
+}
+
+/// The outcome of picking a schema by file name; a failure is a finding on the file.
+pub(crate) struct LookedUp {
+    pub(crate) association: Result<Association, String>,
+    pub(crate) digest: blake3::Hash,
+    #[cfg(feature = "lsp")]
+    pub(crate) bytes: usize,
+    #[cfg(feature = "lsp")]
+    pub(crate) resources: usize,
+}
+
+/// Looked-up schemas by address and pins, kept for one run or one server session.
+pub(crate) type Lookups = Arc<std::sync::Mutex<BTreeMap<String, Arc<LookedUp>>>>;
+
+impl LookedUp {
+    pub(crate) fn ambiguous(entries: &[&'static store::Entry], path: &Path) -> Self {
+        let names = entries
+            .iter()
+            .map(|entry| format!("{} ({})", entry.name, entry.addresses[0]))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let file = path.file_name().unwrap_or_default().display();
+        Self {
+            association: Err(format!(
+                "cannot validate: several listed schemas cover this file name: {names}; choose one with [[lint.rules.schema.schemas]], files = [\"{file}\"] and url = \"<address>\""
+            )),
+            digest: blake3::hash(&[]),
+            #[cfg(feature = "lsp")]
+            bytes: 0,
+            #[cfg(feature = "lsp")]
+            resources: 0,
+        }
     }
 }
 
@@ -139,10 +176,18 @@ pub(crate) fn check_with_analysis(
 ) -> Vec<Violation> {
     let fallback = cfg.schema_for(path);
     let headers = cfg.schema_directives().then(|| directives::headers(input));
+    let mut diagnostics: Vec<_> = cfg
+        .schema_lookup_error()
+        .map(|message| Violation {
+            line: 1,
+            column: 1,
+            message: crate::cli_support::sanitize_control(message).into_owned(),
+        })
+        .into_iter()
+        .collect();
     if fallback.is_none() && headers.is_none() {
-        return Vec::new();
+        return diagnostics;
     }
-    let mut diagnostics = Vec::new();
     let mut budget = projection::Budget::default();
     let mut events = input
         .event_iter()

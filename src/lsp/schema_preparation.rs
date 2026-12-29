@@ -171,7 +171,7 @@ impl Service {
         context: ConfigContext,
     ) -> Result<ConfigContext, ConfigError> {
         let key = format!("{}:{:?}", context.base_dir.display(), context.config);
-        let group = context.config.schema_directives().then(|| {
+        let group = context.config.selects_document_schemas().then(|| {
             format!(
                 "{}:{}",
                 context.base_dir.display(),
@@ -487,7 +487,13 @@ fn perform_job(
         Status::Finished(result)
     } else {
         Status::AwaitingApproval(
-            result.expect_err("unapproved origins prevent preparation"),
+            // A looked-up schema fails as a finding, so its preparation succeeds.
+            result.err().unwrap_or_else(|| {
+                preparation_error(
+                    &entry.context,
+                    "schema origin approval required".to_owned(),
+                )
+            }),
             offline_allowlist,
         )
     };
@@ -668,6 +674,8 @@ pub(super) struct Session {
     pub(super) dependencies:
         std::sync::OnceLock<Mutex<BTreeMap<PathBuf, DocumentDependencies>>>,
     pub(super) revisions: std::sync::OnceLock<Mutex<BTreeMap<PathBuf, Revision>>>,
+    /// Replaced on invalidation, so a worker still running cannot refill it.
+    pub(super) lookups: Mutex<crate::rules::schema::Lookups>,
 }
 impl Session {
     fn close_revision(&self, uri: &str) {
@@ -1022,20 +1030,10 @@ impl super::Server {
     }
 
     pub(super) fn invalidate_schemas(&mut self, connection: &lsp_server::Connection) {
-        self.settings
-            .schema
-            .as_ref()
-            .expect("schema session")
-            .generation
-            .fetch_add(1, Ordering::Relaxed);
-        if let Some(dependencies) = self
-            .settings
-            .schema
-            .as_ref()
-            .expect("schema session")
-            .dependencies
-            .get()
-        {
+        let session = self.settings.schema.as_ref().expect("schema session");
+        session.generation.fetch_add(1, Ordering::Relaxed);
+        *session.lookups.lock().expect("schema lookup lock") = Arc::default();
+        if let Some(dependencies) = session.dependencies.get() {
             dependencies
                 .lock()
                 .expect("schema dependencies lock")

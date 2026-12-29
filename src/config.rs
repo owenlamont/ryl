@@ -479,10 +479,25 @@ impl YamlLintConfig {
     ) -> Option<&crate::rules::schema::Association> {
         self.resolved
             .schema
-            .as_ref()?
-            .associations
             .iter()
+            .flat_map(|schema| &schema.associations)
             .find(|entry| entry.matches(path))
+            .or_else(|| self.resolved.looked_up.as_ref()?.association.as_ref().ok())
+    }
+
+    #[doc(hidden)]
+    pub fn schema_lookup_error(&self) -> Option<&String> {
+        self.resolved.looked_up.as_ref()?.association.as_ref().err()
+    }
+
+    pub(crate) fn looks_up_schemas(&self) -> bool {
+        self.resolved.schema_store
+    }
+
+    /// Whether a file's schemas depend on its own name or text.
+    #[doc(hidden)]
+    pub fn selects_document_schemas(&self) -> bool {
+        self.schema_directives() || self.looks_up_schemas()
     }
 
     #[doc(hidden)]
@@ -507,12 +522,12 @@ impl YamlLintConfig {
         self.resolved.schema_request.as_deref()
     }
 
-    pub(crate) fn schema_directives_for(
+    pub(crate) fn selects_document_schemas_for(
         &self,
         path: Option<&Path>,
         base: &Path,
     ) -> bool {
-        self.schema_directives()
+        self.selects_document_schemas()
             && !path.is_some_and(|path| self.is_rule_ignored("schema", path, base))
     }
 
@@ -537,10 +552,13 @@ impl YamlLintConfig {
 
     #[cfg(feature = "lsp")]
     pub(crate) fn schema_usage(&self) -> (usize, usize) {
-        self.resolved
-            .schema
-            .as_ref()
-            .map_or((0, 0), |schema| (schema.bytes, schema.resources))
+        let (schema, found) = (&self.resolved.schema, &self.resolved.looked_up);
+        (
+            schema.as_ref().map_or(0, |schema| schema.bytes)
+                + found.as_ref().map_or(0, |found| found.bytes),
+            schema.as_ref().map_or(0, |schema| schema.resources)
+                + found.as_ref().map_or(0, |found| found.resources),
+        )
     }
 
     #[doc(hidden)]
@@ -552,10 +570,11 @@ impl YamlLintConfig {
         kind: SourceKind,
         env: &dyn Env,
     ) -> Result<Cow<'_, Self>, crate::rules::schema::PreparationError> {
-        if !self.schema_directives_for(path, base) {
+        if !self.selects_document_schemas_for(path, base) {
             return Ok(Cow::Borrowed(self));
         }
         let mut prepared = self.clone();
+        prepared.resolved.lookups = Arc::clone(&self.resolved.lookups);
         prepared
             .prepare_document_schemas(text, path, base, kind, env)
             .map_err(|mut error| {
@@ -583,7 +602,12 @@ impl YamlLintConfig {
         self.resolved.schema_request = Some(Arc::new(
             crate::rules::schema::directives::request(text, path, self, kind),
         ));
-        self.prepare_schemas(base, env)
+        // An editor needs the configured schemas prepared again to watch their files.
+        if self.schema_directives() || env.local_schema_dependencies().is_some() {
+            return self.prepare_schemas(base, env);
+        }
+        self.look_up_schema(env);
+        Ok(())
     }
 
     /// The `per-line-ignores` entries applying to `path`, as virtual-disable-line applies

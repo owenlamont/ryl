@@ -8,8 +8,10 @@ The server lints, formats and validates YAML against [JSON Schemas](rules/schema
 choose the schemas in your config, or in opted-in
 [schema header directives](rules/schema.md#in-file-directives); hovering a key or value
 shows its schema title and description. Completion suggests keys and values from the
-same schemas, including while an entry is incomplete. ryl does not look up schemas by file
-name in a catalog such as SchemaStore.
+same schemas, including while an entry is incomplete. Start the server with
+`--schema-store` or `RYL_SCHEMA_STORE=1` to
+[look up schemas by file name](rules/schema.md#lookup-by-file-name) as well. Read the
+risks there first; workspace settings cannot turn lookup on.
 
 ## What it provides
 

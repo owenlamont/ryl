@@ -42,6 +42,10 @@ description: >-
   - Stage: `git add Cargo.toml Cargo.lock pyproject.toml package.json uv.lock`.
   - Run `prek run --all-files` (re-run if files were auto-fixed).
 - Docs and notes:
+  - After `cargo build --release`, refresh the `--schema-store` list with
+    `uv run --script scripts/update_schema_store.py --ryl-bin target/release/ryl`, and
+    review the dropped entries it prints and the addresses in the diff.
+
   - Draft the next entry with `uv run --script scripts/changelog.py draft vX.Y.Z`.
     It groups merged PR subjects by conventional-commit prefix; edit the draft into
     one-line user-visible changes, omitting internal refactors and CI work. Move the

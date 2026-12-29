@@ -1,0 +1,699 @@
+# Derived from the SchemaStore catalog, https://github.com/SchemaStore/schemastore, Apache-2.0 (see LICENSE-APACHE).
+# JSON Schema Store, Copyright 2015-Current Mads Kristensen and Contributors
+# Changed: only entries for YAML files that ryl can load, with the addresses each needs. Written by scripts/update_schema_store.py.
+# name	addresses, the schema's own first	patterns
+Zerops import file	https://api.app-prg1.zerops.io/api/rest/public/settings/import-project-yml-json-schema.json	**/zerops-import.yml	**/zerops-import.yaml	**/zerops-*-import.yml	**/zerops-*-import.yaml
+zerops.yml	https://api.app-prg1.zerops.io/api/rest/public/settings/zerops-yml-json-schema.json	**/zerops.yml	**/zerops.yaml
+bitbucket-pipelines	https://api.bitbucket.org/schemas/pipelines-configuration	**/bitbucket-pipelines.yml
+Ona Tasks and Services	https://app.gitpod.io/jsonschema/v1/ona_config.jsonschema.json	**/.ona/config.yaml	**/.ona/config.yml	**/.ona/automations.yaml	**/.ona/automations.yml	**/.gitpod/automations.yaml	**/.gitpod/automations.yml
+app-definition.yaml	https://appsemble.app/api.json	**/app-definition.yaml
+bioimageio resource description	https://bioimage-io.github.io/spec-bioimage-io/bioimageio_schema_latest.json	**/bioimageio.yaml	**/*.bioimageio.yaml
+Breadkit board definition	https://breadkit.github.io/breadkit/schema/board-v1.json	**/*.bkboard.yml	**/*.bkboard.yaml
+Breadkit part definition	https://breadkit.github.io/breadkit/schema/part-v1.json	**/*.bkpart.yml	**/*.bkpart.yaml
+RoadRunner	https://cdn.jsdelivr.net/gh/roadrunner-server/roadrunner@latest/schemas/config/3.0.schema.json https://raw.githubusercontent.com/roadrunner-server/memory/refs/heads/master/schema.json https://raw.githubusercontent.com/roadrunner-server/pool/refs/heads/master/schema.json	**/.rr*.yml	**/.rr*.yaml
+Claudexor Project Configuration	https://cdn.jsdelivr.net/npm/@claudexor/schema@4.8.1/generated/ProjectConfig.schema.json	**/.claudexor/config.yaml
+stamp policy	https://cdn.jsdelivr.net/npm/@jagreehal/stamp/.stamp/policy.schema.json	**/.stamp/policy.yml
+MDQ	https://cdn.jsdelivr.net/npm/@mdq-format/schema@0/mdq.schema.json	**/*.mdq.yaml	**/*.mdq.yml
+Apiward	https://cdn.jsdelivr.net/npm/apiward/schema/config-v1.json	**/.apiward.yaml	**/.apiward.yml
+Semantic Data Fabric (SDF) file	https://cdn.sdf.com/schemas/sdf-schema-1.3.json	**/*.sdf.yml
+Subsquid squid manifest	https://cdn.subsquid.io/schemas/squid_manifest.json https://json-schema.org/draft-07/schema	**/squid.yaml	**/*.squid.yaml	**/squid.yml	**/*.squid.yml
+DeployStack Configuration	https://cdnx.deploystack.io/schema/config.yml.json	**/.deploystack/config.yml	**/.deploystack/config.yaml
+Wirdigen Protocol Description	https://cerclique.github.io/wirdigen/wirdigen.schema.json	**/*.wirdigen.yaml
+Changie	https://changie.dev/schema.json	**/.changie.yaml	**/.changie.yml
+Citrus test case	https://citrusframework.org/schema/json/testcase/citrus-testcase.json	**/*.citrus.yaml	**/*.citrus.test.yaml	**/*.citrus.it.yaml	**/*.citrus-test.yaml	**/*.citrus-it.yaml
+cmakefmt	https://cmakefmt.dev/schemas/latest/schema.json	**/.cmakefmt.yaml	**/.cmakefmt.yml
+codemagic	https://codemagic.io/codemagic-schema.json	**/codemagic.yaml	**/codemagic.yml
+CDF workspace config	https://cognitive-delivery.github.io/contract/1.x/config-core.schema.json	**/.cdf/config.yaml
+Cosmoner app	https://cosmoner.com/schemas/app.schema.json	**/.cosmoner/deployment.yaml	**/.cosmoner/deployment.yml
+datavzrd	https://datavzrd.github.io/schema/latest/datavzrd.schema.json	**/*.datavzrd.yaml	**/*.datavzrd.yml
+Defakto CI	https://defakto-security.github.io/build-actions/ci.schema.json	**/.defakto/ci.yaml
+Deployah Configuration	https://deployah.dev/schemas/v1-alpha.1/manifest.json	**/deployah.yaml	**/deployah.yml	**/.deployah.yaml	**/.deployah.yml
+devenv	https://devenv.sh/devenv.schema.json	**/devenv.yaml
+Gradle Build Cache Node	https://docs.gradle.com/downloads/build-cache-node-config-schema/build-cache-node-config-schema-5.json	**/*build-cache-node-config.yml	**/*build-cache-node-config.yaml
+Gradle Enterprise	https://docs.gradle.com/downloads/gradle-enterprise-config-schema/gradle-enterprise-config-schema-18.json	**/*gradle-enterprise.yml	**/*gradle-enterprise.yaml
+mutastic.yaml	https://docs.mutastic.io/schemas/mutastic-yaml/v1.json	**/mutastic.yaml
+Tesseract configuration	https://docs.pasteurlabs.ai/projects/tesseract-core/stable/tesseract_config.schema.json	**/tesseract_config.yaml	**/tesseract_config.yml
+StackHawk Scanner Configuration	https://download.stackhawk.com/hawk/jsonschema/hawkconfig.json	**/stackhawk.yml	**/stackhawk.yaml	**/stackhawk-*.yml	**/stackhawk-*.yaml
+Draugr Saga fragment	https://draugr.dev/schema/draugr.saga-fragment.schema.json	**/*.saga-fragment.yaml	**/*.saga-fragment.yml	**/.saga-fragment.yaml	**/.saga-fragment.yml
+Draugr Saga	https://draugr.dev/schema/draugr.saga.schema.json	**/*.saga.yaml	**/*.saga.yml	**/.saga.yaml	**/.saga.yml
+dstack configuration	https://dstack-runner-downloads.s3.eu-west-1.amazonaws.com/latest/schemas/configuration.json	**/*.dstack.yml	**/*.dstack.yaml
+Robot Skill Spec	https://exokern.github.io/robot-skill-spec/schema/robot_skill.schema.json	**/robot_skill.yaml
+FasterCI Configuration	https://fasterci.com/config.schema.json	**/.fasterci/config.yaml
+.ffizer.yaml	https://ffizer.github.io/ffizer/ffizer.schema.json	**/.ffizer.yaml
+FiQuS	https://gitlab.cern.ch/steam/fiqus/-/raw/master/docs/schema.json	**/*_fiqus.yaml	**/*_fiqus.yml	**/*_FiQuS.yaml	**/*_FiQuS.yml
+.appsemblerc.yaml	https://gitlab.com/appsemble/appsemble/-/raw/HEAD/packages/cli/assets/appsemblerc.schema.json	**/.appsemblerc.yaml
+bam	https://gitlab.com/cascascade/bam/-/raw/main/schema/bam.schema.json	**/bam.yaml	**/.bam.yaml
+Chromia Model	https://gitlab.com/chromaway/core-tools/chromia-cli-tools/-/raw/dev/chromia-build-tools/src/main/resources/chromia-model-schema.json	**/chromia.yml	**/chromia.yaml
+Chromia Seeder Root Config	https://gitlab.com/chromaway/core-tools/rell-toolbox/-/raw/dev/seeder/src/main/resources/chromia-seeder-config-schema.json	**/.chromia/seeder/**/seeder.yml
+Chromia Seeder Module Config	https://gitlab.com/chromaway/core-tools/rell-toolbox/-/raw/dev/seeder/src/main/resources/chromia-seeder-module-schema.json	**/.chromia/seeder/**/modules/**/*.yml
+F-Droid Data metadata	https://gitlab.com/fdroid/fdroiddata/-/raw/master/schemas/metadata.json	**/metadata/?*.?*.yml
+GitLab Agent for Kubernetes configuration	https://gitlab.com/gitlab-org/cluster-integration/gitlab-agent/-/raw/master/pkg/agentcfg/agentcfg_schemas/gitlab.agent.agentcfg.ConfigurationFile.jsonschema.bundle.json	**/.gitlab/agents/*/config.yaml
+gitlab-ci	https://gitlab.com/gitlab-org/gitlab-foss/-/raw/master/app/assets/javascripts/editor/schema/ci.json	**/.gitlab-ci.yml	**/.gitlab-ci.yaml	**/*.gitlab-ci.yml	**/*.gitlab-ci.yaml	**/.gitlab/ci/*.yml	**/.gitlab/ci/*.yaml
+GitLab Duo Workflow	https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/raw/main/duo_workflow_service/schemas/v1/flow_config.schema.json	**/.gitlab/duo/flows/*.yaml
+docker sequencer	https://gitlab.com/sbenv/veroxis/docker-seq/-/raw/HEAD/docker-seq.schema.json	**/docker-seq.yaml	**/docker-seq.yml	**/*.docker-seq.yaml	**/*.docker-seq.yml
+Toolforge	https://gitlab.wikimedia.org/repos/cloud/toolforge/components-api/-/raw/main/openapi/tool-config-schema.json	**/toolforge.yaml
+Gitpod Configuration	https://gitpod.io/schemas/gitpod-schema.json	**/.gitpod.yml
+GitResume	https://gitresume.co/schema/resume.schema.json	**/gitresume.yaml	**/gitresume.yml	**/*.gitresume.yaml	**/*.gitresume.yml
+GitVersion	https://gitversion.net/schemas/7.0/GitVersion.configuration.json	**/GitVersion.yml	**/GitVersion.yaml	**/.gitversion.yml	**/.gitversion.yaml
+Golangci-lint Custom Plugins Configuration	https://golangci-lint.run/jsonschema/custom-gcl.jsonschema.json	**/.custom-gcl.yml	**/.custom-gcl.yaml
+Golangci-lint Configuration	https://golangci-lint.run/jsonschema/golangci.jsonschema.json	**/.golangci.yml	**/.golangci.yaml
+Goreleaser	https://goreleaser.com/static/schema.json	**/.goreleaser.yml	**/.goreleaser.yaml	**/goreleaser.yml	**/goreleaser.yaml
+Hazelcast 5 Configuration	https://hazelcast.com/schema/config/hazelcast-config-5.7.json	**/hazelcast*.yaml	**/hz-*.yaml
+HOL Guard Policy	https://hol.org/schema/policy/v1alpha1	**/guard-policy.yaml	**/guard-policy.yml
+batect.yml	https://ide-integration.batect.dev/v1/configSchema.json	**/batect.yml	**/batect-bundle.yml
+ifstate.yaml	https://ifstate.net/schema/2/ifstate.conf.schema.json	**/ifstate.yaml	**/ifstate/config.yml
+Infinispan Server Configuration	https://infinispan.org/schemas/infinispan-server.json	**/infinispan-server.yaml	**/infinispan-server.yml
+JSON Resume	https://jsonresume.org/schema.json	**/resume.yaml	**/*.resume.yaml	**/resume.yml	**/*.resume.yml
+Kubri Configuration	https://kubri.dev/schema.json	**/.kubri.yaml	**/.kubri.yml	**/kubri.yaml	**/kubri.yml
+Lando (landofile)	https://lando-community.github.io/lando-spec/landofile-spec.json	**/.lando.yml	**/.lando.*.yml
+gha-doctor	https://linnea-bakshi.github.io/gha-doctor/schema/gha-doctor-config.schema.json	**/.gha-doctor.yml	**/.gha-doctor.yaml	**/.github/gha-doctor.yml	**/.github/gha-doctor.yaml
+Mandrel Realized Spec	https://mandrelproject.ai/v1/mandrel-realized-spec.schema.json	**/realized-spec.yaml	**/realized-spec.yml	**/*.realized-spec.yaml	**/*.realized-spec.yml	**/*.realized.yaml	**/*.realized.yml
+Mandrel Agent Spec	https://mandrelproject.ai/v1/mandrel-spec.schema.json	**/mandrel.yaml	**/mandrel.yml	**/*.mandrel.yaml	**/*.mandrel.yml	**/mandrel-spec.yaml	**/mandrel-spec.yml	**/*.mandrel-spec.yaml	**/*.mandrel-spec.yml
+MaxoPerf targets	https://maxoperf.com/schemas/resources/v1/targets.json	**/.maxoperf/targets.yml	**/.maxoperf/targets.yaml
+Upsun config	https://meta.upsun.com/schema/upsun https://meta.upsun.com/schema/runtime-versions https://meta.upsun.com/schema/service-versions	**/.upsun/config.yml	**/.upsun/config.yaml
+apm-policy.yml	https://microsoft.github.io/apm/specs/schemas/policy-v0.1.schema.json	**/apm-policy.yml
+moon extensions	https://moonrepo.dev/schemas/v2/extensions.json	**/.moon/extensions.yml	**/.moon/extensions.yaml	**/.config/moon/extensions.yml	**/.config/moon/extensions.yaml
+moon.yml	https://moonrepo.dev/schemas/v2/project.json	**/moon.yml	**/moon.yaml
+moon tasks	https://moonrepo.dev/schemas/v2/tasks.json	**/.moon/tasks/**/*.yml	**/.moon/tasks/**/*.yaml	**/.config/moon/tasks/**/*.yml	**/.config/moon/tasks/**/*.yaml
+moon toolchains	https://moonrepo.dev/schemas/v2/toolchains.json	**/.moon/toolchains.yml	**/.moon/toolchains.yaml	**/.config/moon/toolchains.yml	**/.config/moon/toolchains.yaml
+moon workspace	https://moonrepo.dev/schemas/v2/workspace.json	**/.moon/workspace.yml	**/.moon/workspace.yaml	**/.config/moon/workspace.yml	**/.config/moon/workspace.yaml
+noodl config	https://noodl.s3.us-west-1.amazonaws.com/noodl.schema.json	**/*.noodl.yml
+OpenSkopos	https://openskopos.org/schema/artifact/latest.json	**/*.skopos.yaml	**/*.skopos.yml
+OpsTruss catalog	https://opstruss.github.io/schema/catalog.json https://opstruss.github.io/schema/project.json	**/opstruss.catalog.yaml
+OpsTruss plugin	https://opstruss.github.io/schema/plugin.json https://opstruss.github.io/schema/project.json	**/opstruss.plugin.yaml
+OpsTruss	https://opstruss.github.io/schema/project.json	**/opstruss.yaml
+mapcan	https://ordu1453.github.io/mapcan/schema/v1.json	**/*.mapcan.yaml	**/*.mapcan.yml
+GONDON	https://pixel365.github.io/gondon/schemas/gondon.schema.json	**/.gondon.yaml	**/.gondon.yml	**/.gondon.*.yaml	**/.gondon.*.yml	**/gondon/config.yaml
+PyGTA Config	https://pyglotaran-extras.readthedocs.io/en/latest/_static/pygta_config.schema.json	**/pygta_config.yaml	**/pygta_config.yml
+Raid Profile	https://raw.githubusercontent.com/8bitAlex/raid/main/schemas/raid-profile.schema.json https://raidcli.dev/schema/v1/raid-defs.schema.json	**/*.raid.yaml	**/*.raid.yml
+Raid Repo Configuration	https://raw.githubusercontent.com/8bitAlex/raid/main/schemas/raid-repo.schema.json https://raidcli.dev/schema/v1/raid-defs.schema.json	**/raid.yaml	**/raid.yml
+amxx-builder manifest	https://raw.githubusercontent.com/AmxxModularEcosystem/amxx-builder/master/schema/amxbuild.schema.json	**/amxbuild.yml	**/amxbuild.yaml	**/amxbuild.*.yml	**/amxbuild.*.yaml
+beef-database-v5-codegen	https://raw.githubusercontent.com/Avanade/Beef/master/tools/Beef.CodeGen.Core/Schema/database.beef-5.json https://json-schema.org/draft-04/schema	**/database.beef-5.yaml	**/database.beef-5.yml	**/*.database.beef-5.yaml	**/*.database.beef-5.yml
+beef-database-codegen	https://raw.githubusercontent.com/Avanade/Beef/master/tools/Beef.CodeGen.Core/Schema/database.beef.json https://json-schema.org/draft-04/schema	**/database.beef.yaml	**/database.beef.yml
+beef-entity-v5-codegen	https://raw.githubusercontent.com/Avanade/Beef/master/tools/Beef.CodeGen.Core/Schema/entity.beef-5.json https://json-schema.org/draft-04/schema	**/entity.beef-5.yaml	**/entity.beef-5.yml	**/refdata.beef-5.yaml	**/refdata.beef-5.yml	**/datamodel.beef-5.yaml	**/datamodel.beef-5.yml	**/*.entity.beef-5.yaml	**/*.entity.beef-5.yml	**/*.refdata.beef-5.yaml	**/*.refdata.beef-5.yml	**/*.datamodel.beef-5.yaml	**/*.datamodel.beef-5.yml
+beef-entity-codegen	https://raw.githubusercontent.com/Avanade/Beef/master/tools/Beef.CodeGen.Core/Schema/entity.beef.json https://json-schema.org/draft-04/schema	**/entity.beef.yaml	**/entity.beef.yml	**/refdata.beef.yaml	**/refdata.beef.yml	**/datamodel.beef.yaml	**/datamodel.beef.yml
+ntangle	https://raw.githubusercontent.com/Avanade/NTangle/main/schemas/ntangle.json https://json-schema.org/draft-04/schema	**/ntangle.yaml	**/ntangle.yml
+Azure Landing Zones Library archetype definition	https://raw.githubusercontent.com/Azure/Azure-Landing-Zones-Library/main/schemas/archetype_definition.json	**/*.alz_archetype_definition.yaml	**/*.alz_archetype_definition.yml
+Azure Landing Zones Library archetype override	https://raw.githubusercontent.com/Azure/Azure-Landing-Zones-Library/main/schemas/archetype_override.json	**/*.alz_archetype_override.yaml	**/*.alz_archetype_override.yml
+Azure Landing Zones Library architecture definition	https://raw.githubusercontent.com/Azure/Azure-Landing-Zones-Library/main/schemas/architecture_definition.json	**/*.alz_architecture_definition.yaml	**/*.alz_architecture_definition.yml
+Azure Landing Zones Library policy default values	https://raw.githubusercontent.com/Azure/Azure-Landing-Zones-Library/main/schemas/default_policy_values.json	**/alz_policy_default_values.yaml	**/alz_policy_default_values.yml
+azure.yaml	https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json https://raw.githubusercontent.com/Azure/azure-dev/main/cli/azd/extensions/azure.ai.agents/schemas/Agent.json https://raw.githubusercontent.com/Azure/azure-dev/main/cli/azd/extensions/azure.ai.agents/schemas/Connection.json https://raw.githubusercontent.com/Azure/azure-dev/main/cli/azd/extensions/azure.ai.agents/schemas/Deployment.json https://raw.githubusercontent.com/Azure/azure-dev/main/cli/azd/extensions/azure.ai.agents/schemas/FileRef.json https://raw.githubusercontent.com/Azure/azure-dev/main/cli/azd/extensions/azure.ai.agents/schemas/Routine.json https://raw.githubusercontent.com/Azure/azure-dev/main/cli/azd/extensions/azure.ai.agents/schemas/Skill.json https://raw.githubusercontent.com/Azure/azure-dev/main/cli/azd/extensions/azure.ai.agents/schemas/Toolbox.json https://raw.githubusercontent.com/Azure/azure-dev/main/cli/azd/extensions/azure.ai.agents/schemas/azure.ai.agent.json https://raw.githubusercontent.com/Azure/azure-dev/main/cli/azd/extensions/azure.ai.agents/schemas/microsoft.foundry.json https://raw.githubusercontent.com/Azure/azure-dev/main/cli/azd/extensions/azure.ai.connections/schemas/azure.ai.connection.json https://raw.githubusercontent.com/Azure/azure-dev/main/cli/azd/extensions/azure.ai.evaluations/schemas/azure.ai.eval.json https://raw.githubusercontent.com/Azure/azure-dev/main/cli/azd/extensions/azure.ai.projects/schemas/azure.ai.project.json https://raw.githubusercontent.com/Azure/azure-dev/main/cli/azd/extensions/azure.ai.routines/schemas/azure.ai.routine.json https://raw.githubusercontent.com/Azure/azure-dev/main/cli/azd/extensions/azure.ai.skills/schemas/azure.ai.skill.json https://raw.githubusercontent.com/Azure/azure-dev/main/cli/azd/extensions/azure.ai.toolboxes/schemas/azure.ai.toolbox.json	**/azure.yaml	**/azure.yml
+ChordPro Configuration	https://raw.githubusercontent.com/ChordPro/chordpro/master/lib/ChordPro/res/config/config.schema	**/*.chordpro.yaml	**/*.chordpro.yml	**/chordpro.yaml	**/chordpro.yml
+Burnless SRE config	https://raw.githubusercontent.com/Custos-com/Burnless/main/schema/sre.schema.json	**/sre.yaml	**/sre.yml
+Bashly (bashly.yml)	https://raw.githubusercontent.com/DannyBen/bashly/master/schemas/bashly.json	**/bashly.yml	**/bashly.yaml
+Bashly Settings (bashly-settings.yml)	https://raw.githubusercontent.com/DannyBen/bashly/master/schemas/settings.json	**/bashly-settings.yml	**/bashly-settings.yaml
+bashly-strings.yml	https://raw.githubusercontent.com/DannyBen/bashly/master/schemas/strings.json	**/bashly-strings.yml	**/bashly-strings.yaml
+completely.yml	https://raw.githubusercontent.com/DannyBen/completely/master/schemas/completely.json	**/completely.yml	**/completely.yaml
+Madness (madness.yml)	https://raw.githubusercontent.com/DannyBen/madness/master/schemas/madness.json	**/madness.yml	**/madness.yaml
+secrethub.yml	https://raw.githubusercontent.com/DannyBen/secret_hub/master/schemas/secrethub.json	**/secrethub.yml	**/secrethub.yaml
+Datadog Software Catalog	https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/entity.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v2.1/schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v2.2/schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v2/schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/api.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/custom.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/datadog_code_locations.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/datadog_events.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/datadog_logs.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/datadog_pipelines.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/datastore.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/entity.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/integration_argocd.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/integration_jsm_ops.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/integration_opsgenie.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/integration_pagerduty.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/integration_sentry.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/integration_servicenow.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/integration_terraform.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/integrations.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/metadata.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/queue.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/service.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/system.schema.json	**/entity.datadog.yaml	**/entity.datadog.yml
+Datadog Service Definition	https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/service.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v1/schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v2.1/schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v2.2/schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v2/schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/datadog_code_locations.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/datadog_events.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/datadog_logs.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/datadog_pipelines.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/datastore.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/entity.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/integration_argocd.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/integration_jsm_ops.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/integration_opsgenie.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/integration_pagerduty.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/integration_sentry.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/integration_servicenow.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/integration_terraform.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/integrations.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/metadata.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/queue.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/service.schema.json https://raw.githubusercontent.com/DataDog/schema/main/service-catalog/v3/system.schema.json	**/service.datadog.yaml	**/service.datadog.yml
+Markdownlint	https://raw.githubusercontent.com/DavidAnson/markdownlint/main/schema/markdownlint-config-schema.json	**/.markdownlint.yaml	**/.markdownlint.yml
+EveryVoice TTS Toolkit Aligner Configuration	https://raw.githubusercontent.com/EveryVoiceTTS/everyvoice/main/everyvoice/.schema/everyvoice-aligner-0.3.json	**/everyvoice-aligner.yaml
+EveryVoice TTS Toolkit Data Configuration	https://raw.githubusercontent.com/EveryVoiceTTS/everyvoice/main/everyvoice/.schema/everyvoice-shared-data-0.3.json	**/everyvoice-shared-data.yaml
+EveryVoice TTS Toolkit Text Configuration	https://raw.githubusercontent.com/EveryVoiceTTS/everyvoice/main/everyvoice/.schema/everyvoice-shared-text-0.3.json	**/everyvoice-shared-text.yaml
+EveryVoice TTS Toolkit Vocoder Configuration	https://raw.githubusercontent.com/EveryVoiceTTS/everyvoice/main/everyvoice/.schema/everyvoice-spec-to-wav-0.3.json	**/everyvoice-spec-to-wav.yaml
+EveryVoice TTS Toolkit Feature Prediction Configuration	https://raw.githubusercontent.com/EveryVoiceTTS/everyvoice/main/everyvoice/.schema/everyvoice-text-to-spec-0.3.json	**/everyvoice-text-to-spec.yaml
+EveryVoice TTS Toolkit E2E Configuration	https://raw.githubusercontent.com/EveryVoiceTTS/everyvoice/main/everyvoice/.schema/everyvoice-text-to-wav-0.3.json	**/everyvoice-text-to-wav.yaml
+process-compose.yaml	https://raw.githubusercontent.com/F1bonacc1/process-compose/refs/heads/main/schemas/process-compose-schema.json	**/process-compose.yaml
+skaffold.yaml	https://raw.githubusercontent.com/GoogleContainerTools/skaffold/main/docs-v2/content/en/schemas/v3.json	**/skaffold.yaml	**/skaffold.yml
+IBM Zapp document	https://raw.githubusercontent.com/IBM/zopeneditor-about/main/zapp/zapp-schema-1.12.0.json	**/zapp.yaml	**/zapp.yml
+IBM zCodeFormatSettings	https://raw.githubusercontent.com/IBM/zopeneditor-about/main/zcodeformat/zcodeformat-schema-0.0.1.json	**/zcodeformat.yaml
+Oh My Posh	https://raw.githubusercontent.com/JanDeDobbeleer/oh-my-posh/main/themes/schema.json	**/*.omp.yaml	**/*.omp.yml
+DonateCaseBetterCasino menu	https://raw.githubusercontent.com/Jodexx/DCBetterCasinoMenuSchema/refs/heads/main/schema.json	**/*dcbc.yml	**/*dcbc.yaml
+Statamic Blueprint	https://raw.githubusercontent.com/Konafets/statamic-blueprint-validation/main/statamic.blueprint.schema.json	**/resources/blueprints/**/*.yml	**/resources/blueprints/**/*.yaml
+unqueryvet	https://raw.githubusercontent.com/MirrexOne/unqueryvet/main/schema.json	**/.unqueryvet.yaml	**/.unqueryvet.yml
+MultiQC	https://raw.githubusercontent.com/MultiQC/MultiQC/refs/heads/main/multiqc/utils/config_schema.json	**/multiqc_config.yaml	**/multiqc_config.yml	**/.multiqc_config.yaml	**/.multiqc_config.yml
+neoload	https://raw.githubusercontent.com/Neotys-Labs/neoload-models/v3/schemas/v3.2/as-code.schema.json	**/.nl.yaml	**/.nl.yml	**/.neoload.yaml	**/.neoload.yml
+Nuitka Package Config	https://raw.githubusercontent.com/Nuitka/Nuitka/develop/nuitka/package_config/nuitka-package-config-schema.json	**/*.nuitka-package.config.yml	**/*.nuitka-package.config.yaml
+project.owasp.yaml	https://raw.githubusercontent.com/OWASP/nest-schema/main/project.json https://raw.githubusercontent.com/OWASP/nest-schema/main/common.json	**/project.owasp.yaml
+debim	https://raw.githubusercontent.com/PRIDA-TAKON/debim/main/debim.schema.json	**/*.debim.yaml	**/*.debim.yml	**/*.dbim.yaml	**/*.dbim.yml	**/project.debim.yaml
+prefect.yaml	https://raw.githubusercontent.com/PrefectHQ/prefect/refs/heads/main/schemas/prefect.yaml.schema.json	**/prefect.yaml	**/prefect.yml
+Problem package generators	https://raw.githubusercontent.com/RagnarGrootKoerkamp/BAPCtools/refs/heads/main/bapctools/resources/support/schemas/generators_yaml_schema.json	**/generators.yml	**/generators.yaml
+Problem package format	https://raw.githubusercontent.com/RagnarGrootKoerkamp/BAPCtools/refs/heads/main/bapctools/resources/support/schemas/problem_yaml_schema.json	**/problem.yml	**/problem.yaml
+Problem package submissions	https://raw.githubusercontent.com/RagnarGrootKoerkamp/BAPCtools/refs/heads/main/bapctools/resources/support/schemas/submissions_yaml_schema.json	**/submissions.yml	**/submissions.yaml
+Problem package test group metadata	https://raw.githubusercontent.com/RagnarGrootKoerkamp/BAPCtools/refs/heads/main/bapctools/resources/support/schemas/test_group_yaml_schema.json	**/test_group.yml	**/test_group.yaml
+Next Gen UI Agent A2A Server Configuration	https://raw.githubusercontent.com/RedHat-UX/next-gen-ui-agent/refs/heads/main/spec/a2a/a2a_agent_config.schema.json	**/ngui-a2a_*.yaml	**/ngui-a2a_*.yml
+Next Gen UI Agent Configuration	https://raw.githubusercontent.com/RedHat-UX/next-gen-ui-agent/refs/heads/main/spec/config/agent_config.schema.json	**/ngui_*.yaml	**/ngui_*.yml
+Next Gen UI Agent MCP Server Configuration	https://raw.githubusercontent.com/RedHat-UX/next-gen-ui-agent/refs/heads/main/spec/mcp/mcp_agent_config.schema.json	**/ngui-mcp_*.yaml	**/ngui-mcp_*.yml
+CumulusCI Config	https://raw.githubusercontent.com/SFDO-Tooling/CumulusCI/main/cumulusci/schema/cumulusci.jsonschema.json	**/cumulusci.yml
+BMML	https://raw.githubusercontent.com/SchemaStore/schemastore/master/src/schemas/json/bmml.json	**/*.bmml.yaml	**/*.bmml.yml
+PactSpec	https://raw.githubusercontent.com/SchemaStore/schemastore/master/src/schemas/json/pactspec.json	**/*.pactspec.yaml
+Hecate Input Schema	https://raw.githubusercontent.com/ShaitanLyss/these/main/hecate/hecate-json-schema.json	**/*.hecate.yml	**/*.hecate.yaml
+Stella configuration file	https://raw.githubusercontent.com/Shravan-1908/stellapy/master/schema.json	**/stella.yml
+Sigma Detection Rule	https://raw.githubusercontent.com/SigmaHQ/sigma-specification/main/json-schema/sigma-detection-rule-schema.json	**/sigma/**/*.yml
+Threagile	https://raw.githubusercontent.com/Threagile/threagile/refs/heads/master/support/schema.json https://json-schema.org/draft-07/schema	**/threagile.yaml	**/threat-model.yaml
+Tugboat QA config.yml	https://raw.githubusercontent.com/TugboatQA/docs/refs/heads/main/static/config-schema.json	**/.tugboat/config.yml
+Universal Schedule Format	https://raw.githubusercontent.com/USF-org/USF/refs/heads/main/usf.schema.json	**/*.usf.yml	**/*.usf.yaml	**/.usf.yml	**/.usf.yaml	**/usf.yml	**/usf.yaml
+UpCloud CLI (upctl) configuration	https://raw.githubusercontent.com/UpCloudLtd/upcloud-cli/refs/heads/main/docs/upctl.schema.json	**/upctl.yaml
+Jocker	https://raw.githubusercontent.com/Wykiki/jocker/main/schema.json	**/jocker.yml	**/jocker.yaml	**/jocker.override.yml	**/jocker.override.yaml
+pairrun	https://raw.githubusercontent.com/abhinav077/pairrun/main/schema/pairrun.schema.json	**/pairrun.yml
+Awesome Repositories	https://raw.githubusercontent.com/abordage/schemas/main/schemas/awesome-repositories/awesome-repositories.schema.json	**/awesome-repositories.yaml	**/awesome-repositories.yml
+aerleon.yml	https://raw.githubusercontent.com/aerleon/aerleon/main/schemas/aerleon-config.schema.json	**/aerleon.yml
+Aerleon Network & Service Definitions	https://raw.githubusercontent.com/aerleon/aerleon/main/schemas/aerleon-definitions.schema.json	**/def/**/*.yaml
+Aerleon Policy	https://raw.githubusercontent.com/aerleon/aerleon/main/schemas/aerleon-policies.schema.json	**/policies/pol/*.yaml	**/policies/includes/*.yaml
+evcc.yaml	https://raw.githubusercontent.com/andig/evcc/master/schema.json	**/evcc*.yaml
+Ansible-lint Configuration	https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/ansible-lint-config.json	**/.config/ansible-lint.yml
+Ansible Tasks File	https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/ansible.json	**/tasks/*.yml	**/tasks/*.yaml	**/handlers/*.yml	**/handlers/*.yaml	**/playbook.yml	**/playbook.yaml	**/site.yml	**/site.yaml	**/playbooks/*.yml	**/playbooks/*.yaml
+Ansible Execution Environment	https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/execution-environment.json	**/execution-environment.yml
+Ansible Collection Galaxy	https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/galaxy.json	**/galaxy.yml
+Ansible Inventory	https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/inventory.json	**/inventory.yml	**/inventory.yaml
+Ansible Meta Runtime	https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/meta-runtime.json	**/meta/runtime.yml
+Ansible Meta	https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/meta.json https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/role-arg-spec.json	**/meta/main.yml
+Ansible Requirements	https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/requirements.json	**/requirements.yml
+Ansible Argument Specs	https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/role-arg-spec.json	**/meta/argument_specs.yml
+Ansible Vars File	https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/vars.json	**/vars/*.yml	**/vars/*.yaml	**/host_vars/*.yml	**/host_vars/*.yaml	**/group_vars/*.yml	**/group_vars/*.yaml
+Ansible Navigator Configuration	https://raw.githubusercontent.com/ansible/ansible-navigator/main/src/ansible_navigator/data/ansible-navigator.json	**/.ansible-navigator.yaml	**/.ansible-navigator.yml	**/ansible-navigator.yaml	**/ansible-navigator.yml
+Ansible Rulebook	https://raw.githubusercontent.com/ansible/ansible-rulebook/main/ansible_rulebook/schema/ruleset_schema.json	**/rulebooks/*.yml	**/rulebooks/*.yaml
+DeepMatch deeplinks spec	https://raw.githubusercontent.com/aouledissa/deep-match/main/schemas/deeplinks.schema.json	**/.deeplinks.yml	**/*.deeplinks.yml	**/.deeplinks.yaml	**/*.deeplinks.yaml
+Camel YAML DSL	https://raw.githubusercontent.com/apache/camel/main/dsl/camel-yaml-dsl/camel-yaml-dsl/src/generated/resources/schema/camelYamlDsl.json	**/*.camel.yaml	**/*.camelk.yaml	**/*.camel.yml	**/*.camelk.yml
+Appium configuration	https://raw.githubusercontent.com/appium/appium/appium@3.9.0/packages/schema/lib/appium-config.schema.json	**/.appiumrc.yaml	**/.appiumrc.yml
+aqua-generate-registry.yaml	https://raw.githubusercontent.com/aquaproj/aqua/main/json-schema/aqua-generate-registry.json	**/aqua-generate-registry.yaml
+aqua.yaml	https://raw.githubusercontent.com/aquaproj/aqua/main/json-schema/aqua-yaml.json	**/.aqua.yaml	**/.aqua.yml	**/aqua.yaml	**/aqua.yml
+aqua-policy.yaml	https://raw.githubusercontent.com/aquaproj/aqua/main/json-schema/policy.json	**/.aqua-policy.yaml	**/aqua-policy.yaml
+Trivy	https://raw.githubusercontent.com/aquasecurity/trivy/main/schema/trivy-config.json	**/trivy.yaml	**/trivy.yml	**/.trivy.yaml	**/.trivy.yml
+arc.json	https://raw.githubusercontent.com/architect/parser/v2.3.0/arc-schema.json	**/arc.yml	**/arc.yaml
+arduino-cli.yaml	https://raw.githubusercontent.com/arduino/arduino-cli/master/internal/cli/configuration/configuration.schema.json	**/arduino-cli.yaml
+ast-grep sgconfig.yml	https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/project.json https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rule.json	**/sgconfig.yml	**/sgconfig.yaml
+ast-grep rules	https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rule.json	**/.astgrep/rules/**/*.yaml	**/.astgrep/rules/**/*.yml	**/.ast-grep/rules/**/*.yaml	**/.ast-grep/rules/**/*.yml	**/ast-grep/rules/**/*.yaml	**/ast-grep/rules/**/*.yml	**/astgrep/rules/**/*.yaml	**/astgrep/rules/**/*.yml
+taskcat	https://raw.githubusercontent.com/aws-quickstart/taskcat/master/taskcat/cfg/config_schema.json	**/.taskcat.yml
+AWS SAM CLI Samconfig	https://raw.githubusercontent.com/aws/aws-sam-cli/master/schema/samcli.json	**/samconfig.yaml	**/samconfig.yml
+Landing Zone Accelerator on AWS - Accounts Config	https://raw.githubusercontent.com/awslabs/landing-zone-accelerator-on-aws/main/source/packages/@aws-accelerator/config/lib/schemas/accounts-config.json	**/accounts-config.yaml
+Landing Zone Accelerator on AWS - Customizations Config	https://raw.githubusercontent.com/awslabs/landing-zone-accelerator-on-aws/main/source/packages/@aws-accelerator/config/lib/schemas/customizations-config.json	**/customizations-config.yaml
+Landing Zone Accelerator on AWS - Global Config	https://raw.githubusercontent.com/awslabs/landing-zone-accelerator-on-aws/main/source/packages/@aws-accelerator/config/lib/schemas/global-config.json	**/global-config.yaml
+Landing Zone Accelerator on AWS - IAM Config	https://raw.githubusercontent.com/awslabs/landing-zone-accelerator-on-aws/main/source/packages/@aws-accelerator/config/lib/schemas/iam-config.json	**/iam-config.yaml
+Landing Zone Accelerator on AWS - Network Config	https://raw.githubusercontent.com/awslabs/landing-zone-accelerator-on-aws/main/source/packages/@aws-accelerator/config/lib/schemas/network-config.json	**/network-config.yaml
+Landing Zone Accelerator on AWS - Organization Config	https://raw.githubusercontent.com/awslabs/landing-zone-accelerator-on-aws/main/source/packages/@aws-accelerator/config/lib/schemas/organization-config.json	**/organization-config.yaml
+Landing Zone Accelerator on AWS - Replacements Config	https://raw.githubusercontent.com/awslabs/landing-zone-accelerator-on-aws/main/source/packages/@aws-accelerator/config/lib/schemas/replacements-config.json	**/replacements-config.yaml
+Landing Zone Accelerator on AWS - Security Config	https://raw.githubusercontent.com/awslabs/landing-zone-accelerator-on-aws/main/source/packages/@aws-accelerator/config/lib/schemas/security-config.json	**/security-config.yaml
+aibench	https://raw.githubusercontent.com/azxmod/aibench/main/schema/aibench.schema.json	**/aibench.yaml
+QType AI DSL	https://raw.githubusercontent.com/bazaarvoice/qtype/refs/heads/main/schema/qtype.schema.json	**/qtype.config.yaml	**/*.qtype.yaml
+Bitmovin Encoding Template	https://raw.githubusercontent.com/bitmovin/bitmovin-api-sdk-examples/main/bitmovin-encoding-template.json	**/*.bitmovin.yml	**/*.bitmovin.yaml
+Open Data Product Standard (ODPS)	https://raw.githubusercontent.com/bitol-io/open-data-product-standard/main/schema/odps-json-schema-latest.json	**/*.odps.yaml	**/*.odps.yml
+Open Maturity Model Standard (OMMS)	https://raw.githubusercontent.com/bitol-io/open-maturity-model-standard/main/schema/omms-json-schema-latest.json	**/*.omms.yaml	**/*.omms.yml
+Open Observability Results Standard (OORS)	https://raw.githubusercontent.com/bitol-io/open-observability-results-standard/main/schema/oors-json-schema-latest.json	**/*.oors.yaml	**/*.oors.yml
+hum	https://raw.githubusercontent.com/brettinternet/hum/main/hum.schema.json	**/hum.yaml	**/hum.*.yaml	**/*.hum.yaml	**/hum.yml	**/*.hum.yml
+BrickKit	https://raw.githubusercontent.com/brickKit/brickKit/main/schemas/brickkit.schema.json	**/brickkit.yaml	**/brickkit.*.yaml
+Talhelper	https://raw.githubusercontent.com/budimanjojo/talhelper/master/pkg/config/schemas/talconfig.json	**/talconfig.yaml	**/talconfig.yml
+Buildkite	https://raw.githubusercontent.com/buildkite/pipeline-schema/main/schema.json	**/buildkite.yml	**/buildkite.yaml	**/buildkite.*.yml	**/buildkite.*.yaml	**/.buildkite/pipeline.yml	**/.buildkite/pipeline.yaml	**/.buildkite/pipeline.*.yml	**/.buildkite/pipeline.*.yaml
+Caido Proxy Configuration	https://raw.githubusercontent.com/caido/schemas/main/.schemastore/proxy/config.schema.json https://raw.githubusercontent.com/caido/schemas/proxy-v0.57.0/schemas/proxy/config.schema.json https://raw.githubusercontent.com/caido/schemas/proxy-v0.58.4/schemas/proxy/config.schema.json https://raw.githubusercontent.com/caido/schemas/proxy-v0.59.2/schemas/proxy/config.schema.json https://raw.githubusercontent.com/caido/schemas/proxy-v0.60.0/schemas/proxy/config.schema.json https://raw.githubusercontent.com/caido/schemas/proxy-v0.60.1/schemas/proxy/config.schema.json	**/caido.yml	**/caido.yaml
+Webman package recipe	https://raw.githubusercontent.com/candrewlee14/webman/main/schema/pkg_schema.json	**/*.webman-pkg.yml
+Charmcraft	https://raw.githubusercontent.com/canonical/charmcraft/main/schema/charmcraft.json	**/charmcraft.yaml
+cloud-init: cloud-config userdata	https://raw.githubusercontent.com/canonical/cloud-init/main/cloudinit/config/schemas/versions.schema.cloud-config.json https://raw.githubusercontent.com/canonical/cloud-init/main/cloudinit/config/schemas/schema-cloud-config-v1.json	**/cloudconfig.yaml	**/cloud-config.yaml	**/*.cloudconfig.yaml	**/*.cloud-config.yaml
+Rockcraft	https://raw.githubusercontent.com/canonical/rockcraft/main/schema/rockcraft.json	**/rockcraft.yaml
+Snapcraft	https://raw.githubusercontent.com/canonical/snapcraft/main/schema/snapcraft.json	**/.snapcraft.yaml	**/snapcraft.yaml
+apko	https://raw.githubusercontent.com/chainguard-dev/apko/main/pkg/build/types/schema.json	**/apko.yaml	**/*.apko.yaml	**/apko.yml	**/*.apko.yml
+Melange	https://raw.githubusercontent.com/chainguard-dev/melange/main/pkg/config/schema.json	**/melange.yaml	**/*.melange.yaml	**/melange.yml	**/*.melange.yml
+v8r	https://raw.githubusercontent.com/chris48s/v8r/main/config-schema.json	**/.v8rrc.yaml	**/.v8rrc.yml
+.cirrus.yml	https://raw.githubusercontent.com/cirruslabs/cirrus-cli/main/pkg/parser/testdata/cirrus.json	**/.cirrus.yml
+GatewayCore API Gateway	https://raw.githubusercontent.com/cloudtoid/gateway-core/master/src/Cloudtoid.GatewayCore/Options/Schema/2021-07.json	**/gwcore.yml	**/gwcore.yaml	**/gatewaycore.yml	**/gatewaycore.yaml	**/*.gwcore.yml	**/*.gwcore.yaml	**/*.gatewaycore.yml	**/*.gatewaycore.yaml
+CodeCV	https://raw.githubusercontent.com/codecv-co/codecv/master/cv.schema.json https://json-schema.org/draft-04/schema	**/cv.yaml	**/cv.yml	**/*.cv.yaml	**/*.cv.yml
+CodifyCLI	https://raw.githubusercontent.com/codifyCLI/codify-schemas/main/src/schemastore/codify-schema.json	**/codify.yaml	**/*.codify.yaml
+Telefonistka	https://raw.githubusercontent.com/commercetools/telefonistka/refs/heads/main/schema/telefonistka.json	**/telefonistka.yaml
+docker-compose.yml	https://raw.githubusercontent.com/compose-spec/compose-go/master/schema/compose-spec.json	**/docker-compose.yml	**/docker-compose.yaml	**/docker-compose.*.yml	**/docker-compose.*.yaml	**/compose.yml	**/compose.yaml	**/compose.*.yml	**/compose.*.yaml
+conda-forge	https://raw.githubusercontent.com/conda-forge/conda-smithy/main/conda_smithy/data/conda-forge.json https://raw.githubusercontent.com/conda-forge/conda-forge-bot/refs/heads/main/conda_forge_tick/cf_tick_schema.json	**/conda-forge.yml
+Configu .cfgu files	https://raw.githubusercontent.com/configu/configu/main/packages/schema/.cfgu.json	**/*.cfgu.yaml	**/*.cfgu.yml
+CRS WAF test file	https://raw.githubusercontent.com/coreruleset/ftw-tests-schema/main/spec/v2.2.0/waf-tests-schema-v2.2.0.json	**/.waft.yaml	**/.waft.yml
+CRS WAF test platform overrides file	https://raw.githubusercontent.com/coreruleset/ftw-tests-schema/master/spec/v2.2.0/waf-platform-overrides-schema-v2.2.0.json	**/.wafto.yaml	**/.wafto.yml
+mrdocs.yml	https://raw.githubusercontent.com/cppalliance/mrdocs/refs/heads/master/docs/modules/ROOT/attachments/schemas/config/mrdocs.schema.json	**/mrdocs.yml
+Ameba	https://raw.githubusercontent.com/crystal-ameba/ameba/master/.ameba.yml.schema.json	**/.ameba.yml	**/.ameba.*.yml
+shard.yml	https://raw.githubusercontent.com/crystal-lang/shards/master/docs/shard.yml.schema.json	**/shard.yml
+Cycle Stack File	https://raw.githubusercontent.com/cycleplatform/api-spec/main/stackspec/stackspec.json	**/cycle.yml	**/cycle.yaml
+dacier.yml	https://raw.githubusercontent.com/daciertech/SchedulerStartup/refs/heads/main/.schemas/dacier-schema-vscode.json	**/*.dacier.yml	**/*.dacier.yaml
+Data Contract Specification	https://raw.githubusercontent.com/datacontract/datacontract-specification/main/datacontract.schema.json	**/datacontract.yaml	**/datacontract.yml	**/*-datacontract.yaml	**/*-datacontract.yml	**/*.datacontract.yaml	**/*.datacontract.yml	**/datacontract-*.yaml	**/datacontract-*.yml	**/datacontract/*.yml	**/datacontract/*.yaml	**/datacontracts/*.yml	**/datacontracts/*.yaml
+Data Product Specification	https://raw.githubusercontent.com/datamesh-architecture/dataproduct-specification/main/dataproduct.schema.json	**/dataproduct.yaml	**/dataproduct.yml	**/*-dataproduct.yaml	**/*-dataproduct.yml	**/*.dataproduct.yaml	**/*.dataproduct.yml	**/dataproduct-*.yaml	**/dataproduct-*.yml	**/dataproduct/*.yml	**/dataproduct/*.yaml	**/dataproducts/*.yml	**/dataproducts/*.yaml
+DataYoga Connections	https://raw.githubusercontent.com/datayoga-io/datayoga/main/schemas/connections.schema.json	**/connections.dy.yaml
+DataYoga Job	https://raw.githubusercontent.com/datayoga-io/datayoga/main/schemas/job.schema.json	**/jobs/**/*.dy.yaml
+dbt Catalogs	https://raw.githubusercontent.com/dbt-labs/dbt-jsonschema/main/schemas/latest_fusion/catalogs-latest-fusion.json	**/*dbt*/catalogs.yaml	**/*dbt*/catalogs.yml
+dbt Cloud	https://raw.githubusercontent.com/dbt-labs/dbt-jsonschema/main/schemas/latest_fusion/dbt_cloud-latest-fusion.json	**/dbt_cloud.yaml	**/dbt_cloud.yml
+dbt Project	https://raw.githubusercontent.com/dbt-labs/dbt-jsonschema/main/schemas/latest_fusion/dbt_project-latest-fusion.json	**/dbt_project.yaml	**/dbt_project.yml
+dbt YAML files	https://raw.githubusercontent.com/dbt-labs/dbt-jsonschema/main/schemas/latest_fusion/dbt_yml_files-latest-fusion.json	**/*dbt*/macros/**/*.yaml	**/*dbt*/macros/**/*.yml	**/*dbt*/models/**/*.yaml	**/*dbt*/models/**/*.yml	**/*dbt*/seeds/**/*.yaml	**/*dbt*/seeds/**/*.yml	**/*dbt*/snapshots/**/*.yaml	**/*dbt*/snapshots/**/*.yml
+dbt Dependencies	https://raw.githubusercontent.com/dbt-labs/dbt-jsonschema/main/schemas/latest_fusion/dependencies-latest-fusion.json	**/*dbt*/dependencies.yaml	**/*dbt*/dependencies.yml
+dbt Packages	https://raw.githubusercontent.com/dbt-labs/dbt-jsonschema/main/schemas/latest_fusion/packages-latest-fusion.json	**/*dbt*/packages.yaml	**/*dbt*/packages.yml
+RKE Cluster Configuration YAML	https://raw.githubusercontent.com/dcermak/vscode-rke-cluster-config/main/schemas/cluster.yml.json	**/cluster.yml	**/cluster.yaml
+ddev-project	https://raw.githubusercontent.com/ddev/ddev/master/pkg/ddevapp/schema.json	**/.ddev/config*.yaml
+ddev-global	https://raw.githubusercontent.com/ddev/ddev/master/pkg/globalconfig/schema.json	**/.ddev/global_config.yaml
+k9s aliases.yaml	https://raw.githubusercontent.com/derailed/k9s/master/internal/config/json/schemas/aliases.json	**/k9s/aliases.yaml
+k9s cluster-config.yaml	https://raw.githubusercontent.com/derailed/k9s/master/internal/config/json/schemas/context.json	**/k9s/clusters/*/*/config.yaml
+k9s hotkeys.yaml	https://raw.githubusercontent.com/derailed/k9s/master/internal/config/json/schemas/hotkeys.json	**/k9s/hotkeys.yaml
+k9s config.yaml	https://raw.githubusercontent.com/derailed/k9s/master/internal/config/json/schemas/k9s.json	**/k9s/config.yaml
+k9s plugins.yaml	https://raw.githubusercontent.com/derailed/k9s/master/internal/config/json/schemas/plugins.json	**/k9s/plugins.yaml
+k9s skin.yaml	https://raw.githubusercontent.com/derailed/k9s/master/internal/config/json/schemas/skin.json	**/k9s/skins/*.yaml
+k9s views.yaml	https://raw.githubusercontent.com/derailed/k9s/master/internal/config/json/schemas/views.json	**/k9s/views.yaml
+gojo.yaml	https://raw.githubusercontent.com/detroitpro/gojo/main/packages/contracts/schemas/gojo.project.schema.json	**/gojo.yaml	**/.gojo/project.yaml
+KSail	https://raw.githubusercontent.com/devantler-tech/ksail/refs/heads/main/schemas/ksail-config.schema.json	**/ksail-*.yaml	**/ksail-*.yml	**/ksail_*.yaml	**/ksail_*.yml	**/ksail.*.yaml	**/ksail.*.yml	**/*-ksail.yaml	**/*-ksail.yml	**/*_ksail.yaml	**/*_ksail.yml	**/*.ksail.yaml	**/*.ksail.yml	**/ksail.yaml	**/ksail.yml
+Devfile	https://raw.githubusercontent.com/devfile/api/v2.2.0/schemas/latest/devfile.json	**/devfile.yaml	**/.devfile.yaml
+DipDup	https://raw.githubusercontent.com/dipdup-io/dipdup/next/schemas/dipdup-3.0.json	**/dipdup.yaml	**/dipdup.yml	**/dipdup.*.yaml	**/dipdup.*.yml
+Alacritty Configuration	https://raw.githubusercontent.com/distinction-dev/alacritty-schema/main/alacritty/reference.json https://json-schema.org/draft-07/schema	**/.alacritty.yml	**/alacritty.yml
+Tye	https://raw.githubusercontent.com/dotnet/tye/main/src/schema/tye-schema.json	**/tye.yaml	**/tye.yml
+DWP Exchange - catalogue entry	https://raw.githubusercontent.com/dwp/schemas/main/exchange/publishing-tools/catalogue-entry-schema.json	**/exchange-config/portal/catalogue-entry.yaml	**/exchange-config/portal/catalogue-entry.yml
+DWP Exchange - meta	https://raw.githubusercontent.com/dwp/schemas/main/exchange/publishing-tools/meta-schema.json	**/exchange-config/meta.yaml	**/exchange-config/meta.yml
+ORT Server repository environment configuration	https://raw.githubusercontent.com/eclipse-apoapsis/ort-server/refs/heads/main/integrations/schemas/repository-environment-config.json	**/.ort.env.yml	**/.ort.env.yaml
+Cache Warmup config	https://raw.githubusercontent.com/eliashaeussler/cache-warmup/main/res/cache-warmup-config.schema.json	**/cache-warmup.yaml	**/cache-warmup.yml
+TYPO3 Vendor Bundler config	https://raw.githubusercontent.com/eliashaeussler/typo3-vendor-bundler/refs/heads/main/res/typo3-vendor-bundler.schema.json	**/typo3-vendor-bundler.yaml	**/typo3-vendor-bundler.yml
+Version Bumper config	https://raw.githubusercontent.com/eliashaeussler/version-bumper/refs/heads/main/res/version-bumper.schema.json	**/version-bumper.yaml	**/version-bumper.yml
+ProActions AI-Kit Configuration for Menus	https://raw.githubusercontent.com/em-al-wi/proactions-schema/main/schema/partial-floatingMenu.schema.json	**/*.ai-kit.menu.yaml
+ProActions AI-Kit Configuration for Services	https://raw.githubusercontent.com/em-al-wi/proactions-schema/main/schema/partial-services.schema.json	**/*.ai-kit.serv.yaml
+Estuary Flow Catalog	https://raw.githubusercontent.com/estuary/flow/master/flow.schema.json	**/flow.yaml	**/*.flow.yaml
+UNCORS configuration	https://raw.githubusercontent.com/evg4b/uncors/main/schema.json	**/*.uncors.yml	**/*.uncors.yaml	**/.uncors.yml	**/.uncors.yaml
+Lefthook	https://raw.githubusercontent.com/evilmartians/lefthook/master/schema.json	**/.lefthook.yaml	**/.lefthook.yml	**/.lefthook-local.yaml	**/.lefthook-local.yml	**/lefthook.yaml	**/lefthook.yml	**/lefthook-local.yaml	**/lefthook-local.yml
+Fossa's fossa-deps file	https://raw.githubusercontent.com/fossas/fossa-cli/master/docs/references/files/fossa-deps.schema.json	**/fossa-deps.yml	**/fossa-deps.yaml
+Fossa configuration file	https://raw.githubusercontent.com/fossas/fossa-cli/master/docs/references/files/fossa-yml.v3.schema.json	**/.fossa.yml
+fulibWorkflows	https://raw.githubusercontent.com/fujaba/fulibWorkflows/main/schemas/fulibWorkflows.schema.json https://json-schema.org/draft-07/schema https://raw.githubusercontent.com/fujaba/fulibWorkflows/main/schemas/div.schema.json https://raw.githubusercontent.com/fujaba/fulibWorkflows/main/schemas/page.schema.json	**/src/gen/resources/**/*.es.yaml	**/src/gen/resources/**/*.es.yml	**/src/main/resources/examples/*.es.yaml	**/src/main/resources/examples/*.es.yml
+Fire CLI	https://raw.githubusercontent.com/gbenm/fire/main/schemas/fire.schema.json	**/fire.yml	**/fire.yaml	**/*.fire.yml	**/*.fire.yaml
+mockd.yaml	https://raw.githubusercontent.com/getmockd/mockd/main/schema/mockd.schema.json	**/mockd.yaml	**/mockd.yml	**/.mockd.yaml	**/.mockd.yml	**/mocks.yaml	**/mocks.yml
+glsec	https://raw.githubusercontent.com/glsec/glsec/main/schema/glsec.schema.json	**/.glsec.yml
+dbt-bouncer	https://raw.githubusercontent.com/godatadriven/dbt-bouncer/main/schema.json	**/dbt-bouncer.yml	**/dbt-bouncer.yaml
+Hadolint	https://raw.githubusercontent.com/hadolint/hadolint/master/contrib/hadolint.json	**/.hadolint.yaml	**/hadolint.yaml	**/.hadolint.yml	**/hadolint.yml
+sfdx-hardis configuration	https://raw.githubusercontent.com/hardisgroupcom/sfdx-hardis/main/config/sfdx-hardis.jsonschema.json	**/.sfdx-hardis.yml	**/.sfdx-hardis.yaml	**/.sfdx-hardis.*.yml	**/.sfdx-hardis.*.yaml
+Helm Unittest Test Suite	https://raw.githubusercontent.com/helm-unittest/helm-unittest/refs/heads/main/schema/helm-testsuite.json	**/charts/*/tests/*.yaml
+Common Catalog Data	https://raw.githubusercontent.com/howlowck/common-catalog-schema/main/schema-versions.json https://raw.githubusercontent.com/howlowck/common-catalog-schema/main/json-schemas/schema-0.2.1.json https://raw.githubusercontent.com/howlowck/common-catalog-schema/main/json-schemas/schema-0.3.0.json	**/*.cat.yml	**/*.catalog.yml
+CVX achievements.yaml	https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/achievements.schema.json https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/cvx.schema.json	**/cv-content/achievements.yaml
+CVX competencies.yaml	https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/competencies.schema.json https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/cvx.schema.json	**/cv-content/competencies.yaml
+CVX config.yaml	https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/config.schema.json https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/cvx.schema.json	**/cv-content/config.yaml
+CVX education.yaml	https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/education.schema.json https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/cvx.schema.json	**/cv-content/education.yaml
+CVX experience.yaml	https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/experience.schema.json https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/cvx.schema.json	**/cv-content/experience.yaml
+CVX keywords.yaml	https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/keywords.schema.json https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/cvx.schema.json	**/cv-content/keywords.yaml
+CVX layout	https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/layout.schema.json https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/cvx.schema.json	**/cv-content/layouts/*.yaml
+CVX personal.yaml	https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/personal.schema.json https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/cvx.schema.json	**/cv-content/personal.yaml
+CVX referees.yaml	https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/referees.schema.json https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/cvx.schema.json	**/cv-content/referees.yaml
+CVX summary.yaml	https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/summary.schema.json https://raw.githubusercontent.com/hrtips/cvx/main/schema/v1/cvx.schema.json	**/cv-content/summary.yaml
+October CMS columns	https://raw.githubusercontent.com/inetis-ch/october-schemas/master/columns.json	**/columns.yaml	**/*_columns.yaml
+Bpod Finite-State Machine	https://raw.githubusercontent.com/int-brain-lab/bpod-core/main/.schema/statemachine.json	**/*.bpod-fsm.yaml	**/*.bpod-fsm.yml	**/bpod-fsm.yaml	**/bpod-fsm.yml
+dvc.yaml	https://raw.githubusercontent.com/iterative/dvcyaml-schema/master/schema.json	**/dvc.yaml
+AgentCtl config	https://raw.githubusercontent.com/itslab42/agentctl/main/schemas/config.schema.json	**/.ai/config.yaml	**/.ai/config.yml
+AgentCtl MCP	https://raw.githubusercontent.com/itslab42/agentctl/main/schemas/mcp.schema.json	**/.ai/mcp.yaml	**/.ai/mcp.yml
+AgentCtl permissions	https://raw.githubusercontent.com/itslab42/agentctl/main/schemas/permissions.schema.json	**/.ai/permissions.yaml	**/.ai/permissions.yml
+build-changelog	https://raw.githubusercontent.com/jelmore1674/build-changelog/refs/tags/v1/schemas/changlelog.json	**/build-changelog/*.yml	**/build-changelog/*.yaml
+lazygit	https://raw.githubusercontent.com/jesseduffield/lazygit/master/schema/config.json	**/lazygit/config.yml	**/lazygit.yml	**/.lazygit.yml
+Frogbot Config	https://raw.githubusercontent.com/jfrog/frogbot/v2_main/schema/frogbot-schema.json https://json-schema.org/draft-07/schema	**/frogbot-config.yml
+JFrog Applications Config	https://raw.githubusercontent.com/jfrog/jfrog-apps-config/main/schema.json https://json-schema.org/draft-07/schema	**/jfrog-apps-config.yml
+Liferay client-extension.yaml	https://raw.githubusercontent.com/liferay/liferay-portal/master/modules/sdk/gradle-plugins-workspace/src/main/resources/schemas/client-extension.schema.json https://raw.githubusercontent.com/liferay/liferay-portal/master/modules/sdk/gradle-plugins-workspace/src/main/resources/schemas/client-extension-type-instance-settings.schema.json	**/client-extension.yaml
+Lightdash dashboard	https://raw.githubusercontent.com/lightdash/lightdash/main/packages/common/src/schemas/json/dashboard-as-code-1.0.json	**/lightdash/dashboards/*.yml
+vcluster	https://raw.githubusercontent.com/loft-sh/vcluster/main/chart/values.schema.json	**/vCluster.yml	**/vCluster.yaml	**/vcluster.yaml	**/vcluster.yml
+Meltano project definition	https://raw.githubusercontent.com/meltano/meltano/main/src/meltano/schemas/meltano.schema.json	**/*meltano.yml
+mirrord config	https://raw.githubusercontent.com/metalbear-co/mirrord/main/mirrord-schema.json	**/*.mirrord.yaml	**/*.mirrord.yml
+mirrord up config	https://raw.githubusercontent.com/metalbear-co/mirrord/main/mirrord-up-schema.json	**/mirrord-up.yaml	**/mirrord-up.yml
+Metatype Configuration	https://raw.githubusercontent.com/metatypedev/metatype/main/tools/schema/metatype.json	**/metatype.yml	**/metatype.yaml
+nomos.yaml	https://raw.githubusercontent.com/mgantlett/nomos/refs/heads/main/nomos.schema.json	**/nomos.yaml
+Briefcase	https://raw.githubusercontent.com/microsoft/Briefcase/master/mlbriefcase/briefcase-schema.json	**/briefcase.yaml
+Dark Factory consumer config	https://raw.githubusercontent.com/momentiq-ai/cerebe/main/schemas/darkfactory/v1.json	**/darkfactory.yaml	**/darkfactory.yml
+Monoweave Configuration	https://raw.githubusercontent.com/monoweave/monoweave/main/packages/types/schema.json	**/monoweave.config.yaml	**/monoweave.config.yml
+myks	https://raw.githubusercontent.com/mykso/myks/main/schema/myks.schema.json https://json-schema.org/draft-07/schema	**/.myks.yaml	**/.myks.yml
+atago.project.yaml	https://raw.githubusercontent.com/nao1215/atago/refs/heads/main/schema/atago.project.schema.json https://raw.githubusercontent.com/nao1215/atago/main/schema/atago.schema.json	**/atago.project.yaml
+atago	https://raw.githubusercontent.com/nao1215/atago/refs/heads/main/schema/atago.schema.json	**/*.atago.yaml	**/*.atago.yml
+nexus-rpc-gen	https://raw.githubusercontent.com/nexus-rpc/nexus-rpc-gen/main/schemas/nexus-rpc-gen.json	**/*.nexusrpc.yaml	**/*.nexusrpc.yml
+nf-core module environment.yml	https://raw.githubusercontent.com/nf-core/modules/master/modules/environment-schema.json	**/modules/nf-core/**/environment.yml
+nf-core module meta.yml	https://raw.githubusercontent.com/nf-core/modules/master/modules/meta-schema.json	**/modules/nf-core/**/meta.yml
+nf-core subworkflow meta.yml	https://raw.githubusercontent.com/nf-core/modules/master/subworkflows/yaml-schema.json	**/subworkflows/nf-core/**/meta.yml
+Nullstone config	https://raw.githubusercontent.com/nullstone-io/iac/master/.schema/config.0.1.json	**/.nullstone/*.yml	**/.nullstone/*.yaml
+GroovyLint configuration	https://raw.githubusercontent.com/nvuillam/npm-groovy-lint/refs/heads/main/docs/groovy-lint.jsonschema.json	**/.groovylintrc.yml	**/.groovylintrc.yaml
+Okteto	https://raw.githubusercontent.com/okteto/okteto/refs/heads/master/schema.json	**/okteto.yml	**/okteto.yaml
+OpenTelemetry Declarative Configuration	https://raw.githubusercontent.com/open-telemetry/opentelemetry-configuration/refs/tags/v1.2.0/opentelemetry_configuration.json	**/opentelemetry*.yaml	**/opentelemetry*.yml	**/otel-sdk*.yaml	**/otel-sdk*.yml
+OpenRewrite Resource	https://raw.githubusercontent.com/openrewrite/rewrite/main/rewrite-core/openrewrite.json	**/META-INF/rewrite/*.yml
+yaml-workflow	https://raw.githubusercontent.com/orieg/yaml-workflow/main/schema/workflow-schema.json	**/*.yaml-workflow.yaml	**/*.yaml-workflow.yml
+Ory Kratos configuration	https://raw.githubusercontent.com/ory/kratos/master/.schema/version.schema.json https://raw.githubusercontent.com/ory/kratos/v0.10.0/.schemastore/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.10.1/.schemastore/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.11.0/.schemastore/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.11.1/.schemastore/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.13.0/.schemastore/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.4.6-alpha.1/.schema/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.5.0-alpha.1/.schema/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.5.1-alpha.1/.schema/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.5.2-alpha.1/.schema/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.5.3-alpha.1/.schema/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.5.4-alpha.1/.schema/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.5.5-alpha.1/.schema/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.6.0-alpha.1/driver/config/.schema/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.6.0-alpha.2/driver/config/.schema/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.6.1-alpha.1/driver/config/.schema/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.6.2-alpha.1/driver/config/.schema/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.6.3-alpha.1/driver/config/.schema/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.7.0-alpha.1/driver/config/.schema/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.7.1-alpha.1/driver/config/.schema/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.7.3-alpha.1/driver/config/.schema/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.7.4-alpha.1/driver/config/.schema/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.7.5-alpha.1/driver/config/.schema/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.7.6-alpha.1/driver/config/.schema/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.8.0-alpha.1/embedx/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.8.0-alpha.2/embedx/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.8.0-alpha.3/embedx/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.8.2-alpha.1/embedx/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.9.0-alpha.2/embedx/config.schema.json https://raw.githubusercontent.com/ory/kratos/v0.9.0-alpha.3/embedx/config.schema.json https://raw.githubusercontent.com/ory/kratos/v1.0.0/.schemastore/config.schema.json https://raw.githubusercontent.com/ory/kratos/v1.1.0/.schemastore/config.schema.json https://raw.githubusercontent.com/ory/kratos/v1.2.0/.schemastore/config.schema.json https://raw.githubusercontent.com/ory/kratos/v1.3.0/.schemastore/config.schema.json https://raw.githubusercontent.com/ory/x/v0.0.392/otelx/config.schema.json https://raw.githubusercontent.com/ory/x/v0.0.513/otelx/config.schema.json https://raw.githubusercontent.com/ory/x/v0.0.531/otelx/config.schema.json https://raw.githubusercontent.com/ory/x/v0.0.551/otelx/config.schema.json https://raw.githubusercontent.com/ory/x/v0.0.562/otelx/config.schema.json https://raw.githubusercontent.com/ory/x/v0.0.614/otelx/config.schema.json https://raw.githubusercontent.com/ory/x/v0.0.623/otelx/config.schema.json https://raw.githubusercontent.com/ory/x/v0.0.660/otelx/config.schema.json	**/kratos.yml	**/kratos.yaml
+Ory Oathkeeper configuration	https://raw.githubusercontent.com/ory/oathkeeper/master/.schema/version.schema.json https://raw.githubusercontent.com/ory/oathkeeper/v0.38.14-beta.1/.schema/config.schema.json https://raw.githubusercontent.com/ory/oathkeeper/v0.38.15-beta.1/.schema/config.schema.json https://raw.githubusercontent.com/ory/oathkeeper/v0.38.17-beta.1/.schema/config.schema.json https://raw.githubusercontent.com/ory/oathkeeper/v0.38.19-beta.1/.schema/config.schema.json https://raw.githubusercontent.com/ory/oathkeeper/v0.38.20-beta.1/.schema/config.schema.json https://raw.githubusercontent.com/ory/oathkeeper/v0.38.4-beta.1/.schema/config.schema.json https://raw.githubusercontent.com/ory/oathkeeper/v0.38.5-beta.1/.schema/config.schema.json https://raw.githubusercontent.com/ory/oathkeeper/v0.38.9-beta.1/.schema/config.schema.json https://raw.githubusercontent.com/ory/oathkeeper/v0.40.0/spec/config.schema.json https://raw.githubusercontent.com/ory/oathkeeper/v0.40.1/spec/config.schema.json https://raw.githubusercontent.com/ory/oathkeeper/v0.40.2/.schema/config.schema.json https://raw.githubusercontent.com/ory/oathkeeper/v0.40.3/.schema/config.schema.json https://raw.githubusercontent.com/ory/oathkeeper/v0.40.4/.schema/config.schema.json https://raw.githubusercontent.com/ory/oathkeeper/v0.40.5/.schema/config.schema.json https://raw.githubusercontent.com/ory/oathkeeper/v0.40.6/.schema/config.schema.json https://raw.githubusercontent.com/ory/oathkeeper/v0.40.7/.schema/config.schema.json https://raw.githubusercontent.com/ory/oathkeeper/v0.40.9/.schema/config.schema.json https://raw.githubusercontent.com/ory/x/v0.0.532/logrusx/config.schema.json https://raw.githubusercontent.com/ory/x/v0.0.532/tracing/config.schema.json https://raw.githubusercontent.com/ory/x/v0.0.677/logrusx/config.schema.json https://raw.githubusercontent.com/ory/x/v0.0.677/otelx/config.schema.json	**/oathkeeper.yml	**/oathkeeper.yaml
+trime.yaml	https://raw.githubusercontent.com/osfans/trime/develop/doc/trime-schema.json	**/trime.yaml	**/trime.yml	**/*.trime.yaml	**/*.trime.yml
+OSS Review Toolkit curation	https://raw.githubusercontent.com/oss-review-toolkit/ort/main/integrations/schemas/curations-schema.json	**/curations/**/*.yml	**/curations/**/*.yaml	**/curations.yml	**/curations.yaml
+OSS Review Toolkit configuration	https://raw.githubusercontent.com/oss-review-toolkit/ort/main/integrations/schemas/ort-configuration-schema.json https://raw.githubusercontent.com/oss-review-toolkit/ort/main/integrations/schemas/analyzer-configuration-schema.json https://raw.githubusercontent.com/oss-review-toolkit/ort/main/integrations/schemas/package-manager-configuration-schema.json https://raw.githubusercontent.com/oss-review-toolkit/ort/main/integrations/schemas/package-managers-schema.json	**/.ort/config/config.yml	**/.ort/config/config.yaml
+OSS Review Toolkit package configuration	https://raw.githubusercontent.com/oss-review-toolkit/ort/main/integrations/schemas/package-configuration-schema.json	**/vcs.yml	**/vcs.yaml	**/source-artifact.yml	**/source-artifact.yaml
+OSS Review Toolkit repository configuration	https://raw.githubusercontent.com/oss-review-toolkit/ort/main/integrations/schemas/repository-configuration-schema.json https://raw.githubusercontent.com/oss-review-toolkit/ort/main/integrations/schemas/curations-schema.json https://raw.githubusercontent.com/oss-review-toolkit/ort/main/integrations/schemas/package-configuration-schema.json https://raw.githubusercontent.com/oss-review-toolkit/ort/main/integrations/schemas/package-managers-schema.json https://raw.githubusercontent.com/oss-review-toolkit/ort/main/integrations/schemas/repository-configurations/analyzer-configuration-schema.json https://raw.githubusercontent.com/oss-review-toolkit/ort/main/integrations/schemas/repository-configurations/package-manager-configuration-schema.json https://raw.githubusercontent.com/oss-review-toolkit/ort/main/integrations/schemas/resolutions-schema.json	**/*.ort.yml	**/*.ort.yaml
+OSS Review Toolkit resolutions	https://raw.githubusercontent.com/oss-review-toolkit/ort/main/integrations/schemas/resolutions-schema.json	**/resolutions.yml	**/resolutions.yaml
+OSS Review Toolkit project package manager definition	https://raw.githubusercontent.com/oss-review-toolkit/ort/refs/heads/main/integrations/schemas/ort-project-schema.json	**/ortproject.yml	**/ortproject.yaml	**/*.ortproject.yml	**/*.ortproject.yaml
+Outblocks App configuration	https://raw.githubusercontent.com/outblocks/outblocks-cli/master/schema/schema-app.json	**/app.outblocks.yaml	**/app.outblocks.yml	**/*.app.outblocks.yaml	**/*.app.outblocks.yml	**/outblocks.yaml	**/outblocks.yml
+Outblocks project configuration	https://raw.githubusercontent.com/outblocks/outblocks-cli/master/schema/schema-project.json	**/project.outblocks.yaml	**/project.outblocks.yml
+Outblocks database table	https://raw.githubusercontent.com/outblocks/outblocks-cli/master/schema/schema-table.json	**/database/**/*.outblocks.yaml	**/database/**/*.outblocks.yml
+MegaLinter configuration	https://raw.githubusercontent.com/oxsecurity/megalinter/main/megalinter/descriptors/schemas/megalinter-configuration.jsonschema.json	**/.mega-linter.yml	**/.mega-linter.yaml	**/.megalinter.yml	**/.megalinter.yaml	**/*.mega-linter-config.yml	**/*.megalinter-config.yml	**/.config/mega-linter.yml	**/.config/mega-linter.yaml	**/.config/.mega-linter.yml	**/.config/.mega-linter.yaml	**/.config/megalinter.yml	**/.config/megalinter.yaml	**/.config/.megalinter.yml	**/.config/.megalinter.yaml
+MegaLinter Custom Flavor	https://raw.githubusercontent.com/oxsecurity/megalinter/main/megalinter/descriptors/schemas/megalinter-custom-flavor.jsonschema.json	**/megalinter-custom-flavor.yml
+MegaLinter descriptor	https://raw.githubusercontent.com/oxsecurity/megalinter/main/megalinter/descriptors/schemas/megalinter-descriptor.jsonschema.json	**/*.megalinter-descriptor.yml
+Bleep	https://raw.githubusercontent.com/oyvindberg/bleep/master/schema.json	**/bleep.yaml	**/bleep.yml
+Conjure	https://raw.githubusercontent.com/palantir/conjure/master/conjure.schema.json	**/conjure/**.yml
+Platform.sh application	https://raw.githubusercontent.com/platformsh/platformify/refs/heads/main/validator/schema/platformsh.application.json	**/.platform.app.yml	**/.platform.app.yaml	**/.platform/applications.yml	**/.platform/applications.yaml
+Platform.sh routes	https://raw.githubusercontent.com/platformsh/platformify/refs/heads/main/validator/schema/platformsh.routes.json	**/.platform/routes.yml	**/.platform/routes.yaml
+Platform.sh services	https://raw.githubusercontent.com/platformsh/platformify/refs/heads/main/validator/schema/platformsh.services.json	**/.platform/services.yml	**/.platform/services.yaml
+Rattler-build	https://raw.githubusercontent.com/prefix-dev/recipe-format/main/schema.json	**/recipe/recipe.yaml	**/recipe/recipe.yml	**/recipes/*/recipe.yaml	**/recipes/*/recipe.yml
+Qlik Talend Cloud Pipeline - New Task Defaults	https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/newtaskdefaults.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/newtaskdefaults.settings.common.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/newtaskdefaults.settings.datamart.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/newtaskdefaults.settings.filebasedknowledgemart.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/newtaskdefaults.settings.knowledgemart.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/newtaskdefaults.settings.lakehousestorage.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/newtaskdefaults.settings.lakelanding.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/newtaskdefaults.settings.landing.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/newtaskdefaults.settings.qvdstorage.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/newtaskdefaults.settings.registereddata.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/newtaskdefaults.settings.replicatelanding.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/newtaskdefaults.settings.storage.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/newtaskdefaults.settings.streaminglakelanding.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/newtaskdefaults.settings.streamingtransform.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/newtaskdefaults.settings.transform.schema.json	**/qtcp_tasks/newTaskDefaults.yaml
+Qlik Talend Cloud Pipeline - Project	https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/project.schema.json	**/qtcp_project.yaml
+Qlik Talend Cloud Pipeline - Dataset	https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.dataset.schema.json	**/qtcp_tasks/*/datasets/*.yaml
+Qlik Talend Cloud Pipeline - Data Model	https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.model.schema.json	**/qtcp_tasks/*/model.yaml
+Qlik Talend Cloud Pipeline - Schedule	https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.schedule.schema.json	**/qtcp_tasks/*/schedule.yaml
+Qlik Talend Cloud Pipeline - Task	https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.schema.json https://json-schema.org/draft-07/schema https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.settings.common.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.settings.datamart.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.settings.filebasedknowledgemart.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.settings.knowledgemart.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.settings.lakehousemirror.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.settings.lakehousestorage.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.settings.lakelanding.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.settings.landing.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.settings.qvdstorage.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.settings.registereddata.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.settings.replicatelanding.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.settings.replication.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.settings.storage.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.settings.streaminglakelanding.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.settings.streamingtransform.schema.json https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.settings.transform.schema.json	**/qtcp_tasks/*/task.yaml
+Qlik Talend Cloud Pipeline - Source Selection	https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.sourceselection.schema.json	**/qtcp_tasks/*/sourceSelection.yaml
+Qlik Talend Cloud Pipeline - Transformation Data Flow	https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.transformationdataflow.schema.json	**/qtcp_tasks/*/transformationDataFlows/*.yaml
+Qlik Talend Cloud Pipeline - Transformation Rules	https://raw.githubusercontent.com/qlik-oss/schemas/refs/heads/main/qtcp/task.transformationrules.schema.json	**/qtcp_tasks/*/transformationRules.yaml
+Rancher Fleet	https://raw.githubusercontent.com/rancher/fleet/main/schemas/fleet.yaml.json	**/fleet.yaml
+k3d.yaml	https://raw.githubusercontent.com/rancher/k3d/main/pkg/config/config.versions.schema.json https://raw.githubusercontent.com/k3d-io/k3d/main/pkg/config/config.versions.meta.schema.json https://raw.githubusercontent.com/k3d-io/k3d/main/pkg/config/v1alpha2/schema.json https://raw.githubusercontent.com/k3d-io/k3d/main/pkg/config/v1alpha3/schema.json https://raw.githubusercontent.com/k3d-io/k3d/main/pkg/config/v1alpha4/schema.json https://raw.githubusercontent.com/k3d-io/k3d/main/pkg/config/v1alpha5/schema.json	**/k3d.yaml	**/k3d.yml	**/.k3d.yml	**/.k3d.yaml	**/*.k3d.yaml	**/*.k3d.yml
+misata.yaml	https://raw.githubusercontent.com/rasinmuhammed/misata/main/schema/misata.schema.json	**/misata.yaml	**/misata.yml	**/*.misata.yaml	**/*.misata.yml
+Ray	https://raw.githubusercontent.com/ray-project/ray/master/python/ray/autoscaler/ray-schema.json	**/ray-*-cluster.yaml
+Read the Docs	https://raw.githubusercontent.com/readthedocs/readthedocs.org/master/readthedocs/rtd_tests/fixtures/spec/v2/schema.json	**/readthedocs.yml	**/readthedocs.yaml	**/.readthedocs.yml	**/.readthedocs.yaml
+Context Reasoning Format (CRF)	https://raw.githubusercontent.com/reasoning-formats/reasoning-formats/v0.4.0/crf/schema/crf-schema.json	**/*.crf.yaml	**/*.crf.yml
+Decision Reasoning Format (DRF)	https://raw.githubusercontent.com/reasoning-formats/reasoning-formats/v0.4.0/drf/schema/drf-schema.json	**/*.drf.yaml	**/*.drf.yml
+release drafter	https://raw.githubusercontent.com/release-drafter/release-drafter/refs/heads/main/drafter/schema.json	**/.github/release-drafter.yml
+Cog config file	https://raw.githubusercontent.com/replicate/cog/main/pkg/config/data/config_schema_v1.0.json	**/cog.yaml	**/cog.yml
+rivet.yaml (legacy)	https://raw.githubusercontent.com/rivet-dev/rivet/v2.3.10/website/public/rivet.schema.json	**/rivet.yaml	**/rivet.*.yaml
+tusk.yml	https://raw.githubusercontent.com/rliebz/tusk/main/tusk.schema.json	**/tusk.yml	**/tusk.yaml
+G2P Mapping Configuration	https://raw.githubusercontent.com/roedoejet/g2p/main/g2p/mappings/.schema/g2p-config-schema-2.3.json	**/config-g2p.yaml
+phenix	https://raw.githubusercontent.com/sandialabs/sceptre-phenix/main/schemas/phenix.schema.json https://raw.githubusercontent.com/sandialabs/sceptre-phenix/main/schemas/defs.schema.json https://raw.githubusercontent.com/sandialabs/sceptre-phenix/main/schemas/experiment.schema.json https://raw.githubusercontent.com/sandialabs/sceptre-phenix/main/schemas/image.schema.json https://raw.githubusercontent.com/sandialabs/sceptre-phenix/main/schemas/role.schema.json https://raw.githubusercontent.com/sandialabs/sceptre-phenix/main/schemas/scenario.schema.json https://raw.githubusercontent.com/sandialabs/sceptre-phenix/main/schemas/topology.schema.json https://raw.githubusercontent.com/sandialabs/sceptre-phenix/main/schemas/user.schema.json https://raw.githubusercontent.com/sandialabs/sceptre-phenix/main/schemas/workflow.schema.json	**/phenix-configs/**/*.yml	**/phenix-configs/**/*.yaml	**/phenix-images/*.yml	**/phenix-images/*.yaml	**/sceptre-phenix-topologies/**/*.yml	**/sceptre-phenix-topologies/**/*.yaml	**/phenix.yml	**/.phenix.yml
+Sapphire CLI Config	https://raw.githubusercontent.com/sapphiredev/cli/main/templates/schemas/.sapphirerc.scheme.json https://json-schema.org/draft-04/schema	**/.sapphirerc.yml
+SauceCTL Configuration	https://raw.githubusercontent.com/saucelabs/saucectl/main/api/saucectl.schema.json	**/.sauce/*.yml
+Shopware 6 Configuration	https://raw.githubusercontent.com/shopware/platform/trunk/config-schema.json	**/shopware.yml	**/shopware.yaml
+runny	https://raw.githubusercontent.com/simonwhitaker/runny/main/schema/runny.schema.json	**/.runny.yaml	**/.runny.yml
+RenderCV	https://raw.githubusercontent.com/sinaatalay/rendercv/main/schema.json	**/*_CV.yml	**/*_CV.yaml	**/*_cv.yml	**/*_cv.yaml
+monospace.yml	https://raw.githubusercontent.com/software-t-rex/monospace/main/apps/monospace/schemas/monospace.schema.json	**/monospace.yml
+Spack bootstrap.yaml	https://raw.githubusercontent.com/spack/schemas/refs/heads/main/schemas/bootstrap.json	**/*spack/**/bootstrap.yaml
+Spack cdash.yaml	https://raw.githubusercontent.com/spack/schemas/refs/heads/main/schemas/cdash.json	**/*spack/**/cdash.yaml
+Spack ci.yaml	https://raw.githubusercontent.com/spack/schemas/refs/heads/main/schemas/ci.json	**/*spack/**/ci.yaml
+Spack compilers.yaml	https://raw.githubusercontent.com/spack/schemas/refs/heads/main/schemas/compilers.json	**/*spack/**/compilers.yaml
+Spack concretizer.yaml	https://raw.githubusercontent.com/spack/schemas/refs/heads/main/schemas/concretizer.json	**/*spack/**/concretizer.yaml
+Spack config.yaml	https://raw.githubusercontent.com/spack/schemas/refs/heads/main/schemas/config.json	**/*spack/**/config.yaml
+Spack definitions.yaml	https://raw.githubusercontent.com/spack/schemas/refs/heads/main/schemas/definitions.json	**/*spack/**/definitions.yaml
+Spack develop.yaml	https://raw.githubusercontent.com/spack/schemas/refs/heads/main/schemas/develop.json	**/*spack/**/develop.yaml
+Spack env_vars.yaml	https://raw.githubusercontent.com/spack/schemas/refs/heads/main/schemas/env_vars.json	**/*spack/**/env_vars.yaml
+Spack include.yaml	https://raw.githubusercontent.com/spack/schemas/refs/heads/main/schemas/include.json	**/*spack/**/include.yaml
+Spack mirrors.yaml	https://raw.githubusercontent.com/spack/schemas/refs/heads/main/schemas/mirrors.json	**/*spack/**/mirrors.yaml
+Spack modules.yaml	https://raw.githubusercontent.com/spack/schemas/refs/heads/main/schemas/modules.json	**/*spack/**/modules.yaml
+Spack packages.yaml	https://raw.githubusercontent.com/spack/schemas/refs/heads/main/schemas/packages.json	**/*spack/**/packages.yaml
+Spack repos.yaml	https://raw.githubusercontent.com/spack/schemas/refs/heads/main/schemas/repos.json	**/*spack/**/repos.yaml
+Spack environment	https://raw.githubusercontent.com/spack/schemas/refs/heads/main/schemas/spack.json	**/spack.yaml
+Spack toolchains.yaml	https://raw.githubusercontent.com/spack/schemas/refs/heads/main/schemas/toolchains.json	**/*spack/**/toolchains.yaml
+Spack upstreams.yaml	https://raw.githubusercontent.com/spack/schemas/refs/heads/main/schemas/upstreams.json	**/*spack/**/upstreams.yaml
+Spack view.yaml	https://raw.githubusercontent.com/spack/schemas/refs/heads/main/schemas/view.json	**/*spack/**/view.yaml
+SPDX 2.3	https://raw.githubusercontent.com/spdx/spdx-spec/refs/tags/v2.3/schemas/spdx-schema.json	**/*.spdx.yaml	**/*.spdx.yml
+Speakeasy Generation Config File	https://raw.githubusercontent.com/speakeasy-api/sdk-gen-config/main/schemas/gen.config.schema.json https://raw.githubusercontent.com/speakeasy-api/sdk-gen-config/main/schemas/languages/csharp.schema.json https://raw.githubusercontent.com/speakeasy-api/sdk-gen-config/main/schemas/languages/go.schema.json https://raw.githubusercontent.com/speakeasy-api/sdk-gen-config/main/schemas/languages/java.schema.json https://raw.githubusercontent.com/speakeasy-api/sdk-gen-config/main/schemas/languages/php.schema.json https://raw.githubusercontent.com/speakeasy-api/sdk-gen-config/main/schemas/languages/postman.schema.json https://raw.githubusercontent.com/speakeasy-api/sdk-gen-config/main/schemas/languages/python.schema.json https://raw.githubusercontent.com/speakeasy-api/sdk-gen-config/main/schemas/languages/ruby.schema.json https://raw.githubusercontent.com/speakeasy-api/sdk-gen-config/main/schemas/languages/terraform.schema.json https://raw.githubusercontent.com/speakeasy-api/sdk-gen-config/main/schemas/languages/typescript.schema.json https://raw.githubusercontent.com/speakeasy-api/sdk-gen-config/main/schemas/languages/unity.schema.json	**/.speakeasy/gen.yaml
+Speakeasy Lint Configuration File	https://raw.githubusercontent.com/speakeasy-api/sdk-gen-config/main/schemas/lint.schema.json	**/.speakeasy/lint.yaml
+Speakeasy Test Generation Configuration File	https://raw.githubusercontent.com/speakeasy-api/sdk-gen-config/main/schemas/tests.schema.json	**/.speakeasy/tests.yaml
+Speakeasy Workflow File	https://raw.githubusercontent.com/speakeasy-api/sdk-gen-config/main/schemas/workflow.schema.json	**/.speakeasy/workflow.yaml
+TSON	https://raw.githubusercontent.com/spectral-discord/TSON/main/schema/tson.json	**/*.tson.yaml	**/*.tson.yml
+spicepod.yaml	https://raw.githubusercontent.com/spiceai/spiceai/trunk/.schema/spicepod.schema.json	**/spicepod.yml	**/spicepod.yaml
+Talewright story manifest	https://raw.githubusercontent.com/squid-farm/talewright/main/tooling/vscode-talewright/schemas/story.schema.json	**/*.talewright.yaml
+Containerlab	https://raw.githubusercontent.com/srl-labs/containerlab/main/schemas/clab.schema.json	**/*-clab.yaml	**/*-clab.yml	**/*.clab.yaml	**/*.clab.yml
+Lastro config	https://raw.githubusercontent.com/srnakyo/lastro/main/packages/shared/schemas/config.schema.json	**/.lastro/lastro.yml
+Lastro decision	https://raw.githubusercontent.com/srnakyo/lastro/main/packages/shared/schemas/decision.schema.json	**/.lastro/decisions/DEC-*.yml
+Lastro design	https://raw.githubusercontent.com/srnakyo/lastro/main/packages/shared/schemas/design.schema.json	**/.lastro/design.yml
+Lastro diagram	https://raw.githubusercontent.com/srnakyo/lastro/main/packages/shared/schemas/diagram.schema.json	**/.lastro/diagrams/*.yml
+Lastro glossary	https://raw.githubusercontent.com/srnakyo/lastro/main/packages/shared/schemas/glossary.schema.json	**/.lastro/glossary.yml
+Lastro incident	https://raw.githubusercontent.com/srnakyo/lastro/main/packages/shared/schemas/incident.schema.json	**/.lastro/incidents/INC-*.yml
+Lastro package	https://raw.githubusercontent.com/srnakyo/lastro/main/packages/shared/schemas/package.schema.json	**/.lastro/packages/PKG-*.yml
+Lastro question	https://raw.githubusercontent.com/srnakyo/lastro/main/packages/shared/schemas/question.schema.json	**/.lastro/questions/Q-*.yml
+Lastro requirement	https://raw.githubusercontent.com/srnakyo/lastro/main/packages/shared/schemas/requirement.schema.json	**/.lastro/requirements/REQ-*.yml
+Lastro source	https://raw.githubusercontent.com/srnakyo/lastro/main/packages/shared/schemas/source.schema.json	**/.lastro/sources/SRC-*.yml
+KubeLinter configuration	https://raw.githubusercontent.com/stackrox/kube-linter/main/schemas/kube-lint-config.json	**/.kube-linter.yaml	**/.kube-linter.yml
+CSpell (cspell.json)	https://raw.githubusercontent.com/streetsidesoftware/cspell/main/packages/cspell-types/cspell.schema.json	**/cspell.config.yaml	**/cspell.config.yml	**/cspell.yaml	**/cspell.yml
+cmdx.yaml	https://raw.githubusercontent.com/suzuki-shunsuke/cmdx/refs/heads/main/json-schema/cmdx.json	**/.cmdx.yaml	**/.cmdx.yml	**/cmdx.yaml	**/cmdx.yml
+Symfony Services Configuration	https://raw.githubusercontent.com/symfony/symfony/8.1/src/Symfony/Component/DependencyInjection/Loader/schema/services.schema.json	**/config/services.yaml	**/config/services_*.yaml
+Symfony Routing Configuration	https://raw.githubusercontent.com/symfony/symfony/8.1/src/Symfony/Component/Routing/Loader/schema/routing.schema.json	**/config/routes.yaml	**/config/routes/**/*.yaml
+Symfony Serializer Mapping	https://raw.githubusercontent.com/symfony/symfony/8.1/src/Symfony/Component/Serializer/Mapping/Loader/schema/serialization.schema.json	**/config/serializer/**/*.yaml
+Symfony Validation Mapping	https://raw.githubusercontent.com/symfony/symfony/8.1/src/Symfony/Component/Validator/Mapping/Loader/schema/validation.schema.json	**/config/validator/**/*.yaml
+Synadia Connect Component	https://raw.githubusercontent.com/synadia-io/connect/b647c6bc4448f7790c5a97ce39daae405ead0f0a/schemas/component.json	**/.connect/scanners/*.yml	**/.connect/sources/*.yml	**/.connect/sinks/*.yml
+tm_devices configuration file	https://raw.githubusercontent.com/tektronix/tm_devices/main/src/tm_devices/tm_devices_config_schema.json	**/tm_devices.yml	**/tm_devices.yaml
+Terrateam config	https://raw.githubusercontent.com/terrateamio/terrateam/refs/heads/main/api_schemas/terrat/config-schema.json	**/.terrateam/config.yaml	**/.terrateam/config.yml
+go-feature-flag Flag Configuration	https://raw.githubusercontent.com/thomaspoignant/go-feature-flag/main/.schema/flag-schema.json	**/*.goff.yml	**/*.goff.yaml
+pgxgen	https://raw.githubusercontent.com/tkcrm/pgxgen/refs/heads/master/schemas/pgxgen-schema.json https://json-schema.org/draft-07/schema	**/pgxgen.yml	**/pgxgen.yaml
+transcend.yml	https://raw.githubusercontent.com/transcend-io/tools/refs/heads/main/packages/cli/schema/transcend-yml-schema-latest.json	**/transcend.yml	**/transcend.yaml
+GitHub Actions typing	https://raw.githubusercontent.com/typesafegithub/github-actions-typing/refs/heads/schema-latest/github-actions-typing.schema.json	**/action-types.yml	**/action-types.yaml
+Cannon TOML	https://raw.githubusercontent.com/usecannon/cannon/main/packages/lsp/src/schema.json	**/cannonfile.yaml	**/*.cannonfile.yaml
+Kobweb conf.yaml	https://raw.githubusercontent.com/varabyte/kobweb/main/schemas/kobweb-conf.schema.json	**/.kobweb/conf.yaml
+Starfish	https://raw.githubusercontent.com/veepee-oss/json-schema/refs/heads/main/starfish/1-latest/starfish-schema.json	**/starfish.yml
+Viash Component Config	https://raw.githubusercontent.com/viash-io/viash-schemas/refs/heads/main/json_schemas/latest/config.schema.json	**/*.vsh.yaml	**/*.vsh.yml
+Viash Package Config	https://raw.githubusercontent.com/viash-io/viash-schemas/refs/heads/main/json_schemas/latest/package.schema.json https://raw.githubusercontent.com/viash-io/viash-schemas/refs/heads/main/json_schemas/0.9.7/config.schema.json	**/_viash.yaml	**/_viash.yml
+Bento	https://raw.githubusercontent.com/warpstreamlabs/bento/refs/heads/main/resources/schemastore/bento.json	**/bento.yml	**/bento.yaml
+Windmill wmill.yaml	https://raw.githubusercontent.com/windmill-labs/windmill/main/cli/wmill.schema.json	**/wmill.yaml
+Woodpecker pipeline config	https://raw.githubusercontent.com/woodpecker-ci/woodpecker/main/pipeline/frontend/yaml/linter/schema/schema.json	**/.woodpecker/**.yml	**/.woodpecker.yml	**/.woodpecker/**.yaml	**/.woodpecker.yaml
+zizmor	https://raw.githubusercontent.com/woodruffw/zizmor/main/support/zizmor.schema.json	**/zizmor.yml	**/zizmor.yaml	**/.github/zizmor.yml	**/.github/zizmor.yaml
+WP-CLI	https://raw.githubusercontent.com/wp-cli/wp-cli/refs/heads/main/schemas/wp-cli-config.json	**/wp-cli.local.yml	**/wp-cli.yml	**/.wp-cli/config.yml
+Hulak Configuration	https://raw.githubusercontent.com/xaaha/hulak/refs/heads/main/assets/schema.json	**/*.hk.yaml	**/*.hk.yml
+Yandex Workflow Language	https://raw.githubusercontent.com/yandex-cloud/json-schema-store/master/serverless/workflows/yawl.json	**/*.yawl.yaml	**/*.yawl.yml
+text2confl config	https://raw.githubusercontent.com/zeldigas/text2confl/refs/heads/master/docs/config.schema.json https://json-schema.org/draft-07/schema	**/.text2confl.yaml	**/.text2confl.yml	**/text2confl.yaml	**/text2confl.yml
+relwolf	https://relwolf.lupiq.io/schema.json	**/relwolf.yaml	**/relwolf.yml
+Render Blueprints	https://render.com/schema/render.yaml.json	**/*render.yaml
+Netin Diagnostic System Template	https://s3.eu-central-1.amazonaws.com/files.netin.io/spider-schemas/template.schema.json	**/*.ndst.yml	**/*.ndst.yaml
+Gantry	https://schema.gantrydeploy.com/gantry.yml/v1.json	**/gantry.yml	**/gantry.yaml
+Infrahub	https://schema.infrahub.app/python-sdk/repository-config/latest.json	**/.infrahub.yml	**/.infrahub.yaml
+PromptGate	https://schema.promptgate.dev/config.json	**/promptgate.yaml
+OpenDecree Configuration	https://schemas.opendecree.dev/schema/v0.1.0/decree-config.json	**/decree.config.yaml	**/decree.config.yml	**/*.decree.config.yaml	**/*.decree.config.yml
+OpenDecree	https://schemas.opendecree.dev/schema/v0.1.0/decree-schema.json	**/decree.schema.yaml	**/decree.schema.yml	**/*.decree.schema.yaml	**/*.decree.schema.yml
+Shopware CLI Project Store Configuration	https://shopware.github.io/shopware-cli/shopware-project-schema.json	**/.shopware-project.yml	**/.shopware-project.yaml	**/.shopware-project.local.yml	**/.shopware-project.local.yaml
+Solaria	https://solaria.sh/schemas/v1alpha1/solaria.json	**/solaria.yaml	**/solaria.yml
+AWS Copilot Manifest	https://sootyowl.github.io/aws-copilot-schemas/copilot-schema.json https://sootyowl.github.io/aws-copilot-schemas/backend-service.json https://sootyowl.github.io/aws-copilot-schemas/common-definitions.json https://sootyowl.github.io/aws-copilot-schemas/environment.json https://sootyowl.github.io/aws-copilot-schemas/lb-web-service.json https://sootyowl.github.io/aws-copilot-schemas/pipeline.json https://sootyowl.github.io/aws-copilot-schemas/rd-web-service.json https://sootyowl.github.io/aws-copilot-schemas/scheduled-job.json https://sootyowl.github.io/aws-copilot-schemas/static-site.json https://sootyowl.github.io/aws-copilot-schemas/worker-service.json	**/copilot/**/manifest.yml
+PRML manifest	https://spec.falsify.dev/schema/prml-v0.1.schema.json	**/*.prml.yaml	**/*.prml.yml	**/manifest.prml.yaml	**/prml-manifest.yaml	**/prml-manifest.yml
+trunk.yaml	https://static.trunk.io/pub/trunk-yaml-schema.json	**/trunk.yaml
+WireMock CLI local service configuration	https://static.wiremock.io/schemas/wiremock.yaml-schema.json	**/wiremock.yaml
+.taskrc.yaml	https://taskfile.dev/schema-taskrc.json	**/.taskrc.yaml	**/.taskrc.yml	**/taskrc.yaml	**/taskrc.yml
+Taskfile config	https://taskfile.dev/schema.json	**/Taskfile.yaml	**/Taskfile.dist.yaml	**/Taskfile.yml	**/Taskfile.dist.yml
+Anodizer	https://tj-smith47.github.io/anodizer/schema.json	**/.anodizer.yaml	**/.anodizer.yml
+ui5-workspace.yaml	https://ui5.github.io/cli/schema/ui5-workspace.yaml.json	**/ui5-workspace.yaml	**/*-ui5-workspace.yaml	**/*.ui5-workspace.yaml	**/ui5-workspace-deploy.yaml	**/ui5-workspace-dist.yaml	**/ui5-workspace-local.yaml
+ui5.yaml	https://ui5.github.io/cli/schema/ui5.yaml.json	**/ui5.yaml	**/*-ui5.yaml	**/*.ui5.yaml	**/ui5-deploy.yaml	**/ui5-dist.yaml	**/ui5-local.yaml
+Uplift	https://upliftci.dev/static/schema.json	**/.uplift.yml	**/.uplift.yaml	**/uplift.yml	**/uplift.yaml
+Waku Config	https://waku.ngjx.org/static/schema.json	**/waku.yml	**/waku.yaml	**/.waku.yml	**/.waku.yaml
+werf-giterminism.yaml	https://werf.io/docs/v3/schemas/werf-giterminism.json	**/werf-giterminism.yaml
+werf-includes.yaml	https://werf.io/docs/v3/schemas/werf-includes.json	**/werf-includes.yaml
+werf.yaml	https://werf.io/docs/v3/schemas/werf.json	**/werf.yaml	**/werf.yml
+Cloud.gov Workshop Configuration	https://workshop.cloud.gov/workshop/workshop-schemas/-/raw/main/cg-workshop.schema.json	**/cg-workshop.yml	**/cg-workshop/*.yml
+KrakenD	https://www.krakend.io/schema/krakend.json https://www.krakend.io/schema/v3.0/krakend.json	**/krakend.yaml	**/krakend.yml
+Qgoda	https://www.qgoda.net/schemas/qgoda.json	**/_qgoda.yaml	**/_qgoda.yml	**/_localqgoda.yaml	**/_localqgoda.yml
+Rubocop	https://www.rubyschema.org/rubocop.json	**/*.rubocop.yml
+act3	https://www.schemastore.org/act3.json	**/act3/act3.yml
+actionlint	https://www.schemastore.org/actionlint.json	**/actionlint.yaml	**/actionlint.yml
+AI Policy	https://www.schemastore.org/ai-policy.json	**/ai-policy.yml	**/ai-policy.yaml	**/.github/ai-policy.yml	**/.github/ai-policy.yaml
+AIConfig	https://www.schemastore.org/aiconfig-1.0.json	**/aiconfig.yml	**/aiconfig.yaml	**/*.aiconfig.yml	**/*.aiconfig.yaml
+Aider	https://www.schemastore.org/aider-0.82.json	**/.aider.conf.yml
+Airlock Microgateway	https://www.schemastore.org/airlock-microgateway-3.2.json	**/microgateway-config.yaml	**/microgateway-config.yml	**/airlock-microgateway-config.yaml	**/airlock-microgateway-config.yml
+Allstar Binary Artifacts	https://www.schemastore.org/allstar-binary.json	**/binary_artifacts.yaml
+Allstar Branch Protection	https://www.schemastore.org/allstar-branch.json	**/branch_protection.yaml
+Allstar Configuration	https://www.schemastore.org/allstar-config.json	**/allstar.yaml
+Allstar Dangerous Workflow	https://www.schemastore.org/allstar-workflow.json	**/dangerous_workflow.yaml
+amplify.yml	https://www.schemastore.org/amplify.json	**/amplify.yml	**/amplify.yaml
+AnyWork Automation Configuration	https://www.schemastore.org/anywork-ac-1.1.json	**/.awc.yaml	**/.awc.yml
+App config Spotify Backstage	https://www.schemastore.org/app-config.json	**/app-config.yml	**/app-config.yaml	**/app-config.local.yaml	**/app-config.local.yml	**/app-config.production.yaml	**/app-config.production.yml
+appveyor.yml	https://www.schemastore.org/appveyor.json	**/appveyor.yml
+Arduino sketch project file	https://www.schemastore.org/arduino-sketch.json	**/sketch.yaml	**/sketch.yml
+artifacthub-repo.yml	https://www.schemastore.org/artifacthub-repo.json	**/artifacthub-repo.yml
+Aurora Agile Meta-Framework	https://www.schemastore.org/aurora-3.0.json	**/blueprint/*/*.module.yaml
+bamboo-spec	https://www.schemastore.org/bamboo-spec.json	**/bamboo-specs/*.yaml	**/bamboo-specs/*.yml
+behat.yml	https://www.schemastore.org/behat.json	**/behat.yml	**/*.behat.yml
+Better Code Hub	https://www.schemastore.org/bettercodehub.json	**/.bettercodehub.yml
+Bigconfig	https://www.schemastore.org/bigconfig.json	**/bigconfig.yml	**/bigconfig.yaml
+bitrise-step	https://www.schemastore.org/bitrise-step.json	**/step.yml
+bitrise	https://www.schemastore.org/bitrise.json https://www.schemastore.org/bitrise-step.json	**/bitrise.yml	**/bitrise.yaml
+BOSH BPM Config	https://www.schemastore.org/bosh-bpm-config.json	**/jobs/*/config/bpm.yml
+buf.gen.yaml	https://www.schemastore.org/buf.gen.json	**/buf.gen.yaml
+buf.yaml	https://www.schemastore.org/buf.json	**/buf.yaml
+buf.plugin.yaml	https://www.schemastore.org/buf.plugin.json	**/buf.plugin.yaml
+buf.policy.yaml	https://www.schemastore.org/buf.policy.json	**/buf.policy.yaml
+buf.work.yaml	https://www.schemastore.org/buf.work.json	**/buf.work.yaml
+Bukkit plugin.yml	https://www.schemastore.org/bukkit-plugin.json	**/plugin.yml
+BungeeCord plugin.yml	https://www.schemastore.org/bungee-plugin.json	**/plugin.yml	**/bungee.yml
+BX CI	https://www.schemastore.org/bxci.schema-3.x.json	**/bxci.yaml	**/bxci.yml
+AutoAPICase	https://www.schemastore.org/case_schema.json	**/test_data/**/*.yml
+Catalog Info Backstage	https://www.schemastore.org/catalog-info.json	**/catalog-info.yaml	**/*.catalog-info.yaml
+cdxgen	https://www.schemastore.org/cdxgen.json	**/.cdxgen.yml	**/.cdxgen.yaml
+cfgd Config	https://www.schemastore.org/cfgd-config-0.13.1.json	**/cfgd.yaml	**/cfgd.yml
+cfgd ConfigSource	https://www.schemastore.org/cfgd-configsource-0.13.1.json	**/cfgd-source.yaml	**/cfgd-source.yml
+cfgd Module	https://www.schemastore.org/cfgd-module-0.13.1.json	**/modules/*/module.yaml
+cfgd Profile	https://www.schemastore.org/cfgd-profile-0.13.1.json	**/profiles/*/profile.yaml	**/profiles/*.yaml	**/profiles/*.yml
+Helm Chart.yaml	https://www.schemastore.org/chart.json	**/Chart.yaml
+chezmoi configuration	https://www.schemastore.org/chezmoi.json	**/chezmoi.yaml	**/chezmoi.yml
+chisel-slices.json	https://www.schemastore.org/chisel-slices.json	**/slices/*.yaml
+clang-tidy	https://www.schemastore.org/clang-tidy.json	**/clang-tidy.yml	**/clang-tidy.yaml
+Cloud Run Spec v1	https://www.schemastore.org/cloud-run-v1.json	**/cloud-run-v1.yml	**/cloud-run-v1.yaml
+cloud-sdk-pipeline-configuration	https://www.schemastore.org/cloud-sdk-pipeline-config-schema.json	**/pipeline_config.yml
+cloudbuild.json	https://www.schemastore.org/cloudbuild.json	**/cloudbuild.yaml	**/cloudbuild.yml	**/*.cloudbuild.yaml	**/*.cloudbuild.yml
+Code Climate	https://www.schemastore.org/codeclimate.json	**/.codeclimate.yml
+Codecov configuration files	https://www.schemastore.org/codecov.json	**/.github/.codecov.yml	**/.github/codecov.yml	**/dev/.codecov.yml	**/dev/codecov.yml	**/.codecov.yml	**/codecov.yml
+Codex Skill Metadata	https://www.schemastore.org/codex-skill-metadata.json	**/agents/openai.yaml
+commitlint (.commitlintrc)	https://www.schemastore.org/commitlintrc.json	**/.commitlintrc.yaml	**/.commitlintrc.yml
+Container Structure Test	https://www.schemastore.org/container-structure-test.json	**/container-structure-test.yaml	**/structure-test.yaml
+Contextive Glossary	https://www.schemastore.org/contextive-glossary.json	**/.contextive/definitions.yml	**/*.glossary.yml	**/*.glossary.yaml
+crowdin.yml	https://www.schemastore.org/crowdin.json	**/crowdin.yml
+ctfd-setup configuration file	https://www.schemastore.org/ctfd.json	**/.ctfd.yaml
+Databricks metric view	https://www.schemastore.org/databricks-metric-view.json	**/*.metric_view.yaml	**/*.metric_view.yml	**/*.metric-view.yaml	**/*.metric-view.yml
+dep_sync workspace manifest	https://www.schemastore.org/dep-sync.json	**/.dep-sync/manifest.yaml
+dependabot-v2.json	https://www.schemastore.org/dependabot-2.0.json	**/.azuredevops/dependabot.yml	**/.azuredevops/dependabot.yaml	**/.github/dependabot.yml	**/.github/dependabot.yaml
+dependabot.json	https://www.schemastore.org/dependabot.json	**/.dependabot/config.yml
+deployed-cli	https://www.schemastore.org/deployed.json	**/.deployed.yaml	**/.deployed.yml
+Detekt Config (detekt.yml)	https://www.schemastore.org/detekt-1.22.0.json	**/detekt.yml	**/detekt.yaml
+Dofigen	https://www.schemastore.org/dofigen.json	**/dofigen.yaml	**/dofigen.yml	**/*.dofigen.yaml	**/*.dofigen.yml
+Drupal Breakpoints	https://www.schemastore.org/drupal-breakpoints.json	**/*.breakpoints.yml
+Drupal Config	https://www.schemastore.org/drupal-config.json	**/config/schema/*.schema.yml
+Drupal Info	https://www.schemastore.org/drupal-info.json	**/*.info.yml
+Drupal Layouts	https://www.schemastore.org/drupal-layouts.json	**/*.layouts.yml
+Drupal Libraries	https://www.schemastore.org/drupal-libraries.json	**/*.libraries.yml
+Drupal Links Action	https://www.schemastore.org/drupal-links-action.json	**/*.links.action.yml
+Drupal Links Contextual	https://www.schemastore.org/drupal-links-contextual.json	**/*.links.contextual.yml
+Drupal Links Menu	https://www.schemastore.org/drupal-links-menu.json	**/*.links.menu.yml
+Drupal Links Task	https://www.schemastore.org/drupal-links-task.json	**/*.links.task.yml
+Drupal Migration	https://www.schemastore.org/drupal-migration.json	**/*.migration.*.yml	**/migrations/*.yml
+Drupal Permissions	https://www.schemastore.org/drupal-permissions.json	**/*.permissions.yml
+Drupal Recipe	https://www.schemastore.org/drupal-recipe.json	**/drupal-recipe.yml	**/drupal-recipe.yaml
+Drupal Routing	https://www.schemastore.org/drupal-routing.json	**/*.routing.yml
+Drupal Services	https://www.schemastore.org/drupal-services.json	**/*.services.yml
+Drush site aliases	https://www.schemastore.org/drush.site.yml.json	**/sites/*.site.yml
+dtool dataset metadata	https://www.schemastore.org/dtool-dataset-metadata-1.0.json	**/dtool-dataset.yml	**/dtool-dataset.yaml
+dutctl	https://www.schemastore.org/dutctl.json	**/dutctl.yaml	**/dutctl.yml
+Elgato Stream Deck	https://www.schemastore.org/elgato-stream-deck-plugin.json	**/elgato-stream-deck-plugin.yml	**/elgato-stream-deck-plugin.yaml
+Enonic XP Admin Extension descriptor	https://www.schemastore.org/enonic-xp-admin-extension-8.0.0.json	**/src/main/resources/admin/extensions/*/*.yaml	**/src/main/resources/admin/extensions/*/*.yml
+Enonic XP Admin Tool descriptor	https://www.schemastore.org/enonic-xp-admin-tool-8.0.0.json	**/src/main/resources/admin/tools/*/*.yaml	**/src/main/resources/admin/tools/*/*.yml
+Enonic XP API descriptor	https://www.schemastore.org/enonic-xp-api-8.0.0.json	**/src/main/resources/apis/*/*.yaml	**/src/main/resources/apis/*/*.yml
+Enonic XP Application descriptor	https://www.schemastore.org/enonic-xp-application-8.0.0.json	**/src/main/resources/enonic.yaml	**/src/main/resources/enonic.yml
+Enonic XP Macro descriptor	https://www.schemastore.org/enonic-xp-macro-8.0.0.json	**/src/main/resources/cms/macros/*/*.yaml	**/src/main/resources/cms/macros/*/*.yml
+Enonic XP Service descriptor	https://www.schemastore.org/enonic-xp-service-8.0.0.json	**/src/main/resources/services/*/*.yaml	**/src/main/resources/services/*/*.yml
+Enonic XP Site descriptor	https://www.schemastore.org/enonic-xp-site-8.0.0.json	**/src/main/resources/cms/site.yaml	**/src/main/resources/cms/site.yml
+Enonic XP Style descriptor	https://www.schemastore.org/enonic-xp-style-8.0.0.json	**/src/main/resources/cms/style/style.yaml	**/src/main/resources/cms/style/style.yml
+Enonic XP Webapp descriptor	https://www.schemastore.org/enonic-xp-webapp-8.0.0.json	**/src/main/resources/webapp/webapp.yaml	**/src/main/resources/webapp/webapp.yml
+Evolving Resolutive Process notation	https://www.schemastore.org/evolving-resolutive-process-notation-1.0.json	**/*.erpn.yml	**/*.erpn.yaml
+@factorial/drupal-breakpoints-css	https://www.schemastore.org/factorial-drupal-breakpoints-css-0.2.0.json	**/breakpoints.config.yml
+Falco rules	https://www.schemastore.org/falco.json	**/falco_rules.yaml	**/falco_rules.yml	**/*falco-rules.yaml	**/*falco-rules.yml	**/*falco_rules.yaml	**/*falco_rules.yml
+first-timers-bot	https://www.schemastore.org/first-timers.json	**/.github/first-timers.yml
+Flatpak Builder Manifest	https://www.schemastore.org/flatpak-manifest.json	**/*.flatpak.yaml	**/*.flatpak.yml
+Forgejo Action	https://www.schemastore.org/forgejo-action.json	**/forgejo-action.yml	**/forgejo-action.yaml
+Forgejo Workflow	https://www.schemastore.org/forgejo-workflow.json	**/.forgejo/workflows/*.yml	**/.forgejo/workflows/*.yaml
+Revel Digital Gadget Definition File	https://www.schemastore.org/gadget-yaml.json	**/gadget.yml	**/gadget.yaml
+GAMA	https://www.schemastore.org/gama.json	**/gama/config.yaml	**/.gama.yaml
+gematik health care insurance list	https://www.schemastore.org/gematik-test-insurances.json	**/testdata/insurance/insurance.yml	**/testdata/insurance/insurance.yaml
+gematik health care patient list	https://www.schemastore.org/gematik-test-patients.json	**/testdata/patient/patients.yml	**/testdata/patient/patients.yaml
+gematik tiger test environment configuration	https://www.schemastore.org/gematik-tiger.json	**/tiger.yml	**/tiger.yaml
+git-cliff	https://www.schemastore.org/git-cliff.json	**/cliff.yaml	**/cliff.yml	**/.cliff.yaml	**/.cliff.yml	**/.config/cliff.yaml	**/.config/cliff.yml
+Gitea Issue Template configuration	https://www.schemastore.org/gitea-issue-config.json	**/.gitea/ISSUE_TEMPLATE/config.yml	**/.gitea/ISSUE_TEMPLATE/config.yaml	**/.forgejo/ISSUE_TEMPLATE/config.yml	**/.forgejo/ISSUE_TEMPLATE/config.yaml
+Gitea Issue Template forms	https://www.schemastore.org/gitea-issue-forms.json	**/.gitea/ISSUE_TEMPLATE/**.yml	**/.gitea/ISSUE_TEMPLATE/**.yaml	**/.forgejo/ISSUE_TEMPLATE/**.yml	**/.forgejo/ISSUE_TEMPLATE/**.yaml
+GitHub Action	https://www.schemastore.org/github-action.json	**/action.yml	**/action.yaml
+GitHub CLI configuration	https://www.schemastore.org/github-cli-config.json	**/gh/config.yml	**/GitHub CLI/config.yml
+GitHub CLI hosts	https://www.schemastore.org/github-cli-hosts.json	**/gh/hosts.yml	**/GitHub CLI/hosts.yml
+GitHub Discussion	https://www.schemastore.org/github-discussion.json	**/.github/DISCUSSION_TEMPLATE/*.yml	**/.github/DISCUSSION_TEMPLATE/*.yaml
+GitHub Funding	https://www.schemastore.org/github-funding.json	**/.github/FUNDING.yml	**/.github/FUNDING.yaml	**/.github/funding.yml	**/.github/funding.yaml
+GitHub Issue Template configuration	https://www.schemastore.org/github-issue-config.json	**/.github/ISSUE_TEMPLATE/config.yml	**/.github/ISSUE_TEMPLATE/config.yaml
+GitHub Issue Template forms	https://www.schemastore.org/github-issue-forms.json	**/.github/ISSUE_TEMPLATE/*.yml	!**/.github/ISSUE_TEMPLATE/config.yml	**/.github/ISSUE_TEMPLATE/*.yaml	!**/.github/ISSUE_TEMPLATE/config.yaml
+GitHub Prompt	https://www.schemastore.org/github-prompt.json	**/*.prompt.yml	**/*.prompt.yaml
+GitHub automatically generated release notes configuration	https://www.schemastore.org/github-release-config.json	**/.github/release.yml
+GitHub Secret Scanning	https://www.schemastore.org/github-secret-scanning.json	**/.github/secret_scanning.yml
+GitHub Workflow	https://www.schemastore.org/github-workflow.json	**/.github/workflows/*.yml	**/.github/workflows/*.yaml	**/.gitea/workflows/*.yml	**/.gitea/workflows/*.yaml
+GlazeWM settings	https://www.schemastore.org/glazewm.json	**/.glaze-wm/config.yaml	**/glazewm/config.yaml
+helmfile	https://www.schemastore.org/helmfile.json	**/helmfile.yaml	**/helmfile.d/**/*.yaml
+Hugo	https://www.schemastore.org/hugo.json	**/hugo.yaml
+Hardware Sentry Configuration	https://www.schemastore.org/hws-config.json	**/*hws-config*.yaml	**/*hws-config*.yml
+IMG Catapult PSP	https://www.schemastore.org/img-catapult-psp-1.0.0.json	**/contents.yaml
+JFrog Pipelines YML DSL	https://www.schemastore.org/jfrog-pipelines.json	**/.jfrog-pipelines/**/*.yml	**/.jfrog-pipelines/**/*.yaml
+JReleaser	https://www.schemastore.org/jreleaser-1.27.0.json	**/jreleaser.yml
+JSONPatch	https://www.schemastore.org/json-patch.json	**/*.patch.yml	**/*.patch.yaml
+kind cluster	https://www.schemastore.org/kind-cluster.json	**/kind.yaml	**/kind.yml	**/kind-config.yaml	**/kind-config.yml
+KODE/CI build.yaml	https://www.schemastore.org/kode-ci-build-1.0.0.json	**/.kode/*.yaml
+Kong DBLess config	https://www.schemastore.org/kong_json_schema.json	**/kong.yaml	**/kong.yml
+kustomization.yaml	https://www.schemastore.org/kustomization.json	**/kustomization.yaml	**/kustomization.yml
+label-commenter-config.yml	https://www.schemastore.org/label-commenter-config.json	**/.github/label-commenter-config.yml
+Language configuration	https://www.schemastore.org/language-configuration.json	**/language-configuration.yaml	**/language-configuration.yml
+lazydocker	https://www.schemastore.org/lazydocker.json	**/lazydocker/config.yml
+lgtm.yml	https://www.schemastore.org/lgtm.json	**/lgtm.yml	**/.lgtm.yml
+lint-staged (.lintstagedrc)	https://www.schemastore.org/lintstagedrc.schema.json	**/.lintstagedrc.yaml	**/.lintstagedrc.yml
+Liquibase	https://www.schemastore.org/liquibase-3.2.json	**/db/changelog/**/*.yaml	**/db/changelog/**/*.yml
+Loki	https://www.schemastore.org/loki.json	**/loki.yml	**/loki.yaml
+LOOBin	https://www.schemastore.org/loobin-1.0.json	**/LOOBins/*.yml
+lsd colors	https://www.schemastore.org/lsd-colors.json	**/.config/lsd/colors.yaml
+lsd config	https://www.schemastore.org/lsd-config.json	**/.config/lsd/config.yaml
+lsd icons	https://www.schemastore.org/lsd-icons.json	**/.config/lsd/icons.yaml
+Maestro Flow	https://www.schemastore.org/maestro-flow.json	**/.maestro/**/*.yaml	**/.maestro/**/*.yml	**/*.flow.yaml	**/*.flow.yml
+MapEHR Mapping	https://www.schemastore.org/mapehr.json	**/.map.yml	**/.map.yaml
+mboats	https://www.schemastore.org/mboats-config-0.2.json	**/*.mboats.yaml	**/*.mboats.yml
+MetricsHub Connector Configuration	https://www.schemastore.org/metricshub-connector.json	**/metricshub/connectors/**/*.yaml	**/metricshub/connectors/**/*.yml	**/hardware-connectors/**/*.yaml	**/hardware-connectors/**/*.yml	**/metricshub-community-connectors/**/*.yaml	**/metricshub-community-connectors/**/*.yml
+MetricsHub Configuration	https://www.schemastore.org/metricshub.json	**/*metricshub.yaml	**/*metricshub.yml
+Minecraft Custom Main Menu Mod	https://www.schemastore.org/minecraft-custom-main-menu-mod.json	**/mainmenu.yml	**/mainmenu.yaml
+mkdocs.yml	https://www.schemastore.org/mkdocs-1.6.json	**/mkdocs.yml
+.mocharc	https://www.schemastore.org/mocharc.json	**/.mocharc.yml	**/.mocharc.yaml
+Monade CLI Stack Configuration	https://www.schemastore.org/monade-stack-config.json	**/monade.yaml	**/monade.yml	**/.monade.yaml	**/.monade.yml
+Monika Configuration	https://www.schemastore.org/monika-config-schema.json	**/*monika*.yaml	**/*monika*.yml
+mprocs Configuration file	https://www.schemastore.org/mprocs-0.6.4.json	**/mprocs.yaml	**/mprocs.yml
+mtad.yaml	https://www.schemastore.org/mtad.json	**/mtad.yaml	**/mtad.yml
+Netlify config	https://www.schemastore.org/netlify.json	**/admin/config*.yml
+Nogon	https://www.schemastore.org/nogon.json	**/nogon/config.yml	**/hister/config.yml
+Istanbul	https://www.schemastore.org/nycrc.json	**/.nycrc.yaml	**/.nycrc.yml
+ogen	https://www.schemastore.org/ogen.json https://raw.githubusercontent.com/ogen-go/ogen/main/schemas/ogen.jsonschema.json	**/ogen.yml	**/ogen.yaml	**/.ogen.yml	**/.ogen.yaml
+Open Know-How	https://www.schemastore.org/okh.json	**/okh.yaml	**/okh.yml	**/*.okh.yaml	**/*.okh.yml
+.omletrc	https://www.schemastore.org/omletrc.json	**/.omletrc.yaml	**/.omletrc.yml	**/omletrc.yaml	**/omletrc.yml
+ONe's changelog entry	https://www.schemastore.org/one-changelog-schema-0.1.json	**/changelogs/*.yml
+ONe's service descriptor	https://www.schemastore.org/one-service-descriptor-schema-0.1.json	**/service-descriptor.yml
+overlay.json	https://www.schemastore.org/openapi-overlay-1.X.json https://spec.openapis.org/overlay/1.0/schema/2026-04-01 https://spec.openapis.org/overlay/1.1/schema/2026-04-01 https://spec.openapis.org/overlay/1.2/schema/2026-08-08	**/overlay.yml	**/overlay.yaml	**/*.overlay.yml	**/*.overlay.yaml
+openHAB	https://www.schemastore.org/openhab-5.1.json	**/conf/yaml/**/*.yml	**/conf/yaml/**/*.yaml
+OpenSRM	https://www.schemastore.org/opensrm.json	**/service.reliability.yaml	**/service.reliability.yml	**/*.reliability.yaml	**/*.reliability.yml	**/.opensrm.yaml	**/.opensrm.yml
+OpenUtau character yaml	https://www.schemastore.org/openutau-character.json	**/character.yaml
+Paper paper-plugin.yml	https://www.schemastore.org/paper-plugin.json	**/paper-plugin.yml
+Periphery	https://www.schemastore.org/periphery.json	**/.periphery.yml
+pgap_yaml_input_reader	https://www.schemastore.org/pgap_yaml_input_reader.json	**/submol*.yml	**/submol*.yaml
+.phrase.yml	https://www.schemastore.org/phrase.json	**/.phrase.yml
+.phraseapp.yml	https://www.schemastore.org/phraseapp.json	**/.phraseapp.yml
+plagiarize-me.yaml	https://www.schemastore.org/plagiarize-me.json	**/plagiarize-me.yaml
+plagiarize.yaml	https://www.schemastore.org/plagiarize.json	**/plagiarize.yaml
+ecosystem.json	https://www.schemastore.org/pm2-ecosystem.json	**/ecosystem.yml	**/ecosystem.yaml	**/ecosystem.config.yml	**/ecosystem.config.yaml
+pnpm Workspace (pnpm-workspace.yaml)	https://www.schemastore.org/pnpm-workspace.json	**/pnpm-workspace.yaml
+PocketMine plugin.yml	https://www.schemastore.org/pocketmine-plugin.json	**/plugin.yml
+.postcssrc	https://www.schemastore.org/postcssrc.json	**/.postcssrc.yaml	**/.postcssrc.yml
+.pre-commit-hooks.yml	https://www.schemastore.org/pre-commit-hooks.json	**/.pre-commit-hooks.yml	**/.pre-commit-hooks.yaml
+prettierrc.json	https://www.schemastore.org/prettierrc.json	**/.prettierrc.yml	**/.prettierrc.yaml
+config.yaml	https://www.schemastore.org/projektor.json	**/.projektor/config.yaml
+prometheus-alertmanager.json	https://www.schemastore.org/prometheus-alertmanager.json	**/alertmanager.yml	**/alertmanager.yaml
+prometheus.json	https://www.schemastore.org/prometheus.json	**/prometheus.yml	**/prometheus.yaml
+prometheus.rules.json	https://www.schemastore.org/prometheus.rules.json	**/*.prometheus.rules.yml	**/*.prometheus.rules.yaml	**/*prometheus-rules.yml	**/*prometheus-rules.yaml	**/*prometheus_rules.yml	**/*prometheus_rules.yaml	**/prometheus.rules.yml	**/prometheus.rules.yaml
+prometheus.rules.test.json	https://www.schemastore.org/prometheus.rules.test.json	**/*.prometheus.tests.yml	**/*.prometheus.tests.yaml	**/*.prometheus.test.yml	**/*.prometheus.test.yaml
+Promtail	https://www.schemastore.org/promtail.json	**/promtail.yaml	**/promtail.yml	**/promtail-config.yaml	**/promtail-config.yml
+publiccode.yml	https://www.schemastore.org/publiccode.json	**/publiccode.yml
+pubspec.yaml	https://www.schemastore.org/pubspec.json	**/pubspec.yaml
+Pull Request Labeler	https://www.schemastore.org/pull-request-labeler.json	**/.github/labeler.yml
+Pulumi	https://www.schemastore.org/pulumi.json	**/Pulumi.yaml	**/pulumi.yaml
+Qodana	https://www.schemastore.org/qodana-1.0.json	**/qodana.yaml	**/qodana.yml
+.remarkrc	https://www.schemastore.org/remarkrc.json	**/.remarkrc.yaml	**/.remarkrc.yml
+replacement-transformer.yaml	https://www.schemastore.org/replacement-transformer.json	**/replacement-transformer.yaml	**/replacement-transformer.yml	**/replacementtransformer.yaml	**/replacementtransformer.yml
+Roo Coder Custom Modes	https://www.schemastore.org/roomodes.json	**/custom_modes.yaml	**/custom_modes.yml
+Rudder techniques	https://www.schemastore.org/rudder-techniques.json	**/technique.yml	**/technique.ids.yml
+Safebox Config	https://www.schemastore.org/safebox-schema-v1.0.0.json	**/*safebox*.yaml	**/*safebox*.yml
+sake	https://www.schemastore.org/sake.json	**/.sake.yml
+samt	https://www.schemastore.org/samt.json	**/samt.yaml
+samtrc	https://www.schemastore.org/samtrc.json	**/.samtrc.yaml
+semantic-release	https://www.schemastore.org/semantic-release.json	**/.releaserc.yaml	**/.releaserc.yml
+Sigrid scope configuration file	https://www.schemastore.org/sigrid-scope-file.schema.json	**/sigrid.yaml
+SIL Kit Participant Configuration	https://www.schemastore.org/sil-kit-participant-configuration.json	**/silkit.yaml	**/*.silkit.yaml
+SIL Kit Registry Configuration	https://www.schemastore.org/sil-kit-registry-configuration.json	**/silkit-registry.yaml	**/silkit-registry.yml	**/*.silkit-registry.yaml	**/*.silkit-registry.yml
+SkyPilot Task JSON	https://www.schemastore.org/skypilot-task.json	**/skypilot-task.yml	**/skypilot-task.yaml
+.build.yml	https://www.schemastore.org/sourcehut-build-0.65.0.json	**/.build.yml
+Sourcery	https://www.schemastore.org/sourcery_yaml_schema.json	**/.sourcery.yaml
+Specmatic Configuration	https://www.schemastore.org/specmatic.json	**/specmatic.yaml	**/specmatic.yml
+sqlc configuration	https://www.schemastore.org/sqlc-2.0.json	**/sqlc.yaml	**/*.sqlc.yaml
+Stale	https://www.schemastore.org/stale.json	**/.github/stale.yml
+Starlake Data Pipeline	https://www.schemastore.org/starlake.json	**/*.sl.yml
+Stylelint (.stylelintrc)	https://www.schemastore.org/stylelintrc.json	**/.stylelintrc.yml	**/.stylelintrc.yaml
+Taurus	https://www.schemastore.org/taurus.json	**/bzt.yml	**/bzt.yaml	**/taurus.yml	**/taurus.yaml
+CDK Environment Manager, environment definition	https://www.schemastore.org/ti8m-cdk-environment-definition.json	**/environment-definition.yaml	**/environment-definition.yml
+tizen_workspace.json	https://www.schemastore.org/tizen_workspace.json	**/tizen_workspace.yaml
+TextMate Grammar	https://www.schemastore.org/tmlanguage.json	**/*.tmLanguage.yaml	**/*.tmLanguage.yml
+tmuxinator	https://www.schemastore.org/tmuxinator.json	**/.tmuxinator.yaml	**/.tmuxinator.yml	**/.tmuxinator/*.yaml	**/.tmuxinator/*.yml	**/tmuxinator/*.yaml	**/tmuxinator/*.yml
+Traefik v2	https://www.schemastore.org/traefik-v2.json	**/traefik.yml	**/traefik.yaml
+Travis CI (.travis.yml)	https://www.schemastore.org/travis.json	**/.travis.yml
+TrueScript for *.tscript files	https://www.schemastore.org/truescript.json	**/*.tscript.yaml	**/*.tscript.yml
+tslint.json	https://www.schemastore.org/tslint.json	**/tslint.yaml	**/tslint.yml
+TunnelHub	https://www.schemastore.org/tunnelhub.json	**/tunnelhub.yml	**/tunnelhub.yaml
+TYPO3 file storages	https://www.schemastore.org/typo3-file-storages.json https://www.schemastore.org/partial-typo3-imports.json	**/config/system/file-storages.yaml
+TYPO3 form set	https://www.schemastore.org/typo3-form-config.json	**/Configuration/Form/*/config.yaml
+TYPO3 form definition	https://www.schemastore.org/typo3-form-definition.json	**/*.form.yaml
+TYPO3 CKEditor preset	https://www.schemastore.org/typo3-rte-preset.json	**/Configuration/RTE/*.yaml
+TYPO3 site set	https://www.schemastore.org/typo3-set-config.json	**/Configuration/Sets/*/config.yaml
+TYPO3 site set route enhancers	https://www.schemastore.org/typo3-set-route-enhancers.json https://www.schemastore.org/partial-typo3-imports.json https://www.schemastore.org/partial-typo3-route-enhancers.json	**/Configuration/Sets/*/route-enhancers.yaml
+TYPO3 site set settings definitions	https://www.schemastore.org/typo3-set-settings-definitions.json	**/Configuration/Sets/*/settings.definitions.yaml
+TYPO3 site CSP configuration	https://www.schemastore.org/typo3-site-csp.json https://www.schemastore.org/partial-typo3-imports.json	**/sites/*/csp.yaml
+TYPO3 site configuration	https://www.schemastore.org/typo3.json https://www.schemastore.org/partial-typo3-imports.json https://www.schemastore.org/partial-typo3-route-enhancers.json	**/sites/*/config.yaml	**/sites/*/config.yml
+Ubuntu Server Autoinstall	https://www.schemastore.org/ubuntu-server-autoinstall.json	**/autoinstall.yaml
+UDS Bundle	https://www.schemastore.org/uds-bundle.json	**/uds-bundle.yaml	**/uds-bundle.yml
+value-add-transformer.yaml	https://www.schemastore.org/value-add-transformer.json	**/value-add-transformer.yaml	**/value-add-transformer.yml	**/valueaddtransformer.yaml	**/valueaddtransformer.yml
+Vespertide Migration	https://www.schemastore.org/vespertide-migration.json	**/migrations/**/*.vespertide.yaml	**/migrations/**/*.vespertide.yml
+Vespertide Model	https://www.schemastore.org/vespertide-model.json	**/models/**/*.vespertide.yaml	**/models/**/*.vespertide.yml
+vhwdebugger-binding.yaml	https://www.schemastore.org/vhwdebugger-binding-schema.json	**/vhwdebugger-binding.yaml	**/*.vhwdebugger-binding.yaml	**/vhwdebugger-binding.yml	**/*.vhwdebugger-binding.yml
+warp-keysets.json	https://www.schemastore.org/warp-keysets.json	**/.warp/keybindings.yaml
+warp-themes.json	https://www.schemastore.org/warp-themes.json	**/.warp/themes/*.yaml
+warp-workflows.json	https://www.schemastore.org/warp-workflows.json	**/.warp/workflows/*.yaml
+Windows Package Manager Installer Manifest	https://www.schemastore.org/winget-pkgs-installer-1.0.0.json	**/manifests/?/*/*/*/*.*.installer.yaml
+Windows Package Manager Locale Manifest	https://www.schemastore.org/winget-pkgs-locale-1.0.0.json	**/manifests/?/*/*/*/*.*.locale.en-US.yaml	**/manifests/?/*/*/*/*.*.locale.fr-FR.yaml	**/manifests/?/*/*/*/*.*.locale.it-IT.yaml	**/manifests/?/*/*/*/*.*.locale.ja-JP.yaml	**/manifests/?/*/*/*/*.*.locale.ko-KR.yaml	**/manifests/?/*/*/*/*.*.locale.pt-BR.yaml	**/manifests/?/*/*/*/*.*.locale.ru-RU.yaml	**/manifests/?/*/*/*/*.*.locale.zh-CN.yaml	**/manifests/?/*/*/*/*.*.locale.zh-TW.yaml
+Windows Package Manager Singleton Manifest	https://www.schemastore.org/winget-pkgs-singleton-1.0.0.json	**/manifests/?/*/*/*/*.*.yaml
+Google Cloud Workflows	https://www.schemastore.org/workflows.json	**/workflows.yaml	**/workflows.yml	**/*.workflows.yaml	**/*.workflows.yml
+yamlfmt	https://www.schemastore.org/yamlfmt.json	**/yamlfmt.yml	**/yamlfmt.yaml	**/.yamlfmt.yaml	**/.yamlfmt.yml
+yamllint	https://www.schemastore.org/yamllint.json	**/.yamllint.yaml	**/.yamllint.yml
+Zarf Package Configuration	https://www.schemastore.org/zarf.json	**/zarf.yaml	**/zarf.yml	**/zarf.gen.yaml
+zuul	https://www.schemastore.org/zuul.json	**/*zuul.d/*.yaml	**/.zuul.yaml
+Updatecli Compose	https://www.updatecli.io/schema/latest/compose/config.json	**/updatecli-compose.d/**/*.yaml	**/updatecli-compose.d/**/*.yml	**/update-compose.yaml	**/updatecli-compose.yaml
+Updatecli Policy Metadata	https://www.updatecli.io/schema/latest/policy/metadata/config.json	**/updatecli/**/Policy.yaml
+Yarn Config (.yarnrc.yml)	https://yarnpkg.com/configuration/yarnrc.json	**/.yarnrc.yml

@@ -280,7 +280,7 @@ fn run_stdin_lint(args: &LintArgs, matches: &ArgMatches) -> Result<ExitCode, Str
 
     let content = read_stdin_decoded(&path, Some(kind))?;
     let selected = if let Ok((content, _)) = &content
-        && cfg.schema_directives()
+        && cfg.selects_document_schemas()
     {
         cfg.document_schemas(
             content.content(),
@@ -352,7 +352,7 @@ fn lint_files_cached(
 ) -> Result<(), String> {
     let compute = |file @ (path, context, kind): &LintFile| -> Result<_, String> {
         let (cfg, base_dir) = (&context.config, &context.base_dir);
-        if cfg.schema_directives() {
+        if cfg.selects_document_schemas() {
             let bytes = match std::fs::read(path) {
                 Ok(bytes) => bytes,
                 Err(error) => {
@@ -399,7 +399,8 @@ fn lint_files_cached(
                     lint_str_with_repair_help(&content, path, &prepared, base_dir)
                 }
             };
-            return Ok((Ok(problems), entry.map(|(path, _)| path)));
+            let stored = entry.filter(|_| prepared.schema_lookup_error().is_none());
+            return Ok((Ok(problems), stored.map(|(path, _)| path)));
         }
         let entry = settings.entry(file, "check", None)?;
         if let Some(problems) =
