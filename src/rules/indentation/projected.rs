@@ -22,8 +22,9 @@ fn generated(placed: Placed) -> Token {
                 (Container::Mapping, Form::Flow) => Kind::FlowMappingEnd,
             },
             Structure::Entry(_) => Kind::BlockEntry,
-            Structure::Key(_) => Kind::Key { explicit: false },
+            Structure::Key { .. } => Kind::Key { explicit: false },
             Structure::Value(_) => Kind::Value,
+            Structure::Comma(_) => Kind::FlowEntry,
         },
     };
     Token {

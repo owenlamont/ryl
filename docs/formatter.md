@@ -199,7 +199,7 @@ The rest of the layout is fixed:
 | Concern | `ryl format` writes |
 | :--- | :--- |
 | Own-line comments | Aligned with the content they precede |
-| Flow collections | No spaces inside `[]` or empty `{}`, and inside other `{}` per `brace-spacing`; no space before a comma, one after; no trailing comma (`[a, b,]` becomes `[a, b]`) |
+| Flow collections | No spaces inside `[]` or empty `{}`, and inside other `{}` per `brace-spacing`; no space before a comma, one after; no trailing comma (`[a, b,]` becomes `[a, b]`), except after a `?` alone at a line's end |
 | Blank lines | None at the start or end of the file |
 | Line ends | Remove trailing whitespace outside scalar content; add a final newline |
 | After `-`, `?` and `:` | One space, re-indenting a compact collection that hangs on it |
@@ -431,7 +431,8 @@ the flow line can fit beside or below its mapping key: at `line-length = 5`,
 both `a: [b]` and a block sequence under `a` become `a:` followed by `  [b]`.
 Block scalars, multi-line or empty entries, and plain scalars
 holding `,[]{}` or starting with `:` or `?` keep it block. A flow collection whose one
-line would not fit `line-length` becomes block, and each collection nested in it is
+line would not fit `line-length`, even without the `?` that block style drops from
+`{? a: b}`, becomes block, and each collection nested in it is
 then judged the same way at its new position:
 
 ```yaml

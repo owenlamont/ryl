@@ -176,21 +176,24 @@ impl<'a> Planner<'a> {
         let node = &self.nodes[index];
         let mapping = node.kind() == Kind::Mapping;
         let step = 1 + usize::from(mapping);
-        let mut characters = 2 * (node.children().len() / step)
-            + if mapping { 2 * self.shape.padding } else { 0 };
+        let padding = if mapping { self.shape.padding } else { 0 };
+        let mut characters = 2 * (node.children().len() / step) + padding;
         let mut pos = if self.initial.collection(index).braced() {
             self.initial.open(index)
         } else {
             self.initial.start(index)
         };
+        let mut separator = 0;
         for members in node.children().chunks(step) {
-            characters += match *members {
-                [key, value] => self.measure_pair(key, value, pos, facts)?,
-                _ => self.measure_member(members[0], pos, false, facts)?,
-            };
+            characters += separator
+                + match *members {
+                    [key, value] => self.measure_pair(key, value, pos, facts)?,
+                    _ => self.measure_member(members[0], pos, false, facts)?,
+                };
+            separator = self.separator(members);
             pos = self.next_entry(members);
         }
-        Some(characters)
+        Some(characters + padding.max(separator))
     }
 
     fn key_needs_separator(&self, key: usize, text: &Fragment) -> bool {
@@ -200,6 +203,27 @@ impl<'a> Planner<'a> {
             .is_some_and(quoted_strings::Retained::empty);
         (self.nodes[key].kind() == Kind::Alias || empty && !text.empty())
             && self.initial.key_gap(key).own().present()
+    }
+
+    /// What a flow entry keeps before its `key`.
+    fn question(&self, key: usize) -> &'static str {
+        if self.initial.bare_question(key) {
+            "?"
+        } else if self.initial.explicit_key(key) {
+            "? "
+        } else {
+            ""
+        }
+    }
+
+    /// The spaces that keep a `?` with no key apart from the `,` or bracket after `members`,
+    /// a sequence entry or a key and its value.
+    fn separator(&self, members: &[usize]) -> usize {
+        let key = match *members {
+            [entry] => self.implicit_pair(entry).map(|(key, _)| key),
+            _ => Some(members[0]),
+        };
+        usize::from(key.is_some_and(|key| self.initial.bare_question(key)))
     }
 
     fn measure_pair(
@@ -214,7 +238,8 @@ impl<'a> Planner<'a> {
             return None;
         }
         let key_text = single(self.initial.entry(pos, key)).ok()?;
-        let key_width = key_text.characters()
+        let key_width = self.question(key).len()
+            + key_text.characters()
             + usize::from(self.key_needs_separator(key, &key_text));
         let gap = self.initial.key_gap(key);
         if !gap.own().present() {
@@ -298,7 +323,10 @@ impl<'a> Planner<'a> {
                     self.initial.after_entry(value)
                 }
             }
-            _ => self.initial.after_entry(members[0]),
+            _ => match self.implicit_pair(members[0]) {
+                Some((key, value)) => self.next_entry(&[key, value]),
+                None => self.initial.after_entry(members[0]),
+            },
         }
     }
 
@@ -405,7 +433,7 @@ impl<'a> Planner<'a> {
         };
         if self.target(node.kind()) == Some(CollectionStyleTarget::Flow)
             && !self.keeps_flow(index)
-            && width.is_some_and(|width| start + width > self.width)
+            && width.is_some_and(|width| self.overflows(index, start + width))
         {
             if value
                 && self.expand_target(node.kind()) == ExpandTarget::Preserve
@@ -490,20 +518,21 @@ impl<'a> Planner<'a> {
             recipe.copy(comment);
         }
         if entries.is_none() {
-            recipe.flow_gap(index, container);
+            recipe.flow_gap(index, container, 0);
         }
+        let mut separator = 0;
         let mut pos = if self.initial.collection(index).braced() {
             self.initial.open(index)
         } else {
             self.initial.start(index)
         };
-        for (entry, members) in
-            node.children().chunks(1 + usize::from(mapping)).enumerate()
-        {
-            if let Some(column) = entries {
+        let step = 1 + usize::from(mapping);
+        for (entry, members) in node.children().chunks(step).enumerate() {
+            if entries.is_none() && entry != 0 {
+                recipe.comma(node.children()[(entry - 1) * step], separator);
+                recipe.text(" ");
+            } else if let Some(column) = entries {
                 recipe.line(column);
-            } else if entry != 0 {
-                recipe.text(", ");
             }
             match *members {
                 [key, value] => self.pair(key, value, pos, entries, recipe)?,
@@ -519,15 +548,16 @@ impl<'a> Planner<'a> {
                     recipe,
                 )?,
             }
+            separator = self.separator(members);
             if entries.is_some() {
-                recipe.text(",");
+                recipe.comma(members[0], separator);
             }
             pos = self.next_entry(members);
         }
         if let Some(column) = entries {
             recipe.line(column - self.indent);
         } else {
-            recipe.flow_gap(index, container);
+            recipe.flow_gap(index, container, separator);
         }
         recipe.structure(Structure::End {
             node: index,
@@ -552,8 +582,13 @@ impl<'a> Planner<'a> {
         }
         let key_text = single(self.initial.entry(pos, key)).ok()?;
         let separator = self.key_needs_separator(key, &key_text);
-        let width = key_text.characters() + usize::from(separator);
-        recipe.structure(Structure::Key(key));
+        let question = self.question(key);
+        let width = question.len() + key_text.characters() + usize::from(separator);
+        recipe.structure(Structure::Key {
+            node: key,
+            spaced: !self.initial.empty(value),
+        });
+        recipe.text(question);
         recipe.copy(key_text);
         if separator {
             recipe.text(" ");
@@ -800,7 +835,7 @@ impl<'a> Planner<'a> {
         });
         if node.kind() == Kind::Sequence {
             recipe.text("[");
-            recipe.flow_gap(index, container);
+            recipe.flow_gap(index, container, 0);
             for (entry, &child) in node.children().iter().enumerate() {
                 let fragment = self.flow_entry(child, pos, written)?;
                 characters += fragment.characters();
@@ -813,7 +848,7 @@ impl<'a> Planner<'a> {
                 }
                 pos = self.initial.end(child);
             }
-            recipe.flow_gap(index, container);
+            recipe.flow_gap(index, container, 0);
             recipe.structure(Structure::End {
                 node: index,
                 kind: container,
@@ -822,7 +857,7 @@ impl<'a> Planner<'a> {
             recipe.text("]");
         } else {
             recipe.text("{");
-            recipe.flow_gap(index, container);
+            recipe.flow_gap(index, container, 0);
             for (entry, &[key, value]) in
                 node.children().as_chunks::<2>().0.iter().enumerate()
             {
@@ -838,7 +873,10 @@ impl<'a> Planner<'a> {
                     characters += 2;
                     recipe.text(", ");
                 }
-                recipe.structure(Structure::Key(key));
+                recipe.structure(Structure::Key {
+                    node: key,
+                    spaced: true,
+                });
                 recipe.copy(key_text);
                 if alias {
                     recipe.text(" ");
@@ -848,7 +886,7 @@ impl<'a> Planner<'a> {
                 recipe.copy(value_text);
                 pos = self.initial.end(value);
             }
-            recipe.flow_gap(index, container);
+            recipe.flow_gap(index, container, 0);
             recipe.structure(Structure::End {
                 node: index,
                 kind: container,
@@ -996,6 +1034,26 @@ impl<'a> Planner<'a> {
         }
     }
 
+    /// Whether the `flow` collection `index`, ending at column `end`, is too wide even once
+    /// a trip through block style drops the `?` of its keys.
+    fn overflows(&self, index: usize, end: usize) -> bool {
+        let droppable: usize = match self.nodes[index].kind() {
+            Kind::Mapping => self.nodes[index]
+                .children()
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .filter(|[key, _]| {
+                    self.initial.explicit_key(*key)
+                        && self.initial.key_gap(*key).own().present()
+                })
+                .map(|&[_, value]| 1 + usize::from(!self.initial.empty(value)))
+                .sum(),
+            _ => 0,
+        };
+        end - droppable > self.width
+    }
+
     /// Whether the `flow` collection `index` overflows at its selected inline or
     /// next-line position.
     fn splits(&self, index: usize, column: usize, next_line: Option<usize>) -> bool {
@@ -1013,7 +1071,7 @@ impl<'a> Planner<'a> {
                 } else {
                     next_line.unwrap_or(column)
                 };
-                start + characters > self.width
+                self.overflows(index, start + characters)
             })
     }
 
@@ -1111,7 +1169,7 @@ impl<'a> Planner<'a> {
                         self.nodes[parent].kind() == Kind::Sequence
                     });
                 self.item(child, pos, (col, compact), recipe)?;
-                pos = self.initial.after_entry(child);
+                pos = self.next_entry(&[child]);
             }
         } else {
             for (entry, &[key, value]) in
@@ -1161,7 +1219,10 @@ impl<'a> Planner<'a> {
                 if entry != 0 {
                     recipe.line(col);
                 }
-                recipe.structure(Structure::Key(key));
+                recipe.structure(Structure::Key {
+                    node: key,
+                    spaced: true,
+                });
                 recipe.copy(key_text);
                 if kind == Kind::Alias {
                     recipe.text(" ");

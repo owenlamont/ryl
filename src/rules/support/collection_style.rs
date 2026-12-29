@@ -477,6 +477,7 @@ impl Plan {
         .with_protection(&self.protected)
         .with_retained_flow(&self.retained_flow)
         .with_flow_spellings(flow);
+        let initial = input::Initial::new(source, &self.sites, &self.comments);
         let mut replacements = std::collections::HashMap::new();
         for part in self.selections().flat_map(Selected::fragments) {
             let FragmentPart::Structure(Structure::Start {
@@ -496,7 +497,11 @@ impl Plan {
                 && let Some(body) = planner.implicit_body(
                     node,
                     layout
-                        .collection_position(site.start, targets, &projection)
+                        .collection_position(
+                            initial.properties_start(self.nodes[node].children()[0]),
+                            targets,
+                            &projection,
+                        )
                         .column,
                 )
             {

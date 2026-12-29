@@ -355,6 +355,11 @@ impl Walk<'_> {
     }
 }
 
+/// Whether an explicit key's `?` ends at `end`.
+pub(crate) fn explicit_key(bytes: &[u8], end: usize) -> bool {
+    bytes[..end].ends_with(b"?") && (end < 2 || b"[{, \t\r\n".contains(&bytes[end - 2]))
+}
+
 pub(crate) fn separate_keys(text: &str, edits: Vec<SpaceEdit>) -> Vec<SpaceEdit> {
     edits
         .into_iter()

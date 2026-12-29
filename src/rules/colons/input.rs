@@ -17,8 +17,13 @@ impl Key {
                 .find(|ch| !matches!(ch, ' ' | '\t' | '\n' | '\r'))
                 .unwrap_or(rest.len());
         let present = buffer[at..].starts_with(':');
-        let separated =
-            present && buffer[at + 1..].starts_with([' ', '\t', '\n', '\r']);
+        let separated = present && {
+            let after = &buffer[at + 1..];
+            let trailing_comma = after
+                .strip_prefix(',')
+                .is_some_and(|rest| rest.trim_start().starts_with([']', '}']));
+            trailing_comma || after.starts_with([' ', '\t', '\n', '\r'])
+        };
         Self {
             at,
             present,
@@ -41,9 +46,15 @@ impl<'a> Initial<'a> {
     pub(super) fn adjacent(self, end: usize) -> Option<(usize, char)> {
         let rest = &self.buffer[end..];
         let token = next_token(rest);
-        token
-            .strip_prefix(':')
-            .and_then(|after| after.chars().next())
+        let after = token.strip_prefix(':')?;
+        let below = next_token(after);
+        let next = if below.starts_with([',', ']', '}']) {
+            below
+        } else {
+            after
+        };
+        next.chars()
+            .next()
             .map(|next| (end + rest.len() - token.len(), next))
     }
 }

@@ -45,8 +45,7 @@ impl ExplicitKey {
     pub(super) fn observe(text: &str, from: usize, to: usize) -> Self {
         let bytes = text.as_bytes();
         Self {
-            key: bytes[..from].ends_with(b"?")
-                && (from < 2 || b"[{, \t\r\n".contains(&bytes[from - 2])),
+            key: super::explicit_key(bytes, from),
             single_space: to - from == 1 && bytes.get(from) == Some(&b' '),
         }
     }

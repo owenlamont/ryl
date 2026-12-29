@@ -61,7 +61,7 @@ impl<'a> Closing<'a> {
         if let Some(keep) = self.preserve
             && let Some(broken) = initial.closer()
         {
-            return !(keep && broken);
+            return !(broken && (keep || initial.after_question()));
         }
         let Some(edit) = edit else {
             return false;

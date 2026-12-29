@@ -272,19 +272,30 @@ impl<'a> Closing<'a> {
         ))
     }
 
+    /// The end of the text to drop with the trailing comma at `at`, `None` to keep it.
     pub(crate) fn select(
         &self,
         buffer: &str,
         at: usize,
         edits: &mut [crate::rules::support::token_spacing::SpaceEdit],
         closing: &mut Vec<(BytePos, BytePos)>,
-    ) -> bool {
+    ) -> Option<usize> {
         let edit = edits.last_mut().filter(|edit| edit.0.get() == at + 1);
         let initial = crate::rules::support::flow_collection::retained_closing(
             buffer.as_bytes(),
             at,
             edit.as_ref().map(|edit| edit.1.get()),
         );
-        self.0.select(&initial, edit, closing)
+        if !self.0.select(&initial, edit, closing) {
+            return None;
+        }
+        let mut end = at + 1;
+        if initial.after_question() {
+            // The space that ends a `?` also pads the bracket.
+            let rest = &buffer[end..];
+            end += rest.len() - rest.trim_start_matches([' ', '\t']).len();
+            closing.push((BytePos::new(at + 1), BytePos::new(end)));
+        }
+        Some(end)
     }
 }

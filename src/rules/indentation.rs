@@ -1149,15 +1149,15 @@ impl<'a> Analyzer<'a> {
             // A continuation follows its token, but one deeper than its collection stays so,
             // and a quoted one becomes so.
             let carried = self.column(token) - to_isize(token.column);
-            self.block_parent().map_or(carried, |parent| {
-                let collection = self.initial.block_column(parent.origin);
-                (token.line + 1..=last)
-                    .filter_map(|line| self.initial.continuation_indent(line))
-                    .map(to_isize)
-                    .filter(|&column| quoted || column > collection)
-                    .map(|column| parent.indent + 1 - column)
-                    .fold(carried, isize::max)
-            })
+            let (indent, collection) = self.block_parent().map_or((-1, -1), |parent| {
+                (parent.indent, self.initial.block_column(parent.origin))
+            });
+            (token.line + 1..=last)
+                .filter_map(|line| self.initial.continuation_indent(line))
+                .map(to_isize)
+                .filter(|&column| quoted || column > collection)
+                .map(|column| indent + 1 - column)
+                .fold(carried, isize::max)
         } else if let Some((_, indent)) = self.body_indents(token).next()
             && indicator.is_none()
         {

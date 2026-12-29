@@ -80,6 +80,12 @@ impl<'a> RetainedClosing<'a> {
         })
     }
 
+    /// Whether the comma ends an entry that is a `?` alone.
+    pub(crate) fn after_question(&self) -> bool {
+        let entry = self.bytes[..self.comma].trim_ascii_end();
+        crate::rules::support::token_spacing::explicit_key(self.bytes, entry.len())
+    }
+
     /// Whether a line break separates the trailing comma from the closing bracket it
     /// precedes, `None` where no bracket follows.
     pub(crate) fn closer(&self) -> Option<bool> {

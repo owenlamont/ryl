@@ -179,8 +179,23 @@ impl<'a> Initial<'a> {
         }
     }
 
+    pub(super) fn empty(&self, node: usize) -> bool {
+        self.sites[node].start == self.sites[node].end
+    }
+
     pub(super) fn explicit_key(&self, node: usize) -> bool {
         self.sites[node].explicit_key
+    }
+
+    /// Whether `node` is the empty key of a `?` with no value either.
+    pub(super) fn bare_question(&self, node: usize) -> bool {
+        let site = &self.sites[node];
+        site.explicit_key
+            && self.source.text()[..site.start]
+                .trim_end_matches(super::is_space)
+                .ends_with('?')
+            && self.empty(node)
+            && !self.key_gap(node).own().present()
     }
 
     pub(super) fn scalar(&self, node: usize) -> Option<quoted_strings::Retained<'a>> {
@@ -264,9 +279,13 @@ impl<'a> Initial<'a> {
         let written = buffer[from.0..to.max(from.0)].trim_matches(super::is_space);
         let text = written
             .strip_prefix(['?', '-'])
-            .filter(|rest| rest.starts_with(super::is_space))
+            .filter(|rest| rest.is_empty() || rest.starts_with(super::is_space))
             .map_or(written, |rest| rest.trim_start_matches(super::is_space));
-        let start = text.as_ptr() as usize - buffer.as_ptr() as usize;
+        let start = if text.is_empty() {
+            to.max(from.0)
+        } else {
+            text.as_ptr() as usize - buffer.as_ptr() as usize
+        };
         let fragment = Fragment::observe(buffer, start, start + text.len());
         self.selected.map_or(fragment, |(edits, _, _)| {
             Fragment::observe(buffer, start, start + text.len()).selected(buffer, edits)

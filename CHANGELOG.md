@@ -162,6 +162,14 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl format` re-indents a document in which a comment follows an empty block scalar,
   such as `- >+`, instead of refusing it as unsafe.
   ([#1036](https://github.com/owenlamont/ryl/issues/1036))
+- `ryl format` with `sequence-expand` or `mapping-expand` set to `auto`, `always` or
+  `never` keeps the `?` of flow entries such as `[? x]`. It dropped the `?`, which changed
+  the value: `[? x]` holds a mapping with the key `x`, and `[x]` holds a string.
+- `ryl format` no longer adds an empty entry after a flow pair with no value, as in
+  `[a: , b]`, when an expand or `block` style setting rewrites the sequence.
+- `ryl format` lays out flow collections with empty keys or values, such as `[? ]` or
+  `{a:,}`, in one run, and keeps a multi-line scalar indented when a collection near it
+  is rewritten.
 - When `ryl format` converts one collection to block or flow style, it no longer
   misplaces a value continued under another list entry, or leaves that entry's dash on
   its own line. ([#1062](https://github.com/owenlamont/ryl/issues/1062))

@@ -758,14 +758,14 @@ impl Presentation {
                         ),
                         Guard::permission(presentation.guard.as_deref(), commas::ID),
                     );
-                    if closing.select(
+                    if let Some(end) = closing.select(
                         input.text(),
                         at,
                         &mut comma_edits,
                         &mut closing_edits,
                     ) {
                         comma_edits.retain(|edit| edit.0.get() != at + 1);
-                        comma_edits.push((BytePos::new(at), BytePos::new(at + 1), 0));
+                        comma_edits.push((BytePos::new(at), BytePos::new(end), 0));
                     }
                 }
                 _ => {}
@@ -2303,7 +2303,7 @@ impl<'a> VirtualLine<'a> {
             && self.bridge.is_none()
     }
 
-    fn content_characters(&self) -> impl Iterator<Item = char> + '_ {
+    pub(crate) fn content_characters(&self) -> impl Iterator<Item = char> + '_ {
         self.body
             .chars()
             .chain(
