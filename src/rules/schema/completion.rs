@@ -83,8 +83,14 @@ pub(crate) fn at<'a>(
         })?;
 
     let start = place.scalar.start.min(cursor);
-    // No plain scalar starts with `#`, so this one ran into a comment.
-    let comment = place.scalar.start == marker && tail.starts_with('#');
+    let quoted = text[start..cursor].starts_with(['"', '\'']);
+    // The marker made an indicator after it part of a plain scalar.
+    if start == cursor && tail.starts_with(['[', '{', '&', '*', '!']) {
+        return None;
+    }
+    let comment = !quoted
+        && tail.starts_with('#')
+        && (start == cursor || head.ends_with([' ', '\t']));
     let end = if comment {
         cursor
     } else {
@@ -142,11 +148,10 @@ fn locate<'a>(
                 let scalar = around_marker(span)?;
                 let value = projected.value.pointer(pointer);
                 // A block scalar's span covers its header, where a comment holds the marker.
-                value?.as_str()?.contains(CURSOR).then_some((
-                    pointer.as_str(),
-                    scalar,
-                    false,
-                ))
+                value
+                    .and_then(Value::as_str)
+                    .is_some_and(|value| value.contains(CURSOR))
+                    .then_some((pointer.as_str(), scalar, false))
             })
         })?;
         Some(Place {
@@ -327,7 +332,8 @@ fn children<'a>(
             .size_limit(MAX_PATTERN_BYTES)
             .dfa_size_limit(MAX_PATTERN_BYTES)
             .build()
-            .is_ok_and(|pattern| pattern.is_match(token))
+            // An unreadable pattern may match, which rules out `additionalProperties`.
+            .map_or(true, |pattern| pattern.is_match(token))
     };
     let patterns = value.get("patternProperties").and_then(Value::as_object);
     let mut found: Vec<_> = patterns

@@ -312,8 +312,14 @@ fn separates_a_value_from_the_comment_after_it() {
     .unwrap();
     let (mut client, _) = Client::launch(None, None);
     let uri = file_uri(dir.path(), "test.yaml");
-    let (text, items) = run(&mut client, &uri, "active: ▏# comment");
-    assert_eq!(apply(&text, &items[0]), "active: true # comment");
+    for (marked, expected) in [
+        ("active: ▏# comment", "active: true # comment"),
+        ("active: no ▏# comment", "active: true # comment"),
+        ("active:▏# comment", "active: true # comment"),
+    ] {
+        let (text, items) = run(&mut client, &uri, marked);
+        assert_eq!(apply(&text, &items[0]), expected);
+    }
     client.shutdown();
 }
 
@@ -323,6 +329,55 @@ fn offers_nothing_in_the_comment_after_a_block_scalar_indicator() {
         &json!({"properties": {"mode": {"const": "good"}}}),
         &[("mode: | # ▏x\n  bad", &[]), ("mode: ▏ # x", &["good"])],
     );
+}
+
+#[test]
+fn offers_nothing_directly_before_an_indicator() {
+    check(
+        &json!({"properties": {"mode": {"const": "good"}}}),
+        &[
+            ("▏{mode: bad}", &[]),
+            ("mode: ▏[a]", &[]),
+            ("mode: ▏&a b", &[]),
+            ("mode: ▏*a", &[]),
+            ("mode: ▏!x b", &[]),
+        ],
+    );
+}
+
+#[test]
+fn an_unreadable_pattern_rules_out_additional_properties() {
+    check(
+        &json!({
+            "patternProperties": {"^x(?=y)": {"const": "good"}},
+            "additionalProperties": {"const": "bad"},
+        }),
+        &[("xy: ▏", &["good"])],
+    );
+}
+
+#[test]
+fn completion_and_hover_start_at_the_part_a_directive_selects() {
+    let dir = project("[lint.rules.schema]\ndirectives = true\n");
+    fs::write(
+        dir.path().join("schema.json"),
+        json!({
+            "properties": {"root": {}},
+            "$defs": {"part": {"properties": {"ok": {"title": "Chosen"}}}},
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let (mut client, _) = Client::launch(None, None);
+    let uri = file_uri(dir.path(), "test.yaml");
+    let header = "# $schema: schema.json#/$defs/part\n";
+    let (_, items) = run(&mut client, &uri, &format!("{header}o▏"));
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].label, "ok");
+    run(&mut client, &uri, &format!("{header}ok: 1▏"));
+    let hover = client.hover(&uri, 1, 0).unwrap();
+    assert_eq!(json!(hover)["contents"]["value"], "Chosen");
+    client.shutdown();
 }
 
 #[test]

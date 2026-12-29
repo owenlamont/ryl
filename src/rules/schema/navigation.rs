@@ -22,7 +22,7 @@ impl<'a> Schema<'a> {
         let (value, resolver, draft) = association
             .registry
             .resolver(association.root_uri.clone())
-            .lookup("#")
+            .lookup(&format!("#{}", association.fragment))
             .expect("prepared registry contains the root")
             .into_inner();
         Self {

@@ -95,6 +95,9 @@ pub(crate) struct Association {
     validator: Arc<Validator>,
     registry: Arc<jsonschema::Registry<'static>>,
     root_uri: jsonschema::Uri<String>,
+    /// The part of the root resource a directive selects, empty for all of it.
+    #[cfg(feature = "lsp")]
+    fragment: String,
 }
 
 impl Association {
