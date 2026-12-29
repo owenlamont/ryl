@@ -1,11 +1,11 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use jsonschema::Draft;
 use ryl_yaml_parser::{Event, Marker, ScalarStyle, Span};
 use serde_json::Value;
 
-use super::{Association, directives, projection, selected_association};
+use super::Association;
+use super::navigation::{Schema, find_in_documents, pointer_tokens};
 use crate::config::YamlLintConfig;
 use crate::rules::support::span_utils::marker_byte_offset;
 use crate::text_version::TextVersion;
@@ -26,42 +26,11 @@ pub(crate) fn at<'a>(
             .then_some(span.start.index())
         })
         .collect::<HashSet<_>>();
-    let fallback = cfg.schema_for(path);
-    let headers = cfg
-        .schema_directives()
-        .then(|| directives::headers(version.analysis()));
-    let mut events = version
-        .analysis()
-        .event_iter()
-        .filter(|(event, _)| !matches!(event, Event::Comment(..)))
-        .peekable();
-    let mut budget = projection::Budget::default();
-    let mut document = 0;
-    while let Some((start, yaml_version)) = projection::next_document(&mut events) {
-        let selected = headers
-            .as_ref()
-            .and_then(|headers| headers.get(document))
-            .and_then(Option::as_ref)
-            .and_then(|header| header.value.as_deref());
-        document += 1;
-        let Some(association) = selected_association(cfg, fallback, selected) else {
-            for (event, _) in events.by_ref() {
-                if matches!(event, Event::DocumentEnd) {
-                    break;
-                }
-            }
-            continue;
-        };
-        let projected =
-            match projection::document(&mut events, &mut budget, start, yaml_version) {
-                Ok(projected) => projected,
-                Err(_) if !budget.exhausted() => continue,
-                Err(_) => return None,
-            };
+    find_in_documents(cfg, path, &version, |association, projected| {
         if projected.ambiguous {
-            continue;
+            return None;
         }
-        let Some((pointer, span)) = projected
+        let (pointer, span) = projected
             .nodes
             .iter()
             .map(|(pointer, span)| {
@@ -98,41 +67,37 @@ pub(crate) fn at<'a>(
                     && (position < (span.end.line(), span.end.col())
                         || position == (span.start.line(), span.start.col()))
             })
-            .min_by_key(|(_, span)| span.end.index() - span.start.index())
-        else {
-            continue;
-        };
-        return lookup(association, pointer, &projected.value)
-            .map(|annotations| (annotations, span));
-    }
-    None
+            .min_by_key(|(_, span)| span.end.index() - span.start.index())?;
+        let schema = Schema::root(association);
+        lookup(
+            association,
+            Some(schema),
+            &pointer_tokens(pointer),
+            &projected.value,
+        )
+        .map(|annotations| (annotations, span))
+    })
 }
 
-fn lookup<'a>(
+pub(super) fn lookup<'a>(
     association: &'a Association,
-    pointer: &str,
+    mut next: Option<Schema<'a>>,
+    tokens: &[String],
     instance: &Value,
 ) -> Option<[Option<&'a str>; 2]> {
-    let root = association
-        .registry
-        .resolver(association.root_uri.clone())
-        .lookup("#")
-        .expect("prepared registry contains the root");
-    let (mut value, mut resolver, mut draft) = root.into_inner();
-    let tokens = pointer
-        .split('/')
-        .skip(1)
-        .map(|token| token.replace("~1", "/").replace("~0", "~"))
-        .collect::<Vec<_>>();
-    let mut remaining = tokens.as_slice();
+    let mut remaining = tokens;
     let mut instance = instance;
     let mut seen = HashSet::new();
     let mut annotations = [None; 2];
     let mut steps = 0;
-    while steps < 128 && seen.insert((std::ptr::from_ref(value), remaining.len())) {
+    while let Some(schema) = next
+        && steps < 128
+        && seen.insert((std::ptr::from_ref(schema.value), remaining.len()))
+    {
         steps += 1;
-        let old_ref = matches!(draft, Draft::Draft4 | Draft::Draft6 | Draft::Draft7)
-            && value.get("$ref").is_some();
+        let value = schema.value;
+        let draft = schema.draft;
+        let old_ref = schema.reference_replaces_schema();
         if !old_ref && remaining.is_empty() {
             for (slot, keyword) in annotations.iter_mut().zip(["title", "description"])
             {
@@ -151,27 +116,14 @@ fn lookup<'a>(
         {
             return None;
         }
-        if let Some(reference) = value.get("$ref").and_then(Value::as_str) {
+        if let Some(reference) = schema.reference() {
             if !old_ref
                 && !remaining.is_empty()
                 && (value.get("properties").is_some() || value.get("items").is_some())
             {
                 return None;
             }
-            let (resource, fragment) =
-                reference.rsplit_once('#').unwrap_or((reference, ""));
-            let base = association
-                .registry
-                .resolve_uri(&resolver.base_uri().borrow(), resource)
-                .expect("prepared reference has a valid URI");
-            let target = association
-                .registry
-                .resolver(base.as_ref().clone())
-                .lookup(&format!("#{fragment}"))
-                .expect("prepared registry contains static references");
-            (value, resolver, _) = target.into_inner();
-            // Pointer resolution updates scope but retains the source resource's draft.
-            draft = resource_draft(association, &resolver.base_uri()).detect(value);
+            next = schema.resolve(association, reference);
             continue;
         }
         let Some((token, tail)) = remaining.split_first() else {
@@ -203,22 +155,8 @@ fn lookup<'a>(
                 )
                 .expect("projection pointer identifies an array item")
         };
-        draft = draft.detect(child);
-        resolver = resolver
-            .in_subresource(draft.create_resource_ref(child))
-            .expect("prepared subschema has a valid scope");
-        value = child;
+        next = schema.child(child);
         remaining = tail;
     }
     None
-}
-
-fn resource_draft(association: &Association, uri: &jsonschema::Uri<String>) -> Draft {
-    association
-        .registry
-        .resolver(uri.clone())
-        .lookup("#")
-        .expect("prepared registry contains the resolved resource scope")
-        .into_inner()
-        .2
 }

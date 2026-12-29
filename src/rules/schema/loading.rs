@@ -351,6 +351,8 @@ impl LocalRetriever {
             validator: Arc::new(validator),
             registry: Arc::new(registry),
             root_uri: uri,
+            #[cfg(feature = "lsp")]
+            fragment: fragment.unwrap_or_default().to_owned(),
         })
     }
 }

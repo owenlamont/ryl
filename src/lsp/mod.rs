@@ -7,11 +7,13 @@
 pub mod actions;
 pub mod analysis;
 mod capabilities;
+mod completion;
 mod config_errors;
 pub mod encoding;
 pub mod hover;
 pub mod rename;
 mod requests;
+mod schema_position;
 #[doc(hidden)]
 pub mod schema_preparation;
 mod settings;

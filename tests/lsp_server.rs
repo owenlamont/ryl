@@ -81,7 +81,7 @@ fn uri(text: &str) -> Uri {
     Uri::from_str(text).expect("valid URI")
 }
 
-fn file_uri(dir: &Path, name: &str) -> Uri {
+pub(crate) fn file_uri(dir: &Path, name: &str) -> Uri {
     // Build a valid file URI cross-platform: forward slashes, and a leading slash
     // before a Windows drive (`C:/…` -> `/C:/…`) so it round-trips on every OS.
     let mut path = dir.join(name).display().to_string().replace('\\', "/");
@@ -93,7 +93,7 @@ fn file_uri(dir: &Path, name: &str) -> Uri {
 
 /// A temp project directory carrying a `.ryl.toml`; the adjacent config shields
 /// discovery from any stray config higher up the tree.
-fn project(config: &str) -> TempDir {
+pub(crate) fn project(config: &str) -> TempDir {
     // Windows CI's TEMP is an 8.3 short path, but schema watchers register canonical paths.
     let parent = std::env::temp_dir()
         .canonicalize()
@@ -147,14 +147,14 @@ fn diag(rule: &str, line: u32, character: u32) -> Diagnostic {
 }
 
 /// In-process client driving a server thread over a memory connection.
-struct Client {
+pub(crate) struct Client {
     conn: Option<Connection>,
     thread: Option<JoinHandle<()>>,
     next_id: i32,
 }
 
 impl Client {
-    fn launch(
+    pub(crate) fn launch(
         encodings: Option<Vec<PositionEncodingKind>>,
         root: Option<&Path>,
     ) -> (Self, InitializeResult) {
@@ -402,7 +402,7 @@ impl Client {
         }
     }
 
-    fn diagnostics(&self) -> Vec<Diagnostic> {
+    pub(crate) fn diagnostics(&self) -> Vec<Diagnostic> {
         self.publish_params().diagnostics
     }
 
@@ -492,7 +492,7 @@ impl Client {
             .expect("InitializeResult")
     }
 
-    fn did_open(&self, uri: Uri, text: &str) {
+    pub(crate) fn did_open(&self, uri: Uri, text: &str) {
         self.notify(
             "textDocument/didOpen",
             DidOpenTextDocumentParams {
@@ -701,7 +701,7 @@ impl Client {
         );
     }
 
-    fn shutdown(&mut self) {
+    pub(crate) fn shutdown(&mut self) {
         let id = self.request("shutdown", Value::Null);
         let response = self.response(&id);
         assert!(response.response_result.is_ok(), "shutdown succeeds");
@@ -3903,3 +3903,5 @@ fn workspace_pull_without_open_documents_shows_the_yaml_deprecation() {
 
 #[cfg(feature = "schema-network")]
 mod schema;
+
+pub(crate) mod completion;
