@@ -23,6 +23,8 @@ pub struct TextVersion<'text> {
     parsed: OnceCell<ParsedFacts>,
     headers: OnceCell<Vec<Header>>,
     line_table: OnceCell<LineTable>,
+    /// The characters before each `CHARACTER_BLOCK` bytes of the text.
+    character_blocks: OnceCell<Vec<usize>>,
     tokens: OnceCell<lexical::Tokens>,
     sites: OnceCell<Vec<token_spacing::Site>>,
     flow_sites: OnceCell<Vec<(usize, u8)>>,
@@ -31,6 +33,12 @@ pub struct TextVersion<'text> {
     layout_facts: OnceCell<crate::format::layout::facts::PlanFacts>,
     scalar_lines: OnceCell<Vec<(usize, usize)>>,
     content_blanks: OnceCell<std::collections::HashSet<usize>>,
+}
+
+const CHARACTER_BLOCK: usize = 32;
+
+fn count_characters(bytes: &[u8]) -> usize {
+    bytes.iter().filter(|&&byte| byte & 0xC0 != 0x80).count()
 }
 
 struct LineTable {
@@ -77,6 +85,7 @@ impl<'text> TextVersion<'text> {
             parsed: OnceCell::new(),
             headers: OnceCell::new(),
             line_table: OnceCell::new(),
+            character_blocks: OnceCell::new(),
             tokens: OnceCell::new(),
             sites: OnceCell::new(),
             flow_sites: OnceCell::new(),
@@ -130,6 +139,7 @@ impl<'text> TextVersion<'text> {
     pub(crate) fn release_layout(&mut self) {
         self.headers.take();
         self.line_table.take();
+        self.character_blocks.take();
         self.tokens.take();
         self.sites.take();
         self.flow_sites.take();
@@ -257,6 +267,25 @@ impl<'text> Analysis<'text> {
             );
             LineTable::new(self.text())
         })
+    }
+
+    /// `self.text()[range].chars().count()` in constant time after the first call.
+    pub(crate) fn character_count(self, range: std::ops::Range<usize>) -> usize {
+        let bytes = self.text().as_bytes();
+        let blocks = self.source.character_blocks.get_or_init(|| {
+            let mut before = 0;
+            let blocks = (0..=bytes.len()).step_by(CHARACTER_BLOCK).map(|start| {
+                let end = bytes.len().min(start + CHARACTER_BLOCK);
+                before += count_characters(&bytes[start..end]);
+                before
+            });
+            std::iter::once(0).chain(blocks).collect()
+        });
+        let before = |at: usize| {
+            let block = at / CHARACTER_BLOCK;
+            blocks[block] + count_characters(&bytes[block * CHARACTER_BLOCK..at])
+        };
+        before(range.end) - before(range.start)
     }
 
     pub(crate) fn lines(self) -> impl Iterator<Item = (usize, &'text str, &'text str)> {

@@ -285,7 +285,7 @@ pub(super) fn document_options() -> ryl_yaml_parser::Options {
     }
 }
 
-pub(super) fn scan(text: &str) -> Tokens {
+pub(crate) fn scan(text: &str) -> Tokens {
     let mut tokens = Tokens::default();
     let scanner = Scanner::with_options(StrInput::new(text), document_options());
     for token in scanner.map_while(Result::ok) {

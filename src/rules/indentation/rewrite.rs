@@ -1519,11 +1519,9 @@ impl<'a> Layout<'a> {
                         .end_position
                         .filter(|(line, _)| *line == original)
                         .and_then(|(_, end)| column.checked_sub(end))
-                        .unwrap_or_else(|| {
-                            self.input.text()[bridge.end..byte].chars().count()
-                        })
+                        .unwrap_or_else(|| self.input.character_count(bridge.end..byte))
             } else {
-                self.input.text()[bridge.start..byte].chars().count()
+                self.input.character_count(bridge.start..byte)
             };
             let selected = projection.characters(bridge.start, byte, retained);
             return prefix
@@ -1549,8 +1547,8 @@ impl<'a> Layout<'a> {
         start
             .filter(|&start| start <= byte)
             .and_then(|start| {
-                let from = column
-                    .checked_sub(self.input.text()[start..byte].chars().count())?;
+                let from =
+                    column.checked_sub(self.input.character_count(start..byte))?;
                 (project(byte, column) + from).checked_sub(project(start, from))
             })
             .unwrap_or_else(|| project(byte, column))

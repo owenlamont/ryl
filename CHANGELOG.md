@@ -69,6 +69,10 @@ summarize user-visible changes from the tagged commits and published release rec
   One further down keeps none, where it used to leave a file with mixed endings.
   `# ryl format-disable` regions still keep theirs in `ryl format`.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- ryl repairs files with thousands of flow `?` keys missing a space, such as `[?,?,b]`,
+  in linear time.
+- `ryl format` lays out a flow collection with thousands of multi-line quoted scalars in
+  linear time.
 
 ### Fixed
 

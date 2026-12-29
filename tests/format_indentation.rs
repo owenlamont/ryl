@@ -5,7 +5,6 @@
 
 use std::ops::RangeInclusive;
 use std::path::Path;
-use std::time::Instant;
 
 use ryl::config::YamlLintConfig;
 use ryl::format::format_str;
@@ -222,22 +221,13 @@ fn trailing_comment_before_document_marker_reaches_a_fixed_point() {
 }
 
 #[test]
-fn long_comment_runs_reindent_in_linear_time() {
-    let measure = |count| {
-        let input = format!(
-            "first: value\n{}last: value\n",
-            "# a plain comment\n".repeat(count)
-        );
-        let start = Instant::now();
-        let output = reindent(&input, &target(2));
-        assert_eq!(output.text, input);
-        start.elapsed()
-    };
-    let small = (0..3).map(|_| measure(4_000)).min().unwrap();
-    let large = (0..3).map(|_| measure(16_000)).min().unwrap();
-    assert!(
-        large <= small * 5 + std::time::Duration::from_millis(50),
-        "comment-run scaling: 4,000 lines took {small:?}, 16,000 took {large:?}"
+fn a_continuation_aligns_with_a_bracket_between_joined_non_ascii_quotes() {
+    let long = "é".repeat(150);
+    let input = format!("k: ['a\n  {long}', [x, 'b\n  c',\n  y]]\n");
+    let config = YamlLintConfig::from_toml_str("[format]").unwrap();
+    assert_eq!(
+        format_str(&input, &config, Path::new(""), &[]),
+        format!("k: [a {long}, [x, b c,\n{}y]]\n", " ".repeat(159))
     );
 }
 

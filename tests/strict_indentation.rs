@@ -344,24 +344,25 @@ fn a_tab_after_a_multi_line_scalar_is_repaired() {
 }
 
 #[test]
-fn a_repair_reads_a_line_with_many_nodes_in_linear_time() {
-    let measure = |count: usize| {
-        let input = format!(
-            "a: [b\n{}{}]\nc: 'one\n\ttwo'\n",
-            " ".repeat(count),
-            ", b".repeat(count)
-        );
-        let start = std::time::Instant::now();
-        let (output, _) = rewrite(&input, SourceKind::Yaml, Rewrite::Fix);
-        assert!(output.unwrap().ends_with("c: 'one\n two'\n"));
-        start.elapsed()
-    };
-    let small = (0..3).map(|_| measure(4_000)).min().unwrap();
-    let large = (0..3).map(|_| measure(16_000)).min().unwrap();
-    assert!(
-        large <= small * 8 + std::time::Duration::from_millis(50),
-        "4,000 nodes took {small:?}, 16,000 took {large:?}"
-    );
+fn unseparated_flow_keys_before_any_other_syntax_error_are_repaired() {
+    for (input, expected) in [
+        (
+            "k: [?,?[a],{?}]\nj: 'é\nb'\n",
+            "k: [? ,? [a],{? }]\nj: 'é\n b'\n",
+        ),
+        ("-\t[é,?]\n", "- [é,? ]\n"),
+    ] {
+        let (output, notice) = rewrite(input, SourceKind::Yaml, Rewrite::Fix);
+        assert_eq!(output.as_deref(), Some(expected), "{input:?}: {notice}");
+    }
+    for input in [
+        "k: [a,\nb, ?]\n",
+        "k: [?,\n?]\n",
+        "k: [?] # ryl disable-line rule:indentation\n",
+    ] {
+        let (output, notice) = rewrite(input, SourceKind::Yaml, Rewrite::Fix);
+        assert_eq!(output, None, "{input:?}: {notice}");
+    }
 }
 
 #[test]

@@ -368,13 +368,10 @@ pub(crate) fn lint_with_analysis(
     Ok(diagnostics)
 }
 
-pub(crate) fn scan(
-    content: &str,
-    strict_indentation: bool,
-) -> Result<(), ryl_yaml_parser::ScanError> {
+fn strict_scan(content: &str) -> Result<(), ryl_yaml_parser::ScanError> {
     let mut parser = ryl_yaml_parser::Parser::new_from_str_with_options(
         content,
-        ryl_yaml_parser::options! { strict_indentation: strict_indentation },
+        ryl_yaml_parser::options! { strict_indentation: true },
     );
     let mut sink = NullSink;
     parser.load(&mut sink, true)
@@ -394,7 +391,7 @@ fn syntax_problem(err: &ryl_yaml_parser::ScanError) -> LintProblem {
 
 pub(crate) fn strict_parse_error(content: &str) -> Option<LintProblem> {
     unsupported_version_error(content)
-        .or_else(|| scan(content, true).err().as_ref().map(syntax_problem))
+        .or_else(|| strict_scan(content).err().as_ref().map(syntax_problem))
 }
 
 pub(crate) fn parse_error_from_result(

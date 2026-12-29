@@ -21,6 +21,7 @@ use crate::rules::{
     schema_dependent_values, sequence_ordering, trailing_spaces, truthy,
     yaml_directive,
 };
+use crate::text_version::lexical::{self, Kind};
 use crate::text_version::{Analysis, TextVersion};
 
 #[must_use]
@@ -496,11 +497,17 @@ pub(crate) fn repair(
     passes: &Passes,
 ) -> Option<TextVersion<'static>> {
     let target = passes.repair_indentation.filter(|_| input.parsed().valid)?;
-    let spaced = match repair_spacing(input, passes.directive_scope)? {
-        Cow::Borrowed(_) => None,
-        Cow::Owned(text) => Some(TextVersion::observed(text)),
-    };
+    let (spaced, last_key) = repair_spacing(input, passes.directive_scope)?;
+    let spaced = (spaced != input.text()).then(|| TextVersion::observed(spaced));
     let source = spaced.as_ref().map_or(input, TextVersion::analysis);
+    // A key after another strict error stays unrepaired.
+    let rejected = source.parsed().strict_error().map(|error| {
+        let at = error.marker().byte_offset();
+        at.expect("string input has byte offsets")
+    });
+    if rejected.is_some_and(|at| Some(at) <= last_key) {
+        return None;
+    }
     let repaired =
         Directives::scoped_per_line(source, &passes.per_line, passes.directive_scope)
             .reconcile(
@@ -526,35 +533,35 @@ pub(crate) fn repair(
 }
 
 /// `input` with [`drop_indentation_tabs`] and a space after each flow `?` that a flow
-/// indicator follows, which relaxed parsing reads as an empty explicit key.
+/// indicator follows, which relaxed parsing reads as an empty explicit key, and the byte
+/// offset of the last such `?`.
 fn repair_spacing(
     input: Analysis<'_>,
     scope: crate::directives::Scope,
-) -> Option<Cow<'_, str>> {
-    let flow_key = |error: &ryl_yaml_parser::ScanError| {
-        matches!(
-            error.kind(),
-            ryl_yaml_parser::ErrorKind::PlainScalarStartsWithIndicatorBeforeFlowIndicator {
-                indicator: '?'
-            }
-        )
-    };
+) -> Option<(String, Option<usize>)> {
     let directives = Directives::scoped(input, scope);
-    let mut spaced = drop_indentation_tabs(input, &directives);
-    let mut error = lint::scan(&spaced, true).err().filter(flow_key);
-    while let Some(found) = error {
-        if directives.is_disabled(indentation::ID, found.marker().line()) {
+    let source = drop_indentation_tabs(input, &directives);
+    let mut text = String::new();
+    let mut copied = 0;
+    let mut last_key = None;
+    for (span, kind) in lexical::scan(&source).iter(&source) {
+        let end = marker_byte_offset(span.end).get();
+        if kind != Kind::Key
+            || span.is_empty()
+            || !source[end..].starts_with([',', '[', ']', '{', '}'])
+        {
+            continue;
+        }
+        if directives.is_disabled(indentation::ID, span.start.line()) {
             return None;
         }
-        let at = found
-            .marker()
-            .byte_offset()
-            .expect("string input has byte offsets");
-        let text = spaced.to_mut();
-        text.insert(at + 1, ' ');
-        error = lint::scan(text, true).err().filter(flow_key);
+        text.push_str(&source[copied..end]);
+        last_key = Some(text.len() - 1);
+        text.push(' ');
+        copied = end;
     }
-    Some(spaced)
+    text.push_str(&source[copied..]);
+    Some((text, last_key))
 }
 
 /// `input` with a space for each tab before a line's first node, which keeps every column,
