@@ -2747,6 +2747,15 @@ Hover never reads schema files, fetches resources or starts preparation. Pending
 unapproved schemas retain diagnostic explanations only. Files without associations
 require no schema projection. Markdown regions use the host file's association.
 
+Completion suggests mapping keys with their schema title and description, and values
+from `enum`, `const` and boolean types. It uses the prepared schema selected for the
+YAML document or Markdown region. A pending or unavailable schema yields no suggestions.
+Completion follows static references, `oneOf`, `anyOf`, `allOf` and `if`/`then`/`else`,
+and leaves out a shape whose `const` or `enum` contradicts a value already in the
+document. Keys the mapping already has are left out. A response holds at most 512
+suggestions. A document that hover or validation cannot represent, such as one with a
+custom tag, gets none.
+
 ## What this rule does
 
 Validates YAML documents against user-supplied JSON Schemas, written in JSON or YAML.
@@ -2980,7 +2989,7 @@ does not load lint schemas.
   "array items do not satisfy the `contains` constraints" at the array's start.
 
 Editor diagnostics use the same engine. Watched schema-file edits invalidate prepared
-schemas and revalidate affected documents. Schema completion is separate work.
+schemas and revalidate affected documents.
 
 Sources: [JSON Schema](https://json-schema.org/specification),
 [YAML 1.2.2](https://yaml.org/spec/1.2.2/).
@@ -5674,8 +5683,9 @@ as you type. It is the same lint and fix engine as the CLI, exposed over the pro
 The server lints, formats and validates YAML against [JSON Schemas](https://ryl-docs.pages.dev/rules/schema/). You
 choose the schemas in your config, or in opted-in
 [schema header directives](https://ryl-docs.pages.dev/rules/schema/#in-file-directives); hovering a key or value
-shows its schema title and description. ryl does not offer completion, or look up schemas
-by file name in a catalog such as SchemaStore.
+shows its schema title and description. Completion suggests keys and values from the
+same schemas, including while an entry is incomplete. ryl does not look up schemas by file
+name in a catalog such as SchemaStore.
 
 ## What it provides
 
@@ -5688,6 +5698,7 @@ by file name in a catalog such as SchemaStore.
 | Disable a rule | `quickfix` code action | Inserts `# ryl disable-line rule:<rule>` (per line) or a first-line `# ryl disable-file` (whole file) |
 | Formatting | `textDocument/formatting` | Runs [`ryl format`](https://ryl-docs.pages.dev/formatter/) on the document, under the `[format]` table; each YAML region of a Markdown file is formatted on its own |
 | Hover | `textDocument/hover` | Diagnostic explanations and rules reference, followed by the associated schema's title and description for the key or value |
+| Completion | `textDocument/completion` | Missing mapping keys, with schema annotations, and values from `enum`, `const` or a boolean type |
 | Rename | `textDocument/rename`, `textDocument/prepareRename` | Rename a YAML anchor/alias and every same-name use in its document |
 | File watching | `workspace/didChangeWatchedFiles` | Watches configs, YAML sources and exact local schema dependencies: config/schema changes revalidate open documents (push clients) or request `workspace/diagnostic/refresh`; any change resumes a long-polling workspace pull |
 

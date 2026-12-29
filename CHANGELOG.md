@@ -7,6 +7,9 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Added
 
+- `ryl server` completes mapping keys and values from prepared JSON Schemas, including
+  in incomplete YAML and embedded Markdown.
+  ([#1057](https://github.com/owenlamont/ryl/issues/1057))
 - `ryl check --output-format sarif` and `[output.sarif]` write SARIF 2.1.0 reports for
   GitHub code scanning and other SARIF consumers.
   ([#1089](https://github.com/owenlamont/ryl/issues/1089))
@@ -66,6 +69,7 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Fixed
 
+- Schema hover reads a referenced schema by that schema's own draft, as validation does.
 - JUnit and GitLab reports preserve literal backslashes in Unix filenames.
   ([#1089](https://github.com/owenlamont/ryl/issues/1089))
 - `ryl format` output passes `indentation` when the first indented line follows an open

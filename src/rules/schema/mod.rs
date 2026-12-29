@@ -1,12 +1,16 @@
 //! JSON Schema validation; no safe fix can infer the intended data.
 //! Sources: JSON Schema 2020-12; YAML 1.2.2 core schema.
 
+#[cfg(feature = "lsp")]
+pub(crate) mod completion;
 mod complexity;
 mod diagnostics;
 pub(crate) mod directives;
 #[cfg(feature = "lsp")]
 pub(crate) mod hover;
 mod loading;
+#[cfg(feature = "lsp")]
+mod navigation;
 #[doc(hidden)]
 pub mod net;
 mod projection;

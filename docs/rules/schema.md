@@ -20,6 +20,15 @@ Hover never reads schema files, fetches resources or starts preparation. Pending
 unapproved schemas retain diagnostic explanations only. Files without associations
 require no schema projection. Markdown regions use the host file's association.
 
+Completion suggests mapping keys with their schema title and description, and values
+from `enum`, `const` and boolean types. It uses the prepared schema selected for the
+YAML document or Markdown region. A pending or unavailable schema yields no suggestions.
+Completion follows static references, `oneOf`, `anyOf`, `allOf` and `if`/`then`/`else`,
+and leaves out a shape whose `const` or `enum` contradicts a value already in the
+document. Keys the mapping already has are left out. A response holds at most 512
+suggestions. A document that hover or validation cannot represent, such as one with a
+custom tag, gets none.
+
 ## What this rule does
 
 Validates YAML documents against user-supplied JSON Schemas, written in JSON or YAML.
@@ -253,7 +262,7 @@ does not load lint schemas.
   "array items do not satisfy the `contains` constraints" at the array's start.
 
 Editor diagnostics use the same engine. Watched schema-file edits invalidate prepared
-schemas and revalidate affected documents. Schema completion is separate work.
+schemas and revalidate affected documents.
 
 Sources: [JSON Schema](https://json-schema.org/specification),
 [YAML 1.2.2](https://yaml.org/spec/1.2.2/).

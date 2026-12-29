@@ -7,8 +7,9 @@ as you type. It is the same lint and fix engine as the CLI, exposed over the pro
 The server lints, formats and validates YAML against [JSON Schemas](rules/schema.md). You
 choose the schemas in your config, or in opted-in
 [schema header directives](rules/schema.md#in-file-directives); hovering a key or value
-shows its schema title and description. ryl does not offer completion, or look up schemas
-by file name in a catalog such as SchemaStore.
+shows its schema title and description. Completion suggests keys and values from the
+same schemas, including while an entry is incomplete. ryl does not look up schemas by file
+name in a catalog such as SchemaStore.
 
 ## What it provides
 
@@ -21,6 +22,7 @@ by file name in a catalog such as SchemaStore.
 | Disable a rule | `quickfix` code action | Inserts `# ryl disable-line rule:<rule>` (per line) or a first-line `# ryl disable-file` (whole file) |
 | Formatting | `textDocument/formatting` | Runs [`ryl format`](formatter.md) on the document, under the `[format]` table; each YAML region of a Markdown file is formatted on its own |
 | Hover | `textDocument/hover` | Diagnostic explanations and rules reference, followed by the associated schema's title and description for the key or value |
+| Completion | `textDocument/completion` | Missing mapping keys, with schema annotations, and values from `enum`, `const` or a boolean type |
 | Rename | `textDocument/rename`, `textDocument/prepareRename` | Rename a YAML anchor/alias and every same-name use in its document |
 | File watching | `workspace/didChangeWatchedFiles` | Watches configs, YAML sources and exact local schema dependencies: config/schema changes revalidate open documents (push clients) or request `workspace/diagnostic/refresh`; any change resumes a long-polling workspace pull |
 

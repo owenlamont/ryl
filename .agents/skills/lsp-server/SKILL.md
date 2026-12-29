@@ -2,7 +2,7 @@
 name: lsp-server
 description: >-
   Use when changing `ryl server` (`src/lsp/`) — diagnostics (push, pull, and the
-  long-polled workspace scan), code actions, hover, rename, or position
+  long-polled workspace scan), code actions, hover, completion, rename, or position
   encoding. Covers the module split, the cancellable background scan, and the
   UTF-16 column trap that BMP fixtures pass vacuously.
 ---
@@ -24,7 +24,7 @@ scan and held pull). `capabilities` covers the handshake, `settings` the client 
 
 The connection-free logic lives in submodules so it is unit/property testable:
 `encoding` (position math + `uri_to_path`/`path_to_uri`), `analysis` (lint/fix → LSP),
-`actions` (code-action builders), `hover`, `rename`.
+`actions` (code-action builders), `hover`, `completion`, `schema_position`, `rename`.
 
 ## Diagnostics
 
@@ -151,18 +151,26 @@ lints nothing silently; a malformed one lints nothing but is surfaced once via
 
 ## Position encoding is the one load-bearing piece
 
-Hover reads only `Document::schema_target` and `Document::diagnostics`, refreshed by document
+Schema hover and completion read `Document::schema_target`, refreshed by document
 updates and config/schema invalidation for push and pull clients. Never call config
-discovery or queue preparation from hover. Cache targets only when `schema_for` matches
-or schema directives are enabled during document analysis: glob matching may allocate,
-so unmatched hover must return before matching globs, extracting Markdown or constructing
-a `TextVersion`.
+discovery or queue preparation from either request. Hover also reads cached diagnostics.
+Cache targets only when `schema_for` matches or schema directives are enabled during
+document analysis. A request without a cached target returns before extracting Markdown
+or constructing a `TextVersion`.
 `rules::schema::hover` hit-tests projection key/value spans and structurally walks the
 prepared registry; validator annotations disappear for invalid instances. Follow only
 literal properties, homogeneous items and static references, carrying draft and `$id`
 scope. Bound traversal to 128 steps, detect repeated schema/path states, and escape
 bounded annotations as text. Alias/merge documents and ambiguous paths receive no
 schema hover. `tests/lsp_server/schema.rs` pins the supported paths and read-only behavior.
+
+Completion inserts a marker word at the cursor and finds the scalar holding it in the
+projection, whose path and span give the schema location and the edit. When the marked
+text does not project, a second attempt drops everything below the cursor's line and
+closes open flow collections, so keys below the cursor are then unknown. It shares the
+document walk, schema navigation, Markdown and BOM mapping, and annotations with hover,
+but follows every shape that could apply where hover needs a single one.
+`tests/lsp_server/completion.rs` exercises the protocol and applies the returned edits.
 
 LSP columns are UTF-16 code units by default (NOT ryl's 1-based code-point columns);
 `encoding::problem_range`/`offset_at` walk the line CR-aware via `line_syntax` and the

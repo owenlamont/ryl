@@ -7,9 +7,8 @@ use lsp_types::{
 
 use crate::config::{SourceKind, YamlLintConfig};
 use crate::lsp::encoding::range_contains;
-use crate::lsp::encoding::{PositionEncoding, offset_at, position_at};
+use crate::lsp::encoding::{PositionEncoding, position_at};
 use crate::rules::support::line_syntax::line_contents;
-use std::fmt::Write;
 use std::path::Path;
 
 const RULES_URL: &str = "https://ryl-docs.pages.dev/rules/";
@@ -78,56 +77,12 @@ pub(super) fn schema(
     position: Position,
     encoding: PositionEncoding,
 ) -> Option<(String, Option<lsp_types::Range>)> {
+    let yaml = super::schema_position::at(text, config, kind, position, encoding)?;
+    let body = &yaml.body;
+    let offset = yaml.offset;
     let original = text;
     let bom = text.starts_with('\u{feff}');
-    let text = text.trim_prefix('\u{feff}');
-    let mut position = position;
-    if bom && position.line == 0 {
-        position.character = position
-            .character
-            .checked_sub(position_at(&["\u{feff}"], 1, 2, encoding).character)?;
-    }
-    let mut local = position;
-    let region;
-    let body = if kind == SourceKind::Markdown {
-        if crate::markdown_embed::markdown_has_unsupported_cr(text) {
-            return None;
-        }
-        region = crate::markdown_embed::extract_regions(
-            text,
-            crate::markdown_embed::MarkdownSources {
-                front_matter: config.markdown_front_matter(),
-                fenced_blocks: config.markdown_fenced_blocks(),
-            },
-        )
-        .into_iter()
-        .find(|region| {
-            let offset = offset_at(text, position, encoding);
-            region.raw_span.contains(&offset)
-        })?;
-        local.line -=
-            u32::try_from(region.line_offset).expect("region offset fits LSP line");
-        let raw = line_contents(text)
-            [usize::try_from(position.line).expect("LSP line fits usize")];
-        let content_lines = line_contents(&region.content);
-        let content =
-            content_lines[usize::try_from(local.line).expect("LSP line fits usize")];
-        let raw_len = raw.chars().count();
-        let content_len = content.chars().count();
-        let stripped = raw_len.saturating_sub(content_len);
-        local.character = local
-            .character
-            .checked_sub(position_at(&[raw], 1, stripped + 1, encoding).character)?
-            .saturating_add(
-                u32::try_from(content_len.saturating_sub(raw_len))
-                    .expect("synthetic indentation fits LSP column"),
-            );
-        &region.content
-    } else {
-        text
-    };
-    let offset = offset_at(body, local, encoding);
-    let line = usize::try_from(local.line).expect("LSP line fits usize");
+    let line = usize::try_from(yaml.line).expect("LSP line fits usize");
     let column = body[..offset]
         .rsplit(['\n', '\r'])
         .next()
@@ -136,21 +91,7 @@ pub(super) fn schema(
         .count();
     let (annotations, span) =
         crate::rules::schema::hover::at(config, path, body, (line + 1, column))?;
-    let mut value = String::new();
-    for annotation in annotations.into_iter().flatten() {
-        if !value.is_empty() {
-            value.push_str("\n\n");
-        }
-        let bounded: String = annotation.chars().take(4096).collect();
-        for ch in crate::cli_support::sanitize_control(&bounded).chars() {
-            if ch.is_ascii_punctuation() {
-                write!(value, "&#{};", u32::from(ch))
-                    .expect("writing to a String is infallible");
-            } else {
-                value.push(ch);
-            }
-        }
-    }
+    let value = super::schema_position::annotation(annotations);
     let range = (kind == SourceKind::Yaml).then(|| {
         let lines = line_contents(original);
         lsp_types::Range::new(

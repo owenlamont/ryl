@@ -202,6 +202,7 @@ mod property_format_confluence;
 mod property_format_suppression;
 mod property_key_ordering_fix;
 mod property_lsp;
+mod property_lsp_completion;
 mod property_lsp_protocol;
 mod property_markdown_fix;
 mod property_markdown_format;

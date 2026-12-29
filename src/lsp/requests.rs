@@ -17,6 +17,11 @@ impl Server {
     pub(super) fn handle_request(&mut self, connection: &Connection, request: Request) {
         let Request { id, method, params } = request;
         match method.as_str() {
+            "textDocument/completion" => {
+                let result = parse::<lsp_types::CompletionParams>(&params)
+                    .and_then(|params| self.completion(&params.text_document_position));
+                respond(connection, id, result.unwrap_or_default());
+            }
             "workspace/executeCommand" => {
                 let result = self.schema_command(&params);
                 respond(connection, id, result);
@@ -122,6 +127,15 @@ impl Server {
         );
         self.report_config_notices(connection, &notices);
         Some(vec![edit?])
+    }
+
+    fn completion(
+        &self,
+        params: &TextDocumentPositionParams,
+    ) -> Option<Vec<lsp_types::CompletionItem>> {
+        let document = self.documents.get(params.text_document.uri.as_str())?;
+        let target = document.schema_target.as_ref()?;
+        super::completion::items(&document.text, target, params.position, self.encoding)
     }
 
     fn hover(&self, params: &HoverParams) -> Option<Hover> {
