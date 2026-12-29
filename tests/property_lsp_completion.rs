@@ -6,15 +6,37 @@ use std::fs;
 
 use proptest::prelude::*;
 use ryl::yaml_dom::YamlOwned;
+use ryl_yaml_parser::{Event, Parser};
 use serde_json::json;
 
-use crate::lsp_server::completion::{CONFIG, apply, complete, run};
+use crate::lsp_server::completion::{CONFIG, apply, complete, replaced, run};
 use crate::lsp_server::{Client, file_uri, project};
 
 const PIECES: &[&str] = &[
     "a", "é😀", ": ", ":", "#", " #", " ", "\n", "\r\n", "\n  ", "- ", "\"", "'", "{",
     "}", "[", "]", ", ", "|\n", "&x ", "*x", "\t", "? ", "---\n", "\\",
 ];
+
+/// Whether `text` is empty, an unfinished quoted scalar, or one scalar with no anchor, tag
+/// or comment.
+fn is_one_scalar(text: &str) -> bool {
+    let events = Parser::new_from_str(text).map(|event| event.map(|(event, _)| event));
+    let mut scalars = 0;
+    for event in events {
+        match event {
+            Ok(Event::Scalar(_, _, 0, None)) => scalars += 1,
+            Ok(
+                Event::StreamStart
+                | Event::StreamEnd
+                | Event::DocumentStart(..)
+                | Event::DocumentEnd,
+            ) => {}
+            Ok(_) => return false,
+            Err(_) => return text.trim_start().starts_with(['"', '\'']),
+        }
+    }
+    scalars == usize::from(!text.trim().is_empty())
+}
 
 proptest! {
     #![proptest_config(ProptestConfig { cases: 64,
@@ -78,6 +100,9 @@ proptest! {
             for column in 0..=u32::try_from(content.encode_utf16().count()).unwrap() {
                 for item in complete(&mut client, &uri, line, column) {
                     apply(&text, &item);
+                    // A key may itself end in `:`, which reads as a mapping on its own.
+                    let removed = replaced(&text, &item).trim_end_matches(':');
+                    prop_assert!(is_one_scalar(removed), "{text:?} loses {removed:?}");
                 }
             }
         }

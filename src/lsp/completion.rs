@@ -7,7 +7,7 @@ use lsp_types::{
 };
 use serde_json::Value;
 
-use super::encoding::{PositionEncoding, position_at};
+use super::encoding::{PositionEncoding, offset_at, position_at};
 use super::{schema_position, target::Target};
 use crate::cli_support::{is_output_control, sanitize_control};
 use crate::rules::schema::completion::{self, Suggestion};
@@ -27,12 +27,14 @@ pub(super) fn items(
     let yaml = schema_position::at(text, config, target.kind, position, encoding)?;
     let completion = completion::at(config, &target.path, &yaml.body, yaml.offset)?;
     let start = completion.range.start;
-    let width = |range| {
-        let text: &str = &yaml.body[range];
+    let width = |text: &str| {
         position_at(&[text], 1, text.chars().count() + 1, encoding).character
     };
-    let left = position.character.saturating_sub(width(start..yaml.offset));
-    let right = position.character + width(yaml.offset..completion.range.end);
+    let before = &text[..offset_at(text, position, encoding)];
+    // A position past the end of its line means the end.
+    let column = width(&before[before.rfind(['\n', '\r']).map_or(0, |at| at + 1)..]);
+    let left = column.saturating_sub(width(&yaml.body[start..yaml.offset]));
+    let right = column + width(&yaml.body[yaml.offset..completion.range.end]);
     let range = Range::new(
         Position::new(position.line, left),
         Position::new(position.line, right),

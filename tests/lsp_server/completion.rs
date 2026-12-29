@@ -1,4 +1,5 @@
 use std::fs;
+use std::ops::Range;
 
 use lsp_types::{CompletionItem, CompletionTextEdit, Documentation};
 use ryl::lsp::encoding::{PositionEncoding, offset_at};
@@ -30,14 +31,23 @@ pub(crate) fn complete(
     serde_json::from_value(client.response(&id).response_result.unwrap()).unwrap()
 }
 
-pub(crate) fn apply(text: &str, item: &CompletionItem) -> String {
+fn edit<'a>(text: &str, item: &'a CompletionItem) -> (Range<usize>, &'a str) {
     let Some(CompletionTextEdit::Edit(edit)) = &item.text_edit else {
         panic!("expected a text edit");
     };
+    let start = offset_at(text, edit.range.start, PositionEncoding::Utf16);
+    let end = offset_at(text, edit.range.end, PositionEncoding::Utf16);
+    (start..end, &edit.new_text)
+}
+
+pub(crate) fn replaced<'a>(text: &'a str, item: &CompletionItem) -> &'a str {
+    &text[edit(text, item).0]
+}
+
+pub(crate) fn apply(text: &str, item: &CompletionItem) -> String {
+    let (range, new_text) = edit(text, item);
     let mut text = text.to_owned();
-    let start = offset_at(&text, edit.range.start, PositionEncoding::Utf16);
-    let end = offset_at(&text, edit.range.end, PositionEncoding::Utf16);
-    text.replace_range(start..end, &edit.new_text);
+    text.replace_range(range, new_text);
     text
 }
 
@@ -332,7 +342,7 @@ fn offers_nothing_in_the_comment_after_a_block_scalar_indicator() {
 }
 
 #[test]
-fn offers_nothing_directly_before_an_indicator() {
+fn offers_nothing_beside_an_indicator() {
     check(
         &json!({"properties": {"mode": {"const": "good"}}}),
         &[
@@ -341,6 +351,10 @@ fn offers_nothing_directly_before_an_indicator() {
             ("mode: ▏&a b", &[]),
             ("mode: ▏*a", &[]),
             ("mode: ▏!x b", &[]),
+            ("mode:▏ &a b\nother: *a", &[]),
+            ("mode: ▏| # keep\n  body", &[]),
+            ("other: 1\n▏---\nother: 2", &[]),
+            ("-▏ a", &[]),
         ],
     );
 }
@@ -352,7 +366,7 @@ fn an_unreadable_pattern_rules_out_additional_properties() {
             "patternProperties": {"^x(?=y)": {"const": "good"}},
             "additionalProperties": {"const": "bad"},
         }),
-        &[("xy: ▏", &["good"])],
+        &[("xy: ▏", &[]), ("xz: ▏", &[])],
     );
 }
 

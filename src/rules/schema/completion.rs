@@ -84,10 +84,6 @@ pub(crate) fn at<'a>(
 
     let start = place.scalar.start.min(cursor);
     let quoted = text[start..cursor].starts_with(['"', '\'']);
-    // The marker made an indicator after it part of a plain scalar.
-    if start == cursor && tail.starts_with(['[', '{', '&', '*', '!']) {
-        return None;
-    }
     let comment = !quoted
         && tail.starts_with('#')
         && (start == cursor || head.ends_with([' ', '\t']));
@@ -97,10 +93,15 @@ pub(crate) fn at<'a>(
         place.scalar.end - gap.len() - CURSOR.len()
     };
     let took_colon = bare_entry && end > cursor + word.len();
-    let one_line = text
-        .get(start..end)
-        .is_some_and(|typed| !typed.contains(['\n', '\r']));
-    if took_colon || !one_line {
+    let typed = text.get(start..end)?;
+    // The marker can make an indicator beside it part of a plain scalar.
+    let is_scalar = |text: &str| {
+        text.trim_start().chars().next().is_none_or(|first| {
+            first.is_alphanumeric() || ['_', '$', '/', '"', '\''].contains(&first)
+        })
+    };
+    let one_scalar = is_scalar(typed) && (!bare_entry || is_scalar(rest));
+    if took_colon || !one_scalar || typed.contains(['\n', '\r']) {
         return None;
     }
     let has_colon = text[end..].trim_start().starts_with(':');
@@ -332,18 +333,22 @@ fn children<'a>(
             .size_limit(MAX_PATTERN_BYTES)
             .dfa_size_limit(MAX_PATTERN_BYTES)
             .build()
-            // An unreadable pattern may match, which rules out `additionalProperties`.
-            .map_or(true, |pattern| pattern.is_match(token))
+            .map(|pattern| pattern.is_match(token))
     };
     let patterns = value.get("patternProperties").and_then(Value::as_object);
+    let mut all_readable = true;
     let mut found: Vec<_> = patterns
         .into_iter()
         .flatten()
         .take_while(|_| work.spend(PATTERN_WORK))
-        .filter_map(|(pattern, child)| matches(pattern).then_some(child))
+        .filter_map(|(pattern, child)| {
+            let verdict = matches(pattern);
+            all_readable &= verdict.is_ok();
+            verdict.unwrap_or(false).then_some(child)
+        })
         .chain(value.get("properties").and_then(|named| named.get(token)))
         .collect();
-    if found.is_empty() {
+    if found.is_empty() && all_readable {
         found.extend(value.get("additionalProperties"));
     }
     found
