@@ -4,7 +4,7 @@ use std::ops::Range;
 use std::path::Path;
 
 use ryl_yaml_parser::{ErrorKind, Parser, ScanError, Span};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::navigation::{Schema, find_in_documents, pointer_tokens};
 use super::{Association, hover};
@@ -141,7 +141,8 @@ fn locate<'a>(
             projected.nodes.iter().find_map(|(pointer, span)| {
                 let scalar = around_marker(span)?;
                 let value = projected.value.pointer(pointer);
-                value.is_some_and(Value::is_string).then_some((
+                // A block scalar's span covers its header, where a comment holds the marker.
+                value?.as_str()?.contains(CURSOR).then_some((
                     pointer.as_str(),
                     scalar,
                     false,
@@ -363,15 +364,18 @@ fn verdict(schema: &Value, instance: &Value, work: &mut Work) -> Option<bool> {
                 .all(|key| key.as_str().is_some_and(|key| instance.get(key).is_some()))
                 .then_some(true),
             "properties" => {
+                let present = instance.as_object().into_iter().flatten();
+                let mut absent = constraint.as_object().map_or(0, Map::len);
                 let mut all = Some(true);
-                for (key, property) in constraint.as_object().into_iter().flatten() {
-                    let known = instance.get(key).filter(|_| work.spend(1));
-                    all = both(
-                        all,
-                        known.and_then(|known| verdict(property, known, work)),
-                    );
+                for (key, value) in present {
+                    if work.spend(1)
+                        && let Some(property) = constraint.get(key)
+                    {
+                        absent -= 1;
+                        all = both(all, verdict(property, value, work));
+                    }
                 }
-                all
+                both(all, (absent == 0).then_some(true))
             }
             "title" | "description" | "$comment" => Some(true),
             _ => None,

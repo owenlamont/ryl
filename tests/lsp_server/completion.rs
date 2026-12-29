@@ -318,6 +318,14 @@ fn separates_a_value_from_the_comment_after_it() {
 }
 
 #[test]
+fn offers_nothing_in_the_comment_after_a_block_scalar_indicator() {
+    check(
+        &json!({"properties": {"mode": {"const": "good"}}}),
+        &[("mode: | # ▏x\n  bad", &[]), ("mode: ▏ # x", &["good"])],
+    );
+}
+
+#[test]
 fn keeps_a_hash_inside_a_quoted_scalar() {
     let dir = project(CONFIG);
     fs::write(
