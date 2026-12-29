@@ -173,13 +173,17 @@ The `schema` rule must be enabled too, for example with `schema = "enable"` unde
 
 **What it may fetch:** for a matched file, only the exact addresses listed for its
 schema. Lookup grants no origin, and every limit under [remote schemas](#remote-schemas)
-still holds. With `--offline`, only cached schemas are used.
+still holds. With `--offline`, only cached schemas are used. Each looked-up schema has
+its own [size and resource limits](#loading-and-limits), apart from the configured ones.
+In `ryl server`, all looked-up schemas in use share one such limit, and a schema past it
+gives the finding described next.
 
 A listed schema that cannot be used gives one `cannot validate` finding on the file, at
 the rule's level, and the other rules still run. The causes include a failed download
 and a new reference that needs a grant. In `ryl server`, such a reference shows the usual
 [approval diagnostic](../editor-integration.md#remote-schema-approval) instead. The
-server tries a failed download again after a configuration change or a restart.
+server tries a failed download again after a file is closed, an origin is approved, the
+configuration changes, or the server restarts.
 
 The list ships inside ryl and changes only with a ryl release. It leaves out schemas ryl
 cannot load, so some well-known files, including `.pre-commit-config.yaml`, OpenAPI,

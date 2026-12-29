@@ -535,13 +535,7 @@ pub(crate) fn look_up(
     let build = || reader.compile(address, true, Vec::new(), Path::new(""), None);
     let association = reader
         .prepare_root(true, build, cfg, env, &mut None)
-        .map_err(|error| {
-            format!(
-                "cannot validate: the listed schema for {} is unusable: {}",
-                entry.name,
-                super::net::redact_message(&error)
-            )
-        })
+        .map_err(|error| entry.unusable(&super::net::redact_message(&error)))
         .transpose()?;
     let usage = reader.files.lock().expect("schema reader lock");
     Some(super::LookedUp {

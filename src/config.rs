@@ -552,13 +552,10 @@ impl YamlLintConfig {
 
     #[cfg(feature = "lsp")]
     pub(crate) fn schema_usage(&self) -> (usize, usize) {
-        let (schema, found) = (&self.resolved.schema, &self.resolved.looked_up);
-        (
-            schema.as_ref().map_or(0, |schema| schema.bytes)
-                + found.as_ref().map_or(0, |found| found.bytes),
-            schema.as_ref().map_or(0, |schema| schema.resources)
-                + found.as_ref().map_or(0, |found| found.resources),
-        )
+        self.resolved
+            .schema
+            .as_ref()
+            .map_or((0, 0), |schema| (schema.bytes, schema.resources))
     }
 
     #[doc(hidden)]
@@ -602,12 +599,7 @@ impl YamlLintConfig {
         self.resolved.schema_request = Some(Arc::new(
             crate::rules::schema::directives::request(text, path, self, kind),
         ));
-        // An editor needs the configured schemas prepared again to watch their files.
-        if self.schema_directives() || env.local_schema_dependencies().is_some() {
-            return self.prepare_schemas(base, env);
-        }
-        self.look_up_schema(env);
-        Ok(())
+        self.prepare_schemas(base, env)
     }
 
     /// The `per-line-ignores` entries applying to `path`, as virtual-disable-line applies

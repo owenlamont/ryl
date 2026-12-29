@@ -332,7 +332,7 @@ impl Server {
                             if let Err(error) = result {
                                 self.report_config_error(connection, &error);
                             }
-                            self.schema_service().expect("grant has a schema service").allow(&origin);
+                            self.allow_schema_origin(&origin);
                         }
                     }
                 }

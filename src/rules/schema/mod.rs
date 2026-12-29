@@ -130,10 +130,14 @@ impl LookedUp {
             .collect::<Vec<_>>()
             .join(", ");
         let file = path.file_name().unwrap_or_default().display();
+        Self::failed(format!(
+            "cannot validate: several listed schemas cover this file name: {names}; choose one with [[lint.rules.schema.schemas]], files = [\"{file}\"] and url = \"<address>\""
+        ))
+    }
+
+    pub(crate) fn failed(message: String) -> Self {
         Self {
-            association: Err(format!(
-                "cannot validate: several listed schemas cover this file name: {names}; choose one with [[lint.rules.schema.schemas]], files = [\"{file}\"] and url = \"<address>\""
-            )),
+            association: Err(message),
             digest: blake3::hash(&[]),
             #[cfg(feature = "lsp")]
             bytes: 0,

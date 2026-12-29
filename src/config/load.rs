@@ -166,6 +166,11 @@ impl YamlLintConfig {
         base: &Path,
         env: &dyn Env,
     ) -> Result<(), crate::rules::schema::PreparationError> {
+        // Without directives, the configured schemas are the same for every document.
+        if self.schema_request().is_some() && !self.schema_directives() {
+            self.look_up_schema(env);
+            return Ok(());
+        }
         self.resolved.schema_store = self.rule_level("schema").is_some()
             && crate::rules::schema::net::schema_store(env);
         match crate::rules::schema::prepare(self, base, env)? {
@@ -190,20 +195,34 @@ impl YamlLintConfig {
         self.resolved.lookups = Arc::clone(lookups);
     }
 
-    /// Keeps this file's finished lookup in `lookups`, which holds at most `limit` bytes.
+    /// Shares this file's finished lookup through `lookups`, or refuses it where they
+    /// would hold more than `bytes` or `resources`.
     #[cfg(feature = "lsp")]
-    pub(crate) fn remember_lookup(&self, lookups: &schema::Lookups, limit: usize) {
-        if let Some(found) = &self.resolved.looked_up
+    pub(crate) fn retain_lookup(
+        &mut self,
+        lookups: &schema::Lookups,
+        bytes: usize,
+        resources: usize,
+    ) {
+        if let Some(found) = self.resolved.looked_up.clone()
             && let Some([entry]) = self.schema_request().map(|it| it.listed.as_slice())
         {
             let key = self.lookup_key(entry);
             let mut lookups = lookups.lock().expect("schema lookup lock");
-            lookups.remove(&key);
-            let held: usize = lookups.values().map(|found| found.bytes).sum();
-            if held + found.bytes > limit {
-                lookups.clear();
-            }
-            lookups.insert(key, Arc::clone(found));
+            let held = |size: fn(&schema::LookedUp) -> usize| {
+                size(&found) + lookups.values().map(|found| size(found)).sum::<usize>()
+            };
+            let refused = held(|found| found.bytes) > bytes
+                || held(|found| found.resources) > resources;
+            let kept = lookups.entry(key).or_insert_with(|| {
+                if refused {
+                    let reason = "the server's limit for looked-up schemas is reached";
+                    Arc::new(schema::LookedUp::failed(entry.unusable(reason)))
+                } else {
+                    found
+                }
+            });
+            self.resolved.looked_up = Some(Arc::clone(kept));
         }
     }
 

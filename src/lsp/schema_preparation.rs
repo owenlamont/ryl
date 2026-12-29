@@ -170,8 +170,8 @@ impl Service {
         &self,
         context: ConfigContext,
     ) -> Result<ConfigContext, ConfigError> {
-        let key = format!("{}:{:?}", context.base_dir.display(), context.config);
-        let group = context.config.selects_document_schemas().then(|| {
+        let key = service_key(&context);
+        let group = context.config.schema_directives().then(|| {
             format!(
                 "{}:{}",
                 context.base_dir.display(),
@@ -295,6 +295,10 @@ impl Service {
     pub(super) fn allow(&self, origin: &str) {
         let mut state = self.state.lock().expect("schema service lock");
         state.grants.insert(origin.to_owned());
+        state.retain_entries(|_, entry| {
+            !matches!(&entry.status, Status::Finished(Ok(context))
+                if context.config.schema_lookup_error().is_some())
+        });
         let mut queued = Vec::new();
         for (key, entry) in &mut state.entries {
             if matches!(entry.status, Status::AwaitingApproval(..))
@@ -504,6 +508,10 @@ fn perform_job(
     let _ = events.send(super::Event::Schema);
 }
 
+fn service_key(context: &ConfigContext) -> String {
+    format!("{}:{:?}", context.base_dir.display(), context.config)
+}
+
 fn preparation_error(context: &ConfigContext, message: String) -> PreparationError {
     match context.config.schema_request() {
         Some(request) => request.error(message),
@@ -659,9 +667,10 @@ impl Env for SchemaEnv<'_> {
     }
 }
 
+#[derive(Default)]
 pub(super) struct DocumentDependencies {
     paths: BTreeSet<PathBuf>,
-    service_key: Option<String>,
+    service_keys: Vec<String>,
     directives: bool,
 }
 
@@ -678,6 +687,21 @@ pub(super) struct Session {
     pub(super) lookups: Mutex<crate::rules::schema::Lookups>,
 }
 impl Session {
+    /// Drops failed lookups and those no open document uses.
+    fn release_lookups(&self) {
+        let mut lookups = self.lookups.lock().expect("schema lookup lock");
+        let kept = lookups
+            .lock()
+            .expect("schema lookup lock")
+            .iter()
+            .filter(|(_, found)| {
+                found.association.is_ok() && Arc::strong_count(found) > 1
+            })
+            .map(|(key, found)| (key.clone(), Arc::clone(found)))
+            .collect();
+        *lookups = Arc::new(Mutex::new(kept));
+    }
+
     fn close_revision(&self, uri: &str) {
         let Some(revisions) = self.revisions.get() else {
             return;
@@ -755,7 +779,23 @@ impl Session {
             .into());
         }
         self.observe_document(context);
-        self.record_dependencies(request.owner.clone(), env, generation, Some(context));
+        if context.config.schema_directives() {
+            self.record_dependencies(
+                request.owner.clone(),
+                env,
+                generation,
+                Some(context),
+            );
+        } else if context.config.needs_remote_preparation() {
+            self.dependencies
+                .get_or_init(Mutex::default)
+                .lock()
+                .expect("schema dependencies lock")
+                .entry(request.owner.clone())
+                .or_default()
+                .service_keys
+                .push(service_key(context));
+        }
         result?;
         if context.config.needs_remote_preparation() {
             self.request(context.clone()).map(Some)
@@ -771,7 +811,7 @@ impl Session {
             .config
             .schema_request()
             .expect("only directive preparations are observed");
-        let key = format!("{}:{:?}", context.base_dir.display(), context.config);
+        let key = service_key(context);
         let mut state = service.state.lock().expect("schema service lock");
         state.retain_entries(|old, entry| {
             !(old != key
@@ -814,15 +854,11 @@ impl Session {
                     directives: context.is_some_and(|context| {
                         context.config.schema_request().is_some()
                     }),
-                    service_key: context
+                    service_keys: context
                         .filter(|context| context.config.needs_remote_preparation())
-                        .map(|context| {
-                            format!(
-                                "{}:{:?}",
-                                context.base_dir.display(),
-                                context.config
-                            )
-                        }),
+                        .map(service_key)
+                        .into_iter()
+                        .collect(),
                 },
             );
         }
@@ -840,7 +876,7 @@ impl Session {
             dependencies.retain(|path, _| tracked(path));
             for dependency in dependencies.values() {
                 paths.extend(dependency.paths.iter().cloned());
-                service_keys.extend(dependency.service_key.iter().cloned());
+                service_keys.extend(dependency.service_keys.iter().cloned());
             }
         }
         if let Some(service) = self.service.get() {
@@ -1010,6 +1046,7 @@ impl super::Server {
     pub(super) fn close_schema_document(&self, uri: &str) {
         let session = self.settings.schema.as_ref().expect("schema session");
         session.close_revision(uri);
+        session.release_lookups();
         if !self.settings.reports_workspace()
             && let Some(dependencies) = self
                 .settings
@@ -1045,6 +1082,17 @@ impl super::Server {
         if let Some(service) = self.schema_service() {
             service.invalidate();
         }
+    }
+
+    pub(super) fn allow_schema_origin(&self, origin: &str) {
+        self.schema_service()
+            .expect("grant has a schema service")
+            .allow(origin);
+        self.settings
+            .schema
+            .as_ref()
+            .expect("schema session")
+            .release_lookups();
     }
 
     pub(super) fn schema_ready(&mut self, connection: &lsp_server::Connection) {
@@ -1181,7 +1229,7 @@ impl super::Server {
             {
                 service.persist(origin.to_owned());
             } else {
-                service.allow(origin);
+                self.allow_schema_origin(origin);
             }
         }
         serde_json::Value::Null

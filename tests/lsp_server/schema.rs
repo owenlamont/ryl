@@ -810,31 +810,101 @@ fn editing_keeps_a_looked_up_schema_without_preparing_it_again() {
 }
 
 #[test]
-fn looked_up_schemas_are_kept_within_the_retention_limit() {
+fn a_looked_up_schema_over_the_retention_limit_is_a_finding() {
     let compose = matches(Path::new("/p/compose.yaml"))[0].addresses[0];
     let h = lookup_harness(true, &[(LISTED, json!(false)), (compose, json!(false))]);
+    let config = "[lint.rules]\nschema = 'enable'\ndocument-start = 'enable'\n";
+    std::fs::write(h.dir.path().join(".ryl.toml"), config).unwrap();
     let limits = Limits {
         retained_bytes: 8,
         ..Limits::default()
     };
     let mut client = h.client(limits);
-    for (path, prepares) in [
-        (".github/workflows/a.yml", true),
-        (".github/workflows/b.yml", false),
-        ("compose.yaml", true),
-        (".github/workflows/c.yml", true),
-    ] {
+    let refused = |found: &[Diagnostic]| {
+        assert_eq!(found.len(), 2, "{found:?}");
+        found.iter().any(|d| d.message.contains("server's limit"))
+    };
+    let workflows = [".github/workflows/a.yml", ".github/workflows/b.yml"];
+    for path in workflows {
         open_listed(&h, &client, path);
-        let mut found = client.diagnostics();
-        assert_eq!(found[0].message.contains("pending"), prepares, "{path}");
-        if prepares {
-            found = await_schema(&client);
-        }
-        assert_eq!(found.len(), 1, "{path}: {found:?}");
+        assert!(!refused(&await_schema(&client)), "{path}");
+    }
+    open_listed(&h, &client, "compose.yaml");
+    while !refused(&await_schema(&client)) {}
+    for path in workflows.into_iter().chain(["compose.yaml"]) {
         let uri = file_uri(h.dir.path(), path);
         client.notify("textDocument/didClose", json!({"textDocument":{"uri":uri}}));
-        assert_eq!(client.diagnostics(), []);
     }
+    while !client.diagnostics().is_empty() {}
+    open_listed(&h, &client, "compose.yaml");
+    assert!(!refused(&await_schema(&client)));
+    client.shutdown();
+}
+
+#[test]
+fn lookup_does_not_count_a_configured_schema_again() {
+    let h = Harness::new(ORIGIN, false);
+    h.env.schema_store.store(true, Ordering::Relaxed);
+    let limits = Limits {
+        retained_bytes: 20,
+        ..Limits::default()
+    };
+    let mut client = h.client(limits);
+    for path in ["first.yaml", "second.yaml"] {
+        open_listed(&h, &client, path);
+        assert_eq!(await_schema(&client).len(), 1, "{path}");
+    }
+    assert_eq!(h.calls(), 1);
+    client.shutdown();
+}
+
+#[test]
+fn editing_a_configured_local_schema_revalidates_with_lookup_on() {
+    let h = lookup_harness(true, &[(LISTED, json!(false))]);
+    let local = h.dir.path().join("local.json");
+    std::fs::write(&local, "true").unwrap();
+    std::fs::write(h.dir.path().join(".ryl.toml"), local_config("local.json")).unwrap();
+    let mut client = h.client_options(Limits::default(), watching(), Value::Null);
+    open_listed(&h, &client, "test.yaml");
+    assert_eq!(schema_registration(&client).as_array().unwrap().len(), 1);
+    open_workflow(&h, &client, "a.yml");
+    await_schema(&client);
+    std::fs::write(&local, "false").unwrap();
+    let uri = file_uri(h.dir.path(), "local.json");
+    client.notify(
+        "workspace/didChangeWatchedFiles",
+        json!({"changes":[{"uri":uri,"type":2}]}),
+    );
+    let test = file_uri(h.dir.path(), "test.yaml");
+    await_schema_for(&client, &test);
+    client.shutdown();
+}
+
+#[test]
+fn approving_an_origin_retries_failed_lookups() {
+    let compose = matches(Path::new("/p/compose.yaml"))[0].addresses[0];
+    let part = format!("{ORIGIN}/part.json");
+    let h = lookup_harness(
+        true,
+        &[(compose, json!({"$ref": part})), (&part, json!(false))],
+    );
+    let mut client = h.client(Limits::default());
+    open_listed(&h, &client, "compose.yaml");
+    await_error(&client, &format!("approval required: {ORIGIN}"));
+    open_workflow(&h, &client, "a.yml");
+    assert!(
+        await_schema(&client)[0]
+            .message
+            .contains("transport failed")
+    );
+    let listed = (LISTED.to_owned(), b"false".to_vec());
+    h.env.remote.resources.lock().unwrap().extend([listed]);
+    approve(&mut client, ORIGIN, false);
+    let workflow = file_uri(h.dir.path(), ".github/workflows/a.yml");
+    while await_schema_for(&client, &workflow)[0]
+        .message
+        .contains("transport failed")
+    {}
     client.shutdown();
 }
 
@@ -882,6 +952,19 @@ fn approve(client: &mut Client, origin: &str, persist: bool) {
     client.response(&id).response_result.unwrap();
 }
 fn await_schema(client: &Client) -> Vec<Diagnostic> {
+    await_schema_report(client).diagnostics
+}
+
+fn await_schema_for(client: &Client, uri: &Uri) -> Vec<Diagnostic> {
+    loop {
+        let report = await_schema_report(client);
+        if report.uri == *uri {
+            return report.diagnostics;
+        }
+    }
+}
+
+fn await_schema_report(client: &Client) -> PublishDiagnosticsParams {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         let message = client
@@ -897,7 +980,7 @@ fn await_schema(client: &Client) -> Vec<Diagnostic> {
             if params.diagnostics.iter().any(|diagnostic| {
                 diagnostic.code == Some(NumberOrString::String("schema".to_owned()))
             }) {
-                return params.diagnostics;
+                return params;
             }
         }
     }

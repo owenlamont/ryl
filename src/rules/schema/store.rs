@@ -14,6 +14,15 @@ pub struct Entry {
     pub patterns: Vec<&'static str>,
 }
 
+impl Entry {
+    pub(crate) fn unusable(&self, reason: &str) -> String {
+        format!(
+            "cannot validate: the listed schema for {} is unusable: {reason}",
+            self.name
+        )
+    }
+}
+
 struct Store {
     entries: Vec<Entry>,
     globs: GlobSet,

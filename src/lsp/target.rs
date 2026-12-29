@@ -158,10 +158,12 @@ pub(super) fn prepare_target(
     if let Some(context) =
         session.finish_document(&target.context, &env, generation, result)?
     {
-        context
-            .config
-            .remember_lookup(&lookups, session.limits.retained_bytes);
         target.context = context;
+        target.context.config.retain_lookup(
+            &lookups,
+            session.limits.retained_bytes,
+            session.limits.retained_resources,
+        );
     }
     Ok(())
 }
@@ -198,7 +200,7 @@ pub(super) fn resolve_for_path(
         && let Some(session) = &settings.schema
         && !context
             .as_ref()
-            .is_ok_and(|context| context.config.selects_document_schemas())
+            .is_ok_and(|context| context.config.schema_directives())
     {
         session.record_dependencies(
             path.clone(),
