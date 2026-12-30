@@ -98,9 +98,11 @@ impl Fragment {
             .iter()
             .take_while(|(from, _, _)| from.get() < self.range.end)
         {
-            observe(crate::format::layout::Piece::Text(&input[at..from.get()]));
+            observe(crate::format::layout::Piece::Text(
+                &input[at..from.get().max(at)],
+            ));
             observe(replacement.piece());
-            at = to.get();
+            at = to.get().min(self.range.end);
         }
         observe(crate::format::layout::Piece::Text(
             &input[at..self.range.end],

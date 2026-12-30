@@ -98,6 +98,11 @@ pub(super) fn tokens<'a>(
                 token.column = first.column;
                 token.end_line = last.line;
                 token.end_column = last.column;
+                let dropped =
+                    (token.line, token.column) == (token.end_line, token.end_column);
+                if dropped && token.kind == Kind::FlowEntry {
+                    continue;
+                }
                 return Some(token);
             }
             match chunks.next()? {

@@ -198,6 +198,20 @@ fn a_trailing_comma_that_starts_a_line_leaves_its_bracket_placed() {
     ] {
         formats(input, "[format]\n", expected);
     }
+    for (input, style, expected) in [
+        (
+            "[? a\n,\n]\n",
+            "sequence-style='block'\nmapping-style='flow'",
+            "- a:\n",
+        ),
+        (
+            "a:\n  - b\nc: [d\n  ,]\n",
+            "sequence-style='flow'",
+            "a: [b]\nc: [d\n ]\n",
+        ),
+    ] {
+        formats(input, &format!("[format]\n{style}\n"), expected);
+    }
 }
 
 #[test]
