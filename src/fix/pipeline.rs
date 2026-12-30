@@ -659,9 +659,10 @@ fn drop_indentation_tabs<'a>(
 /// absorb them, and a keep scalar, which would gain the blank lines, loses them.
 fn untabbed_tail(input: Analysis<'_>, scalar: Span) -> (String, usize) {
     let blanks = [' ', '\t'];
-    let mut keep = input.headers().iter().any(|header| {
-        header.span.start == scalar.start && header.chomping == Some('+')
-    });
+    let headers = input.headers();
+    let mut keep = headers
+        .binary_search_by_key(&scalar.start.index(), |header| header.span.start.index())
+        .is_ok_and(|at| headers[at].chomping == Some('+'));
     let first = scalar.end.line() - 1;
     let next = input
         .lines_from(first)

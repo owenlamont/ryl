@@ -54,6 +54,7 @@ pub(crate) fn protection(
     }
     let mut barriers = HashMap::new();
     let mut keep_blank_eof = false;
+    let mut next = (0, None);
     for block in blocks.blocks() {
         protected.remove(&block.header.line);
         let indent = scanner_indent(&block);
@@ -74,11 +75,13 @@ pub(crate) fn protection(
                     keep_blank_eof = true;
                 }
             } else if blocks.line(line).is_some_and(|text| text.blank_tabs()) {
+                if next.0 <= line {
+                    next = blocks.next_text(line);
+                }
+                let (text, spaces) = next;
                 if block.header.chomping == Some('+') {
                     protected.insert(line);
-                } else if let Some((text, spaces)) = blocks.next_text(line)
-                    && spaces >= absorbed_from
-                {
+                } else if spaces.is_some_and(|spaces| spaces >= absorbed_from) {
                     barriers.insert(line, text);
                 }
             }

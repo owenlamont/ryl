@@ -101,6 +101,8 @@ STRUCTURE: Final[dict[str, Callable[[int], str]]] = {
     "deep-flow": lambda size: repeat(
         "k{i}: " + "[alpha-entry, " * 60 + "x" + ", omega]" * 60 + "\n", size
     ),
+    "tab-lines": lambda size: "k: |\n" + " \t\n" * (size // 3),
+    "tab-ended-block-scalars": lambda size: repeat("k{i}: |\n  a\n\t\n", size),
     "long-block-scalar": lambda size: (
         "k: |\n" + repeat("  line {i} of a long block scalar\n", size)
     ),
