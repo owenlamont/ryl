@@ -499,7 +499,7 @@ impl<'a> Layout<'a> {
         refused[self.starts.partition_point(|&at| at <= line) - 1].is_some()
     }
 
-    pub(crate) fn freeze_candidates(&self, targets: &mut Candidates) {
+    fn freeze_candidates(&self, targets: &mut Candidates) -> Vec<Refusal> {
         for (index, line) in self.lines.iter().enumerate() {
             if self.frozen(&targets.refused, line.origin) {
                 targets.deltas[index] = 0;
@@ -509,6 +509,8 @@ impl<'a> Layout<'a> {
         targets
             .gaps
             .retain(|gap| !self.frozen(refused, self.lines[gap.line()].origin));
+        self.result(String::new(), &targets.refused, self.input.line_count())
+            .refused
     }
 
     /// Refuses each document holding a violation as [`Cause::Inconsistent`], and
@@ -1731,11 +1733,9 @@ pub(crate) struct Candidates {
 pub(crate) struct Targets(Candidates);
 
 impl Candidates {
-    pub(crate) fn settle(self, layout: &Layout<'_>) -> (Targets, Vec<Refusal>) {
+    pub(crate) fn settle(mut self, layout: &Layout<'_>) -> (Targets, Vec<Refusal>) {
         let refused = if self.refused.iter().any(Option::is_some) {
-            layout
-                .result(String::new(), &self.refused, layout.input.line_count())
-                .refused
+            layout.freeze_candidates(&mut self)
         } else {
             Vec::new()
         };

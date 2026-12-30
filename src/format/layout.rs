@@ -1007,7 +1007,6 @@ impl Presentation {
             }
         }
         self.align_comments(input, passes, layout);
-        layout.freeze_candidates(targets);
         self.align_trailing_comments(input, passes, layout, targets);
         self.settle().map(|()| violations)
     }

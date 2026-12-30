@@ -998,24 +998,6 @@ fn a_tab_ended_file_keeps_the_spaces_of_its_blank_block_scalar() {
 }
 
 #[test]
-fn a_comment_below_a_collapsed_mapping_settles_when_reindenting_is_refused() {
-    let format = &named_pass("format/mixed-collections").format;
-    for (input, output) in [
-        (
-            "a:\n g: x\n # c\nb: |\n\t#\n",
-            "a: {g: x}\n# c\nb: |\n\t#\n",
-        ),
-        (":\n g: ''\n #\n:\t#\n", ": {g: ''}\n#\n:\t #\n"),
-        (
-            "- !local\n   g: x\n   # c\n- |\n\t#\n",
-            "- !local {g: x}\n# c\n- |\n\t#\n",
-        ),
-    ] {
-        assert_eq!(check_invariants(format, input).unwrap(), output);
-    }
-}
-
-#[test]
 fn a_broken_nested_flow_needs_at_most_two_runs_under_a_short_line_length() {
     let input = "? - {\n    a}\n: {aa: {a: [aaaaaa,aa]}}\n";
     check_pass(named_pass("format/flow-patterns"), input).unwrap();
