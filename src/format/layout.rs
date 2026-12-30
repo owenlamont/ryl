@@ -542,6 +542,11 @@ fn collection_spellings(
     let guard = Guard::new(input, passes);
     let spaced_colon = colons::Guarantees::new(
         passes.colons,
+        passes
+            .braces
+            .as_ref()
+            .is_some_and(|cfg| cfg.min_spaces_inside() > 0),
+        trailing_commas(passes) == Some(true),
         Guard::permission(guard.as_deref(), colons::ID),
     );
     quoted_strings::format_replacements(
@@ -1056,6 +1061,11 @@ impl Presentation {
         );
         let spaced_colon = colons::Guarantees::new(
             passes.colons,
+            passes
+                .braces
+                .as_ref()
+                .is_some_and(|cfg| cfg.min_spaces_inside() > 0),
+            trailing_commas(passes) == Some(true),
             Guard::permission(guard.as_deref(), colons::ID),
         );
         let mut quotes_refused = false;

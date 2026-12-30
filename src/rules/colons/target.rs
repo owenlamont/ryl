@@ -32,12 +32,23 @@ impl RetainedKey {
 
 pub(crate) struct Guarantees<'a> {
     spaced: bool,
+    /// Whether the output pads the inside of `{}`.
+    padded: bool,
+    /// Whether the output keeps a trailing comma that ends its line.
+    keeps_comma: bool,
     permission: Permission<'a>,
 }
 
 impl<'a> Guarantees<'a> {
-    pub(crate) fn new(config: Option<Config>, permission: Permission<'a>) -> Self {
+    pub(crate) fn new(
+        config: Option<Config>,
+        padded: bool,
+        keeps_comma: bool,
+        permission: Permission<'a>,
+    ) -> Self {
         Self {
+            padded,
+            keeps_comma,
             spaced: config == Some(Config::format()),
             permission,
         }
@@ -68,13 +79,15 @@ impl Context {
         let follows = end
             .and_then(|end| initial.following(end))
             .is_some_and(|(at, gap)| gap == 0 || spaced(at));
-        let adjacent =
-            key_end
-                .and_then(|end| initial.adjacent(end))
-                .is_some_and(|(at, next)| {
-                    !next.is_whitespace()
-                        && (matches!(next, ',' | ']' | '}' | '#') || !spaced(at))
-                });
+        let adjacent = key_end
+            .and_then(|end| {
+                initial.adjacent(end, guarantees.is_some_and(|is| is.keeps_comma))
+            })
+            .is_some_and(|(at, next)| {
+                !(next.is_whitespace()
+                    || next == '}' && guarantees.is_some_and(|is| is.padded))
+                    && (matches!(next, ',' | ']' | '}' | '#') || !spaced(at))
+            });
         Self { follows, adjacent }
     }
 

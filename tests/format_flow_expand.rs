@@ -211,14 +211,25 @@ fn an_entry_after_an_empty_value_stays_one_entry() {
 }
 
 #[test]
-fn a_quoted_key_with_no_value_keeps_its_quotes_wherever_its_colon_sits() {
-    formats("{'q':}\n", "[format]\nbrace-spacing=true\n", "{ 'q': }\n");
-    formats("[a, 's':, #\n]\n", "[format]\n", "[a, 's':  #\n]\n");
-    formats(
-        "k0: [c, 's':, '1']\n",
-        "line-length=17\n[format]\nsequence-expand='auto'\n",
-        "k0:\n  [c, 's':, '1']\n",
-    );
+fn a_quoted_key_with_no_value_keeps_its_quotes_only_where_its_colon_touches_what_follows()
+ {
+    let padded = "[format]\nbrace-spacing=true\n";
+    let expanded = "[format]\nsequence-expand='always'\n";
+    for (input, toml, expected) in [
+        ("{ 'name': }\n", padded, "{ name: }\n"),
+        ("{'q':}\n", padded, "{ q: }\n"),
+        ("{'q':,}\n", padded, "{ q: }\n"),
+        ("[a, 's':, #\n]\n", "[format]\n", "[a, s:  #\n]\n"),
+        ("{'q': }\n", "[format]\n", "{'q':}\n"),
+        ("['q':,\n]\n", expanded, "[\n  'q':,\n]\n"),
+        (
+            "k0: [c, 's':, '1']\n",
+            "line-length=17\n[format]\nsequence-expand='auto'\n",
+            "k0:\n  [c, 's':, '1']\n",
+        ),
+    ] {
+        formats(input, toml, expected);
+    }
 }
 
 #[test]
