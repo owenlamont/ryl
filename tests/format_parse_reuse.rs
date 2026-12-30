@@ -259,6 +259,27 @@ fn nested_dashes_join_their_mappings_in_one_run() {
 }
 
 #[test]
+fn a_dash_joins_the_mapping_below_blank_lines_the_formatter_drops() {
+    for (input, output) in [
+        ("-\n\n :\n#", "- :\n#\n"),
+        ("-\n \n\n x: y", "- x: y\n"),
+        ("-\n\n  ? -\n\n      x: y", "- ? - x: y\n"),
+        (
+            "# ryl disable rule:empty-lines\n-\n\n  x: y",
+            "# ryl disable rule:empty-lines\n-\n\n  x: y\n",
+        ),
+    ] {
+        assert_format(input, output, "max-blank-lines = 0\n");
+    }
+    assert_format(
+        "k: [a]\nl:\n  -\n\n    x: [b]\n    y: c\n",
+        "k:\n  - a\nl:\n  - x:\n      - b\n    y: c\n",
+        &format!("{BLOCK}max-blank-lines = 0\n"),
+    );
+    assert_format("-\n\n x: y", "-\n\n  x: y\n", "max-blank-lines = 1\n");
+}
+
+#[test]
 fn bare_cr_edits_refresh_comment_spacing_and_scalar_eof_facts() {
     assert_format(
         "a: \"é\" #comment\rb: [ 1,2 ]\rs: |+\r  value\r  ",

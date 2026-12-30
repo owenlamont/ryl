@@ -479,6 +479,7 @@ pub(crate) fn indentation_target(
         false,
     )
     .with_dash_on_own_line(cfg.format().targets().dash_on_own_line)
+    .dropping_blank_lines(cfg.format().targets().max_blank_lines == 0)
 }
 
 fn unfixed(

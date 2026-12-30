@@ -1,7 +1,8 @@
 use super::input::MappingSite;
 use super::{Kind, SpacesSetting, Token};
 use crate::directives::Directives;
-use crate::rules::{comments::RetainedComments, hyphens};
+use crate::format::layout::VirtualLine;
+use crate::rules::{comments::RetainedComments, empty_lines, hyphens, trailing_spaces};
 
 pub(super) struct Candidate {
     recipe: Recipe,
@@ -13,6 +14,8 @@ pub(super) struct Recipe {
     line: usize,
     split: Option<Split>,
     dash: usize,
+    /// The blank rows a join drops.
+    blanks: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -38,29 +41,48 @@ impl Recipe {
         self.line
     }
 
-    pub(super) fn into_parts(self) -> (usize, Option<usize>, usize) {
-        (self.line, self.split.map(|split| split.column), self.dash)
+    pub(super) fn into_parts(self) -> (Option<usize>, usize, usize) {
+        (self.split.map(|split| split.column), self.dash, self.blanks)
     }
 }
 
 pub(super) struct TightJoins<'a> {
     spaces: SpacesSetting,
+    drops_blank_lines: bool,
     permissions: &'a Directives,
 }
 
 impl<'a> TightJoins<'a> {
-    pub(super) const fn new(
-        spaces: SpacesSetting,
-        permissions: &'a Directives,
-    ) -> Self {
+    pub(super) const fn new(cfg: &super::Config, permissions: &'a Directives) -> Self {
         Self {
-            spaces,
+            spaces: cfg.spaces,
+            drops_blank_lines: cfg.drops_blank_lines,
             permissions,
         }
     }
 
     pub(super) fn mapping_allowed(&self, at: usize) -> bool {
         !self.permissions.is_format_mapping_disabled(at)
+    }
+
+    /// The blank rows between a dash and the mapping below it, if a join can drop them.
+    fn blanks(
+        &self,
+        lines: &[VirtualLine<'_>],
+        dash: usize,
+        mapping: usize,
+    ) -> Option<usize> {
+        let between = lines.get(dash + 1..mapping)?;
+        between
+            .iter()
+            .all(|line| {
+                self.drops_blank_lines
+                    && line.content().trim().is_empty()
+                    && ![empty_lines::ID, trailing_spaces::ID]
+                        .iter()
+                        .any(|id| self.permissions.is_disabled(id, line.origin + 1))
+            })
+            .then_some(between.len())
     }
 
     fn allowed(&self, line: usize) -> bool {
@@ -78,10 +100,12 @@ pub(super) fn from_event(
     site: MappingSite,
     entry: &hyphens::EntrySite,
     own_line: bool,
+    lines: &[VirtualLine<'_>],
+    joins: &TightJoins<'_>,
 ) -> Option<Candidate> {
     let position = entry.inline().map(|dash| (site.line(), dash)).or_else(|| {
-        let (dash, comment) = entry.above()?;
-        (!comment.has_comment()).then_some((site.line() - 1, dash))
+        let (above, dash, comment) = entry.above()?;
+        (!comment.has_comment()).then_some((above, dash))
     });
     let (line, dash) = position?;
     if own_line && line == site.line() {
@@ -93,15 +117,20 @@ pub(super) fn from_event(
                     drift: 0,
                 }),
                 dash,
+                blanks: 0,
             },
             tight: false,
         })
-    } else if !own_line && line + 1 == site.line() && site.column() > dash {
+    } else if !own_line
+        && let Some(blanks) = joins.blanks(lines, line, site.line())
+        && site.column() > dash
+    {
         Some(Candidate {
             recipe: Recipe {
                 line,
                 split: None,
                 dash,
+                blanks,
             },
             tight: site.column() == dash + 1,
         })
@@ -113,11 +142,12 @@ pub(super) fn from_event(
 pub(super) fn from_tokens(
     entry: &Token,
     start: &Token,
-    gap: &hyphens::DashGap<'_>,
+    lines: &[VirtualLine<'_>],
     own_line: bool,
-    permissions: &Directives,
+    joins: &TightJoins<'_>,
     formatting: bool,
 ) -> Option<Candidate> {
+    let permissions = joins.permissions;
     if entry.kind != Kind::BlockEntry
         || start.kind != Kind::BlockMappingStart
         || (!formatting
@@ -137,20 +167,22 @@ pub(super) fn from_tokens(
                     drift: 0,
                 }),
                 dash: entry.column,
+                blanks: 0,
             },
             tight: false,
         })
     } else if !own_line
-        && start.line == entry.line + 1
+        && let Some(blanks) = joins.blanks(lines, entry.line, start.line)
         && (start.column > entry.column + 1
             || (formatting && start.column == entry.column + 1))
-        && gap.ends_at(entry.column + 1)
+        && hyphens::dash_gap(lines.get(entry.line)).ends_at(entry.column + 1)
     {
         Some(Candidate {
             recipe: Recipe {
                 line: entry.line,
                 split: None,
                 dash: entry.column,
+                blanks,
             },
             tight: start.column == entry.column + 1,
         })
@@ -225,7 +257,7 @@ impl Rows {
 
 pub(super) fn apply_projected<'a>(
     source: &'a str,
-    lines: &mut Vec<crate::format::layout::VirtualLine<'a>>,
+    lines: &mut Vec<VirtualLine<'a>>,
     recipes: impl Iterator<Item = Recipe>,
 ) -> Rows {
     let original = std::mem::take(lines);
@@ -252,18 +284,18 @@ pub(super) fn apply_projected<'a>(
                 lines.push(std::mem::replace(&mut current, below));
                 splits.push(split);
             } else {
-                let (_, below) = physical
-                    .next()
+                let (below_row, below) = physical
+                    .nth(recipe.blanks)
                     .expect("a join has a following mapping line");
                 let after = (recipe.dash + 1).saturating_add_signed(moved);
                 let spaces = below.prefix.saturating_sub(after).max(1);
-                row += 1;
+                row = below_row;
                 moved = super::to_isize(after + spaces) - super::to_isize(below.prefix);
-                rows.push(Row {
+                rows.extend((0..=recipe.blanks).map(|_| Row {
                     line: output,
                     delta: moved,
                     splits: Vec::new(),
-                });
+                }));
                 current.truncate_at(source, after);
                 current.append_parts(source, spaces, &below);
             }

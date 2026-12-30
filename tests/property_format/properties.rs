@@ -620,7 +620,7 @@ pub fn arb_displaced_comment() -> impl Strategy<Value = String> {
     let item = || prop::sample::select(vec!["", "q", "[q]", "'s'"]);
     let indent = || (0usize..=4).prop_map(|width| " ".repeat(width));
     let comment = || prop::sample::select(vec!["#", "# c", "#c", "# c\n  # d"]);
-    let below = comment();
+    let below = prop_oneof![comment(), Just("")];
     let block = prop::collection::vec((indent(), content(), indent(), below), 1..=4)
         .prop_map(|lines| {
             lines
