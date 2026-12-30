@@ -120,6 +120,17 @@ fn ignored_end_of_file_keeps_missing_newline_and_crlf() {
 }
 
 #[test]
+fn a_disabled_region_ends_at_a_multibyte_character_without_a_final_newline() {
+    for last in ["é", "漢", "🦀"] {
+        formats(
+            &format!("a: [b]\n# ryl format-disable\nc:   {last}"),
+            "[format]\nsequence-style = 'block'\n",
+            &format!("a:\n  - b\n# ryl format-disable\nc:   {last}"),
+        );
+    }
+}
+
+#[test]
 fn format_ignore_recognizes_only_own_line_comments() {
     formats(
         "a:    1 # ryl format-ignore\nb:    2\n",

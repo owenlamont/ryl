@@ -331,7 +331,11 @@ impl Directives {
                     .unwrap_or(input.text().len());
                 let first = frame.source_position(input, first, false).line + 1;
                 let last = frame
-                    .source_position(input, last.saturating_sub(1), false)
+                    .source_position(
+                        input,
+                        input.text().floor_char_boundary(last.saturating_sub(1)),
+                        false,
+                    )
                     .line
                     + 2;
                 first..last
