@@ -95,6 +95,8 @@ summarize user-visible changes from the tagged commits and published release rec
   run. It needed a run for each.
 - `dash-on-own-line = false` joins nested dashes, as in `- ? - x: y`, in one run, also
   across blank lines that `max-blank-lines = 0` removes. It needed more runs.
+- `dash-on-own-line = false` joins a mapping one column after its dash in one run when a
+  `hyphens` directive covers only the mapping's line. It needed two at `indent-width = 4`.
 - `ryl format` output passes `indentation` when the first indented line follows an open
   bracket in a nested item, such as `- - [`. The rest of the file now takes the width
   `ryl check` reads from that line, often 4. `ryl check` rejected the output before.

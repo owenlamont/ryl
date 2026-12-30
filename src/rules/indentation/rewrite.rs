@@ -1890,6 +1890,7 @@ fn apply_shapes<'a>(
         }
         lines.push(current);
     }
+    debug_assert!(shapes.next().is_none(), "every shape is applied");
 }
 
 fn reshape_events<'a>(

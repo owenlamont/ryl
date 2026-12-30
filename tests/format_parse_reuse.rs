@@ -280,6 +280,22 @@ fn a_dash_joins_the_mapping_below_blank_lines_the_formatter_drops() {
 }
 
 #[test]
+fn a_dash_that_stays_apart_never_stops_a_later_join() {
+    for (kept, output) in [
+        ("- # c\n  x: y\n", "-  # c\n  x: y\n"),
+        ("- &a\n  x: y\n", "- &a\n  x: y\n"),
+        ("-\n  # c\n  x: y\n", "-\n  # c\n  x: y\n"),
+        ("-\n  !t\n  x: y\n", "-\n  !t\n  x: y\n"),
+    ] {
+        assert_format(
+            &format!("{kept}-\n  ? -\n\n      x: y\n"),
+            &format!("{output}- ? - x: y\n"),
+            "max-blank-lines = 0\n",
+        );
+    }
+}
+
+#[test]
 fn bare_cr_edits_refresh_comment_spacing_and_scalar_eof_facts() {
     assert_format(
         "a: \"é\" #comment\rb: [ 1,2 ]\rs: |+\r  value\r  ",

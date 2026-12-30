@@ -89,9 +89,7 @@ impl<'a> TightJoins<'a> {
         match self.spaces {
             SpacesSetting::Fixed(1) => false,
             SpacesSetting::Fixed(2) => true,
-            _ => [line, line + 1]
-                .iter()
-                .all(|&line| !self.permissions.is_disabled(hyphens::ID, line + 1)),
+            _ => !self.permissions.is_disabled(hyphens::ID, line + 1),
         }
     }
 }
@@ -310,6 +308,7 @@ pub(super) fn apply_projected<'a>(
         );
         lines.push(current);
     }
+    debug_assert!(recipes.next().is_none(), "every shape is applied");
     rows.push(Row {
         line: lines.len(),
         delta: 0,

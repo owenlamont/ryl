@@ -642,6 +642,11 @@ fn a_mapping_one_column_after_its_dash_joins_it_in_one_pass() {
             "- foo: bar  # yamllint disable-line rule:hyphens\n",
         ),
         (
+            "-\n a: x  # ryl disable-line rule:hyphens\n",
+            width_4,
+            "- a: x  # ryl disable-line rule:hyphens\n",
+        ),
+        (
             "# yamllint disable rule:hyphens\n-\n a: x\n",
             width_4,
             "# yamllint disable rule:hyphens\n-\n    a: x\n",
