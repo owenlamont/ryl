@@ -151,7 +151,8 @@ ryl check --schema-store .
 ```
 
 The `schema` rule must be enabled too, with `schema = "enable"` under `[lint.rules]` or
-with `--enable schema`. No configuration file or editor setting can turn lookup on.
+with `--enable schema`. While the rule is off, lookup does nothing and prints no
+message. No configuration file or editor setting can turn lookup on.
 
 **Before turning it on, consider that:**
 

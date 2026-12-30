@@ -162,7 +162,8 @@ pub(crate) struct SchemaNetworkArgs {
     /// Grant an exact HTTPS origin for schema retrieval; repeatable
     #[arg(long = "schema-allow-origin", value_name = "ORIGIN")]
     allowed_origins: Vec<String>,
-    /// Look up a schema for each file by its name in ryl's built-in list, and fetch it
+    /// Look up a schema for each file by its name in ryl's built-in list, and fetch it;
+    /// needs the `schema` rule on
     #[arg(long)]
     schema_store: bool,
     /// Use cached schemas without DNS or HTTP
