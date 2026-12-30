@@ -146,6 +146,8 @@ fn newline_and_document_marker_edits_refresh_protected_scalars() {
     );
 }
 
+const BLOCK: &str = "sequence-style = \"block\"\n";
+
 fn assert_format(source: &str, expected: &str, settings: &str) {
     let cfg = YamlLintConfig::from_toml_str(&format!(
         "indent-width = 2\n[format]\n{settings}"
@@ -169,6 +171,53 @@ fn spaces_after_an_explicit_key_without_a_value_are_removed_in_one_run() {
         ("? x\n\n ", "? x\n"),
     ] {
         assert_format(input, output, "");
+    }
+}
+
+#[test]
+fn comments_above_a_block_scalar_header_align_in_one_run() {
+    for (input, output) in [
+        (" -\n#\n  |", "-\n  #\n  |\n"),
+        (" :\n#\n  |", ":\n  #\n  |\n"),
+        ("-\n#\n  |+\n\n", "-\n  #\n  |+\n\n"),
+    ] {
+        assert_format(input, output, "");
+    }
+}
+
+#[test]
+fn comments_between_moved_flow_lines_align_in_one_run() {
+    for (input, output) in [
+        ("[\n :\n #\na]", "[\n  :\n    #\n    a]\n"),
+        ("[\n ?\n #\na]", "[\n  ?\n    #\n    a]\n"),
+        ("{\n :\n #\nq}", "{\n  :\n    #\n    q}\n"),
+    ] {
+        assert_format(input, output, "");
+    }
+}
+
+#[test]
+fn comment_after_a_removed_comma_aligns_in_one_run() {
+    for (input, output) in [
+        ("{:\n, #\n}", "{:\n#\n}\n"),
+        ("[?\n, #\n]", "[?\n#\n]\n"),
+        ("[q\n, #c\n]", "[q\n# c\n]\n"),
+        ("[\n n\n,\t #\n]", "[\n  n\n  #\n]\n"),
+        ("[q\n,    #c\n]", "[q\n# c\n]\n"),
+    ] {
+        assert_format(input, output, "");
+    }
+    assert_format("- [q\n , #c\n ]\n- [r]", "- [q\n # c\n ]\n- - r\n", BLOCK);
+}
+
+#[test]
+fn a_document_without_a_marker_starts_after_the_end_marker_before_it() {
+    for (input, output) in [
+        ("[]\n...\n#\n ---", "---\n[]\n...\n---\n #\n ---\n"),
+        (" ---\n...\n |\n#", "---\n ---\n...\n---\n|\n  #\n"),
+        (" ---\n...\n #\n a", "---\n ---\n...\n---\n#\na\n"),
+    ] {
+        assert_format(input, output, "document-start = \"add\"\n");
     }
 }
 

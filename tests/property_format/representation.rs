@@ -95,6 +95,9 @@ struct Recorder {
     comments: Vec<Comment>,
     comment_lines: Vec<usize>,
     dash_comments: BTreeSet<(usize, usize)>,
+    /// The lines on which only a `,` precedes the comment, which has the line to itself
+    /// once `commas` removes that `,`.
+    comma_comments: BTreeSet<usize>,
     /// the parser numbers anchors internally; ordinals of first definition are what the
     /// alias graph means.
     anchor_ordinals: BTreeMap<usize, usize>,
@@ -202,7 +205,8 @@ impl<'input> SpannedEventReceiver<'input> for Recorder {
         );
         let node = match event {
             Event::Comment(text, placement) => {
-                let inline = placement == Placement::Right;
+                let inline = placement == Placement::Right
+                    && !self.comma_comments.contains(&line);
                 let ytt = text.starts_with('@');
                 let after_events = if self
                     .dash_comments
@@ -316,8 +320,19 @@ fn record(
             }
         }
     }
+    let comma_comments = content
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| {
+            line.trim_start()
+                .strip_prefix(',')
+                .is_some_and(|rest| rest.trim_start().starts_with('#'))
+        })
+        .map(|(index, _)| index + 1)
+        .collect();
     let mut recorder = Recorder {
         assume_yaml_1_1,
+        comma_comments,
         dash_comments,
         terminal_block_values,
         ..Recorder::default()

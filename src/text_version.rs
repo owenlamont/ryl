@@ -410,8 +410,20 @@ impl ParsedFacts {
 
     fn record(&mut self, event: &Event<'_>, span: &Span, depth: &mut usize) {
         match event {
-            Event::DocumentStart(..) => {
-                self.document_starts.push(span.start.line() - 1);
+            Event::DocumentStart(explicit, _) => {
+                // A document without `---` runs from the `...` before it, as its first
+                // event can sit below its comments and its block scalar header.
+                let opened = (!explicit)
+                    .then(|| {
+                        self.events.iter().rfind(|(event, _)| {
+                            matches!(event, StoredEvent::DocumentEnd)
+                        })
+                    })
+                    .flatten()
+                    .map_or(span.start.line() - 1, |(_, end)| {
+                        self.spans.get(*end).start.line()
+                    });
+                self.document_starts.push(opened);
             }
             Event::MappingStart(style, ..) | Event::SequenceStart(style, ..) => {
                 *depth += 1;

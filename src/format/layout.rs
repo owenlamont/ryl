@@ -392,16 +392,6 @@ fn converted_targets<'a>(
             )
         })
         .and_then(|mut targets| {
-            comments_indentation::align_projected(
-                input,
-                passes.comments_indentation,
-                &layout,
-                &mut targets,
-                Guard::permission(
-                    presentation.guard.as_deref(),
-                    comments_indentation::ID,
-                ),
-            );
             presentation.align_trailing_comments(input, passes, &layout, &mut targets);
             LayoutCandidates {
                 input,
@@ -623,6 +613,8 @@ struct Presentation {
     magic: comments::Magic,
     dirty: bool,
     guard: Option<Box<Guard>>,
+    /// Each removed comma that started its line, up to the comment it leaves there.
+    bared: Vec<(BytePos, BytePos)>,
     retained: Option<frame::RetainedRanges>,
     quotes_refused: bool,
 }
@@ -712,6 +704,20 @@ impl Presentation {
         self.extend(document_start::ID, edits);
     }
 
+    fn bared_comments(&self, text: &str) -> Vec<(BytePos, BytePos)> {
+        self.edits
+            .iter()
+            .map(|&(from, to, _)| (from, to))
+            .filter(|(from, to)| {
+                text[from.get()..].starts_with(',')
+                    && text[to.get()..].starts_with('#')
+                    && text[..from.get()]
+                        .trim_end_matches([' ', '\t'])
+                        .ends_with(['\n', '\r'])
+            })
+            .collect()
+    }
+
     fn pre_scan_view(
         input: Analysis<'_>,
         passes: &Passes<'_>,
@@ -783,6 +789,7 @@ impl Presentation {
             commas::ID,
             crate::rules::support::token_spacing::separate_keys(input, comma_edits),
         );
+        presentation.bared = presentation.bared_comments(input.text());
         let close = |edits: Vec<crate::rules::support::token_spacing::SpaceEdit>| {
             crate::rules::support::token_spacing::separate_keys(
                 input,
@@ -848,12 +855,17 @@ impl Presentation {
         layout: &mut indentation::Layout<'_>,
     ) {
         if let Some(cfg) = &passes.comments {
-            let (edits, magic) = comments::edits_with_magic(
+            let (mut edits, magic) = comments::edits_with_magic(
                 input,
                 cfg,
                 Guard::permission(self.guard.as_deref(), comments::ID),
             );
             self.magic = magic;
+            edits.retain(|&(_, end, _)| {
+                self.bared
+                    .binary_search_by_key(&end, |bared| bared.1)
+                    .is_err()
+            });
             self.extend(comments::ID, edits);
         }
         if !layout.is_converted() {
@@ -867,6 +879,22 @@ impl Presentation {
         passes: &Passes<'_>,
         layout: &mut indentation::Layout<'_>,
     ) {
+        let mut place = |start: BytePos, end: BytePos, width: usize| {
+            let original = input
+                .byte_line_starts()
+                .partition_point(|&at| at <= start.get())
+                - 1;
+            let index = layout.project_line(original, start.get());
+            let line = &mut layout.lines[index];
+            let body = line.body.as_ptr() as usize - input.text().as_ptr() as usize;
+            if end.get() > body {
+                line.body = &line.body[end.get() - body..];
+            }
+            line.prefix = width;
+        };
+        for &(start, end) in &self.bared {
+            place(start, end, 0);
+        }
         if let Some(cfg) = passes.comments_indentation {
             let mut prefixes = comments_indentation::edits(input, cfg);
             if let Some(guard) = &self.guard {
@@ -876,17 +904,7 @@ impl Presentation {
             }
             self.dirty |= !prefixes.is_empty();
             for (start, end, text) in prefixes {
-                let original = input
-                    .byte_line_starts()
-                    .partition_point(|&at| at <= start.get())
-                    - 1;
-                let index = layout.project_line(original, start.get());
-                let line = &mut layout.lines[index];
-                let body = line.body.as_ptr() as usize - input.text().as_ptr() as usize;
-                if end.get() > body {
-                    line.body = &line.body[end.get() - body..];
-                }
-                line.prefix = text.len();
+                place(start, end, text.len());
             }
         }
     }
@@ -898,6 +916,17 @@ impl Presentation {
         layout: &indentation::Layout<'_>,
         targets: &mut indentation::Candidates,
     ) {
+        comments_indentation::align_projected(
+            input,
+            passes.comments_indentation.filter(|_| {
+                layout.is_converted()
+                    || !self.bared.is_empty()
+                    || targets.deltas.iter().any(|&delta| delta != 0)
+            }),
+            layout,
+            targets,
+            Guard::permission(self.guard.as_deref(), comments_indentation::ID),
+        );
         comments_indentation::align_trailing(
             input,
             passes.comments_indentation,
@@ -1109,6 +1138,7 @@ impl Presentation {
             styles,
             magic: comments::Magic::default(),
             guard,
+            bared: Vec::new(),
             retained: projected.map(frame::View::retained_ranges),
             quotes_refused,
         })

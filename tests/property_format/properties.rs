@@ -608,6 +608,49 @@ pub fn arb_unterminated_spaces() -> impl Strategy<Value = String> {
         })
 }
 
+/// A comment between lines that `ryl format` moves.
+pub fn arb_displaced_comment() -> impl Strategy<Value = String> {
+    let content = || {
+        prop::sample::select(vec![
+            "-", ":", "?", "a", "|", "|+", "> \n   b", "---", "...", "[]", "x: y",
+        ])
+    };
+    let item = || prop::sample::select(vec!["", "q", "[q]", "'s'"]);
+    let indent = || (0usize..=4).prop_map(|width| " ".repeat(width));
+    let comment = || prop::sample::select(vec!["#", "# c", "#c", "# c\n  # d"]);
+    let block =
+        prop::collection::vec((indent(), content(), indent(), comment()), 1..=4)
+            .prop_map(|lines| {
+                lines
+                    .into_iter()
+                    .map(|(indent, content, gap, comment)| {
+                        format!("{indent}{content}\n{gap}{comment}\n")
+                    })
+                    .collect::<String>()
+            });
+    let comma = prop::sample::select(vec!["", ",", ", ", ",    ", ",\t "]);
+    let flow = (
+        prop::sample::select(vec!["", "- ", "k: ", "- k:\n    "]),
+        any::<bool>(),
+        prop::collection::vec((indent(), item(), indent(), comma, comment()), 1..=3),
+        indent(),
+    )
+        .prop_map(|(lead, mapping, lines, last)| {
+            let (open, close) = if mapping { ('{', '}') } else { ('[', ']') };
+            // The parser reports a missing value before or after a comment by its line.
+            let key = if mapping { "k: " } else { "" };
+            let body: String = lines
+                .into_iter()
+                .map(|(indent, item, gap, comma, comment)| {
+                    let key = if item.is_empty() { "" } else { key };
+                    format!("{indent}{key}{item}\n {gap}{comma}{comment}\n")
+                })
+                .collect();
+            format!("{lead}{open}\n{body}{last} {close}\n")
+        });
+    prop_oneof![block, flow]
+}
+
 pub fn arb_document_start_removal() -> impl Strategy<Value = String> {
     (
         prop::sample::select(vec![
