@@ -201,7 +201,7 @@ pub(super) struct Rows(Vec<Row>);
 struct Row {
     line: usize,
     delta: isize,
-    split: Option<Split>,
+    splits: Vec<Split>,
 }
 
 impl Rows {
@@ -210,9 +210,13 @@ impl Rows {
         mut position: crate::format::layout::frame::Position,
     ) -> crate::format::layout::frame::Position {
         let row = &self.0[position.line.min(self.0.len() - 1)];
-        let below = row.split.filter(|split| position.column >= split.column);
-        let delta = below.map_or(row.delta, |split| split.drift);
-        position.line = row.line + usize::from(below.is_some());
+        let below = row
+            .splits
+            .partition_point(|split| split.column <= position.column);
+        let delta = row.splits[..below]
+            .last()
+            .map_or(row.delta, |split| split.drift);
+        position.line = row.line + below;
         position.column = position.column.saturating_add_signed(delta);
         position.byte_column = position.byte_column.saturating_add_signed(delta);
         position
@@ -230,28 +234,23 @@ pub(super) fn apply_projected<'a>(
     let mut recipes = recipes.peekable();
     while let Some((index, mut current)) = physical.next() {
         let output = lines.len();
-        let recipe = recipes.next_if(|recipe| recipe.line == index);
-        if let Some(recipe) = recipe {
+        let mut splits: Vec<Split> = Vec::new();
+        while let Some(recipe) = recipes.next_if(|recipe| recipe.line == index) {
             if let Some(split) = recipe.split {
-                rows.push(Row {
-                    line: output,
-                    delta: 0,
-                    split: Some(split),
-                });
-                let mut below = current.split_at(source, split.column);
+                let drift = splits.last().map_or(0, |split| split.drift);
+                let mut below =
+                    current.split_at(source, split.column.saturating_add_signed(drift));
                 below.prefix = split.column.saturating_add_signed(split.drift);
-                current.truncate_at(source, recipe.dash + 1);
+                current.truncate_at(
+                    source,
+                    (recipe.dash + 1).saturating_add_signed(drift),
+                );
                 current.ending =
                     crate::format::layout::line_endings::split(source, current.ending)
                         .materialize();
-                lines.push(current);
-                lines.push(below);
+                lines.push(std::mem::replace(&mut current, below));
+                splits.push(split);
             } else {
-                rows.push(Row {
-                    line: output,
-                    delta: 0,
-                    split: None,
-                });
                 let (_, below) = physical
                     .next()
                     .expect("a join has a following mapping line");
@@ -260,25 +259,26 @@ pub(super) fn apply_projected<'a>(
                     line: output,
                     delta: super::to_isize(recipe.dash + 1 + spaces)
                         - super::to_isize(below.prefix),
-                    split: None,
+                    splits: Vec::new(),
                 });
                 current.truncate_at(source, recipe.dash + 1);
                 current.append_parts(source, spaces, &below);
-                lines.push(current);
             }
-        } else {
-            rows.push(Row {
+        }
+        rows.insert(
+            index,
+            Row {
                 line: output,
                 delta: 0,
-                split: None,
-            });
-            lines.push(current);
-        }
+                splits,
+            },
+        );
+        lines.push(current);
     }
     rows.push(Row {
         line: lines.len(),
         delta: 0,
-        split: None,
+        splits: Vec::new(),
     });
     Rows(rows)
 }

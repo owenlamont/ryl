@@ -222,6 +222,21 @@ fn a_document_without_a_marker_starts_after_the_end_marker_before_it() {
 }
 
 #[test]
+fn every_dash_of_a_line_moves_to_its_own_line_in_one_run() {
+    for (input, output) in [
+        ("- ? - :", "-\n  ? -\n      :\n"),
+        ("- ? - ? - x: y", "-\n  ? -\n      ? -\n          x: y\n"),
+    ] {
+        assert_format(input, output, "dash-on-own-line = true\n");
+    }
+    assert_format(
+        "k: [a]\nl:\n    -   ? -   x: [b]\n",
+        "k:\n  - a\nl:\n  -\n    ? -\n        x:\n          - b\n",
+        &format!("{BLOCK}dash-on-own-line = true\n"),
+    );
+}
+
+#[test]
 fn bare_cr_edits_refresh_comment_spacing_and_scalar_eof_facts() {
     assert_format(
         "a: \"é\" #comment\rb: [ 1,2 ]\rs: |+\r  value\r  ",

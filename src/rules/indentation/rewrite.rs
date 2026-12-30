@@ -1432,9 +1432,13 @@ impl<'a> Layout<'a> {
         };
         let first = projection[original];
         first
-            + usize::from(self.lines.get(first + 1).is_some_and(|line| {
-                line.origin == original && line.body.as_ptr() as usize - source <= byte
-            }))
+            + self.lines[(first + 1).min(self.lines.len())..]
+                .iter()
+                .take_while(|line| {
+                    line.origin == original
+                        && line.body.as_ptr() as usize - source <= byte
+                })
+                .count()
     }
 
     // Keep the source-only coordinate lookup small enough to inline in token walks.
@@ -1849,8 +1853,7 @@ fn apply_shapes<'a>(
     let mut physical = original.into_iter().enumerate();
     let mut shapes = shapes.into_iter().peekable();
     while let Some((index, mut current)) = physical.next() {
-        let shape = shapes.next_if(|recipe| recipe.line() == index);
-        if let Some(recipe) = shape {
+        while let Some(recipe) = shapes.next_if(|recipe| recipe.line() == index) {
             let (_, split, dash) = recipe.into_parts();
             if let Some(at) = split {
                 let next = VirtualLine {
@@ -1866,8 +1869,7 @@ fn apply_shapes<'a>(
                 current.ending =
                     crate::format::layout::line_endings::split(buffer, current.ending)
                         .materialize();
-                lines.push(current);
-                lines.push(next);
+                lines.push(std::mem::replace(&mut current, next));
                 continue;
             }
             let (_, below) = physical

@@ -574,10 +574,11 @@ pub fn arb_flow_pairs() -> impl Strategy<Value = String> {
 /// Nested keys and entries whose last node may be absent, then a last line of spaces with
 /// no line break.
 pub fn arb_unterminated_spaces() -> impl Strategy<Value = String> {
-    let lead =
-        prop::sample::select(vec!["", "- ", "? ", "- - ", "- ? ", "? - ", "? ? "]);
+    let lead = prop::collection::vec(prop::sample::select(vec!["- ", "? "]), 0..=3)
+        .prop_map(|lead| lead.concat());
     let last = prop::sample::select(vec![
         "",
+        "- a",
         "x",
         "x:",
         "x: y",
@@ -612,7 +613,8 @@ pub fn arb_unterminated_spaces() -> impl Strategy<Value = String> {
 pub fn arb_displaced_comment() -> impl Strategy<Value = String> {
     let content = || {
         prop::sample::select(vec![
-            "-", ":", "?", "a", "|", "|+", "> \n   b", "---", "...", "[]", "x: y",
+            "-", ":", "?", "a", "- ? -", "|", "|+", "> \n   b", "---", "...", "[]",
+            "x: y",
         ])
     };
     let item = || prop::sample::select(vec!["", "q", "[q]", "'s'"]);
