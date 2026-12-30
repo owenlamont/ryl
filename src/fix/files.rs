@@ -29,16 +29,12 @@ pub struct FixStats {
 /// (`innocent.yaml -> ~/.bashrc`); read-only linting is unaffected. Best-effort: only the
 /// final component is checked, not atomically (a full defense needs `O_NOFOLLOW`).
 pub(super) fn symlink_notice(path: &Path, flag: &str) -> Option<String> {
-    is_symlink(path).then(|| {
+    crate::migrate::is_symlink(path).then(|| {
         format!(
             "skipping {}: refusing to follow a symlink for {flag}\n",
             crate::cli_support::sanitize_control(&path.display().to_string())
         )
     })
-}
-
-fn is_symlink(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
 }
 
 #[cfg(unix)]
@@ -63,7 +59,8 @@ pub fn rewrite_files(
     let mut stats = FixStats::default();
     let batches = hard_link_batches(files);
     let aliases = rewrite == Rewrite::Fix
-        && (batches.len() > 1 || files.iter().any(|file| is_symlink(&file.0)));
+        && (batches.len() > 1
+            || files.iter().any(|file| crate::migrate::is_symlink(&file.0)));
     let original = aliases.then(|| check_files(files, notice));
     let notice: Notice<'_> = if aliases { &|_, _| {} } else { notice };
     for batch in batches {
