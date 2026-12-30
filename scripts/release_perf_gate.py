@@ -128,11 +128,10 @@ def regressions(
     ]
 
 
-def _require_idle_host() -> None:
-    cpus = os.cpu_count() or 1
-    if (load := load_average()) >= cpus / 2:
+def _require_idle_host(max_load: float) -> None:
+    if (load := load_average()) >= max_load:
         raise RuntimeError(
-            f"host load {load:.2f} is not below half of {cpus} CPUs; timing aborted"
+            f"host load {load:.2f} is not below {max_load:g}; timing aborted"
         )
 
 
@@ -161,11 +160,12 @@ def _measure(
     tools: Sequence[Tool],
     runs: int,
     warmup: int,
+    max_load: float,
     scratch: Path,
 ) -> Result:
     samples: dict[str, list[float]] = {tool.name: [] for tool in tools}
     for iteration in range(warmup + runs):
-        _require_idle_host()
+        _require_idle_host(max_load)
         for tool in tools if iteration % 2 == 0 else tools[::-1]:
             work = stage(files, scratch / "work")
             sample = measure(
@@ -175,7 +175,7 @@ def _measure(
                 raise RuntimeError(f"{tool} exited {sample.exit_code} on {case}")
             if iteration >= warmup:
                 samples[tool.name].append(sample.wall_seconds)
-    _require_idle_host()
+    _require_idle_host(max_load)
     previous, candidate = (samples[tool.name] for tool in tools)
     return Result(
         case=case,
@@ -204,6 +204,9 @@ def main(
     tolerance: Annotated[float, typer.Option(min=0.0)] = 10.0,
     runs: Annotated[int, typer.Option(min=15)] = 20,
     warmup: Annotated[int, typer.Option(min=1)] = 3,
+    max_load: Annotated[
+        float, typer.Option(help="Abort at this load; default: half the CPUs.")
+    ] = (os.cpu_count() or 1) / 2,
     file_counts: str = "20,40,60,80,100",
     file_sizes_kib: str = "1,3,5,7,9",
     changelog: Path = Path("CHANGELOG.md"),
@@ -226,7 +229,7 @@ def main(
     """
     if not math.isfinite(tolerance):
         raise typer.BadParameter("tolerance must be finite")
-    _require_idle_host()
+    _require_idle_host(max_load)
     os.environ["RYL_NO_CACHE"] = "1"
     counts = [int(value) for value in file_counts.split(",")]
     sizes = [int(value) for value in file_sizes_kib.split(",")]
@@ -296,6 +299,7 @@ def main(
                 tools=[pair[mode] for pair in tools],
                 runs=runs,
                 warmup=warmup,
+                max_load=max_load,
                 scratch=root / "time",
             )
             results.append(result)
