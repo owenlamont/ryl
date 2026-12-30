@@ -18,10 +18,6 @@ pub fn ryl(home: &Path) -> Command {
 
 /// A project beside, not inside, the user's cache folder: ryl keeps no cache otherwise.
 pub struct Project {
-    #[cfg_attr(
-        not(unix),
-        expect(dead_code, reason = "only Unix tests read it; it keeps the folder")
-    )]
     pub home: TempDir,
     path: PathBuf,
 }

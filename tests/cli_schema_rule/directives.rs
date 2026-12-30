@@ -566,6 +566,7 @@ fn cli_directive_cache_tracks_root_and_transitive_edits() {
         run(&mut command)
     };
     assert_eq!(check().0, 0);
+    assert!(dir.path().join("cache").exists());
     assert_eq!(check().0, 0);
     fs::write(dir.path().join("allow.json"), "false").unwrap();
     assert_eq!(check().0, 1);
