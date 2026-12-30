@@ -958,6 +958,26 @@ fn check_pass(pass: &FormatPass, input: &str) -> Result<String, String> {
 }
 
 #[test]
+fn a_tab_ended_file_keeps_the_spaces_of_its_blank_block_scalar() {
+    for pass in ["format/default", "fix/yamllint-default"] {
+        for header in ["- |-", "- |", "- >", "a: |-", "a:\n  b: |-"] {
+            let input = format!("{header}\n     \n\t\n");
+            assert_eq!(check_pass(named_pass(pass), &input).unwrap(), input);
+        }
+        check_pass(named_pass(pass), "- |+\n  \n\t\n").unwrap();
+    }
+    let format = &named_pass("format/default").format;
+    for (input, output) in [
+        ("- |-\n  \n", "- |-\n"),
+        ("- |-\n  \n\n", "- |-\n"),
+        ("- |-\n \n\t\n", "- |-\n"),
+        ("- |2-\n   \n\t\n", "- |2-\n   \n"),
+    ] {
+        assert_eq!(check_invariants(format, input).unwrap(), output);
+    }
+}
+
+#[test]
 fn directive_profile_preserves_spelling_without_changing_zero_config_profiles() {
     let source = "#$schema: none\nx: 1\n";
     assert_eq!(

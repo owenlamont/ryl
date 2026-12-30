@@ -1477,6 +1477,8 @@ floor it at 1, as the reference parser already does for 0, so a sibling key neve
 becomes scalar content.
 It also refuses a blank-only scalar followed by a sibling key at the same
 indent when moving the sequence dash would change the reference value.
+A tab-only line that ends the file has the same effect: for `- |-\n  \n\t\n` the
+reference parser emits `=VAL | `, and ryl leaves the file unchanged.
 ryl also refuses to normalize `? a\n:   -   >\n    \n    - x\n`:
 moving the scalar header would turn the blank line's spaces into content.
 

@@ -465,7 +465,21 @@ pub fn arb_whitespace_block_scalar() -> impl Strategy<Value = String> {
     ).prop_map(|(style, chomp, spaces, word, ending)| {
         format!("root:\n  - a: {style}2{chomp}\n{}\n    b: x\nother: ' alpha beta {word} gamma delta'\n", " ".repeat(spaces)).replace('\n', ending)
     });
-    prop_oneof![3 => ordinary, 1 => movable_blank]
+    let tab_ended_blank = (
+        prop::sample::select(vec!["- ", "a: ", "a:\n  b: "]),
+        prop::sample::select(vec!["|-", "|+", ">", ">-", ">+", "|2-"]),
+        prop::collection::vec(0usize..=5, 1..=3),
+        prop::sample::select(vec!["\t", " \t", "\t\n"]),
+        prop::sample::select(vec!["\n", "\r\n", "\r"]),
+    )
+        .prop_map(|(lead, header, blanks, tab, ending)| {
+            let blanks: String = blanks
+                .iter()
+                .map(|&width| " ".repeat(width) + "\n")
+                .collect();
+            format!("{lead}{header}\n{blanks}{tab}").replace('\n', ending)
+        });
+    prop_oneof![3 => ordinary, 1 => movable_blank, 1 => tab_ended_blank]
 }
 
 /// A nested block scalar that opens with empty and whitespace-only lines.

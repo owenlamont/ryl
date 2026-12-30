@@ -97,6 +97,9 @@ summarize user-visible changes from the tagged commits and published release rec
   collection onto the comment, which **changed the file's values**.
 - `ryl format` settles in one run on a `|` block scalar whose only lines are blank and
   end in a line of tabs. It needed two.
+- `ryl check --fix` and `ryl format` leave a file unchanged when it ends in a line of
+  only tabs below a blank block scalar with extra spaces, such as `- |-\n  \n\t\n`. They
+  dropped the spaces, which **changed the scalar's value**.
 - `ryl check --fix` and `ryl format` keep a line of only tabs that ends a block scalar
   when an indented comment follows. Removing the tab turned the comment into text, which
   **changed the scalar's value**.

@@ -143,12 +143,25 @@ pub(crate) fn ambiguous_blank_body_line_with_analysis(
         }
         if blank_body.clone().any(|line| !line.is_empty())
             && input
-                .line_contents_from(header.line + blank_body.count())
+                .line_contents_from(header.line + blank_body.clone().count())
                 .find(|line| !line.trim().is_empty())
                 .is_some_and(|line| {
                     let text = line.trim_start();
                     text.starts_with("---") || text.starts_with("...")
                 })
+        {
+            return Some(header.line);
+        }
+        let blank_end = header.line + blank_body.clone().count();
+        if header.chomping != Some('+')
+            && blank_end == input.line_count()
+            && !header_text[end..]
+                .split(char::is_whitespace)
+                .next()
+                .is_some_and(|marks| marks.contains(|ch: char| ch.is_ascii_digit()))
+            && blank_body.clone().any(|line| line.contains('\t'))
+            && (header.line + 1..=blank_end)
+                .any(|line| input.content_blank_lines().contains(&line))
         {
             return Some(header.line);
         }

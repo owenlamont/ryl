@@ -115,11 +115,11 @@ impl Block<'_> {
             .map(|digit| digit as usize)
     }
     pub(super) fn followed(&self) -> bool {
-        self.header
-            .span
-            .end
-            .byte_offset()
-            .is_some_and(|offset| !self.source.text()[offset..].trim().is_empty())
+        self.header.span.end.byte_offset().is_some_and(|offset| {
+            !self.source.text()[offset..]
+                .trim_matches([' ', '\n', '\r'])
+                .is_empty()
+        })
     }
     pub(super) fn preceding_spaces(&self) -> bool {
         self.source
