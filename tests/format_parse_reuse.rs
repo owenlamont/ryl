@@ -160,6 +160,19 @@ fn assert_format(source: &str, expected: &str, settings: &str) {
 }
 
 #[test]
+fn spaces_after_an_explicit_key_without_a_value_are_removed_in_one_run() {
+    for (input, output) in [
+        ("? x\n ", "? x\n"),
+        ("?\n ", "?\n"),
+        ("- ? x\n ", "- ? x\n"),
+        ("? - a\n  ", "? - a\n"),
+        ("? x\n\n ", "? x\n"),
+    ] {
+        assert_format(input, output, "");
+    }
+}
+
+#[test]
 fn bare_cr_edits_refresh_comment_spacing_and_scalar_eof_facts() {
     assert_format(
         "a: \"é\" #comment\rb: [ 1,2 ]\rs: |+\r  value\r  ",

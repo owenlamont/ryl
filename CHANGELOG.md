@@ -83,6 +83,8 @@ summarize user-visible changes from the tagged commits and published release rec
   warning only on the first run.
 - JUnit and GitLab reports preserve literal backslashes in Unix filenames.
   ([#1089](https://github.com/owenlamont/ryl/issues/1089))
+- `ryl format` removes a last line of spaces with no line break after an explicit key that
+  has no value, such as `? x`, in one run. The first run left a blank line there.
 - `ryl format` output passes `indentation` when the first indented line follows an open
   bracket in a nested item, such as `- - [`. The rest of the file now takes the width
   `ryl check` reads from that line, often 4. `ryl check` rejected the output before.
