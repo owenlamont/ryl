@@ -153,7 +153,7 @@ proptest! {
                     "safe fix broke a previously-parseable document under config '{cfg_name}'; input {input:?}; fixed {fixed:?}"
                 ))
             })?;
-            if before != after && reference_safe_eof_append(&input, &fixed) {
+            if before != after && reference_safe_eof_append(&input, &fixed, cfg) {
                 continue;
             } else if before != after && keep_blank_at_eof {
                 // The reference parser retains the keep-chomped EOF blank line that the loader drops.

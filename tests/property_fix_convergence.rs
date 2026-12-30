@@ -319,7 +319,7 @@ fn assert_converges(
             {
                 prop_assert!(
                     parse_for_compare_migrated(&fixed, cfg).as_ref() == Some(&before)
-                        || reference_safe_eof_append(input, &fixed),
+                        || reference_safe_eof_append(input, &fixed, cfg),
                     "safe fixes changed the loaded value under config '{}'; input {:?}",
                     cfg_name,
                     input
@@ -414,21 +414,47 @@ fn probe_covers_every_safe_fix_rule() {
 fn unterminated_keep_scalar_uses_reference_eof_value() {
     let input = "a: |+ \r\n\r\n  ";
     let fixed = "---\na: |+\n\n\n...\n";
-    assert!(reference_safe_eof_append(input, fixed));
-    assert_converges(input, named_config("yamllint-default"), "yamllint-default")
-        .unwrap();
+    let cfg = named_config("yamllint-default");
+    assert!(reference_safe_eof_append(input, fixed, cfg));
+    assert_converges(input, cfg, "yamllint-default").unwrap();
     for changed in [
         "---\na: |+\n\n...\n",
         "---\nb: |+\n\n\n...\n",
         "---\na: |+\n\n\n\n...\n",
     ] {
-        assert!(!reference_safe_eof_append(input, changed), "{changed:?}");
+        assert!(
+            !reference_safe_eof_append(input, changed, cfg),
+            "{changed:?}"
+        );
     }
-    assert!(!reference_safe_eof_append("a: one", "a: two\n"));
+    assert!(!reference_safe_eof_append("a: one", "a: two\n", cfg));
     assert!(!reference_safe_eof_append(
         "a: |+\n  text\n  ",
-        "a: |+\n  text\n"
+        "a: |+\n  text\n",
+        cfg
     ));
+}
+
+#[test]
+fn unterminated_keep_scalar_beside_a_migrated_value_keeps_its_eof_value() {
+    let cfg = named_config("target-1.2-toml");
+    let input = "%YAML 1.1\n---\na: 1_000\nb: >+\n  x\n\n ";
+    let fixed = "%YAML 1.2\n---\na: 1000\nb: >+\n  x\n\n\n...\n";
+    assert_eq!(
+        apply_safe_fixes(input, cfg, synthetic_path(), synthetic_base_dir()),
+        fixed
+    );
+    assert_converges(input, cfg, "target-1.2-toml").unwrap();
+    for changed in [
+        fixed.replace("1000", "1001"),
+        fixed.replace("1000", "1_000"),
+        fixed.replace("\n\n\n...", "\n\n..."),
+    ] {
+        assert!(
+            !reference_safe_eof_append(input, &changed, cfg),
+            "{changed:?}"
+        );
+    }
 }
 
 #[test]

@@ -300,7 +300,11 @@ pub fn parse_for_compare_migrated(
     parse_for_compare(migrated.as_deref().unwrap_or(input))
 }
 
-pub fn reference_safe_eof_append(input: &str, fixed: &str) -> bool {
+pub fn reference_safe_eof_append(
+    input: &str,
+    fixed: &str,
+    cfg: &YamlLintConfig,
+) -> bool {
     if input.ends_with(['\r', '\n']) {
         return false;
     }
@@ -310,7 +314,8 @@ pub fn reference_safe_eof_append(input: &str, fixed: &str) -> bool {
     ["\n", "\r\n", "\r"].into_iter().any(|newline| {
         let terminated = format!("{input}{newline}");
         representation::representation(&terminated).as_ref() == Some(&before)
-            && parse_for_compare(&terminated)
-                .is_some_and(|value| Some(value) == parse_for_compare(fixed))
+            && parse_for_compare_migrated(&terminated, cfg).is_some_and(|value| {
+                Some(value) == parse_for_compare_migrated(fixed, cfg)
+            })
     })
 }
