@@ -30,25 +30,29 @@ impl RetainedKey {
     }
 }
 
+/// How `ryl format` ends a flow collection.
+#[derive(Clone, Copy)]
+pub(crate) struct Ends {
+    /// Whether the inside of `{}` is padded.
+    pub(crate) padded: bool,
+    /// Whether a trailing comma that ends its line stays.
+    pub(crate) keeps_comma: bool,
+}
+
 pub(crate) struct Guarantees<'a> {
     spaced: bool,
-    /// Whether the output pads the inside of `{}`.
-    padded: bool,
-    /// Whether the output keeps a trailing comma that ends its line.
-    keeps_comma: bool,
+    ends: Option<Ends>,
     permission: Permission<'a>,
 }
 
 impl<'a> Guarantees<'a> {
     pub(crate) fn new(
         config: Option<Config>,
-        padded: bool,
-        keeps_comma: bool,
+        ends: Option<Ends>,
         permission: Permission<'a>,
     ) -> Self {
         Self {
-            padded,
-            keeps_comma,
+            ends,
             spaced: config == Some(Config::format()),
             permission,
         }
@@ -79,13 +83,12 @@ impl Context {
         let follows = end
             .and_then(|end| initial.following(end))
             .is_some_and(|(at, gap)| gap == 0 || spaced(at));
+        let ends = guarantees.and_then(|guarantees| guarantees.ends);
         let adjacent = key_end
-            .and_then(|end| {
-                initial.adjacent(end, guarantees.is_some_and(|is| is.keeps_comma))
-            })
+            .and_then(|end| initial.adjacent(end, ends))
             .is_some_and(|(at, next)| {
                 !(next.is_whitespace()
-                    || next == '}' && guarantees.is_some_and(|is| is.padded))
+                    || next == '}' && ends.is_some_and(|ends| ends.padded))
                     && (matches!(next, ',' | ']' | '}' | '#') || !spaced(at))
             });
         Self { follows, adjacent }

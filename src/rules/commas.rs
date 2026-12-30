@@ -281,7 +281,8 @@ impl<'a> Closing<'a> {
         closing: &mut Vec<(BytePos, BytePos)>,
     ) -> Option<(usize, usize)> {
         let buffer = input.text();
-        let entry = buffer[..at].trim_ascii_end();
+        let blanks = [' ', '\t'];
+        let entry = buffer[..at].trim_end_matches(blanks);
         let after_question =
             crate::rules::support::token_spacing::explicit_key(input, entry.len());
         let edit = edits.last_mut().filter(|edit| edit.0.get() == at + 1);
@@ -293,12 +294,11 @@ impl<'a> Closing<'a> {
         if !self.0.select(&initial, after_question, edit, closing) {
             return None;
         }
-        let blanks = [' ', '\t'];
         let rest = &buffer[at + 1..];
         let end = buffer.len() - rest.trim_start_matches(blanks).len();
-        let starts_line = buffer[entry.len()..at].contains(['\n', '\r']);
+        let starts_line = entry.ends_with(['\n', '\r']);
         if starts_line && buffer[end..].starts_with(['\n', '\r']) {
-            return Some((entry.len(), end));
+            return Some((entry.trim_ascii_end().len(), end));
         }
         // The space that ends a `?` also pads the bracket, and one that starts a line has none.
         if !starts_line && !after_question {

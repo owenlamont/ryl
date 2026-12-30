@@ -44,7 +44,8 @@ pub(super) struct ExplicitKey {
 impl ExplicitKey {
     pub(super) fn observe(input: Analysis<'_>, from: usize, to: usize) -> Self {
         Self {
-            key: super::explicit_key(input, from),
+            key: super::explicit_key(input, from)
+                && !input.text()[to..].starts_with(['\n', '\r']),
             single_space: &input.text()[from..to] == " ",
         }
     }

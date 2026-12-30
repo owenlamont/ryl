@@ -15,7 +15,7 @@ use crate::text_version::{Analysis, TextVersion};
 
 mod input;
 mod target;
-pub(crate) use target::{Context, Guarantees, RetainedKey};
+pub(crate) use target::{Context, Ends, Guarantees, RetainedKey};
 
 pub(crate) fn retained_key(buffer: &str, end: BytePos) -> RetainedKey {
     RetainedKey::new(input::Key::observe(buffer, end.get()))

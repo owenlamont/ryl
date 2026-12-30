@@ -279,7 +279,10 @@ impl<'a> Initial<'a> {
         let written = buffer[from.0..to.max(from.0)].trim_matches(super::is_space);
         let text = written
             .strip_prefix(['?', '-'])
-            .filter(|rest| rest.is_empty() || rest.starts_with(super::is_space))
+            .filter(|rest| {
+                rest.starts_with(super::is_space)
+                    || rest.is_empty() && !self.source.parsed().scalar_contains(to - 1)
+            })
             .map_or(written, |rest| rest.trim_start_matches(super::is_space));
         let start = if text.is_empty() {
             to.max(from.0)

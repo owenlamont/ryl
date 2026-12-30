@@ -540,15 +540,7 @@ fn collection_spellings(
         return Vec::new();
     };
     let guard = Guard::new(input, passes);
-    let spaced_colon = colons::Guarantees::new(
-        passes.colons,
-        passes
-            .braces
-            .as_ref()
-            .is_some_and(|cfg| cfg.min_spaces_inside() > 0),
-        trailing_commas(passes) == Some(true),
-        Guard::permission(guard.as_deref(), colons::ID),
-    );
+    let spaced_colon = colon_guarantees(passes, guard.as_deref());
     quoted_strings::format_replacements(
         input,
         cfg,
@@ -565,6 +557,20 @@ fn collection_spellings(
             .is_none_or(|guard| guard.allows(quoted_strings::ID, *start, *end))
     })
     .collect()
+}
+
+fn colon_guarantees<'a>(
+    passes: &Passes<'_>,
+    guard: Option<&'a Guard>,
+) -> colons::Guarantees<'a> {
+    let ends = trailing_commas(passes).map(|keeps_comma| colons::Ends {
+        padded: passes
+            .braces
+            .as_ref()
+            .is_some_and(|cfg| cfg.min_spaces_inside() > 0),
+        keeps_comma,
+    });
+    colons::Guarantees::new(passes.colons, ends, Guard::permission(guard, colons::ID))
 }
 
 /// Under `ryl format`, whether a trailing comma before an own-line `]` or `}` stays: a
@@ -1059,15 +1065,7 @@ impl Presentation {
             || Guard::new(input, passes),
             |view| Guard::projected(input, passes, view),
         );
-        let spaced_colon = colons::Guarantees::new(
-            passes.colons,
-            passes
-                .braces
-                .as_ref()
-                .is_some_and(|cfg| cfg.min_spaces_inside() > 0),
-            trailing_commas(passes) == Some(true),
-            Guard::permission(guard.as_deref(), colons::ID),
-        );
+        let spaced_colon = colon_guarantees(passes, guard.as_deref());
         let mut quotes_refused = false;
         let result = passes.quoted_strings.as_ref().map_or(Ok(()), |cfg| {
             let (mut next, refused) = quoted_strings::format_replacements(

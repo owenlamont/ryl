@@ -46,25 +46,29 @@ impl<'a> Initial<'a> {
     pub(super) fn adjacent(
         self,
         end: usize,
-        keeps_comma: bool,
+        ends: Option<super::Ends>,
     ) -> Option<(usize, char)> {
         let rest = &self.buffer[end..];
         let token = next_token(rest);
         let after = token.strip_prefix(':')?;
+        let at = end + rest.len() - token.len();
+        let Some(ends) = ends else {
+            return after.chars().next().map(|next| (at, next));
+        };
         // The formatter closes the gap to a `,` or bracket and drops a trailing comma.
         let below = after.trim_start_matches([' ', '\t']);
         let below = below
             .strip_prefix(',')
             .filter(|rest| next_token(rest).starts_with([']', '}']))
             .map(|rest| rest.trim_start_matches([' ', '\t']))
-            .filter(|rest| !keeps_comma || rest.starts_with([']', '}']))
+            .filter(|rest| !ends.keeps_comma || rest.starts_with([']', '}']))
             .unwrap_or(below);
         let next = match below.chars().next() {
             Some(next @ (',' | ']' | '}')) => next,
             _ if below.len() < after.len() => ' ',
             _ => after.chars().next().unwrap_or(' '),
         };
-        Some((end + rest.len() - token.len(), next))
+        Some((at, next))
     }
 }
 

@@ -187,6 +187,13 @@ fn a_plain_scalar_ending_in_a_question_mark_loses_its_trailing_comma() {
 }
 
 #[test]
+fn a_key_that_is_a_plain_question_mark_survives_an_expand_setting() {
+    for text in ["{?: a}\n", "[?: a, b]\n", "{?:}\n"] {
+        formats(text, "[format]\nmapping-expand='auto'\n", text);
+    }
+}
+
+#[test]
 fn a_trailing_comma_that_starts_a_line_leaves_its_bracket_placed() {
     for (input, expected) in [
         ("[a\n ,]\n", "[a\n]\n"),
@@ -195,6 +202,9 @@ fn a_trailing_comma_that_starts_a_line_leaves_its_bracket_placed() {
         ("{a: 1\n  ,}\n", "{a: 1\n}\n"),
         ("[a\n   ,\n  ]\n", "[a\n]\n"),
         ("[a # c\n,\n]\n", "[a  # c\n]\n"),
+        ("[a # c ?\n,\n]\n", "[a  # c ?\n]\n"),
+        ("[?\n\n,\n\n]\n", "[?\n\n]\n"),
+        ("[?\n,\n]\n", "[?\n]\n"),
     ] {
         formats(input, "[format]\n", expected);
     }
