@@ -2093,8 +2093,9 @@ impl Layout<'_> {
 
 /// Whether `edits`, in text order, delete the comma `token`.
 fn drops(edits: &[crate::format::layout::PlanEdit], token: &super::Token) -> bool {
+    let after = edits.partition_point(|edit| edit.0.get() <= token.start);
     token.kind == Kind::FlowEntry
-        && edits
-            .binary_search_by_key(&token.start, |edit| edit.0.get())
-            .is_ok_and(|index| edits[index].1.get() > token.start)
+        && edits[..after]
+            .last()
+            .is_some_and(|edit| edit.1.get() > token.start)
 }

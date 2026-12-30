@@ -518,7 +518,8 @@ pub fn arb_flow_around_entry()
         )
 }
 
-/// Flow collections holding single pairs, with and without `?`, a key or a value.
+/// Flow collections holding single pairs, with and without `?`, a key or a value, whose later
+/// lines are indented or, at the root, may start at the margin.
 pub fn arb_flow_pairs() -> impl Strategy<Value = String> {
     let scalar = prop::sample::select(vec!["a", "b c", "'q'", "\"\"", "!t x", "&a é"]);
     let collection =
@@ -560,8 +561,14 @@ pub fn arb_flow_pairs() -> impl Strategy<Value = String> {
                         },
                     )
             });
-    (prop::sample::select(vec!["", "- ", "k: "]), collection)
-        .prop_map(|(lead, collection)| format!("{lead}{collection}\n"))
+    prop_oneof![
+        (
+            prop::sample::select(vec!["", "- ", "k: "]),
+            collection.clone()
+        )
+            .prop_map(|(lead, collection)| format!("{lead}{collection}\n")),
+        collection.prop_map(|root| format!("{root}\n").replace("\n  ", "\n")),
+    ]
 }
 
 pub fn arb_document_start_removal() -> impl Strategy<Value = String> {

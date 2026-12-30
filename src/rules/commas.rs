@@ -272,14 +272,14 @@ impl<'a> Closing<'a> {
         ))
     }
 
-    /// The end of the text to drop with the trailing comma at `at`, `None` to keep it.
+    /// The text to drop with the trailing comma at `at`, `None` to keep it.
     pub(crate) fn select(
         &self,
         input: Analysis<'_>,
         at: usize,
         edits: &mut [crate::rules::support::token_spacing::SpaceEdit],
         closing: &mut Vec<(BytePos, BytePos)>,
-    ) -> Option<usize> {
+    ) -> Option<(usize, usize)> {
         let buffer = input.text();
         let entry = buffer[..at].trim_ascii_end();
         let after_question =
@@ -293,19 +293,18 @@ impl<'a> Closing<'a> {
         if !self.0.select(&initial, after_question, edit, closing) {
             return None;
         }
+        let blanks = [' ', '\t'];
         let rest = &buffer[at + 1..];
+        let end = buffer.len() - rest.trim_start_matches(blanks).len();
         let starts_line = buffer[entry.len()..at].contains(['\n', '\r']);
-        let bracket = if starts_line && rest.trim_ascii_start().starts_with([']', '}'])
-        {
-            rest.trim_ascii_start()
-        } else if after_question {
-            // The space that ends a `?` also pads the bracket.
-            rest.trim_start_matches([' ', '\t'])
-        } else {
-            return Some(at + 1);
-        };
-        let end = at + 1 + rest.len() - bracket.len();
+        if starts_line && buffer[end..].starts_with(['\n', '\r']) {
+            return Some((entry.len(), end));
+        }
+        // The space that ends a `?` also pads the bracket, and one that starts a line has none.
+        if !starts_line && !after_question {
+            return Some((at, at + 1));
+        }
         closing.push((BytePos::new(at + 1), BytePos::new(end)));
-        Some(end)
+        Some((at, end))
     }
 }

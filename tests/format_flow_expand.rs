@@ -194,6 +194,7 @@ fn a_trailing_comma_that_starts_a_line_leaves_its_bracket_placed() {
         ("k: [a\n    ,]\n", "k: [a\n ]\n"),
         ("{a: 1\n  ,}\n", "{a: 1\n}\n"),
         ("[a\n   ,\n  ]\n", "[a\n]\n"),
+        ("[a # c\n,\n]\n", "[a  # c\n]\n"),
     ] {
         formats(input, "[format]\n", expected);
     }
@@ -221,6 +222,11 @@ fn a_quoted_key_with_no_value_keeps_its_quotes_only_where_its_colon_touches_what
         ("{'q':,}\n", padded, "{ q: }\n"),
         ("[a, 's':, #\n]\n", "[format]\n", "[a, s:  #\n]\n"),
         ("{'q': }\n", "[format]\n", "{'q':}\n"),
+        (
+            "{'q':,\n}\n",
+            "[format]\nbrace-spacing=true\nmapping-expand='never'\n",
+            "{ q: }\n",
+        ),
         ("['q':,\n]\n", expanded, "[\n  'q':,\n]\n"),
         (
             "k0: [c, 's':, '1']\n",

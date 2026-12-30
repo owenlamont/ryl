@@ -205,6 +205,15 @@ impl<'a> Planner<'a> {
             && self.initial.key_gap(key).own().present()
     }
 
+    /// Whether an inline `value` with no text ends at the padding inside `}`.
+    fn ends_padded(&self, value: usize) -> bool {
+        self.shape.padding > 0
+            && self.nodes[value].parent().is_some_and(|parent| {
+                self.initial.collection(parent).braced()
+                    && self.nodes[parent].children().last() == Some(&value)
+            })
+    }
+
     /// What a flow entry keeps before its `key`.
     fn question(&self, key: usize) -> &'static str {
         if self.initial.bare_question(key) {
@@ -586,7 +595,8 @@ impl<'a> Planner<'a> {
         let width = question.len() + key_text.characters() + usize::from(separator);
         recipe.structure(Structure::Key {
             node: key,
-            spaced: !self.initial.empty(value),
+            spaced: !self.initial.empty(value)
+                || entries.is_none() && self.ends_padded(value),
         });
         recipe.text(question);
         recipe.copy(key_text);

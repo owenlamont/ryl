@@ -763,11 +763,11 @@ impl Presentation {
                         ),
                         Guard::permission(presentation.guard.as_deref(), commas::ID),
                     );
-                    if let Some(end) =
+                    if let Some((from, end)) =
                         closing.select(input, at, &mut comma_edits, &mut closing_edits)
                     {
                         comma_edits.retain(|edit| edit.0.get() != at + 1);
-                        comma_edits.push((BytePos::new(at), BytePos::new(end), 0));
+                        comma_edits.push((BytePos::new(from), BytePos::new(end), 0));
                     }
                 }
                 _ => {}
