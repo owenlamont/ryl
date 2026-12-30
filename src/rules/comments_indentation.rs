@@ -203,7 +203,7 @@ pub(crate) fn align_projected(
             if matches!(
                 original.kind,
                 LineKind::ScalarBody | LineKind::ScalarTrailingComment
-            ) || source.text()[start..anchor].trim().is_empty()
+            ) || anchor <= start + original.indent
             {
                 return LineInfo {
                     kind: original.kind,
