@@ -483,6 +483,25 @@ fn confined_targets_are_watched_without_registering_an_outside_alias() {
 }
 
 #[test]
+fn a_document_watches_the_configured_schemas_beside_its_own() {
+    let h = Harness::new("", false);
+    let config = "[lint.rules.schema]\ndirectives = true\n[[lint.rules.schema.schemas]]\npath = 'configured.json'\n";
+    std::fs::write(h.dir.path().join(".ryl.toml"), config).unwrap();
+    for name in ["configured.json", "declared.json"] {
+        std::fs::write(h.dir.path().join(name), "true").unwrap();
+    }
+    let mut client = h.client_options(Limits::default(), watching(), Value::Null);
+    let uri = file_uri(h.dir.path(), "test.yaml");
+    client.notify("textDocument/didOpen", json!({"textDocument":{"uri":uri,"languageId":"yaml","version":1,"text":"# $schema: declared.json\nx: 1\n"}}));
+    assert!(client.diagnostics().is_empty());
+    let watched = schema_registration(&client).to_string();
+    for name in ["configured.json", "declared.json"] {
+        assert!(watched.contains(name), "{name}: {watched}");
+    }
+    client.shutdown();
+}
+
+#[test]
 fn directive_preparations_share_bounded_retention_and_release_closed_buffers() {
     for (limits, error) in [
         (

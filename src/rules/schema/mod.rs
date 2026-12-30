@@ -17,8 +17,8 @@ mod projection;
 #[doc(hidden)]
 pub mod store;
 
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use jsonschema::{Validator, error::ValidationErrorKind};
@@ -90,6 +90,8 @@ pub(crate) struct Prepared {
     pub(crate) digest: blake3::Hash,
     pub(crate) bytes: usize,
     pub(crate) resources: usize,
+    /// The local files read, for a server to watch.
+    pub(crate) dependencies: BTreeSet<PathBuf>,
 }
 
 #[derive(Clone)]

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -58,8 +58,20 @@ struct Files {
 }
 
 impl Files {
-    fn digest(&self) -> blake3::Hash {
+    /// No files yet, but already charged for the `configured` schemas.
+    fn beside(configured: Option<&Prepared>) -> Self {
+        configured.map_or_else(Self::default, |configured| Self {
+            bytes: configured.bytes,
+            resources: configured.resources,
+            ..Self::default()
+        })
+    }
+
+    fn digest(&self, configured: Option<&Prepared>) -> blake3::Hash {
         let mut digest = blake3::Hasher::new();
+        if let Some(configured) = configured {
+            digest.update(configured.digest.as_bytes());
+        }
         for (name, Source { bytes, .. }) in &self.contents {
             digest.update(&(name.len() as u64).to_le_bytes());
             digest.update(name.as_bytes());
@@ -80,7 +92,7 @@ struct LocalRetriever {
     needs_network: Arc<Mutex<bool>>,
     failure: Arc<Mutex<Option<String>>>,
     allow_files: bool,
-    dependencies: Option<Arc<Mutex<std::collections::BTreeSet<PathBuf>>>>,
+    dependencies: Option<Arc<Mutex<BTreeSet<PathBuf>>>>,
 }
 
 struct Length(usize);
@@ -540,7 +552,7 @@ pub(crate) fn look_up(
     let usage = reader.files.lock().expect("schema reader lock");
     Some(super::LookedUp {
         association,
-        digest: usage.digest(),
+        digest: usage.digest(None),
         #[cfg(feature = "lsp")]
         bytes: usage.bytes,
         #[cfg(feature = "lsp")]
@@ -560,6 +572,7 @@ fn sources(
 > {
     let configured = cfg
         .rule_option(ID, "schemas")
+        .filter(|_| cfg.configured_schemas().is_none())
         .and_then(YamlOwned::as_sequence)
         .into_iter()
         .flatten()
@@ -586,6 +599,17 @@ fn sources(
     configured.chain(declared)
 }
 
+fn file_globs(entry: Option<&YamlOwned>, base: &Path, env: &dyn Env) -> Vec<PathGlob> {
+    entry
+        .and_then(|entry| entry.as_mapping_get("files"))
+        .and_then(YamlOwned::as_sequence)
+        .into_iter()
+        .flatten()
+        .filter_map(YamlOwned::as_str)
+        .map(|glob| PathGlob::new(glob, base, env.case_insensitive_paths()))
+        .collect()
+}
+
 fn prepare_inner(
     cfg: &YamlLintConfig,
     base: &Path,
@@ -601,9 +625,17 @@ fn prepare_inner(
         .canonicalize()
         .map_err(|error| format!("invalid config: schema base: {error}"))?;
     let dependencies = envx.local_schema_dependencies();
-    let mut associations = Vec::new();
+    let configured = cfg.configured_schemas();
+    let mut associations =
+        configured.map_or_else(Vec::new, |configured| configured.associations.clone());
     let mut directives = BTreeMap::new();
-    let loaded = Arc::new(Mutex::new(Files::default()));
+    let loaded = Arc::new(Mutex::new(Files::beside(configured)));
+    if let (Some(dependencies), Some(configured)) = (&dependencies, configured) {
+        dependencies
+            .lock()
+            .expect("schema dependencies lock")
+            .extend(configured.dependencies.iter().cloned());
+    }
     let network = Arc::new(OnceLock::new());
     let mut progress = None;
     let mut needs_remote = false;
@@ -638,16 +670,7 @@ fn prepare_inner(
             allow_files: !remote,
             dependencies: dependencies.clone(),
         };
-        let files: Vec<PathGlob> = entry
-            .and_then(|entry| entry.as_mapping_get("files"))
-            .and_then(YamlOwned::as_sequence)
-            .into_iter()
-            .flatten()
-            .filter_map(YamlOwned::as_str)
-            .map(|glob| {
-                PathGlob::new(glob, &absolute_base, envx.case_insensitive_paths())
-            })
-            .collect();
+        let files = file_globs(entry, &absolute_base, envx);
         let (path, fragment) = if remote || declaration.is_some() {
             raw.split_once('#')
                 .map_or((raw, None), |(path, fragment)| (path, Some(fragment)))
@@ -682,8 +705,11 @@ fn prepare_inner(
     Ok(super::Preparation::Ready(Some(Arc::new(Prepared {
         associations,
         directives,
-        digest: usage.digest(),
+        digest: usage.digest(configured),
         bytes: usage.bytes,
         resources: usage.resources,
+        dependencies: dependencies.map_or_else(BTreeSet::new, |paths| {
+            paths.lock().expect("schema dependencies lock").clone()
+        }),
     }))))
 }

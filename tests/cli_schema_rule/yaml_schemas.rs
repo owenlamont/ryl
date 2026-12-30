@@ -239,6 +239,33 @@ fn an_alias_bomb_schema_is_refused_with_its_location() {
 
 #[cfg(debug_assertions)]
 #[test]
+fn documents_reuse_the_configured_schemas() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("schema.yaml"), "type: integer\n").unwrap();
+    let table = "[lint.rules.schema]\ndirectives = true\n[[lint.rules.schema.schemas]]\npath = 'schema.yaml'\n";
+    fs::write(dir.path().join(".ryl.toml"), table).unwrap();
+    let path = dir.path().join("in.yaml");
+    let context = ryl::config::discover_config(
+        std::slice::from_ref(&path),
+        &ryl::config::Overrides::default(),
+    )
+    .unwrap();
+    let before = ryl::rules::schema::yaml_projection_count();
+    for _ in 0..2 {
+        let kind = ryl::config::SourceKind::Yaml;
+        let env = &ryl::config::SystemEnv;
+        let prepared = context
+            .config
+            .document_schemas("text\n", Some(&path), &context.base_dir, kind, env)
+            .unwrap();
+        let problems = ryl::lint_str("text\n", &path, &prepared, &context.base_dir);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+    }
+    assert_eq!(ryl::rules::schema::yaml_projection_count(), before);
+}
+
+#[cfg(debug_assertions)]
+#[test]
 fn uri_aliases_of_a_yaml_schema_project_it_once() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("child.yaml"), "type: integer\n").unwrap();

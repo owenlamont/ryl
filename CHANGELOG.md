@@ -103,8 +103,11 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl check` no longer downloads the remote schemas a config lists when `--disable schema`,
   or an `--enable` list without `schema`, turns the rule off. A missing or invalid local
   schema file still exits 2.
-- `ryl check --no-cache` downloads each remote schema that a discovered config lists once,
-  not twice.
+- `ryl check --no-cache` downloads each remote schema once in a run, however many files
+  use it. It used to download a listed schema twice and, with `directives = true`, again
+  for every file, so a run over more than about 60 files stopped at the request limit.
+- With `directives = true`, `ryl check` loads the schemas a config lists once, not again
+  for every file.
 - Schema hover reads a referenced schema by that schema's own draft, as validation does,
   and starts at the part of a schema that a `$schema` comment selects.
 - `ryl check` repeats the warning about old `# yamllint` comments when it uses a cached

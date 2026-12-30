@@ -503,6 +503,12 @@ impl YamlLintConfig {
         self.resolved.schema.as_ref()?.directives.get(value)
     }
 
+    /// The config's own schemas, where they were prepared before the document's.
+    pub(crate) fn configured_schemas(&self) -> Option<&crate::rules::schema::Prepared> {
+        self.schema_request()?;
+        self.resolved.schema.as_deref()
+    }
+
     pub(crate) fn schema_request(
         &self,
     ) -> Option<&crate::rules::schema::directives::Request> {

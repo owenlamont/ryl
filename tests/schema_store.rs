@@ -233,6 +233,7 @@ fn directives_then_associations_come_before_lookup() {
         assert!(project.calls().is_empty(), "{config}{text}");
     }
     for text in ["# $schema: none\na: 1\n---\nb: 1\n", "# $schema:\na: 1\n"] {
+        let project = Project::new(&[(WORKFLOW, json!(false))]);
         assert_eq!(project.lint(directives, file, text).len(), 1, "{text}");
         assert_eq!(project.calls(), [WORKFLOW], "{text}");
     }

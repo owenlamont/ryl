@@ -196,11 +196,12 @@ fn directive_roots_and_rebased_references_use_existing_grants_and_offline_cache(
         .unwrap_err();
     assert!(error.message.contains("other.example.org"));
     assert_eq!(h.transport.calls.lock().unwrap().len(), calls + 1);
-    h.resource(ROOT, json!({"$ref":url::Url::from_file_path(h.dir.path().join("secret.json")).unwrap().as_str()}));
+    let local = "https://schemas.example.org/local.json";
+    h.resource(local, json!({"$ref":url::Url::from_file_path(h.dir.path().join("secret.json")).unwrap().as_str()}));
     let error = ctx
         .config
         .document_schemas(
-            &source,
+            &source.replace(ROOT, local),
             Some(&path),
             &ctx.base_dir,
             SourceKind::Yaml,
@@ -432,6 +433,53 @@ fn enabling_the_network_mid_build_does_not_charge_the_local_root_twice() {
     h.resource(ROOT, json!(true));
     h.prepare("[[lint.rules.schema.schemas]]\npath = 'local.json'\n")
         .unwrap();
+}
+
+#[test]
+fn a_run_without_a_disk_cache_downloads_each_schema_once() {
+    let declared = "https://schemas.example.org/declared.json";
+    let mut h = Harness::new();
+    h.env = h.env.with_var("RYL_NO_CACHE", "1");
+    h.resource(ROOT, json!({"type":"integer"}));
+    h.resource(declared, json!({"type":"integer"}));
+    let ctx = h
+        .prepare(&format!("[lint.rules.schema]\ndirectives = true\n{CONFIG}"))
+        .unwrap();
+    let mut digests = std::collections::BTreeSet::new();
+    for source in [
+        "text\n",
+        &format!("# $schema: {declared}\ntext\n"),
+        &format!("# $schema: {declared}\nother\n"),
+    ] {
+        let path = h.dir.path().join("in.yaml");
+        let kind = ryl::config::SourceKind::Yaml;
+        let prepared = ctx
+            .config
+            .document_schemas(source, Some(&path), &ctx.base_dir, kind, &h.env)
+            .unwrap();
+        let problems = ryl::lint_str(source, &path, &prepared, &ctx.base_dir);
+        assert_eq!(problems.len(), 1, "{source:?}: {problems:?}");
+        digests.insert(format!("{prepared:?}"));
+    }
+    assert_eq!(digests.len(), 2, "the cache key covers the declared schema");
+    assert_eq!(*h.transport.calls.lock().unwrap(), [ROOT, declared]);
+}
+
+#[test]
+fn a_run_without_a_disk_cache_holds_a_bounded_amount_of_schemas() {
+    let mut h = Harness::new();
+    h.env = h.env.with_var("RYL_NO_CACHE", "1");
+    let body = vec![b' '; 16 * 1024 * 1024 + 1];
+    h.transport
+        .resources
+        .lock()
+        .unwrap()
+        .insert(ROOT.to_owned(), body);
+    for _ in 0..2 {
+        let error = h.network().fetch(ROOT, usize::MAX).unwrap_err();
+        assert!(error.to_string().contains("size limit"), "{error}");
+    }
+    assert_eq!(h.transport.calls.lock().unwrap().len(), 2);
 }
 
 #[test]
