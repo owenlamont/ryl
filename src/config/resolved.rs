@@ -1,7 +1,8 @@
 use std::any::Any;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use crate::rules::ALL_RULE_IDS;
+use crate::rules::schema::{LookedUp, Lookups};
 
 type Slot = OnceLock<Box<dyn Any + Send + Sync>>;
 
@@ -9,6 +10,10 @@ type Slot = OnceLock<Box<dyn Any + Send + Sync>>;
 pub(super) struct Resolved {
     pub(super) schema: Option<std::sync::Arc<crate::rules::schema::Prepared>>,
     pub(super) needs_remote_preparation: bool,
+    /// Whether the user, never a config file, turned on lookup by file name.
+    pub(super) schema_store: bool,
+    pub(super) looked_up: Option<Arc<LookedUp>>,
+    pub(super) lookups: Lookups,
     pub(super) schema_request:
         Option<std::sync::Arc<crate::rules::schema::directives::Request>>,
     rules: [Slot; ALL_RULE_IDS.len()],
@@ -40,6 +45,8 @@ impl Resolved {
             schema: self.schema.take(),
             schema_request: self.schema_request.take(),
             needs_remote_preparation: self.needs_remote_preparation,
+            schema_store: self.schema_store,
+            looked_up: self.looked_up.take(),
             ..Self::default()
         };
     }
@@ -50,6 +57,9 @@ impl Default for Resolved {
         Self {
             schema: None,
             needs_remote_preparation: false,
+            schema_store: false,
+            looked_up: None,
+            lookups: Arc::default(),
             schema_request: None,
             rules: std::array::from_fn(|_| OnceLock::new()),
             has_path_ignores: OnceLock::new(),
@@ -63,6 +73,8 @@ impl Clone for Resolved {
             schema: self.schema.clone(),
             schema_request: self.schema_request.clone(),
             needs_remote_preparation: self.needs_remote_preparation,
+            schema_store: self.schema_store,
+            looked_up: self.looked_up.clone(),
             ..Self::default()
         }
     }
@@ -74,6 +86,12 @@ impl std::fmt::Debug for Resolved {
             return f
                 .debug_tuple("Resolved")
                 .field(&self.schema.as_ref().map(|s| s.digest))
+                .field(
+                    &self
+                        .looked_up
+                        .as_ref()
+                        .map(|found| (found.digest, found.association.is_ok())),
+                )
                 .field(request)
                 .finish();
         }

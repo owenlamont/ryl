@@ -179,6 +179,7 @@ pub fn serve_with_schema_env(
         service: std::sync::OnceLock::new(),
         dependencies: std::sync::OnceLock::new(),
         revisions: std::sync::OnceLock::new(),
+        lookups: std::sync::Mutex::default(),
     }));
     let mut server = Server {
         encoding,
@@ -331,7 +332,7 @@ impl Server {
                             if let Err(error) = result {
                                 self.report_config_error(connection, &error);
                             }
-                            self.schema_service().expect("grant has a schema service").allow(&origin);
+                            self.allow_schema_origin(&origin);
                         }
                     }
                 }
@@ -508,7 +509,7 @@ impl Server {
                     .expect("stored document")
                     .schema_target = target.filter(|target| {
                     target.context.config.schema_for(&target.path).is_some()
-                        || target.context.config.schema_directives()
+                        || target.context.config.selects_document_schemas()
                 });
                 diagnostics
             }

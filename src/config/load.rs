@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::config::env::Env;
 use crate::config::paths::{
@@ -165,16 +166,97 @@ impl YamlLintConfig {
         base: &Path,
         env: &dyn Env,
     ) -> Result<(), crate::rules::schema::PreparationError> {
+        // Without directives, the configured schemas are the same for every document.
+        if self.schema_request().is_some() && !self.schema_directives() {
+            self.look_up_schema(env);
+            return Ok(());
+        }
+        self.resolved.schema_store = self.rule_level("schema").is_some()
+            && crate::rules::schema::net::schema_store(env);
         match crate::rules::schema::prepare(self, base, env)? {
             crate::rules::schema::Preparation::Ready(schema) => {
                 self.resolved.schema = schema;
-                self.resolved.needs_remote_preparation = false;
+                self.look_up_schema(env);
             }
             crate::rules::schema::Preparation::NeedsRemotePreparation => {
                 self.resolved.needs_remote_preparation = true;
             }
         }
         Ok(())
+    }
+
+    fn lookup_key(&self, entry: &schema::store::Entry) -> String {
+        let pins = self.rule_option(schema::ID, "pins");
+        format!("{} {pins:?}", entry.addresses[0])
+    }
+
+    #[cfg(feature = "lsp")]
+    pub(crate) fn share_lookups(&mut self, lookups: &schema::Lookups) {
+        self.resolved.lookups = Arc::clone(lookups);
+    }
+
+    /// Shares this file's finished lookup through `lookups`, or refuses it where they
+    /// would hold more than `bytes` or `resources`.
+    #[cfg(feature = "lsp")]
+    pub(crate) fn retain_lookup(
+        &mut self,
+        lookups: &schema::Lookups,
+        bytes: usize,
+        resources: usize,
+    ) {
+        if let Some(found) = self.resolved.looked_up.clone()
+            && let Some([entry]) = self.schema_request().map(|it| it.listed.as_slice())
+        {
+            let key = self.lookup_key(entry);
+            let mut lookups = lookups.lock().expect("schema lookup lock");
+            let held = |size: fn(&schema::LookedUp) -> usize| {
+                size(&found) + lookups.values().map(|found| size(found)).sum::<usize>()
+            };
+            let refused = held(|found| found.bytes) > bytes
+                || held(|found| found.resources) > resources;
+            let kept = lookups.entry(key).or_insert_with(|| {
+                if refused {
+                    let reason = "the server's limit for looked-up schemas is reached";
+                    Arc::new(schema::LookedUp::failed(entry.unusable(reason)))
+                } else {
+                    found
+                }
+            });
+            self.resolved.looked_up = Some(Arc::clone(kept));
+        }
+    }
+
+    pub(super) fn look_up_schema(&mut self, env: &dyn Env) {
+        let request = self.resolved.schema_request.clone();
+        self.resolved.needs_remote_preparation = false;
+        self.resolved.looked_up = match request
+            .as_deref()
+            .map_or(&[][..], |request| request.listed.as_slice())
+        {
+            [] => None,
+            [entry] => {
+                let key = self.lookup_key(entry);
+                let lookups = Arc::clone(&self.resolved.lookups);
+                let mut lookups = lookups.lock().expect("schema lookup lock");
+                if !lookups.contains_key(&key)
+                    && let Some(found) = crate::rules::schema::look_up(self, entry, env)
+                {
+                    lookups.insert(key.clone(), Arc::new(found));
+                }
+                let found = lookups.get(&key).cloned();
+                self.resolved.needs_remote_preparation = found.is_none();
+                found
+            }
+            entries => {
+                let path = request
+                    .as_deref()
+                    .and_then(|request| request.path.as_deref());
+                Some(Arc::new(crate::rules::schema::LookedUp::ambiguous(
+                    entries,
+                    path.expect("only a named file is looked up"),
+                )))
+            }
+        };
     }
 
     /// The validated `orders` entries of `rule`, each with its compiled `files`.

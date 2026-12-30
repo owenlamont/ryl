@@ -110,7 +110,9 @@ Enable the TOML-only `schema` rule and associate local schema paths or HTTPS URL
 with file globs. Local schemas may be JSON, or YAML in `.yaml`/`.yml` files; remote
 schemas must be JSON. Remote origins require independent user grants through
 `--schema-allow-origin ORIGIN`, `RYL_SCHEMA_ALLOWED_ORIGINS` or the user allowlist.
-Project configuration cannot grant access. `--offline` permits cached schemas only;
+Project configuration cannot grant access. `--schema-store` or `RYL_SCHEMA_STORE=1`
+looks up schemas by file name in ryl's built-in list and fetches them from other
+people's sites; use it only when the user asks. `--offline` permits cached schemas only;
 formatting never loads schemas. Loading failures exit `2`; validation findings exit `1`.
 
 Opt into per-document `# yaml-language-server: $schema=...` or `# $schema: ...`

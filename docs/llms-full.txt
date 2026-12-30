@@ -1841,7 +1841,8 @@ Use the TOML-only [`schema`](https://ryl-docs.pages.dev/rules/schema/) rule to a
 with file globs. The first matching association wins. Remote schemas require
 [independent origin grants](https://ryl-docs.pages.dev/rules/schema/#remote-schemas). Opt into Red Hat's two
 [schema comment forms](https://ryl-docs.pages.dev/rules/schema/#in-file-directives) with `directives = true`.
-Inline `$schema` data keys and catalogs do not select schemas. Normal ryl directives suppress findings.
+Inline `$schema` data keys do not select schemas;
+[lookup by file name](https://ryl-docs.pages.dev/rules/schema/#lookup-by-file-name) is opt-in. Normal ryl directives suppress findings.
 
 ---
 
@@ -2759,8 +2760,8 @@ custom tag, gets none.
 ## What this rule does
 
 Validates YAML documents against user-supplied JSON Schemas, written in JSON or YAML.
-Schemas are supplied by the project; ryl supplies no application-specific schema
-catalog. No fix is available.
+The project supplies the schemas, or the user opts into
+[lookup by file name](#lookup-by-file-name). No fix is available.
 
 ## Configuration
 
@@ -2866,6 +2867,57 @@ including body comments that could become headers, and reports an unfixed notice
 Comment-spacing fixes preserve active and near-modeline
 spellings. Formatting keeps these text protections without loading schemas.
 
+## Lookup by file name
+
+ryl carries a list of schemas for well-known YAML files, such as GitHub workflows,
+Compose files and Ansible playbooks, taken from
+[SchemaStore](https://www.schemastore.org/). Lookup is off by default. Turn it on with
+`--schema-store` on `ryl check` or `ryl server`, or with `RYL_SCHEMA_STORE=1`:
+
+```console
+ryl check --schema-store .
+```
+
+The `schema` rule must be enabled too, for example with `schema = "enable"` under
+`[lint.rules]`. No configuration file or editor setting can turn lookup on.
+
+**Before turning it on, consider that:**
+
+- About 90 sites run by other people host the schemas. Each site sees the
+  request, and the request shows that you have a file of that kind.
+- A schema's owner can change it at any time, so results can change without a change to
+  your files or to ryl.
+- A file name can match the wrong schema. ryl cannot tell that a file named
+  `plugin.yml` or `site.yml` belongs to some other tool.
+
+**Which schema applies:**
+
+- An [in-file directive](#in-file-directives) comes first, then the first matching
+  association, then lookup.
+- A listed bare name matches in any folder, including hidden ones, and `*` stays within
+  one folder. Case counts on every platform. Markdown files are never looked up.
+- When several listed schemas cover a file, ryl uses none. The finding names them, so
+  you can add an association for the right one.
+
+**What it may fetch:** for a matched file, only the exact addresses listed for its
+schema. Lookup grants no origin, and every limit under [remote schemas](#remote-schemas)
+still holds. With `--offline`, only cached schemas are used. Each looked-up schema has
+its own [size and resource limits](#loading-and-limits), apart from the configured ones.
+In `ryl server`, all looked-up schemas in use share one such limit, and a schema past it
+gives the finding described next.
+
+A listed schema that cannot be used gives one `cannot validate` finding on the file, at
+the rule's level, and the other rules still run. The causes include a failed download
+and a new reference that needs a grant. In `ryl server`, such a reference shows the usual
+[approval diagnostic](https://ryl-docs.pages.dev/editor-integration/#remote-schema-approval) instead. The
+server tries again after an origin is approved, the configuration changes, or the server
+restarts. After another file is closed, it tries again when the affected file is next
+edited or reopened.
+
+The list ships inside ryl and changes only with a ryl release. It leaves out schemas ryl
+cannot load, so some well-known files, including `.pre-commit-config.yaml`, OpenAPI,
+CircleCI and Azure Pipelines files, are not looked up.
+
 ## Loading and limits
 
 Schemas compile during config resolution. Missing files, invalid schemas, unsupported
@@ -2920,6 +2972,7 @@ ryl check --schema-allow-origin https://schemas.example.org app.yaml
 | User control | Behaviour |
 | :--- | :--- |
 | `--schema-allow-origin ORIGIN` | Repeatable exact HTTPS origin; no wildcard, path, query or fragment. |
+| `--schema-store` / `RYL_SCHEMA_STORE=1` | [Look up schemas by file name](#lookup-by-file-name), approving only the listed addresses. |
 | `RYL_SCHEMA_ALLOWED_ORIGINS` | Comma-separated origins, unioned with CLI grants. |
 | User allowlist | `<user-config-dir>/ryl/allowed-schema-origins`, one origin per line, unioned with grants. The config directory is `$XDG_CONFIG_HOME` when set or the platform's user config directory. |
 | `--offline` / `RYL_OFFLINE=1` | No DNS or HTTP; cached full reference closure required. Stale entries are allowed. |
@@ -2959,7 +3012,8 @@ More than 1,000,000 possible dynamic-reference edges are refused before expansio
 Projection is bounded to 1,000,000 nodes, 16 MiB of scalar and pointer storage, and
 128 levels. Projection refusals name the exceeded budget and limit.
 A file reports at most 100 validation diagnostics plus a truncation note.
-Users with no schema associations and directives disabled do no schema loading or projection. `ryl format`
+With no schema associations, and directives and lookup off, ryl does no schema loading
+or projection. `ryl format`
 does not load lint schemas.
 
 ## YAML values and locations
@@ -5684,8 +5738,10 @@ The server lints, formats and validates YAML against [JSON Schemas](https://ryl-
 choose the schemas in your config, or in opted-in
 [schema header directives](https://ryl-docs.pages.dev/rules/schema/#in-file-directives); hovering a key or value
 shows its schema title and description. Completion suggests keys and values from the
-same schemas, including while an entry is incomplete. ryl does not look up schemas by file
-name in a catalog such as SchemaStore.
+same schemas, including while an entry is incomplete. Start the server with
+`--schema-store` or `RYL_SCHEMA_STORE=1` to
+[look up schemas by file name](https://ryl-docs.pages.dev/rules/schema/#lookup-by-file-name) as well. Read the
+risks there first; workspace settings cannot turn lookup on.
 
 ## What it provides
 
@@ -6556,8 +6612,9 @@ That rules out:
 ## JSON Schema validation
 
 User-supplied JSON Schemas are in scope. Remote fetching requires independent user
-origin grants. In-file comment directives require explicit TOML opt-in; catalogs and built-in dialect policies
-are outside the current implementation.
+origin grants. In-file comment directives require explicit TOML opt-in. Lookup by file
+name in a built-in list requires the user's opt-in on the command line or in the
+environment. Built-in dialect policies are outside the current implementation.
 
 ---
 
@@ -6645,6 +6702,7 @@ flowchart LR
 | **Schema configuration is TOML-only.** Opted-in header directives override the first matching association; `none` skips that document. Empty associations without directive opt-in do no work. | Comments cannot enable rules or grant network access; `ALL` stays usable. | [schema](https://ryl-docs.pages.dev/rules/schema/) |
 | **Schemas prepare before cache lookup.** Local files stay under the config base directory. All resources share preparation limits and content digests. | Content changes invalidate cached findings. | [schema](https://ryl-docs.pages.dev/rules/schema/) |
 | **Projects request remote schemas; users grant origins.** HTTPS on port 443 only, checked public addresses, no redirects or proxies, bundled TLS roots. Remote roots cannot read files. | Repository configuration cannot authorize network access. The server requests session or persistent user approval and prepares schemas on a bounded background worker. | [schema](https://ryl-docs.pages.dev/rules/schema/#remote-schemas) |
+| **Lookup by file name is the user's choice.** `--schema-store` or `RYL_SCHEMA_STORE=1` only. It approves the exact listed addresses, never an origin; several matches select none; an unusable schema is a finding, not a config error. | A project cannot cause requests on its own, and a schema nobody chose must not stop the run. | [schema](https://ryl-docs.pages.dev/rules/schema/#lookup-by-file-name) |
 | **Remote schemas have bounded user caches.** Full-URL hash keys, 24-hour freshness, optional SHA-256 pins, offline reuse and no-cache mode. | Schema identity and integrity remain independent of cache freshness. | [schema](https://ryl-docs.pages.dev/rules/schema/#remote-schemas) |
 | **Schema projection is bounded and expands merges.** Alias findings blame use sites; unsupported values report `cannot validate`. | Application schemas see inherited keys without silently changing unsupported YAML values. | [schema](https://ryl-docs.pages.dev/rules/schema/) |
 | **Ryl-only rules are TOML-only and opt-in.** Merge keys, tags, Unicode line breaks, and block-scalar chomping address portability or clarity without changing yamllint YAML config semantics. | These portability and clarity checks have no yamllint counterpart; TOML opt-in avoids changing YAML compatibility. | [Merge keys](https://github.com/owenlamont/ryl/pull/276), [tags](https://github.com/owenlamont/ryl/pull/272), [line breaks](https://github.com/owenlamont/ryl/pull/270), [chomping](https://github.com/owenlamont/ryl/pull/286) |

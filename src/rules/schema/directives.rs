@@ -34,6 +34,8 @@ pub(crate) struct Request {
     pub(crate) revision: Option<Revision>,
     pub(crate) path: Option<PathBuf>,
     pub(crate) declarations: Vec<Declaration>,
+    /// The built-in list's entries for this file, when a document needs one.
+    pub(crate) listed: Vec<&'static super::store::Entry>,
 }
 
 #[cfg(feature = "lsp")]
@@ -165,7 +167,8 @@ pub(crate) fn request(
     cfg: &YamlLintConfig,
     kind: SourceKind,
 ) -> Request {
-    let declarations = match kind {
+    let headers = match kind {
+        _ if !cfg.schema_directives() => vec![None],
         SourceKind::Yaml => collect(text),
         SourceKind::Markdown
             if crate::markdown_embed::markdown_has_unsupported_cr(text) =>
@@ -182,35 +185,49 @@ pub(crate) fn request(
         .into_iter()
         .flat_map(|region| {
             let offsets = crate::markdown_embed::stripped_indents(text, &region);
-            collect(&region.content)
-                .into_iter()
-                .map(move |mut declaration| {
+            collect(&region.content).into_iter().flatten().map(
+                move |mut declaration| {
                     declaration.column += offsets
                         .get(declaration.line - 1)
                         .copied()
                         .unwrap_or(region.col_offset);
                     declaration.line += region.line_offset;
-                    declaration
-                })
+                    Some(declaration)
+                },
+            )
         })
         .collect(),
     };
+    let undeclared = headers.iter().any(|header| {
+        header
+            .as_ref()
+            .is_none_or(|declaration| declaration.value.is_none())
+    });
+    let listed = path
+        .filter(|path| {
+            undeclared
+                && kind == SourceKind::Yaml
+                && cfg.looks_up_schemas()
+                && cfg.schema_for(path).is_none()
+                && !crate::directives::disables_file(text)
+        })
+        .map_or_else(Vec::new, |path| {
+            super::store::matches(&crate::cli_support::lexical_abspath(path))
+        });
     Request {
         #[cfg(feature = "lsp")]
         owner: path.unwrap_or_else(|| Path::new("")).to_owned(),
         #[cfg(feature = "lsp")]
         revision: None,
         path: path.map(Path::to_owned),
-        declarations,
+        declarations: headers.into_iter().flatten().collect(),
+        listed,
     }
 }
 
-fn collect(text: &str) -> Vec<Declaration> {
+fn collect(text: &str) -> Vec<Option<Declaration>> {
     if crate::directives::disables_file(text) {
         return Vec::new();
     }
     headers(TextVersion::new(text).analysis())
-        .into_iter()
-        .flatten()
-        .collect()
 }

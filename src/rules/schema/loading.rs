@@ -75,6 +75,8 @@ struct LocalRetriever {
     base: PathBuf,
     files: Arc<Mutex<Files>>,
     network: Arc<OnceLock<super::net::Network>>,
+    /// Addresses the built-in list approves for this schema.
+    listed: &'static [&'static str],
     needs_network: Arc<Mutex<bool>>,
     failure: Arc<Mutex<Option<String>>>,
     allow_files: bool,
@@ -408,6 +410,7 @@ fn enable_network(
     network: &OnceLock<super::net::Network>,
     cfg: &YamlLintConfig,
     envx: &dyn Env,
+    listed: &'static [&'static str],
 ) -> Result<Option<super::net::progress::Progress>, String> {
     let pins = cfg
         .rule_option(ID, "pins")
@@ -421,7 +424,9 @@ fn enable_network(
             )
         })
         .collect();
-    let value = super::net::Network::from_env(envx, pins).map_err(|e| e.to_string())?;
+    let value = super::net::Network::from_env(envx, pins)
+        .map_err(|e| e.to_string())?
+        .listing(listed);
     network
         .set(value)
         .expect("network initialized only once during preparation");
@@ -469,7 +474,7 @@ impl LocalRetriever {
             return Ok(None);
         }
         if remote && self.network.get().is_none() {
-            *progress = enable_network(&self.network, cfg, env)?;
+            *progress = enable_network(&self.network, cfg, env, self.listed)?;
         }
         let charged = {
             let files = self.files.lock().expect("schema reader lock");
@@ -483,7 +488,7 @@ impl LocalRetriever {
             let mut files = self.files.lock().expect("schema reader lock");
             (files.bytes, files.resources) = charged;
             drop(files);
-            *progress = enable_network(&self.network, cfg, env)?;
+            *progress = enable_network(&self.network, cfg, env, self.listed)?;
             *self.needs_network.lock().expect("schema network lock") = false;
             self.failure.lock().expect("schema error lock").take();
             result = build();
@@ -507,6 +512,39 @@ pub(crate) fn prepare(
             column: location.get().1,
             message,
         }
+    })
+}
+
+/// The schema `entry` names, or `None` where fetching has to wait for a worker.
+pub(crate) fn look_up(
+    cfg: &YamlLintConfig,
+    entry: &'static super::store::Entry,
+    env: &dyn Env,
+) -> Option<super::LookedUp> {
+    let reader = LocalRetriever {
+        base: PathBuf::new(),
+        files: Arc::default(),
+        network: Arc::default(),
+        listed: &entry.addresses,
+        needs_network: Arc::default(),
+        failure: Arc::default(),
+        allow_files: false,
+        dependencies: None,
+    };
+    let address = entry.addresses[0];
+    let build = || reader.compile(address, true, Vec::new(), Path::new(""), None);
+    let association = reader
+        .prepare_root(true, build, cfg, env, &mut None)
+        .map_err(|error| entry.unusable(&super::net::redact_message(&error)))
+        .transpose()?;
+    let usage = reader.files.lock().expect("schema reader lock");
+    Some(super::LookedUp {
+        association,
+        digest: usage.digest(),
+        #[cfg(feature = "lsp")]
+        bytes: usage.bytes,
+        #[cfg(feature = "lsp")]
+        resources: usage.resources,
     })
 }
 
@@ -593,6 +631,7 @@ fn prepare_inner(
             base: canonical_base.clone(),
             files: Arc::clone(&loaded),
             network: Arc::clone(&network),
+            listed: &[],
             needs_network: Arc::default(),
             failure: Arc::default(),
             allow_files: !remote,

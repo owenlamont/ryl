@@ -10,6 +10,9 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl server` completes mapping keys and values from prepared JSON Schemas, including
   in incomplete YAML and embedded Markdown.
   ([#1057](https://github.com/owenlamont/ryl/issues/1057))
+- `--schema-store` on `ryl check` and `ryl server`, or `RYL_SCHEMA_STORE=1`, looks up a
+  schema for well-known YAML files by file name. It is off by default.
+  ([#1058](https://github.com/owenlamont/ryl/issues/1058))
 - `ryl check --output-format sarif` and `[output.sarif]` write SARIF 2.1.0 reports for
   GitHub code scanning and other SARIF consumers.
   ([#1089](https://github.com/owenlamont/ryl/issues/1089))

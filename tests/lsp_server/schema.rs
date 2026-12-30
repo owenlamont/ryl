@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use ryl::config::Env;
 use ryl::lsp::schema_preparation::Limits;
 use ryl::rules::schema::net::{self, Clock, Dependencies, Error, Transport};
+use ryl::rules::schema::store::matches;
 use url::Url;
 
 use super::*;
@@ -613,6 +614,7 @@ struct Environment {
     config_gate: Mutex<Option<PolicyGate>>,
     read_gate: Mutex<Option<PolicyGate>>,
     config_unavailable: std::sync::atomic::AtomicBool,
+    schema_store: std::sync::atomic::AtomicBool,
 }
 struct PolicyGate {
     started: std::sync::mpsc::SyncSender<()>,
@@ -663,6 +665,9 @@ impl Env for Environment {
         match key {
             "HOME" => Some(self.root.to_str().unwrap().to_owned()),
             "RYL_OFFLINE" => Some(u8::from(self.offline).to_string()),
+            "RYL_SCHEMA_STORE" => {
+                Some(u8::from(self.schema_store.load(Ordering::Relaxed)).to_string())
+            }
             "RYL_SCHEMA_ALLOWED_ORIGINS" => Some(self.grants.clone()),
             "RYL_SCHEMA_CACHE_DIR" => {
                 Some(self.root.join("cache").to_str().unwrap().to_owned())
@@ -695,6 +700,7 @@ impl Harness {
             config_gate: Mutex::new(None),
             read_gate: Mutex::new(None),
             config_unavailable: std::sync::atomic::AtomicBool::new(false),
+            schema_store: std::sync::atomic::AtomicBool::new(false),
         });
         Self { dir, env }
     }
@@ -731,6 +737,252 @@ impl Harness {
         self.env.remote.calls.load(Ordering::Relaxed)
     }
 }
+const LISTED: &str = "https://www.schemastore.org/github-workflow.json";
+
+/// A project whose only schema comes from lookup by file name.
+fn lookup_harness(enabled: bool, schemas: &[(&str, Value)]) -> Harness {
+    let h = Harness::new("", false);
+    h.env.schema_store.store(enabled, Ordering::Relaxed);
+    let config = "[lint.rules]\nschema = 'enable'\n";
+    std::fs::write(h.dir.path().join(".ryl.toml"), config).unwrap();
+    for (url, schema) in schemas {
+        let mut stored = h.env.remote.resources.lock().unwrap();
+        stored.insert((*url).to_owned(), schema.to_string().into_bytes());
+    }
+    h
+}
+
+fn open_workflow(h: &Harness, client: &Client, name: &str) {
+    open_listed(h, client, &format!(".github/workflows/{name}"));
+}
+
+fn open_listed(h: &Harness, client: &Client, path: &str) {
+    let uri = file_uri(h.dir.path(), path);
+    client.notify("textDocument/didOpen", json!({"textDocument":{"uri":uri,"languageId":"yaml","version":1,"text":"on: 1\n"}}));
+}
+
+#[test]
+fn schemas_are_looked_up_by_file_name_only_when_launched_that_way() {
+    let schema =
+        json!({"properties": {"on": {"type": "string", "description": "Triggers"}}});
+    let h = lookup_harness(true, &[(LISTED, schema.clone())]);
+    let mut client = h.client(Limits::default());
+    for name in ["a.yml", "b.yml"] {
+        open_workflow(&h, &client, name);
+        let found = await_schema(&client);
+        assert_eq!(found[0].message, "value is not of type \"string\"");
+    }
+    let uri = file_uri(h.dir.path(), ".github/workflows/a.yml");
+    let id = client.request(
+        "textDocument/hover",
+        json!({"textDocument":{"uri":uri},"position":{"line":0,"character":0}}),
+    );
+    let hover = client.response(&id).response_result.unwrap();
+    assert!(hover.to_string().contains("Triggers"), "{hover}");
+    client.shutdown();
+
+    let h = lookup_harness(false, &[(LISTED, schema)]);
+    let options = json!({"schemaStore": true, "schema-store": true, "settings": {"schemaStore": true}});
+    let mut client = h.client_options(Limits::default(), json!({}), options);
+    open_workflow(&h, &client, "a.yml");
+    assert!(client.diagnostics().is_empty());
+    assert_eq!(h.calls(), 0);
+    client.shutdown();
+}
+
+#[test]
+fn editing_keeps_a_looked_up_schema_without_preparing_it_again() {
+    for schemas in [&[(LISTED, json!(false))][..], &[]] {
+        let h = lookup_harness(true, schemas);
+        let mut client = h.client(Limits::default());
+        open_workflow(&h, &client, "a.yml");
+        await_schema(&client);
+        let uri = file_uri(h.dir.path(), ".github/workflows/a.yml");
+        for version in 2..5 {
+            client.notify("textDocument/didChange", json!({"textDocument":{"uri":uri,"version":version},"contentChanges":[{"text":format!("on: {version}\n")}]}));
+            let found = client.diagnostics();
+            assert_eq!(found.len(), 1, "{found:?}");
+            assert!(!found[0].message.contains("pending"), "{found:?}");
+        }
+        assert_eq!(h.calls(), 1);
+        client.shutdown();
+    }
+}
+
+#[test]
+fn a_looked_up_schema_over_the_retention_limit_is_a_finding() {
+    let compose = matches(Path::new("/p/compose.yaml"))[0].addresses[0];
+    let h = lookup_harness(true, &[(LISTED, json!(false)), (compose, json!(false))]);
+    let config = "[lint.rules]\nschema = 'enable'\ndocument-start = 'enable'\n";
+    std::fs::write(h.dir.path().join(".ryl.toml"), config).unwrap();
+    let limits = Limits {
+        retained_bytes: 8,
+        ..Limits::default()
+    };
+    let mut client = h.client(limits);
+    let refused = |found: &[Diagnostic]| {
+        assert_eq!(found.len(), 2, "{found:?}");
+        found.iter().any(|d| d.message.contains("server's limit"))
+    };
+    let workflows = [".github/workflows/a.yml", ".github/workflows/b.yml"];
+    for path in workflows {
+        open_listed(&h, &client, path);
+        assert!(!refused(&await_schema(&client)), "{path}");
+    }
+    open_listed(&h, &client, "compose.yaml");
+    while !refused(&await_schema(&client)) {}
+    for path in workflows.into_iter().chain(["compose.yaml"]) {
+        let uri = file_uri(h.dir.path(), path);
+        client.notify("textDocument/didClose", json!({"textDocument":{"uri":uri}}));
+    }
+    while !client.diagnostics().is_empty() {}
+    open_listed(&h, &client, "compose.yaml");
+    assert!(!refused(&await_schema(&client)));
+    client.shutdown();
+}
+
+#[test]
+fn closing_every_user_of_a_looked_up_schema_frees_it_for_other_files() {
+    let compose = matches(Path::new("/p/compose.yaml"))[0].addresses[0];
+    let h = lookup_harness(true, &[(LISTED, json!(false)), (compose, json!(false))]);
+    let limits = Limits {
+        retained_bytes: 8,
+        ..Limits::default()
+    };
+    let mut client = h.client(limits);
+    let [first, second, refused, opened] = [
+        ".github/workflows/a.yml",
+        ".github/workflows/b.yml",
+        "compose.yaml",
+        "compose.second.yaml",
+    ]
+    .map(|path| (path, file_uri(h.dir.path(), path)));
+    let is_refused = |uri| {
+        await_schema_for(&client, uri)[0]
+            .message
+            .contains("server's limit")
+    };
+    for (path, uri) in [&first, &second] {
+        open_listed(&h, &client, path);
+        assert!(!is_refused(uri));
+    }
+    open_listed(&h, &client, refused.0);
+    assert!(is_refused(&refused.1));
+    let edit = |version| {
+        client.notify("textDocument/didChange", json!({"textDocument":{"uri":refused.1,"version":version},"contentChanges":[{"text":"on: 2\n"}]}));
+    };
+    edit(2);
+    assert!(is_refused(&refused.1));
+    for (_, uri) in [&first, &second] {
+        client.notify("textDocument/didClose", json!({"textDocument":{"uri":uri}}));
+    }
+    open_listed(&h, &client, opened.0);
+    assert!(!is_refused(&opened.1));
+    edit(3);
+    while is_refused(&refused.1) {}
+    client.shutdown();
+}
+
+#[test]
+fn lookup_does_not_count_a_configured_schema_again() {
+    let h = Harness::new(ORIGIN, false);
+    h.env.schema_store.store(true, Ordering::Relaxed);
+    let limits = Limits {
+        retained_bytes: 20,
+        ..Limits::default()
+    };
+    let mut client = h.client(limits);
+    for path in ["first.yaml", "second.yaml"] {
+        open_listed(&h, &client, path);
+        assert_eq!(await_schema(&client).len(), 1, "{path}");
+    }
+    assert_eq!(h.calls(), 1);
+    client.shutdown();
+}
+
+#[test]
+fn editing_a_configured_local_schema_revalidates_with_lookup_on() {
+    let h = lookup_harness(true, &[(LISTED, json!(false))]);
+    let local = h.dir.path().join("local.json");
+    std::fs::write(&local, "true").unwrap();
+    std::fs::write(h.dir.path().join(".ryl.toml"), local_config("local.json")).unwrap();
+    let mut client = h.client_options(Limits::default(), watching(), Value::Null);
+    open_listed(&h, &client, "test.yaml");
+    assert_eq!(schema_registration(&client).as_array().unwrap().len(), 1);
+    open_workflow(&h, &client, "a.yml");
+    await_schema(&client);
+    std::fs::write(&local, "false").unwrap();
+    let uri = file_uri(h.dir.path(), "local.json");
+    client.notify(
+        "workspace/didChangeWatchedFiles",
+        json!({"changes":[{"uri":uri,"type":2}]}),
+    );
+    let test = file_uri(h.dir.path(), "test.yaml");
+    await_schema_for(&client, &test);
+    client.shutdown();
+}
+
+#[test]
+fn approving_an_origin_retries_failed_lookups() {
+    let compose = matches(Path::new("/p/compose.yaml"))[0].addresses[0];
+    let part = format!("{ORIGIN}/part.json");
+    let h = lookup_harness(
+        true,
+        &[(compose, json!({"$ref": part})), (&part, json!(false))],
+    );
+    let mut client = h.client(Limits::default());
+    open_listed(&h, &client, "compose.yaml");
+    await_error(&client, &format!("approval required: {ORIGIN}"));
+    open_workflow(&h, &client, "a.yml");
+    assert!(
+        await_schema(&client)[0]
+            .message
+            .contains("transport failed")
+    );
+    let listed = (LISTED.to_owned(), b"false".to_vec());
+    h.env.remote.resources.lock().unwrap().extend([listed]);
+    approve(&mut client, ORIGIN, false);
+    let workflow = file_uri(h.dir.path(), ".github/workflows/a.yml");
+    while await_schema_for(&client, &workflow)[0]
+        .message
+        .contains("transport failed")
+    {}
+    client.shutdown();
+}
+
+#[test]
+fn an_unlisted_reference_of_a_looked_up_schema_asks_for_approval() {
+    let part = format!("{ORIGIN}/part.json");
+    let h = lookup_harness(
+        true,
+        &[(LISTED, json!({"$ref": part})), (&part, json!(false))],
+    );
+    let mut client = h.client(Limits::default());
+    open_workflow(&h, &client, "a.yml");
+    await_error(&client, &format!("approval required: {ORIGIN}"));
+    assert_eq!(h.calls(), 1);
+    approve(&mut client, ORIGIN, false);
+    assert_eq!(await_schema(&client).len(), 1);
+    client.shutdown();
+}
+
+#[test]
+fn an_unusable_looked_up_schema_leaves_other_findings_in_place() {
+    let h = lookup_harness(true, &[]);
+    let config = "[lint.rules]\nschema = 'enable'\ndocument-start = 'enable'\n";
+    std::fs::write(h.dir.path().join(".ryl.toml"), config).unwrap();
+    let mut client = h.client(Limits::default());
+    open_workflow(&h, &client, "a.yml");
+    let found = await_schema(&client);
+    assert_eq!(found.len(), 2, "{found:?}");
+    let message = &found
+        .iter()
+        .find(|d| d.message.contains("validate"))
+        .unwrap();
+    assert!(message.message.contains("transport failed"), "{message:?}");
+    client.shutdown();
+}
+
 fn config(url: &str) -> String {
     format!("[[lint.rules.schema.schemas]]\nfiles = ['*.yaml']\nurl = '{url}'\n")
 }
@@ -742,6 +994,19 @@ fn approve(client: &mut Client, origin: &str, persist: bool) {
     client.response(&id).response_result.unwrap();
 }
 fn await_schema(client: &Client) -> Vec<Diagnostic> {
+    await_schema_report(client).diagnostics
+}
+
+fn await_schema_for(client: &Client, uri: &Uri) -> Vec<Diagnostic> {
+    loop {
+        let report = await_schema_report(client);
+        if report.uri == *uri {
+            return report.diagnostics;
+        }
+    }
+}
+
+fn await_schema_report(client: &Client) -> PublishDiagnosticsParams {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         let message = client
@@ -757,7 +1022,7 @@ fn await_schema(client: &Client) -> Vec<Diagnostic> {
             if params.diagnostics.iter().any(|diagnostic| {
                 diagnostic.code == Some(NumberOrString::String("schema".to_owned()))
             }) {
-                return params.diagnostics;
+                return params;
             }
         }
     }

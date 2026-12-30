@@ -50,5 +50,6 @@ That rules out:
 ## JSON Schema validation
 
 User-supplied JSON Schemas are in scope. Remote fetching requires independent user
-origin grants. In-file comment directives require explicit TOML opt-in; catalogs and built-in dialect policies
-are outside the current implementation.
+origin grants. In-file comment directives require explicit TOML opt-in. Lookup by file
+name in a built-in list requires the user's opt-in on the command line or in the
+environment. Built-in dialect policies are outside the current implementation.

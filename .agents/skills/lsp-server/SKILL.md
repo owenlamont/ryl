@@ -136,6 +136,14 @@ still grant session access.
 Allowlist updates hold an exclusive sibling-file advisory lock across read-modify-rename;
 acquisition retries for at most 1 s before reporting a failure and granting session access.
 Grants come only from launcher flags/environment, the user allowlist and approval commands.
+`--schema-store` lookup uses the same per-document request (`Request::listed`). Its
+failures are findings, except an ungranted reference, which awaits approval as above.
+`Session::lookups` keeps each result, failures included, so edits do not prepare the
+schema again. All configurations share it. It has one retention limit, and a schema past
+it becomes a finding. Closing a document or approving an origin drops failures and unused
+schemas; a configuration change drops everything. Closing does not refresh other open
+documents, so a refused one is tried again at its next edit or reopening. Without
+directives, documents use the configured schemas already prepared for their config.
 Offline disables approval actions and networking. `serve_with_schema_env` injects trusted
 test environment/dependencies and deadlines; `tests/lsp_server/schema.rs` executes
 approval commands.
