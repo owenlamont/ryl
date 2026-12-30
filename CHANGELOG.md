@@ -5,6 +5,17 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ## Unreleased
 
+## v0.32.0
+
+### Breaking changes
+
+- A `# ryl disable-line rule:new-lines` comment no longer protects a single line's ending.
+  `new-lines` is now decided once for the file. A directive that covers any line up to the
+  first key or value keeps every ending, in `ryl check`, `check --fix` and `ryl format`.
+  One further down keeps none, where it used to leave a file with mixed endings.
+  `# ryl format-disable` regions still keep theirs in `ryl format`.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+
 ### Added
 
 - `ryl server` completes mapping keys and values from prepared JSON Schemas, including
@@ -59,16 +70,13 @@ summarize user-visible changes from the tagged commits and published release rec
 - `check` and `check --fix` are faster with `key-ordering` `ignored-keys`, as are `check
   --fix` and `format` with the `quoted-strings` `extra-*` lists: each regex compiles once
   per config instead of once per file, and files share its match cache.
+- `ryl format` is faster and uses less memory on large files.
+  ([#1014](https://github.com/owenlamont/ryl/issues/1014),
+  [#1044](https://github.com/owenlamont/ryl/issues/1044))
 - Building ryl from source needs Rust 1.101 or newer, up from 1.100.1.
   ([#1021](https://github.com/owenlamont/ryl/issues/1021))
 - Release builds now remap Rust source paths instead of recording where they were built.
   ([#1021](https://github.com/owenlamont/ryl/issues/1021))
-- A `# ryl disable-line rule:new-lines` comment no longer protects a single line's ending.
-  `new-lines` is now decided once for the file. A directive that covers any line up to the
-  first key or value keeps every ending, in `ryl check`, `check --fix` and `ryl format`.
-  One further down keeps none, where it used to leave a file with mixed endings.
-  `# ryl format-disable` regions still keep theirs in `ryl format`.
-  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - ryl repairs files with thousands of flow `?` keys missing a space, such as `[?,?,b]`,
   in linear time.
 - `ryl format` lays out a flow collection with thousands of multi-line quoted scalars in
@@ -78,6 +86,9 @@ summarize user-visible changes from the tagged commits and published release rec
 
 - Schema hover reads a referenced schema by that schema's own draft, as validation does,
   and starts at the part of a schema that a `$schema` comment selects.
+- `ryl format --check` and `--diff` report what a write would refuse to change. They
+  could fail over a tab that `ryl format` fixes, and pass an unevenly indented Markdown
+  fence that it leaves unformatted. ([#1042](https://github.com/owenlamont/ryl/issues/1042))
 - JUnit and GitLab reports preserve literal backslashes in Unix filenames.
   ([#1089](https://github.com/owenlamont/ryl/issues/1089))
 - `ryl format` output passes `indentation` when the first indented line follows an open
