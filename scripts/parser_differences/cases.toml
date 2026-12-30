@@ -130,6 +130,11 @@ yaml12 = 'error'
 why = 'An anchor name cannot hold `{`, and a space must follow it ([§6.9.2](https://yaml.org/spec/1.2.2/#692-node-anchors))'
 
 [[parse]]
+yaml = "a: |\n  text\n\t\nb: 1"
+yaml12 = 'error'
+why = 'A line indented by a tab is not part of the scalar, and only comments may follow it ([§8.1.1.2](https://yaml.org/spec/1.2.2/#8112-block-chomping-indicator))'
+
+[[parse]]
 yaml = ': - b'
 yaml12 = 'error'
 why = 'Only the value of a `?` key may start a block collection on its line ([§8.2.2](https://yaml.org/spec/1.2.2/#822-block-mappings))'

@@ -321,6 +321,10 @@ fn every_error_kind_renders_its_message() {
             "while scanning a block scalar, did not find expected comment or line break",
         ),
         (
+            ErrorKind::TabAfterBlockScalar,
+            "a tab cannot indent the line after a block scalar; remove the tab",
+        ),
+        (
             ErrorKind::TabAtBlockScalarStart,
             "a block scalar content cannot start with a tab",
         ),

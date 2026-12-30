@@ -16,6 +16,24 @@ fn accepts(content: &str) -> bool {
         .all(|problem| problem.rule.is_some())
 }
 
+/// A block scalar with text, so that only its tail can be blank, then any tab lines.
+fn arb_block_scalar() -> impl Strategy<Value = String> {
+    (
+        0usize..=2,
+        prop::sample::select(vec!["- ", "a: ", "? ", ": "]),
+        prop::sample::select(vec!["|", ">", "|-", ">+", "|1"]),
+        prop::collection::vec(
+            prop::sample::select(vec!["", "\t", " \t", "\t \t", "    \t", "\t# c"]),
+            0..=2,
+        ),
+    )
+        .prop_map(|(indent, prefix, header, tail)| {
+            let indent = " ".repeat(indent);
+            let tail: String = tail.iter().map(|line| format!("{line}\n")).collect();
+            format!("{indent}{prefix}{header}\n{indent}   text\n{tail}")
+        })
+}
+
 fn arb_line() -> impl Strategy<Value = String> {
     (
         0usize..=2,
@@ -51,7 +69,10 @@ proptest! {
 
     #[test]
     fn syntax_errors_match_the_reference_parser(
-        lines in prop::collection::vec(arb_line(), 1..=4)
+        lines in prop::collection::vec(
+            prop_oneof![3 => arb_line(), 1 => arb_block_scalar()],
+            1..=4,
+        )
     ) {
         let input = lines.concat();
         prop_assert_eq!(accepts(&input), reference::accepts(&input), "{:?}", input);

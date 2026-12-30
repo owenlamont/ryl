@@ -767,6 +767,9 @@ pub struct Scanner<'input, T> {
     /// An error strict indentation raises on the next token fetch, after ending the current
     /// token where relaxed scanning continues it.
     next_strict_indentation_error: Option<ScanError>,
+    /// The tab that ended a block scalar, which only comments and the document's end may
+    /// follow.
+    tab_after_block_scalar: Option<Marker>,
     /// The line whose first token follows a tab, so no block collection may start on it.
     tab_led_line: Option<usize>,
     /// A stack of markers for opening brackets `[` and `{`.
@@ -1248,6 +1251,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             explicit_key_property_seen: false,
             strict_indentation_error: None,
             next_strict_indentation_error: None,
+            tab_after_block_scalar: None,
             tab_led_line: None,
 
             buf_leading_break: String::with_capacity(128),
@@ -1638,6 +1642,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
 
         self.stale_simple_keys()?;
 
+        let tab = self.tab_after_block_scalar.take();
         let mark = self.mark;
         self.unroll_indent(mark.col as isize);
 
@@ -1667,6 +1672,11 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
 
         if self.document_prefix_allowed {
             self.document_prefix_allowed = false;
+        }
+
+        if let Some(tab) = tab {
+            let error = ScanError::from_kind(tab, ErrorKind::TabAfterBlockScalar);
+            self.reject_indentation(error, false)?;
         }
 
         // Block indentation was handled by `unroll_indent`. Flow entries and delimiters
@@ -3232,6 +3242,8 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         }
 
         self.ensure_current_char_is_printable()?;
+        self.tab_after_block_scalar =
+            (self.mark.col < indent && self.input.peek() == '\t').then_some(self.mark);
 
         // Chomp the tail.
         if chomping != Chomping::Strip {

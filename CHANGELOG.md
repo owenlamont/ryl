@@ -23,6 +23,14 @@ summarize user-visible changes from the tagged commits and published release rec
   Run ryl from inside the config's folder, or use `--output-format` with
   `--output-file`. The command-line options, `RYL_CACHE_DIR` and your user-global config
   can still write anywhere.
+- `ryl check` rejects a tab that indents the line after a block scalar's text, such as a
+  line of only tabs between a `run: |` block and the next key. Other YAML parsers reject
+  it too. `ryl format` and `ryl check --fix` remove the tab. A tab indented as far as the
+  text stays valid, and so does one with only comments between it and the document's end.
+- `ryl check` rejects a `{` or `[` directly after an anchor name, as in `k: &x{a: 1}`.
+  YAML needs a space between them.
+- `ryl check` rejects a block sequence or mapping on the line of a `:` that has no key,
+  as in `: - b`. `? a` followed by `: - b` stays valid.
 
 ### Added
 
@@ -206,10 +214,6 @@ summarize user-visible changes from the tagged commits and published release rec
 - `key-ordering --fix` no longer swaps two spellings of one key, which changed the value
   that wins, when they are equal only under `%YAML 1.1` (`yes` and `true`) or are
   integers past 64 bits. ([#1059](https://github.com/owenlamont/ryl/issues/1059))
-- `ryl check` rejects a `{` or `[` directly after an anchor name, as in `k: &x{a: 1}`.
-  YAML needs a space between them.
-- `ryl check` rejects a block sequence or mapping on the line of a `:` that has no key,
-  as in `: - b`. `? a` followed by `: - b` stays valid.
 - `ryl check` rejects a byte order mark in a plain scalar, block scalar or comment, as
   YAML requires. It stays valid in a quoted scalar and before a document.
   ([#1060](https://github.com/owenlamont/ryl/issues/1060))

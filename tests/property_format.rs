@@ -1171,6 +1171,35 @@ fn explicit_value_compact_sequence_keeps_its_blank_block_scalar_value() {
     check_reindent("? q\n: -  k: |1+\n     \n", 4).unwrap();
 }
 
+fn check_tab_repair(input: &str) -> Result<(), TestCaseError> {
+    let strict = ryl_yaml_parser::Parser::new_from_str_with_options(
+        input,
+        ryl_yaml_parser::options! { strict_indentation: true },
+    )
+    .collect::<Result<Vec<_>, _>>();
+    let valid = reference::sorted_values(input).is_some();
+    prop_assert_eq!(strict.is_ok(), valid, "{:?}: {:?}", input, strict);
+    let relaxed =
+        ryl_yaml_parser::Parser::new_from_str(input).all(|event| event.is_ok());
+    let cfg = YamlLintConfig::from_toml_str("[format]").unwrap();
+    for output in [
+        ryl::format::format_str(input, &cfg, synthetic_path(), &[]),
+        apply_safe_fixes(input, &cfg, synthetic_path(), synthetic_base_dir()),
+    ] {
+        if !valid && relaxed {
+            prop_assert_ne!(output.as_str(), input);
+        }
+        if output != input {
+            prop_assert!(
+                reference::sorted_values(&output).is_some(),
+                "{input:?} -> {output:?}"
+            );
+            check_preserved(input, &output).map_err(TestCaseError::fail)?;
+        }
+    }
+    Ok(())
+}
+
 proptest! {
     #![proptest_config(ProptestConfig {
         failure_persistence: crate::property::failure_persistence!("property_format"),
@@ -1385,25 +1414,23 @@ proptest! {
         blank in "[ \t]{0,3}",
     ) {
         let input = host.replace('@', &format!("{lead}{}", node.replace('@', &blank)));
-        let strict = ryl_yaml_parser::Parser::new_from_str_with_options(
-            &input, ryl_yaml_parser::options! { strict_indentation: true },
-        ).collect::<Result<Vec<_>, _>>();
-        let valid = reference::sorted_values(&input).is_some();
-        prop_assert_eq!(strict.is_ok(), valid, "{:?}: {:?}", input, strict);
-        let relaxed = ryl_yaml_parser::Parser::new_from_str(&input).all(|event| event.is_ok());
-        let cfg = YamlLintConfig::from_toml_str("[format]").unwrap();
-        for output in [
-            ryl::format::format_str(&input, &cfg, synthetic_path(), &[]),
-            apply_safe_fixes(&input, &cfg, synthetic_path(), synthetic_base_dir()),
-        ] {
-            if !valid && relaxed {
-                prop_assert_ne!(&output, &input);
-            }
-            if output != input {
-                prop_assert!(reference::sorted_values(&output).is_some(), "{input:?} -> {output:?}");
-                check_preserved(&input, &output).map_err(TestCaseError::fail)?;
-            }
-        }
+        check_tab_repair(&input)?;
+    }
+
+    #[test]
+    fn tabs_after_a_block_scalar_follow_the_reference_parser(
+        host in prop::sample::select(vec![
+            "a: @b: 1\n", "- @- b\n", "- k: @  b: 1\n", "k:\n    - @    - b\n", "? @: b\n", "a: @", "a: @---\nb\n",
+        ]),
+        header in prop::sample::select(vec!["|", ">", "|-", ">+", "|+ # c"]),
+        tail in prop::collection::vec(
+            prop::sample::select(vec!["", "\t", " \t ", "\t\t", "# c", "\t# c", "         # c"]), 0..=3,
+        ),
+        ending in prop::sample::select(vec!["\n", "\r\n", "\r"]),
+    ) {
+        let tail: String = tail.iter().map(|line| format!("{line}\n")).collect();
+        let input = host.replace('@', &format!("{header}\n        text\n{tail}")).replace('\n', ending);
+        check_tab_repair(&input)?;
     }
 
     #[test]

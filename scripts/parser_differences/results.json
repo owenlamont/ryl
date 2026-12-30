@@ -553,6 +553,18 @@
       "ryl": "{\"a\": \"b\\n\"}",
       "saphyr": "{\"a\": \"b\\n\"}"
     },
+    "a: |\n  text\n\t\nb: 1": {
+      "PyYAML": "error",
+      "eemeli yaml": "error",
+      "go-yaml v2": "error",
+      "go-yaml v3": "error",
+      "go-yaml v4": "error",
+      "granit-parser": "{\"a\": \"text\\n\", \"b\": \"1\"}",
+      "reference parser": "error",
+      "ruamel.yaml": "error",
+      "ryl": "error",
+      "saphyr": "{\"a\": \"text\\n\", \"b\": 1}"
+    },
     "a: |+\n  h\n ": {
       "PyYAML": "{\"a\": \"h\\n\"}",
       "eemeli yaml": "{\"a\": \"h\\n\"}",

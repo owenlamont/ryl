@@ -314,6 +314,8 @@ proptest! {
         };
         for cfg in &LOADED.1 {
             let path = Path::new("synthetic.yaml");
+            let repaired = ryl::fix::safe_fix_start(&input, cfg, path, Path::new("."))
+                .unwrap_or_else(|| input.clone());
             let fixed = apply_safe_fixes(&input, cfg, path, Path::new("."));
             prop_assert_eq!(ryl::rules::schema::document_directives(&input), ryl::rules::schema::document_directives(&fixed), "schema selection changed");
             prop_assert_eq!(
@@ -325,11 +327,11 @@ proptest! {
             if fixed != input && let Some(values) = sorted_values(&input) {
                 prop_assert_eq!(sorted_values(&fixed), Some(values), "a value changed; input {:?}; fixed {:?}", input, fixed);
             }
-            prop_assert_eq!(sorted_lines(&fixed), sorted_lines(&input), "lines changed; input {:?}", input);
+            prop_assert_eq!(sorted_lines(&fixed), sorted_lines(&repaired), "lines changed; input {:?}", input);
             prop_assert!(fixed.starts_with(header), "the header moved; input {:?}", input);
             prop_assert_eq!(
                 attachments(&fixed[header.len()..]),
-                attachments(&input[header.len()..]),
+                attachments(&repaired[header.len()..]),
                 "a comment changed anchor; input {:?}; fixed {:?}", input, fixed
             );
             prop_assert_eq!(

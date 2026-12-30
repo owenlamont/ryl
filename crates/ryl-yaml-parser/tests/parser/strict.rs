@@ -338,6 +338,36 @@ fn strict_rejects_block_collections_that_start_after_a_tab() {
 }
 
 #[test]
+fn strict_rejects_a_tab_that_indents_the_line_after_a_block_scalar() {
+    for (yaml, reference, line, col) in [
+        ("a: |\n  x\n\t\nb: 1\n", "a: |\n  x\n\nb: 1\n", 3, 0),
+        ("a: |\n  x\n\n \t\nb: 1\n", "a: |\n  x\n\n\nb: 1\n", 4, 1),
+        ("- >-\n  x\n\t\n- b\n", "- >-\n  x\n\n- b\n", 3, 0),
+        ("a: |\n\n\t\nb: 1\n", "a: |\n\n\nb: 1\n", 3, 0),
+        (
+            "a: |\n  x\n\t\n# c\nb: 1\n",
+            "a: |\n  x\n\n# c\nb: 1\n",
+            3,
+            0,
+        ),
+        ("a: |\n  x\n\t# c\nb: 1\n", "a: |\n  x\n# c\nb: 1\n", 3, 0),
+    ] {
+        let kind = ErrorKind::TabAfterBlockScalar;
+        assert_relaxed_only_with_kind(yaml, reference, line, col, &kind);
+    }
+    assert_strictly_valid(&[
+        "a: |\n  x\n  \t\nb: 1\n",
+        "a: |\n  x\n\t\n",
+        "a: |\n  x\n\t",
+        "a: |\n  x\n\t\n# c\n",
+        "a: |\n  x\n\t\n---\nb: 1\n",
+        "a: |\n  x\n\t\n# c\n...\n---\nb: 1\n",
+        "a: |\n  x\n# c\n\t\nb: 1\n",
+        "a: 1\n\t\nb: 1\n",
+    ]);
+}
+
+#[test]
 fn strict_rejects_a_tab_on_a_blank_line_inside_a_plain_scalar() {
     for (yaml, reference, line, col) in [
         ("a: b\n\t\n  c\n", "a: b\n\n  c\n", 2, 0),

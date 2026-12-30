@@ -335,6 +335,7 @@ pub(crate) fn lint_with_analysis(
                 ryl_yaml_parser::ErrorKind::InvalidIndentation
                     | ryl_yaml_parser::ErrorKind::InvalidQuotedScalarIndent
                     | ryl_yaml_parser::ErrorKind::TabInIndentation
+                    | ryl_yaml_parser::ErrorKind::TabAfterBlockScalar
                     | ryl_yaml_parser::ErrorKind::PlainScalarStartsWithIndicatorBeforeFlowIndicator {
                         indicator: '?'
                     }

@@ -66,11 +66,11 @@ with no space before the next indicator (`[?,]`), accepted by the parser's relax
 can be repaired when the repaired text parses strictly and preserves the relaxed input's
 values, tags, anchors and structure. `[?,]` becomes `[? ]`, a tab indenting a block
 collection (`-\tk: v`) becomes a space, and a tab goes from an otherwise blank line inside
-a plain scalar. A quoted scalar's continuation line moves deeper than its collection,
-without any tab before it. The quoted repair is refused where an under-indented line
-starts like a mapping key, a sequence entry, a comment or, at column zero, a document
-marker (`b: two`, `Note: see below`, `- two`, `# two`, `---`), since a closing quote may
-be missing.
+a plain scalar or below a block scalar. A quoted scalar's continuation line moves deeper
+than its collection, without any tab before it. The quoted repair is refused where an
+under-indented line starts like a mapping key, a sequence entry, a comment or, at column
+zero, a document marker (`b: two`, `Note: see below`, `- two`, `# two`, `---`), since a
+closing quote may be missing.
 Repairs print
 `input was YAML the spec rejects; repaired it`; `--check` exits 1.
 An unsafe or disabled repair leaves the entire file unchanged with a syntax skip.
@@ -80,8 +80,8 @@ as a syntax error. `check --fix`/`--diff`, LSP formatting and Fix All allow the 
 guarded repair; lint fixes otherwise keep their existing rule selection.
 Syntax repair in `check --fix`/`--diff` requires the default
 `lint.fixable = ["ALL"]`, honors indentation ignore settings and uses formatter
-indentation targets. Per-rule editor fixes leave syntax repair to Format Document
-or Fix All.
+indentation targets, except that removing a tab below a block scalar re-indents nothing.
+Per-rule editor fixes leave syntax repair to Format Document or Fix All.
 
 See [File encodings](getting-started/quickstart.md#file-encodings) for encoding
 preservation and `--check`/`--diff` behavior when a text patch cannot be emitted.

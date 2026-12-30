@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::path::Path;
 
-use ryl_yaml_parser::{Event, ScalarStyle};
+use ryl_yaml_parser::{ErrorKind, Event, ScalarStyle, Span};
 
 use crate::config::YamlLintConfig;
 use crate::directives::{Directives, PerLineRuleApply};
@@ -490,8 +490,9 @@ pub(crate) struct PassTracking<'a> {
     pub candidates: Option<CandidateCheck<'a>>,
 }
 
-/// `input` re-indented to the repair target, where that alone makes it strictly valid
-/// without changing its representation.
+/// `input` with its spacing repaired, then re-indented to the repair target unless tabs
+/// after block scalars were all it had wrong, if the result is strictly valid and has the
+/// same representation.
 pub(crate) fn repair(
     input: Analysis<'_>,
     passes: &Passes,
@@ -508,7 +509,14 @@ pub(crate) fn repair(
     if rejected.is_some_and(|at| Some(at) <= last_key) {
         return None;
     }
-    let repaired =
+    let only_tails = rejected.is_none()
+        && input
+            .parsed()
+            .strict_error()
+            .is_some_and(|error| *error.kind() == ErrorKind::TabAfterBlockScalar);
+    let repaired = if only_tails {
+        source.text().to_owned()
+    } else {
         Directives::scoped_per_line(source, &passes.per_line, passes.directive_scope)
             .reconcile(
                 indentation::ID,
@@ -516,7 +524,8 @@ pub(crate) fn repair(
                 &indentation::reindent_scoped(source, &target, passes.directive_scope)
                     .0
                     .text,
-            );
+            )
+    };
     if repaired == input.text() {
         return None;
     }
@@ -565,8 +574,8 @@ fn repair_spacing(
 }
 
 /// `input` with a space for each tab before a line's first node, which keeps every column,
-/// and without the blanks from the first tab that leads a plain or quoted scalar's
-/// continuation line, which are never content.
+/// without the blanks from the first tab that leads a plain or quoted scalar's
+/// continuation line, which are never content, and with [`untabbed_tail`].
 fn drop_indentation_tabs<'a>(
     input: Analysis<'a>,
     directives: &Directives,
@@ -602,6 +611,19 @@ fn drop_indentation_tabs<'a>(
                 content_line = span.start.line();
             }
         }
+        if matches!(
+            event,
+            Event::Scalar(_, ScalarStyle::Literal | ScalarStyle::Folded, ..)
+        ) && source[end..].starts_with('\t')
+        {
+            let (tail, resume) = untabbed_tail(input, span);
+            text.push_str(
+                &source[copied..input.byte_line_starts()[span.end.line() - 1]],
+            );
+            text.push_str(&tail);
+            copied = resume;
+            lead_end = resume;
+        }
         if !matches!(
             event,
             Event::Scalar(
@@ -630,6 +652,43 @@ fn drop_indentation_tabs<'a>(
     }
     text.push_str(&source[copied..]);
     Cow::Owned(text)
+}
+
+/// The blank and comment lines below a block scalar that a tab ended, and where the text
+/// after them starts. Comments move left to that text's column, so that the scalar cannot
+/// absorb them, and a keep scalar, which would gain the blank lines, loses them.
+fn untabbed_tail(input: Analysis<'_>, scalar: Span) -> (String, usize) {
+    let blanks = [' ', '\t'];
+    let mut keep = input.headers().iter().any(|header| {
+        header.span.start == scalar.start && header.chomping == Some('+')
+    });
+    let first = scalar.end.line() - 1;
+    let next = input
+        .lines_from(first)
+        .map(|(_, line, _)| line)
+        .find(|line| {
+            !line.trim_start_matches(blanks).starts_with('#')
+                && !line.trim_matches(blanks).is_empty()
+        });
+    let column = |line: &str| line.len() - line.trim_start_matches(' ').len();
+    let limit = next.map_or(0, column);
+    let mut tail = String::new();
+    let mut at = input.byte_line_starts()[first];
+    for (_, line, ending) in input.lines_from(first) {
+        let text = line.trim_start_matches(blanks);
+        if text.starts_with('#') {
+            tail.push_str(&" ".repeat(column(line).min(limit)));
+            tail.push_str(text);
+            keep = false;
+        } else if !text.is_empty() {
+            break;
+        }
+        if !keep {
+            tail.push_str(ending);
+        }
+        at += line.len() + ending.len();
+    }
+    (tail, at)
 }
 
 pub(super) fn rule_enabled(

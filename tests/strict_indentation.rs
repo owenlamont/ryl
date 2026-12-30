@@ -344,6 +344,36 @@ fn a_tab_after_a_multi_line_scalar_is_repaired() {
 }
 
 #[test]
+fn a_tab_after_a_block_scalar_is_repaired() {
+    for (input, expected) in [
+        ("a: |\n  x\n\t\nb: 1\n", "a: |\n  x\n\nb: 1\n"),
+        ("a: >-\n  x\n\n \t\n\t\nb: 1\n", "a: >-\n  x\n\n\n\nb: 1\n"),
+        ("a: |+\n  x\n\t\n\nb: 1\n", "a: |+\n  x\nb: 1\n"),
+        ("a: |\n  x\n\t# c\nb: 1\n", "a: |\n  x\n# c\nb: 1\n"),
+        ("a: |\n\n\t\nb: 1\n", "a: |\n\n\nb: 1\n"),
+        ("a: |\n  x\n\t\n  # c\nb: 1\n", "a: |\n  x\n\n# c\nb: 1\n"),
+        (
+            "- a: |\n    x\n\t\n    # c\n\n    # d\n  b: 1\n",
+            "- a: |\n    x\n\n  # c\n\n  # d\n  b: 1\n",
+        ),
+        (
+            "a: |\n  x\n\t\nb:\n-\tk: |\n    y\n\t",
+            "a: |\n  x\n\nb:\n- k: |\n    y\n",
+        ),
+        (
+            "a:\n    - |\n      x\n\t\n    - b\n",
+            "a:\n    - |\n      x\n\n    - b\n",
+        ),
+    ] {
+        let (output, notice) = rewrite(input, SourceKind::Yaml, Rewrite::Fix);
+        assert_eq!(output.as_deref(), Some(expected), "{input:?}: {notice}");
+        assert!(notice.contains("repaired it"), "{input:?}: {notice}");
+        let (output, _) = rewrite(input, SourceKind::Yaml, Rewrite::Format);
+        crate::property::reference::check_values(expected, &output.unwrap()).unwrap();
+    }
+}
+
+#[test]
 fn unseparated_flow_keys_before_any_other_syntax_error_are_repaired() {
     for (input, expected) in [
         (

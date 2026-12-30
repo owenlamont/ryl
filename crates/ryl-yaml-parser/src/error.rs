@@ -274,6 +274,8 @@ pub enum ErrorKind {
     InvalidBlockScalarHeader,
     /// Block scalar content began with a tab.
     TabAtBlockScalarStart,
+    /// A tab indented the line after a block scalar, with more content below it.
+    TabAfterBlockScalar,
     /// A block scalar content line had invalid indentation.
     InvalidBlockScalarIndent,
     /// A document indicator appeared inside a quoted scalar.
@@ -491,6 +493,9 @@ impl fmt::Display for ErrorKind {
             ),
             Self::InvalidBlockScalarHeader => f.write_str(
                 "while scanning a block scalar, did not find expected comment or line break",
+            ),
+            Self::TabAfterBlockScalar => f.write_str(
+                "a tab cannot indent the line after a block scalar; remove the tab",
             ),
             Self::TabAtBlockScalarStart => {
                 f.write_str("a block scalar content cannot start with a tab")

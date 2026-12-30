@@ -21,6 +21,8 @@
   `&x{a: 1}` is an error.
 - A block collection cannot start on the line of the `:` of an omitted key, as in
   `: - b`. `? a` followed by `: - b` stays valid.
+- Strict indentation rejects a tab that indents the line after a block scalar, as in
+  `a: |\n  x\n\t\nb: 1`, unless only comments come before the document ends.
 - A byte order mark in a plain scalar, block scalar or comment is an error, as in
   `a: x\u{FEFF}y`. It stays content in a quoted scalar.
 - Strict indentation rejects a tab at a sequence entry's or `?` key's own column where a

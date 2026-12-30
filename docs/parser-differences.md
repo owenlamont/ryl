@@ -23,16 +23,16 @@ Passes out of the cases scored, on three separate axes:
 
 | Parser | Version | Judged by | Values | Documented 1.1 exceptions | `%YAML` must | `%YAML` should | Parse |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| ryl | 0.2.0 | 1.2 | n/a |  | 3/3 | 3/3 | 26/27 |
-| granit-parser | 3.1.1 | 1.2 | n/a |  | 3/3 | 3/3 | 18/27 |
-| saphyr | 0.4.1 | 1.2 | 16/17 |  | 3/3 | 2/3 | 21/27 |
-| eemeli yaml | 2.9.1 | 1.2 | 17/17 |  | 2/3 | 2/3 | 20/27 |
-| PyYAML | 6.0.5 | 1.1 | 12/16 |  | 1/1 | 5/5 | 12/23 |
-| ruamel.yaml | 0.19.1 | 1.2 | 10/17 |  | 3/3 | 2/3 | 12/27 |
-| go-yaml v2 | 2.4.5 | 1.1 | 10/16 |  | 1/1 | 2/5 | 13/23 |
-| go-yaml v3 | 3.0.6 | 1.2 | 9/17 | 1 | 2/3 | 1/3 | 8/27 |
-| go-yaml v4 | 4.0.0 | 1.2 | 9/17 | 2 | 2/3 | 1/3 | 16/27 |
-| reference parser | d58347b9 | 1.2 | n/a |  | 3/3 | 2/3 | 22/27 |
+| ryl | 0.2.0 | 1.2 | n/a |  | 3/3 | 3/3 | 27/28 |
+| granit-parser | 3.1.1 | 1.2 | n/a |  | 3/3 | 3/3 | 18/28 |
+| saphyr | 0.4.1 | 1.2 | 16/17 |  | 3/3 | 2/3 | 21/28 |
+| eemeli yaml | 2.9.1 | 1.2 | 17/17 |  | 2/3 | 2/3 | 21/28 |
+| PyYAML | 6.0.5 | 1.1 | 12/16 |  | 1/1 | 5/5 | 13/24 |
+| ruamel.yaml | 0.19.1 | 1.2 | 10/17 |  | 3/3 | 2/3 | 13/28 |
+| go-yaml v2 | 2.4.5 | 1.1 | 10/16 |  | 1/1 | 2/5 | 14/24 |
+| go-yaml v3 | 3.0.6 | 1.2 | 9/17 | 1 | 2/3 | 1/3 | 9/28 |
+| go-yaml v4 | 4.0.0 | 1.2 | 9/17 | 2 | 2/3 | 1/3 | 17/28 |
+| reference parser | d58347b9 | 1.2 | n/a |  | 3/3 | 2/3 | 23/28 |
 
 <!-- end -->
 
@@ -140,6 +140,7 @@ Only acceptance is scored, not whether the parser warns. go-yaml accepts
 | :--- | :--- | :--- | :--- |
 | `- "one\n\ttwo"` | error | granit-parser, saphyr, PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: `["one two"]` | The continuation needs a space of indentation ([§6.3](https://yaml.org/spec/1.2.2/#63-line-prefixes)) |
 | `k: &x{a: 1}` | error | granit-parser: `{"k": {"a": "1"}}`<br>saphyr, ruamel.yaml: `{"k": {"a": 1}}` | An anchor name cannot hold `{`, and a space must follow it ([§6.9.2](https://yaml.org/spec/1.2.2/#692-node-anchors)) |
+| `a: |\n  text\n\t\nb: 1` | error | granit-parser: `{"a": "text\n", "b": "1"}`<br>saphyr: `{"a": "text\n", "b": 1}` | A line indented by a tab is not part of the scalar, and only comments may follow it ([§8.1.1.2](https://yaml.org/spec/1.2.2/#8112-block-chomping-indicator)) |
 | `: - b` | error | granit-parser, saphyr, ruamel.yaml: `{"null": ["b"]}`<br>go-yaml v4: `{"<nil>": ["b"]}` | Only the value of a `?` key may start a block collection on its line ([§8.2.2](https://yaml.org/spec/1.2.2/#822-block-mappings)) |
 | `a: x\ufeffy` | error | granit-parser, eemeli yaml, PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: `{"a": "x\ufeffy"}` | A byte order mark is not content ([§5.4](https://yaml.org/spec/1.2.2/#54-line-break-characters)) |
 | `|2\n  x\n` | 1.1: `"x\n"`<br>1.2: `" x\n"` | granit-parser, saphyr, eemeli yaml, ruamel.yaml, go-yaml v3, go-yaml v4: `"x\n"` | A root scalar sits at indentation -1, so its content indents by 1 ([§9.1.3](https://yaml.org/spec/1.2.2/#913-bare-documents)); 1.1 counts from 0 |
