@@ -842,6 +842,48 @@ fn a_looked_up_schema_over_the_retention_limit_is_a_finding() {
 }
 
 #[test]
+fn closing_every_user_of_a_looked_up_schema_frees_it_for_other_files() {
+    let compose = matches(Path::new("/p/compose.yaml"))[0].addresses[0];
+    let h = lookup_harness(true, &[(LISTED, json!(false)), (compose, json!(false))]);
+    let limits = Limits {
+        retained_bytes: 8,
+        ..Limits::default()
+    };
+    let mut client = h.client(limits);
+    let [first, second, refused, opened] = [
+        ".github/workflows/a.yml",
+        ".github/workflows/b.yml",
+        "compose.yaml",
+        "compose.second.yaml",
+    ]
+    .map(|path| (path, file_uri(h.dir.path(), path)));
+    let is_refused = |uri| {
+        await_schema_for(&client, uri)[0]
+            .message
+            .contains("server's limit")
+    };
+    for (path, uri) in [&first, &second] {
+        open_listed(&h, &client, path);
+        assert!(!is_refused(uri));
+    }
+    open_listed(&h, &client, refused.0);
+    assert!(is_refused(&refused.1));
+    let edit = |version| {
+        client.notify("textDocument/didChange", json!({"textDocument":{"uri":refused.1,"version":version},"contentChanges":[{"text":"on: 2\n"}]}));
+    };
+    edit(2);
+    assert!(is_refused(&refused.1));
+    for (_, uri) in [&first, &second] {
+        client.notify("textDocument/didClose", json!({"textDocument":{"uri":uri}}));
+    }
+    open_listed(&h, &client, opened.0);
+    assert!(!is_refused(&opened.1));
+    edit(3);
+    while is_refused(&refused.1) {}
+    client.shutdown();
+}
+
+#[test]
 fn lookup_does_not_count_a_configured_schema_again() {
     let h = Harness::new(ORIGIN, false);
     h.env.schema_store.store(true, Ordering::Relaxed);

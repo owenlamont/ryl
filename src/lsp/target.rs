@@ -151,6 +151,8 @@ pub(super) fn prepare_target(
         target.kind,
         &env,
     );
+    // A document holding a replaced map would keep its schemas from being released.
+    target.context.config.share_lookups(&Arc::default());
     target
         .context
         .config
