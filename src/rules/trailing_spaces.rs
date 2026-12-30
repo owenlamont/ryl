@@ -6,6 +6,7 @@
 //! Multi-line single-quoted and plain scalars fold trailing whitespace away, so they
 //! stay fixable. The protected line set comes from `ryl_yaml_parser`, so the fix bails
 //! (returns `None`) on an unparsable buffer.
+use crate::rules::quoted_strings::Restyled;
 use crate::rules::support::span_utils::BytePos;
 use crate::text_version::edits::Edit;
 use ryl_yaml_parser::ScalarStyle;
@@ -63,24 +64,13 @@ pub(crate) fn check_with_analysis(input: Analysis<'_>) -> Vec<Violation> {
 
 #[must_use]
 pub fn fix(buffer: &str) -> Option<String> {
-    fix_with_analysis(TextVersion::new(buffer).analysis())
-}
-
-pub(crate) fn fix_with_analysis(input: Analysis<'_>) -> Option<String> {
-    crate::text_version::edits::render(input.text(), edits(input))
-}
-
-pub(crate) fn edits(input: Analysis<'_>) -> Vec<Edit> {
-    edits_restyled(input, &crate::rules::quoted_strings::Restyled::default())
-}
-
-/// The edits once each multi-line double-quoted scalar `restyled` names by its start byte
-/// is rewritten in a style whose line ends hold no escapes.
-pub(crate) fn edits_restyled(
-    input: Analysis<'_>,
-    restyled: &crate::rules::quoted_strings::Restyled,
-) -> Vec<Edit> {
-    edits_protected(input, protection(input, restyled).as_ref(), |_| false)
+    crate::text_version::edits::fix(buffer, |input| {
+        edits_protected(
+            input,
+            protection(input, &Restyled::default()).as_ref(),
+            |_| false,
+        )
+    })
 }
 
 /// `moves` says whether the comment on a line below a block scalar ends up left of the

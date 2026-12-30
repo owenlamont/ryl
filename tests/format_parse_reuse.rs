@@ -3,64 +3,6 @@ use std::path::Path;
 use ryl::config::YamlLintConfig;
 use ryl::format::format_str;
 use ryl::rules::{braces, commas, empty_lines, trailing_spaces};
-use ryl::text_version::TextVersion;
-
-#[test]
-fn byte_edits_merge_in_source_order_and_keep_epoch_guards() {
-    let mut source = TextVersion::new("é : [ a,b ]\r\n");
-    let edits = vec![
-        (10..11, String::new()),
-        (2..3, String::new()),
-        (9..9, " ".into()),
-    ];
-    let stale = source.analysis().plan_byte_edits(edits.clone()).unwrap();
-    let plan = source.analysis().plan_byte_edits(edits).unwrap();
-    assert_eq!(source.apply(plan), Some(true));
-    assert_eq!(&*source, "é: [ a, b]\r\n");
-    assert_eq!(source.apply(stale), None);
-}
-
-#[test]
-fn byte_edits_reject_conflicting_or_invalid_ranges() {
-    let source = TextVersion::new("é : x\n");
-    for ranges in [
-        vec![(0, 3), (2, 4)],
-        vec![(2, 2), (2, 3)],
-        vec![(1, 2)],
-        vec![(0, 1)],
-        vec![(8, 8)],
-        vec![(0, 8)],
-        vec![(3, 2)],
-        vec![],
-    ] {
-        assert!(
-            source
-                .analysis()
-                .plan_byte_edits(
-                    ranges
-                        .into_iter()
-                        .map(|(start, end)| (start..end, String::new()))
-                        .collect()
-                )
-                .is_none()
-        );
-    }
-}
-
-#[test]
-fn adjacent_byte_edits_and_boundary_insertions_compose() {
-    let mut source = TextVersion::new("a b");
-    let plan = source
-        .analysis()
-        .plan_byte_edits(vec![
-            (0..1, "é".into()),
-            (1..2, ": ".into()),
-            (3..3, "\n".into()),
-        ])
-        .unwrap();
-    assert_eq!(source.apply(plan), Some(true));
-    assert_eq!(&*source, "é: b\n");
-}
 
 #[test]
 fn comment_punctuation_and_finishing_edits_share_unicode_lines() {
@@ -78,39 +20,6 @@ fn finishing_reanalyzes_whitespace_only_lines_before_blank_limits() {
         "é: x\nnext: y\n",
         "max-blank-lines = 0\n",
     );
-}
-
-#[test]
-fn same_length_edit_rejects_old_plan() {
-    let mut source = TextVersion::new("a: x\n");
-    let stale = source.analysis().plan("a: z\n".to_string());
-    let edit = source.analysis().plan("b: x\n".to_string());
-    assert_eq!(source.apply(edit), Some(true));
-    assert_eq!(source.apply(stale), None);
-    assert_eq!(source.analysis().text(), "b: x\n");
-}
-
-#[test]
-fn identical_documents_have_distinct_epochs() {
-    let source = TextVersion::new("a: x\n");
-    let mut other = TextVersion::new("a: x\n");
-    assert_eq!(
-        other.apply(source.analysis().plan("b: x\n".to_string())),
-        None
-    );
-}
-
-#[test]
-fn byte_identical_edit_keeps_existing_plans_valid() {
-    let mut source = TextVersion::new("a: x\n");
-    let pending = source.analysis().plan("a: y\n".to_string());
-    let unchanged = source
-        .analysis()
-        .plan_byte_edits(vec![(3..4, "x".into())])
-        .unwrap();
-    assert_eq!(source.apply(unchanged), Some(false));
-    assert_eq!(source.apply(pending), Some(true));
-    assert_eq!(source.into_text(), "a: y\n");
 }
 
 #[test]
@@ -153,15 +62,22 @@ fn line_leading_marker_strings_keep_load_bearing_quotes() {
 }
 
 #[test]
-fn utf8_byte_length_change_before_block_scalar_rejects_old_plan() {
-    let mut source = TextVersion::new("a: x\ns: |+\n  value\n  \n\n");
-    let stale = source
-        .analysis()
-        .plan("a: x\ns: |+\n  value\n\n\n".to_string());
-    let edit = source.analysis().plan(source.replace("a: x", "a: é"));
-    assert_eq!(source.apply(edit), Some(true));
-    assert_eq!(source.apply(stale), None);
-    assert_format(&source, "a: é\ns: |+\n  value\n\n\n", "");
+fn multibyte_text_before_block_scalar_keeps_its_blank_lines() {
+    assert_format(
+        "a: é
+s: |+
+  value
+
+
+",
+        "a: é
+s: |+
+  value
+
+
+",
+        "",
+    );
 }
 
 #[test]
@@ -230,6 +146,8 @@ fn newline_and_document_marker_edits_refresh_protected_scalars() {
     );
 }
 
+const BLOCK: &str = "sequence-style = \"block\"\n";
+
 fn assert_format(source: &str, expected: &str, settings: &str) {
     let cfg = YamlLintConfig::from_toml_str(&format!(
         "indent-width = 2\n[format]\n{settings}"
@@ -241,6 +159,140 @@ fn assert_format(source: &str, expected: &str, settings: &str) {
         format_str(&formatted, &cfg, Path::new("unicode.yaml"), &[]),
         expected
     );
+}
+
+#[test]
+fn spaces_after_an_explicit_key_without_a_value_are_removed_in_one_run() {
+    for (input, output) in [
+        ("? x\n ", "? x\n"),
+        ("?\n ", "?\n"),
+        ("- ? x\n ", "- ? x\n"),
+        ("? - a\n  ", "? - a\n"),
+        ("? x\n\n ", "? x\n"),
+    ] {
+        assert_format(input, output, "");
+    }
+}
+
+#[test]
+fn comments_above_a_block_scalar_header_align_in_one_run() {
+    for (input, output) in [
+        (" -\n#\n  |", "-\n  #\n  |\n"),
+        (" :\n#\n  |", ":\n  #\n  |\n"),
+        ("-\n#\n  |+\n\n", "-\n  #\n  |+\n\n"),
+    ] {
+        assert_format(input, output, "");
+    }
+}
+
+#[test]
+fn comments_between_moved_flow_lines_align_in_one_run() {
+    for (input, output) in [
+        ("[\n :\n #\na]", "[\n  :\n    #\n    a]\n"),
+        ("[\n ?\n #\na]", "[\n  ?\n    #\n    a]\n"),
+        ("{\n :\n #\nq}", "{\n  :\n    #\n    q}\n"),
+    ] {
+        assert_format(input, output, "");
+    }
+}
+
+#[test]
+fn comment_after_a_removed_comma_aligns_in_one_run() {
+    for (input, output) in [
+        ("{:\n, #\n}", "{:\n#\n}\n"),
+        ("[?\n, #\n]", "[?\n#\n]\n"),
+        ("[q\n, #c\n]", "[q\n# c\n]\n"),
+        ("[\n n\n,\t #\n]", "[\n  n\n  #\n]\n"),
+        ("[q\n,    #c\n]", "[q\n# c\n]\n"),
+    ] {
+        assert_format(input, output, "");
+    }
+    assert_format("- [q\n , #c\n ]\n- [r]", "- [q\n # c\n ]\n- - r\n", BLOCK);
+}
+
+#[test]
+fn a_document_without_a_marker_starts_after_the_end_marker_before_it() {
+    for (input, output) in [
+        ("[]\n...\n#\n ---", "---\n[]\n...\n---\n #\n ---\n"),
+        (" ---\n...\n |\n#", "---\n ---\n...\n---\n|\n  #\n"),
+        (" ---\n...\n #\n a", "---\n ---\n...\n---\n#\na\n"),
+    ] {
+        assert_format(input, output, "document-start = \"add\"\n");
+    }
+}
+
+#[test]
+fn every_dash_of_a_line_moves_to_its_own_line_in_one_run() {
+    for (input, output) in [
+        ("- ? - :", "-\n  ? -\n      :\n"),
+        ("- ? - ? - x: y", "-\n  ? -\n      ? -\n          x: y\n"),
+    ] {
+        assert_format(input, output, "dash-on-own-line = true\n");
+    }
+    assert_format(
+        "k: [a]\nl:\n    -   ? -   x: [b]\n",
+        "k:\n  - a\nl:\n  -\n    ? -\n        x:\n          - b\n",
+        &format!("{BLOCK}dash-on-own-line = true\n"),
+    );
+}
+
+#[test]
+fn nested_dashes_join_their_mappings_in_one_run() {
+    for (input, output) in [
+        ("-\n  ? -\n      x: y\n-\n  a: b", "- ? - x: y\n- a: b\n"),
+        (
+            "-\n  ? -\n      ? -\n          x: y\n          z: w",
+            "- ? - ? - x: y\n          z: w\n",
+        ),
+        (
+            "-\n    ?   -\n          x: \"y\n            z\"\n        ",
+            "- ? - x: y z\n",
+        ),
+    ] {
+        assert_format(input, output, "dash-on-own-line = false\n");
+    }
+    assert_format(
+        "k: [a]\nl:\n    -\n        ?   -\n              x: [b]\n              y: c\n",
+        "k:\n  - a\nl:\n  - ? - x:\n          - b\n        y: c\n",
+        BLOCK,
+    );
+}
+
+#[test]
+fn a_dash_joins_the_mapping_below_blank_lines_the_formatter_drops() {
+    for (input, output) in [
+        ("-\n\n :\n#", "- :\n#\n"),
+        ("-\n \n\n x: y", "- x: y\n"),
+        ("-\n\n  ? -\n\n      x: y", "- ? - x: y\n"),
+        (
+            "# ryl disable rule:empty-lines\n-\n\n  x: y",
+            "# ryl disable rule:empty-lines\n-\n\n  x: y\n",
+        ),
+    ] {
+        assert_format(input, output, "max-blank-lines = 0\n");
+    }
+    assert_format(
+        "k: [a]\nl:\n  -\n\n    x: [b]\n    y: c\n",
+        "k:\n  - a\nl:\n  - x:\n      - b\n    y: c\n",
+        &format!("{BLOCK}max-blank-lines = 0\n"),
+    );
+    assert_format("-\n\n x: y", "-\n\n  x: y\n", "max-blank-lines = 1\n");
+}
+
+#[test]
+fn a_dash_that_stays_apart_never_stops_a_later_join() {
+    for (kept, output) in [
+        ("- # c\n  x: y\n", "-  # c\n  x: y\n"),
+        ("- &a\n  x: y\n", "- &a\n  x: y\n"),
+        ("-\n  # c\n  x: y\n", "-\n  # c\n  x: y\n"),
+        ("-\n  !t\n  x: y\n", "-\n  !t\n  x: y\n"),
+    ] {
+        assert_format(
+            &format!("{kept}-\n  ? -\n\n      x: y\n"),
+            &format!("{output}- ? - x: y\n"),
+            "max-blank-lines = 0\n",
+        );
+    }
 }
 
 #[test]

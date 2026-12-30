@@ -448,6 +448,23 @@ pub fn lint_str_with_repair_help(
     lint_analysis_with_repair_help(source.analysis(), path, cfg, base_dir, None)
 }
 
+/// Lint a decoded file of either kind as `check` reports it.
+#[must_use]
+pub fn lint_source(
+    content: &str,
+    path: &Path,
+    kind: SourceKind,
+    cfg: &YamlLintConfig,
+    base_dir: &Path,
+) -> Vec<LintProblem> {
+    match kind {
+        SourceKind::Markdown => {
+            crate::markdown_embed::lint_markdown_str(content, path, cfg, base_dir)
+        }
+        SourceKind::Yaml => lint_str_with_repair_help(content, path, cfg, base_dir),
+    }
+}
+
 pub(crate) fn lint_analysis_with_repair_help(
     input: Analysis<'_>,
     path: &Path,

@@ -8,7 +8,7 @@ use ryl::config::SourceKind;
 use ryl::fix::{
     Rewrite, SAFE_FIX_RULE_IDS, UNSAFE_FIX_RULE_IDS, diff_files, rewrite_files,
 };
-use ryl::lint::lint_str_with_repair_help;
+use ryl::lint::lint_source;
 use ryl::rules::ALL_RULE_IDS;
 use ryl::{LintProblem, Severity, lint_markdown_str, lint_str};
 
@@ -330,10 +330,7 @@ fn lint_decoded(
     if let Ok(content) = &content {
         deprecation::record(content, cfg, *kind, no_warnings);
     }
-    content.map(|content| match kind {
-        SourceKind::Markdown => lint_markdown_str(&content, path, cfg, base_dir),
-        SourceKind::Yaml => lint_str_with_repair_help(&content, path, cfg, base_dir),
-    })
+    content.map(|content| lint_source(&content, path, *kind, cfg, base_dir))
 }
 
 /// Cache misses stored per batch file, so the pending entries stay bounded.
@@ -352,24 +349,17 @@ fn lint_files_cached(
 ) -> Result<(), String> {
     let compute = |file @ (path, context, kind): &LintFile| -> Result<_, String> {
         let (cfg, base_dir) = (&context.config, &context.base_dir);
+        let decode = |bytes: &[u8]| {
+            ryl::decoder::decode_bytes(bytes)
+                .map_err(|error| format!("failed to read {}: {error}", path.display()))
+        };
         if cfg.selects_document_schemas() {
-            let bytes = match std::fs::read(path) {
-                Ok(bytes) => bytes,
-                Err(error) => {
-                    return Ok((
-                        Err(format!("failed to read {}: {error}", path.display())),
-                        None,
-                    ));
-                }
-            };
-            let content = match ryl::decoder::decode_bytes(&bytes) {
-                Ok(content) => content,
-                Err(error) => {
-                    return Ok((
-                        Err(format!("failed to read {}: {error}", path.display())),
-                        None,
-                    ));
-                }
+            let read = std::fs::read(path)
+                .map_err(|error| format!("failed to read {}: {error}", path.display()))
+                .and_then(|bytes| decode(&bytes).map(|content| (bytes, content)));
+            let (bytes, content) = match read {
+                Ok(read) => read,
+                Err(error) => return Ok((Err(error), None)),
             };
             let prepared = cfg
                 .document_schemas(
@@ -385,20 +375,13 @@ fn lint_files_cached(
                 "check",
                 Some((bytes, format!("{prepared:?}"))),
             )?;
+            deprecation::record(&content, cfg, *kind, no_warnings);
             if let Some(problems) =
                 entry.as_ref().and_then(|(path, _)| settings.lint_hit(path))
             {
                 return Ok((Ok(problems), None));
             }
-            deprecation::record(&content, cfg, *kind, no_warnings);
-            let problems = match kind {
-                SourceKind::Markdown => {
-                    lint_markdown_str(&content, path, &prepared, base_dir)
-                }
-                SourceKind::Yaml => {
-                    lint_str_with_repair_help(&content, path, &prepared, base_dir)
-                }
-            };
+            let problems = lint_source(&content, path, *kind, &prepared, base_dir);
             let stored = entry.filter(|_| prepared.schema_lookup_error().is_none());
             return Ok((Ok(problems), stored.map(|(path, _)| path)));
         }
@@ -412,12 +395,7 @@ fn lint_files_cached(
             return Ok((Ok(problems), None));
         }
         let outcome = match entry.as_ref() {
-            Some((_, bytes)) => lint_decoded(
-                file,
-                ryl::decoder::decode_bytes(bytes)
-                    .map_err(|err| format!("failed to read {}: {err}", path.display())),
-                no_warnings,
-            ),
+            Some((_, bytes)) => lint_decoded(file, decode(bytes), no_warnings),
             None => lint_path(file, no_warnings),
         };
         Ok((outcome, entry.map(|(path, _)| path)))

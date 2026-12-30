@@ -45,7 +45,7 @@ impl CollectionPrefix {
 
 pub(crate) struct EntrySite {
     inline: Option<usize>,
-    above: Option<(usize, RetainedPrefix)>,
+    above: Option<(usize, usize, RetainedPrefix)>,
 }
 
 impl EntrySite {
@@ -59,14 +59,21 @@ impl EntrySite {
             .strip_suffix('-')
             .map(str::len);
         let above = if inline.is_none() {
-            line.checked_sub(1).and_then(|above| {
-                let text = input
-                    .line_content(above)
-                    .trim_start_matches('\u{feff}')
-                    .trim_end_matches([' ', '\t']);
-                text.strip_suffix('-')
-                    .map(|prefix| (prefix.len(), RetainedPrefix::observe(prefix)))
-            })
+            (0..line)
+                .rev()
+                .map(|above| {
+                    let text = input.line_content(above);
+                    (
+                        above,
+                        text.trim_start_matches('\u{feff}')
+                            .trim_end_matches([' ', '\t']),
+                    )
+                })
+                .find(|(_, text)| !text.is_empty())
+                .and_then(|(above, text)| {
+                    let prefix = text.strip_suffix('-')?;
+                    Some((above, prefix.len(), RetainedPrefix::observe(prefix)))
+                })
         } else {
             None
         };
@@ -77,7 +84,7 @@ impl EntrySite {
         self.inline
     }
 
-    pub(crate) const fn above(&self) -> Option<(usize, RetainedPrefix)> {
+    pub(crate) const fn above(&self) -> Option<(usize, usize, RetainedPrefix)> {
         self.above
     }
 }

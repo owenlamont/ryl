@@ -7,7 +7,9 @@ use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use regex::Regex;
 
 use crate::bounded_read::MAX_CONFIG_BYTES;
-use crate::cli_support::{is_symlink_or_junction, lexical_abspath};
+use crate::cli_support::{
+    is_symlink_or_junction, lexical_abspath, normalize_lexically,
+};
 use crate::config::env::{Env, process_cwd, read_unnamed};
 use crate::config_schema::NormalizedPerLineIgnore;
 use crate::directives::PerLineRuleApply;
@@ -242,20 +244,6 @@ fn split_negation(pattern: &str) -> (bool, &str) {
     pattern
         .strip_prefix('!')
         .map_or((false, pattern), |rest| (true, rest))
-}
-
-/// Resolves an absolute path's `.` and `..` without touching the filesystem, so a glob
-/// pattern and the paths it matches normalize identically.
-fn normalize_lexically(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for component in path.components() {
-        if component == Component::ParentDir {
-            out.pop();
-        } else {
-            out.push(component);
-        }
-    }
-    out
 }
 
 fn absolute_glob_pattern(pattern: &str, anchor: &Path) -> String {

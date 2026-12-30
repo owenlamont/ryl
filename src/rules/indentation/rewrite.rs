@@ -300,7 +300,11 @@ impl<'a> Layout<'a> {
                             .chars()
                             .count(),
                         prefix_column: if joined {
-                            line.prefix + line.body.chars().count()
+                            line.prefix
+                                + std::iter::once(&line.body)
+                                    .chain(&line.middle)
+                                    .map(|part| part.chars().count())
+                                    .sum::<usize>()
                         } else {
                             source[prefix..start.get()].chars().count()
                         },
@@ -382,9 +386,9 @@ impl<'a> Layout<'a> {
                 let Some(mut candidate) = shape::from_tokens(
                     &entry,
                     start,
-                    &hyphens::dash_gap(layout.lines.get(entry.line)),
+                    &layout.lines,
                     own_line,
-                    &layout.directives,
+                    &shape::TightJoins::new(cfg, &layout.directives),
                     true,
                 ) else {
                     continue;
@@ -414,7 +418,7 @@ impl<'a> Layout<'a> {
             let (recipes, kept) = shape::settle(
                 candidates,
                 &comments,
-                &shape::TightJoins::new(cfg.spaces, &directives),
+                &shape::TightJoins::new(cfg, &directives),
                 &layout.starts,
             );
             layout.converted_shapes = recipes;
@@ -576,18 +580,11 @@ impl<'a> Layout<'a> {
         }
         let kept_dash_lines = if parsed && streaming {
             cfg.dash_on_own_line.map_or_else(Vec::new, |own_line| {
-                let joins = shape::TightJoins::new(cfg.spaces, &directives);
+                let joins = shape::TightJoins::new(cfg, &directives);
                 reshape_events(input, &mut lines, own_line, &joins)
             })
         } else if parsed {
-            reshape(
-                input,
-                &source_starts,
-                &mut lines,
-                cfg.dash_on_own_line,
-                cfg.spaces,
-                &directives,
-            )
+            reshape(input, &source_starts, &mut lines, cfg, &directives)
         } else {
             Vec::new()
         };
@@ -1108,13 +1105,19 @@ impl<'a> Layout<'a> {
             joined: self
                 .lines
                 .iter()
-                .filter_map(|line| {
-                    if let Some(bridge) = &line.bridge {
-                        bridge.tight_join.then_some(bridge.start)
-                    } else {
-                        (!line.tail.is_empty() && !line.tail.starts_with(' '))
-                            .then(|| line.tail.as_ptr() as usize - source)
-                    }
+                .flat_map(|line| {
+                    let start = |tail: &str| {
+                        (!tail.is_empty() && !tail.starts_with(' '))
+                            .then(|| tail.as_ptr() as usize - source)
+                    };
+                    let last = line.bridge.as_ref().map_or_else(
+                        || start(line.tail),
+                        |bridge| bridge.tight_join.then_some(bridge.start),
+                    );
+                    line.middle
+                        .iter()
+                        .filter_map(move |tail| start(tail))
+                        .chain(last)
                 })
                 .collect(),
             next: 0,
@@ -1335,7 +1338,8 @@ impl<'a> Layout<'a> {
         ));
         if let Some(baseline) = &self.baseline {
             for recipe in &self.converted_shapes {
-                let (line, split, dash) = recipe.clone().into_parts();
+                let line = recipe.line();
+                let (split, dash, _) = recipe.clone().into_parts();
                 let Some(column) = split else { continue };
                 if !targets.refused().is_empty()
                     && self.frozen(targets.refused(), baseline[line].origin)
@@ -1432,9 +1436,13 @@ impl<'a> Layout<'a> {
         };
         let first = projection[original];
         first
-            + usize::from(self.lines.get(first + 1).is_some_and(|line| {
-                line.origin == original && line.body.as_ptr() as usize - source <= byte
-            }))
+            + self.lines[(first + 1).min(self.lines.len())..]
+                .iter()
+                .take_while(|line| {
+                    line.origin == original
+                        && line.body.as_ptr() as usize - source <= byte
+                })
+                .count()
     }
 
     // Keep the source-only coordinate lookup small enough to inline in token walks.
@@ -1799,13 +1807,13 @@ fn reshape<'a>(
     input: Analysis<'a>,
     source_starts: &[usize],
     lines: &mut Vec<VirtualLine<'a>>,
-    dash_on_own_line: Option<bool>,
-    spaces: super::SpacesSetting,
+    cfg: &Config,
     directives: &Directives,
 ) -> Vec<(usize, usize)> {
-    let Some(own_line) = dash_on_own_line else {
+    let Some(own_line) = cfg.dash_on_own_line else {
         return Vec::new();
     };
+    let joins = shape::TightJoins::new(cfg, directives);
     let mut comments = crate::rules::comments::RetainedComments::default();
     for (span, kind) in input.tokens().iter(input.text()) {
         if matches!(kind, crate::text_version::lexical::Kind::Comment { .. }) {
@@ -1819,18 +1827,13 @@ fn reshape<'a>(
             break;
         };
         candidates.extend(shape::from_tokens(
-            &entry,
-            start,
-            &hyphens::dash_gap(lines.get(entry.line)),
-            own_line,
-            directives,
-            false,
+            &entry, start, lines, own_line, &joins, false,
         ));
     }
     let (recipes, kept) = shape::settle(
         candidates,
         &comments,
-        &shape::TightJoins::new(spaces, directives),
+        &joins,
         &input.parsed().document_starts,
     );
     if !recipes.is_empty() {
@@ -1849,14 +1852,15 @@ fn apply_shapes<'a>(
     let mut physical = original.into_iter().enumerate();
     let mut shapes = shapes.into_iter().peekable();
     while let Some((index, mut current)) = physical.next() {
-        let shape = shapes.next_if(|recipe| recipe.line() == index);
-        if let Some(recipe) = shape {
-            let (_, split, dash) = recipe.into_parts();
+        let (mut row, mut column) = (index, current.prefix);
+        while let Some(recipe) = shapes.next_if(|recipe| recipe.line() == row) {
+            let (split, dash, blanks) = recipe.into_parts();
             if let Some(at) = split {
                 let next = VirtualLine {
                     origin: current.origin,
                     prefix: at,
                     body: &current.body[at - current.prefix..],
+                    middle: Vec::new(),
                     tail: "",
                     ending: current.ending,
                     bom: false,
@@ -1866,14 +1870,18 @@ fn apply_shapes<'a>(
                 current.ending =
                     crate::format::layout::line_endings::split(buffer, current.ending)
                         .materialize();
-                lines.push(current);
-                lines.push(next);
+                lines.push(std::mem::replace(&mut current, next));
                 continue;
             }
-            let (_, below) = physical
-                .next()
+            let (below_row, below) = physical
+                .nth(blanks)
                 .expect("a join has a following mapping line");
-            current.body = &current.body[..=dash - current.prefix];
+            if current.tail.is_empty() {
+                current.body = &current.body[..=dash - column];
+            } else {
+                current.middle.push(&current.tail[..=dash - column]);
+            }
+            (row, column) = (below_row, dash + 1);
             let end = below.body.as_ptr() as usize - buffer.as_ptr() as usize
                 + below.body.len();
             let start = end - below.body.len() - below.prefix + dash + 1;
@@ -1882,6 +1890,7 @@ fn apply_shapes<'a>(
         }
         lines.push(current);
     }
+    debug_assert!(shapes.next().is_none(), "every shape is applied");
 }
 
 fn reshape_events<'a>(
@@ -1912,6 +1921,8 @@ fn reshape_events<'a>(
                         MappingSite::observe(span.start),
                         &hyphens::entry_site(input, span.start),
                         own_line,
+                        lines,
+                        joins,
                     ));
                 }
                 in_sequence.push(false);

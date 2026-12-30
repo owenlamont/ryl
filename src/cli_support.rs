@@ -161,13 +161,18 @@ pub(crate) fn escape_chars(
 pub fn lexical_abspath(path: &Path) -> PathBuf {
     let absolute =
         std::path::absolute(path).expect("a non-empty input path is absolutizable");
+    normalize_lexically(&absolute)
+}
+
+/// Resolves an absolute path's `.` and `..` without touching the filesystem.
+pub(crate) fn normalize_lexically(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
-    for component in absolute.components() {
+    for component in path.components() {
         if component == std::path::Component::ParentDir {
-            // `absolute` rooted the path, so `pop` is a no-op at the root (`/..` == `/`).
+            // The path is rooted, so `pop` is a no-op at the root (`/..` == `/`).
             out.pop();
         } else {
-            out.push(component.as_os_str());
+            out.push(component);
         }
     }
     out

@@ -104,13 +104,10 @@ pub(super) fn find_in_documents<'a, T>(
     let mut budget = projection::Budget::default();
     let mut document = 0;
     while let Some((start, yaml_version)) = projection::next_document(&mut events) {
-        let selected = headers
-            .as_ref()
-            .and_then(|headers| headers.get(document))
-            .and_then(Option::as_ref)
-            .and_then(|header| header.value.as_deref());
+        let association =
+            selected_association(config, fallback, headers.as_deref(), document);
         document += 1;
-        let Some(association) = selected_association(config, fallback, selected) else {
+        let Some(association) = association else {
             continue;
         };
         match projection::document(&mut events, &mut budget, start, yaml_version) {

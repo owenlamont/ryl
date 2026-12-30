@@ -199,13 +199,9 @@ pub(crate) fn check_with_analysis(
         .peekable();
     let mut document = 0;
     while let Some((start, version)) = projection::next_document(&mut events) {
-        let selected = headers
-            .as_ref()
-            .and_then(|headers| headers.get(document))
-            .and_then(Option::as_ref)
-            .and_then(|header| header.value.as_deref());
+        let association =
+            selected_association(cfg, fallback, headers.as_deref(), document);
         document += 1;
-        let association = selected_association(cfg, fallback, selected);
         let Some(association) = association else {
             for (event, _) in events.by_ref() {
                 if matches!(event, ryl_yaml_parser::Event::DocumentEnd) {
@@ -278,9 +274,13 @@ fn yaml_value(text: &str) -> Result<serde_json::Value, Violation> {
 fn selected_association<'a>(
     cfg: &'a YamlLintConfig,
     fallback: Option<&'a Association>,
-    selected: Option<&str>,
+    headers: Option<&[Option<directives::Declaration>]>,
+    document: usize,
 ) -> Option<&'a Association> {
-    match selected {
+    let header = headers
+        .and_then(|headers| headers.get(document))
+        .and_then(Option::as_ref);
+    match header.and_then(|header| header.value.as_deref()) {
         Some(value) if value.eq_ignore_ascii_case("none") => None,
         Some(value) => cfg.schema_directive_for(value),
         None => fallback,

@@ -174,39 +174,25 @@ pub fn check(buffer: &str, cfg: &Config) -> Vec<Violation> {
 }
 
 pub(crate) fn check_with_analysis(input: Analysis<'_>, cfg: &Config) -> Vec<Violation> {
-    let mut receiver = KeyOrderingReceiver::new(cfg);
-    receive_placed_keys(input, &mut receiver, |r| r.state.walker.expects_key());
-    receiver.violations
+    let mut state = KeyOrderingState {
+        config: cfg,
+        walker: Walker::new(),
+        violations: Vec::new(),
+    };
+    receive_placed_keys(input, &mut state, |state| state.walker.expects_key());
+    state.violations
 }
 
-struct KeyOrderingReceiver<'cfg> {
-    state: KeyOrderingState<'cfg>,
-    violations: Vec<Violation>,
-}
-
-impl<'cfg> KeyOrderingReceiver<'cfg> {
-    #[allow(clippy::missing_const_for_fn)]
-    fn new(cfg: &'cfg Config) -> Self {
-        Self {
-            state: KeyOrderingState::new(cfg),
-            violations: Vec::new(),
-        }
-    }
-}
-
-impl SpannedEventReceiver<'_> for KeyOrderingReceiver<'_> {
+impl SpannedEventReceiver<'_> for KeyOrderingState<'_> {
     fn on_event(&mut self, event: Event<'_>, span: Span) {
         match event {
-            Event::SequenceStart(_, _, _) => self.state.enter_sequence(),
-            Event::SequenceEnd | Event::MappingEnd => self.state.exit_container(),
-            Event::MappingStart(_, _, _) => self.state.enter_mapping(),
-            Event::Scalar(value, _, _, _) => {
-                self.state
-                    .handle_scalar(value.as_ref(), span, &mut self.violations);
-            }
+            Event::SequenceStart(_, _, _) => self.enter_sequence(),
+            Event::SequenceEnd | Event::MappingEnd => self.walker.exit_container(),
+            Event::MappingStart(_, _, _) => self.enter_mapping(),
+            Event::Scalar(value, _, _, _) => self.handle_scalar(&value, span),
             Event::Alias(_) => {
-                self.state.step();
-                self.state.walker.node();
+                self.step();
+                self.walker.node();
             }
             _ => {}
         }
@@ -216,20 +202,14 @@ impl SpannedEventReceiver<'_> for KeyOrderingReceiver<'_> {
 struct KeyOrderingState<'cfg> {
     config: &'cfg Config,
     walker: Walker<MappingState<'cfg>, Vec<Step>>,
+    violations: Vec<Violation>,
 }
 
-impl<'cfg> KeyOrderingState<'cfg> {
-    const fn new(config: &'cfg Config) -> Self {
-        Self {
-            config,
-            walker: Walker::new(),
-        }
-    }
-
+impl KeyOrderingState<'_> {
     fn enter_mapping(&mut self) {
         let path = self.child_path();
         let state = MappingState {
-            keys: Vec::new(),
+            last_ranked: None,
             order: self.config.order(&path),
             key: None,
         };
@@ -261,16 +241,7 @@ impl<'cfg> KeyOrderingState<'cfg> {
             .map_or_else(Vec::new, |path| [path.as_slice(), &[step]].concat())
     }
 
-    fn exit_container(&mut self) {
-        self.walker.exit_container();
-    }
-
-    fn handle_scalar(
-        &mut self,
-        value: &str,
-        span: Span,
-        diagnostics: &mut Vec<Violation>,
-    ) {
+    fn handle_scalar(&mut self, value: &str, span: Span) {
         let context = self.walker.node();
         let state = self.walker.current_mapping_mut();
         let Some(state) = state.filter(|_| context.key_root()) else {
@@ -281,11 +252,10 @@ impl<'cfg> KeyOrderingState<'cfg> {
         if !state.order.ranks(value) {
             return;
         }
-        let keys = &mut state.keys;
-        if state.order.in_order(keys.last().map(String::as_str), value) {
-            keys.push(value.to_owned());
+        if state.order.in_order(state.last_ranked.as_deref(), value) {
+            state.last_ranked = Some(value.to_owned());
         } else {
-            diagnostics.push(Violation {
+            self.violations.push(Violation {
                 line: span.start.line(),
                 column: span.start.col() + 1,
                 message: format!("wrong ordering of key \"{value}\" in mapping"),
@@ -295,7 +265,7 @@ impl<'cfg> KeyOrderingState<'cfg> {
 }
 
 struct MappingState<'cfg> {
-    keys: Vec<String>,
+    last_ranked: Option<String>,
     order: Order<'cfg>,
     key: Option<String>,
 }

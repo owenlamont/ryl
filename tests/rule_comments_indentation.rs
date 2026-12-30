@@ -484,6 +484,12 @@ fn line_after_a_block_scalar_is_content() {
 }
 
 #[test]
+fn comment_above_an_empty_block_scalar_aligns_with_its_header() {
+    assert_eq!(run("-\n  # c\n  |\n"), vec![]);
+    assert_eq!(run("-\n# c\n  |\n"), vec![Violation { line: 2, column: 1 }]);
+}
+
+#[test]
 fn comment_after_a_block_scalar_trails_it_as_in_yamllint() {
     let cases = [
         ("key: |\n  a\n # c\nnext: 1\n", vec![]),

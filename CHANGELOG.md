@@ -107,11 +107,28 @@ summarize user-visible changes from the tagged commits and published release rec
   not twice.
 - Schema hover reads a referenced schema by that schema's own draft, as validation does,
   and starts at the part of a schema that a `$schema` comment selects.
+- `ryl check` repeats the warning about old `# yamllint` comments when it uses a cached
+  result and the `schema` rule reads schema comments or looks schemas up. It printed the
+  warning only on the first run.
 - `ryl format --check` and `--diff` report what a write would refuse to change. They
   could fail over a tab that `ryl format` fixes, and pass an unevenly indented Markdown
   fence that it leaves unformatted. ([#1042](https://github.com/owenlamont/ryl/issues/1042))
 - JUnit and GitLab reports preserve literal backslashes in Unix filenames.
   ([#1089](https://github.com/owenlamont/ryl/issues/1089))
+- `ryl format` removes a last line of spaces with no line break after an explicit key that
+  has no value, such as `? x`, in one run. The first run left a blank line there.
+- `ryl format` places a comment in one run when it sits above a lone `|` or `>`, between
+  moved lines of a flow collection, after a trailing comma it removes, or after `...`. It
+  needed a second run. It also formats a file with more than two spaces between such a
+  comma and its comment. It left that file unchanged.
+- `comments-indentation` accepts a comment aligned with an empty block scalar's `|` or `>`
+  below it, as yamllint does, and reports one that is not.
+- `dash-on-own-line = true` splits every nested dash of a line, as in `- ? - x: y`, in one
+  run. It needed a run for each.
+- `dash-on-own-line = false` joins nested dashes, as in `- ? - x: y`, in one run, also
+  across blank lines that `max-blank-lines = 0` removes. It needed more runs.
+- `dash-on-own-line = false` joins a mapping one column after its dash in one run when a
+  `hyphens` directive covers only the mapping's line. It needed two at `indent-width = 4`.
 - `ryl format` output passes `indentation` when the first indented line follows an open
   bracket in a nested item, such as `- - [`. The rest of the file now takes the width
   `ryl check` reads from that line, often 4. `ryl check` rejected the output before.

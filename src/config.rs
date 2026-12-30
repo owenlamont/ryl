@@ -264,7 +264,7 @@ impl YamlLintConfig {
     /// Cannot panic in practice: the `None` result is reserved for an absent `[tool.ryl]`
     /// table, which standalone parsing (`pyproject = false`) never produces.
     pub fn from_toml_str(s: &str) -> Result<Self, String> {
-        Self::from_toml_str_with_env(s, None, None, false)
+        Self::from_toml(s, false)
             .map(|config| config.expect("standalone TOML config is never absent"))
     }
 
@@ -295,19 +295,6 @@ impl YamlLintConfig {
             .cloned()
             .chain(rule_files)
             .find(|path| !Path::new(path).is_absolute())
-    }
-
-    /// Whether any rule sets a *relative* rule-level `ignore-from-file`. User-global
-    /// migration refuses these: the rule config is serialized verbatim, so a relative path
-    /// cannot be relocated to ryl's config dir without rewriting it (an absolute path is
-    /// left as-is). Call only after `finalize`, which populates rule filters.
-    #[must_use]
-    pub fn has_relative_rule_level_ignore_from_file(&self) -> bool {
-        self.rules
-            .values()
-            .filter_map(|rule| rule.filter.as_ref())
-            .flat_map(|filter| filter.from_files.iter())
-            .any(|path| !Path::new(path).is_absolute())
     }
 
     #[must_use]

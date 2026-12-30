@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -9,7 +8,7 @@ use crate::config::paths::{
 };
 use crate::config::{RuleConfig, YamlLintConfig, unknown_rule_error};
 use crate::config_schema::{
-    FixConfig, NormalizedConfig, NormalizedMarkdown, TomlConfig, format_keys,
+    FixConfig, NormalizedConfig, NormalizedMarkdown, format_keys,
     normalize_toml_config, normalized_config_to_toml_value, parse_toml_config_str,
     validate_toml_config,
 };
@@ -25,28 +24,16 @@ const MAX_IGNORE_PATTERNS: usize = 50_000;
 const MAX_PATTERN_BYTES: usize = 384 * 1024;
 
 impl YamlLintConfig {
-    pub(super) fn from_toml_str_with_env(
-        s: &str,
-        envx: Option<&dyn Env>,
-        base_dir: Option<&Path>,
+    /// `None` when a pyproject.toml has no `[tool.ryl]` table.
+    pub(super) fn from_toml(
+        text: &str,
         pyproject: bool,
     ) -> Result<Option<Self>, String> {
-        let Some(typed) = parse_toml_config_str(s, pyproject)? else {
+        let Some(config) = parse_toml_config_str(text, pyproject)? else {
             return Ok(None);
         };
-        validate_toml_config(&typed)?;
-        let _ = (envx, base_dir);
-        let explicit = format_keys(s, pyproject);
-        Ok(Some(Self::from_typed_toml_config_with_env(
-            &typed, explicit,
-        )))
-    }
-
-    fn from_typed_toml_config_with_env(
-        config: &TomlConfig,
-        explicit: BTreeSet<String>,
-    ) -> Self {
-        let normalized = normalize_toml_config(config);
+        validate_toml_config(&config)?;
+        let normalized = normalize_toml_config(&config);
         let mut cfg = Self {
             deprecated_keys: config.deprecated_keys(),
             ignore_from_file_key: if config.exclude_from_file.is_some() {
@@ -55,13 +42,13 @@ impl YamlLintConfig {
                 "ignore-from-file"
             },
             format: FormatSettings::new(
-                config.format.clone().unwrap_or_default(),
-                explicit,
+                config.format.unwrap_or_default(),
+                format_keys(text, pyproject),
             ),
             ..Self::default()
         };
         cfg.apply_normalized_config(normalized);
-        cfg
+        Ok(Some(cfg))
     }
 
     pub(super) fn merge_from(&mut self, mut other: Self) {

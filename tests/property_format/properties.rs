@@ -576,6 +576,88 @@ pub fn arb_flow_pairs() -> impl Strategy<Value = String> {
     ]
 }
 
+/// Nested keys and entries whose last node may be absent, then a last line of spaces with
+/// no line break.
+pub fn arb_unterminated_spaces() -> impl Strategy<Value = String> {
+    let lead = prop::collection::vec(prop::sample::select(vec!["- ", "? "]), 0..=3)
+        .prop_map(|lead| lead.concat());
+    let last = prop::sample::select(vec![
+        "",
+        "- a",
+        "x",
+        "x:",
+        "x: y",
+        ":",
+        "[]",
+        "'q'",
+        "&a",
+        "!t",
+        "|\n     b",
+        "# c",
+        "x\n: y",
+        "x\n:",
+        "---",
+        "x\n---\n?",
+        "x\n...",
+    ]);
+    let gap = prop::sample::select(vec!["\n", "\n\n", "\n \n", "\n# c\n", "\r\n"]);
+    (
+        prop::option::of(Just("k: v\n")),
+        lead,
+        last,
+        gap,
+        1usize..=6,
+    )
+        .prop_map(|(before, lead, last, gap, spaces)| {
+            let before = before.unwrap_or_default();
+            format!("{before}{lead}{last}{gap}{}", " ".repeat(spaces))
+        })
+}
+
+/// A comment between lines that `ryl format` moves.
+pub fn arb_displaced_comment() -> impl Strategy<Value = String> {
+    let content = || {
+        prop::sample::select(vec![
+            "-", ":", "?", "a", "- ? -", "? -", "|", "|+", "> \n   b", "---", "...",
+            "[]", "x: y",
+        ])
+    };
+    let item = || prop::sample::select(vec!["", "q", "[q]", "'s'"]);
+    let indent = || (0usize..=4).prop_map(|width| " ".repeat(width));
+    let comment = || prop::sample::select(vec!["#", "# c", "#c", "# c\n  # d"]);
+    let below = prop_oneof![comment(), Just("")];
+    let block = prop::collection::vec((indent(), content(), indent(), below), 1..=4)
+        .prop_map(|lines| {
+            lines
+                .into_iter()
+                .map(|(indent, content, gap, comment)| {
+                    format!("{indent}{content}\n{gap}{comment}\n")
+                })
+                .collect::<String>()
+        });
+    let comma = prop::sample::select(vec!["", ",", ", ", ",    ", ",\t "]);
+    let flow = (
+        prop::sample::select(vec!["", "- ", "k: ", "- k:\n    "]),
+        any::<bool>(),
+        prop::collection::vec((indent(), item(), indent(), comma, comment()), 1..=3),
+        indent(),
+    )
+        .prop_map(|(lead, mapping, lines, last)| {
+            let (open, close) = if mapping { ('{', '}') } else { ('[', ']') };
+            // The parser reports a missing value before or after a comment by its line.
+            let key = if mapping { "k: " } else { "" };
+            let body: String = lines
+                .into_iter()
+                .map(|(indent, item, gap, comma, comment)| {
+                    let key = if item.is_empty() { "" } else { key };
+                    format!("{indent}{key}{item}\n {gap}{comma}{comment}\n")
+                })
+                .collect();
+            format!("{lead}{open}\n{body}{last} {close}\n")
+        });
+    prop_oneof![block, flow]
+}
+
 pub fn arb_document_start_removal() -> impl Strategy<Value = String> {
     (
         prop::sample::select(vec![

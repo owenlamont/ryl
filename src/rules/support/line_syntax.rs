@@ -142,11 +142,13 @@ pub(crate) fn scalar_line_ranges(input: Analysis<'_>) -> Vec<(usize, usize)> {
             } else {
                 span.start.line()
             };
-            let last = span.end.line()
-                - usize::from(
-                    span.end.col() == 0
-                        || (block && span.end.byte_offset() != Some(buffer.len())),
-                );
+            // An absent value has the position of the token after it.
+            let before_end = if block {
+                span.end.byte_offset() != Some(buffer.len())
+            } else {
+                span.is_empty()
+            };
+            let last = span.end.line() - usize::from(span.end.col() == 0 || before_end);
             (start, last)
         })
         .collect()

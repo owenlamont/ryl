@@ -1228,6 +1228,20 @@ proptest! {
     }
 
     #[test]
+    fn unterminated_spaces_keep_the_guarantee(input in properties::arb_unterminated_spaces()) {
+        for pass in format_passes() {
+            check_pass(pass, &input).map_err(TestCaseError::fail)?;
+        }
+    }
+
+    #[test]
+    fn displaced_comments_keep_the_guarantee(input in properties::arb_displaced_comment()) {
+        for pass in format_passes() {
+            check_pass(pass, &input).map_err(TestCaseError::fail)?;
+        }
+    }
+
+    #[test]
     fn a_write_reports_each_block_scalar_its_output_leaves_ambiguous(
         input in properties::arb_blank_led_block_scalar(),
     ) {

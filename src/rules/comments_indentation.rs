@@ -17,6 +17,7 @@ use crate::text_version::lexical::Kind as LexicalKind;
 use ryl_yaml_parser::{Event, ScalarStyle, Span, SpannedEventReceiver};
 
 use crate::config::YamlLintConfig;
+use crate::rules::block_scalar_chomping::{self, Header};
 use crate::rules::support::line_syntax::{
     is_magic_first_line, leading_whitespace_width,
 };
@@ -124,11 +125,7 @@ pub(crate) fn check_with_analysis(input: Analysis<'_>, cfg: Config) -> Vec<Viola
 
 #[must_use]
 pub fn fix(buffer: &str, cfg: &Config) -> Option<String> {
-    fix_with_analysis(TextVersion::new(buffer).analysis(), *cfg)
-}
-
-pub(crate) fn fix_with_analysis(input: Analysis<'_>, cfg: Config) -> Option<String> {
-    crate::text_version::edits::render(input.text(), edits(input, cfg))
+    crate::text_version::edits::fix(buffer, |input| edits(input, *cfg))
 }
 
 pub(crate) fn edits(input: Analysis<'_>, cfg: Config) -> Vec<Edit> {
@@ -202,19 +199,25 @@ pub(crate) fn align_projected(
             let original = retained[line.origin];
             let start = source.byte_line_starts()[line.origin];
             let anchor = line.source_anchor(source.text()).get();
-            let kind = if matches!(
+            let indent = line.prefix.saturating_add_signed(candidates.deltas[index]);
+            if matches!(
                 original.kind,
                 LineKind::ScalarBody | LineKind::ScalarTrailingComment
             ) || source.text()[start..anchor].trim().is_empty()
             {
-                original.kind
-            } else {
-                classify_line_kind(line.content())
-            };
-            LineInfo {
-                kind,
-                indent: line.prefix.saturating_add_signed(candidates.deltas[index]),
+                return LineInfo {
+                    kind: original.kind,
+                    indent,
+                };
             }
+            let kind = classify_line_kind(line.content());
+            // A comment that gets a line of its own here has no column to keep.
+            let indent = if kind == LineKind::Comment {
+                usize::MAX
+            } else {
+                indent
+            };
+            LineInfo { indent, kind }
         })
         .collect();
     let mut planner = target::Planner::new(&lines, &[]);
@@ -278,9 +281,12 @@ fn build_lines(input: Analysis<'_>) -> std::borrow::Cow<'_, [LineInfo]> {
         return std::borrow::Cow::Borrowed(&facts.comment_lines);
     }
     let mut lines = line_facts(input);
+    let mut headers = block_scalar_chomping::Headers::new(input);
     for (span, kind) in input.tokens().iter(input.text()) {
+        headers.push(span, &kind);
         classify_token(&mut lines, span, &kind);
     }
+    classify_headers(&mut lines, &headers.finish());
     std::borrow::Cow::Owned(lines)
 }
 
@@ -321,13 +327,8 @@ pub(crate) fn classify_token(
     };
     // A block scalar's span starts on its first body line, or at its indicator when it
     // has no body, and runs on to the indentation of the line after its body.
-    let first = span.start.line()
-        + usize::from(
-            !matches!(style, ScalarStyle::Literal | ScalarStyle::Folded)
-                || lines
-                    .get(span.start.line() - 1)
-                    .is_some_and(|line| span.start.col() > line.indent),
-        );
+    let block = matches!(style, ScalarStyle::Literal | ScalarStyle::Folded);
+    let first = span.start.line() + usize::from(!block);
     let run_on = lines
         .get(span.end.line() - 1)
         .is_some_and(|line| span.end.col() <= line.indent);
@@ -340,6 +341,13 @@ pub(crate) fn classify_token(
         && line.kind == LineKind::Comment
     {
         line.kind = LineKind::ScalarTrailingComment;
+    }
+}
+
+/// Makes each block scalar's `|` or `>` line content again.
+pub(crate) fn classify_headers(lines: &mut [LineInfo], headers: &[Header]) {
+    for header in headers {
+        lines[header.line - 1].kind = LineKind::Other;
     }
 }
 
