@@ -45,6 +45,7 @@ fn ungranted_url_is_schema_named_exit_two_without_query_leaks() {
     println!("ryl check: {stderr}");
 }
 
+#[cfg(feature = "schema-network")]
 fn rejects_or_accepts(dir: &Path, args: &[&str], stdin: bool) -> Result<(), String> {
     let mut command = crate::common::cli::ryl(dir);
     command
@@ -68,6 +69,7 @@ fn rejects_or_accepts(dir: &Path, args: &[&str], stdin: bool) -> Result<(), Stri
     }
 }
 
+#[cfg(feature = "schema-network")]
 #[test]
 fn flags_that_leave_the_schema_rule_off_never_load_a_remote_schema() {
     let remote = "[lint.rules]\nanchors = 'enable'\n\
@@ -103,6 +105,7 @@ fn flags_that_leave_the_schema_rule_off_never_load_a_remote_schema() {
     }
 }
 
+#[cfg(feature = "schema-network")]
 #[test]
 fn run_settings_load_without_fetching_a_remote_schema() {
     let dir = project("https://schemas.example.org/root.json");
@@ -122,6 +125,7 @@ fn run_settings_load_without_fetching_a_remote_schema() {
     assert!(stderr.contains("invalid config: schema"), "{stderr}");
 }
 
+#[cfg(feature = "schema-network")]
 #[test]
 fn a_missing_schema_file_is_rejected_even_with_the_rule_disabled() {
     let local = "[[lint.rules.schema.schemas]]\npath = 'gone.json'\n";
