@@ -131,6 +131,11 @@ In a flow collection, quotes on a string that starts with a `---` or `...` marke
 `['--- a', b]`, are never redundant: at the start of a line the bare text would end the
 document. `ryl check` accepts them, and `--fix` and `ryl format` keep them.
 
+## Lone indicator characters with `required = "only-when-needed"`
+
+Quotes are never redundant on a string that holds one of ``! & * | > ? @ % ` `` as a
+separate word, such as the schedule `'30 21 * * 0'`.
+
 ## YAML 1.1 values with `required = "only-when-needed"`
 
 Unless the document declares `%YAML 1.2` or

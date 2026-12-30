@@ -393,6 +393,25 @@ yamllint walks into them and lints any YAML there. Naming one as an input
 and walking a large `.git` costs time. ruff skips `.git`, `.hg` and `.svn`; ryl also
 skips `.jj`. Other hidden directories, such as `.github`, are still walked.
 
+### Which files are checked
+
+- A directory walk honours `.gitignore`; yamllint does not. See
+  [File ignores](../file-ignores.md).
+- ryl exits `2` for a file you name that matches no `[files]` glob, or no `yaml-files`
+  pattern in a YAML config. yamllint checks any file you name.
+- A `yaml-files` pattern such as `sub/*.yml` matches the file's path. yamllint compares
+  the file name only, so there the pattern matches nothing.
+
+### Settings a YAML config inherits
+
+A YAML config with `extends` also takes `yaml-files` and `locale` from the file it extends.
+yamllint takes only the rules and `ignore`.
+
+### Exit codes for errors
+
+ryl exits `1` for a file it cannot read and `2` for a usage or config error. yamllint exits
+`255` for an unreadable file or an invalid config.
+
 ### Bare carriage-return (`\r`) line breaks
 
 YAML 1.2.2 §5.4 defines a line break as `( CR LF ) | CR | LF`, so a **bare `\r`**
@@ -606,6 +625,30 @@ same meaning.
 YAML 1.2.2's [folded content production](https://yaml.org/spec/1.2.2/#rule-l-folded-content)
 (`l-folded-content(n,t) ::= (l-nb-diff-lines(n) b-chomped-last(t))?
 l-chomped-empty(n,t)`) separates content from chomped trailing empty lines.
+
+### Blank lines and trailing spaces inside scalars
+
+ryl skips whitespace that yamllint reports but that belongs to a scalar's value:
+
+- `empty-lines` does not count blank lines inside block, quoted and plain scalars, or
+  those kept at the end of a `|+` or `>+` scalar.
+- `trailing-spaces` does not report whitespace after text in a block scalar.
+
+### Unquoted templates
+
+`braces` and `commas` skip an unquoted `{{ … }}` template without a `:`. yamllint reads it
+as two nested flow mappings and reports its spacing.
+
+### A comma at the start of a line
+
+`commas` counts spaces only, so it accepts a comma that starts a line. yamllint reports
+`too many spaces before comma` there.
+
+### Quotes around a lone indicator character
+
+With `required: only-when-needed`, `quoted-strings` accepts the quotes of a string that
+holds one of ``! & * | > ? @ % ` `` as a separate word, such as `'30 21 * * 0'`. yamllint
+reports them as redundant.
 
 ### Spaces in a blank-only block scalar
 
