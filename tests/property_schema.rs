@@ -92,24 +92,22 @@ fn check_overlap(source: &str) {
 }
 
 fn check_spans(source: &str) {
-    static CONFIGS: LazyLock<Vec<(tempfile::TempDir, ryl::config::YamlLintConfig)>> =
-        LazyLock::new(|| {
-            let schemas = [
+    static CONFIGS: LazyLock<Vec<ryl::config::YamlLintConfig>> = LazyLock::new(|| {
+        let schemas = [
                 json!({"additionalProperties":{"type":"string"},"items":{"type":"integer"}}),
                 json!({"contains":{"const":1},"minItems":2,"minProperties":2}),
             ].into_iter().chain(["04", "06", "07"].map(|draft| {
                 let meta = format!("http://json-schema.org/draft-{draft}/schema#");
                 json!({"$schema":meta,"$ref":meta})
             }));
-            schemas
-                .map(|schema| {
-                    let dir = tempfile::tempdir().unwrap();
-                    let ctx = crate::cli_schema_rule::config(dir.path(), &schema);
-                    (dir, ctx.config)
-                })
-                .collect()
-        });
-    let hits = CONFIGS.iter().flat_map(|(_, config)| {
+        schemas
+            .map(|schema| {
+                let dir = tempfile::tempdir().unwrap();
+                crate::cli_schema_rule::config(dir.path(), &schema).config
+            })
+            .collect()
+    });
+    let hits = CONFIGS.iter().flat_map(|config| {
         ryl::rules::schema::check(source, config, Path::new("in.yaml"))
     });
     let spans = hits

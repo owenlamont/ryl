@@ -95,30 +95,27 @@ path = '$.*'
 ";
 
 fn orders_config() -> &'static YamlLintConfig {
-    static CONFIG: LazyLock<(tempfile::TempDir, YamlLintConfig)> =
-        LazyLock::new(|| {
-            let dir = tempfile::tempdir().expect("tempdir");
-            let file = dir.path().join(".ryl.toml");
-            std::fs::write(&file, ORDERS_TOML).expect("write config");
-            let overrides = Overrides {
-                config_file: Some(file),
-                config_data: None,
-            };
-            let config = discover_config(&[], &overrides).expect("orders config loads");
-            (dir, config.config)
-        });
-    &CONFIG.1
+    static CONFIG: LazyLock<YamlLintConfig> = LazyLock::new(|| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join(".ryl.toml");
+        std::fs::write(&file, ORDERS_TOML).expect("write config");
+        let overrides = Overrides {
+            config_file: Some(file),
+            config_data: None,
+        };
+        discover_config(&[], &overrides)
+            .expect("orders config loads")
+            .config
+    });
+    &CONFIG
 }
 
 fn schema_config() -> &'static YamlLintConfig {
-    static CONFIG: LazyLock<(tempfile::TempDir, YamlLintConfig)> =
-        LazyLock::new(|| {
-            let dir = tempfile::tempdir().unwrap();
-            let ctx =
-                crate::cli_schema_rule::config(dir.path(), &serde_json::json!(false));
-            (dir, ctx.config)
-        });
-    &CONFIG.1
+    static CONFIG: LazyLock<YamlLintConfig> = LazyLock::new(|| {
+        let dir = tempfile::tempdir().unwrap();
+        crate::cli_schema_rule::config(dir.path(), &serde_json::json!(false)).config
+    });
+    &CONFIG
 }
 
 #[must_use]

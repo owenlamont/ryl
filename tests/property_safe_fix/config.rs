@@ -161,10 +161,6 @@ const COMMENTS_TOML_VARIANTS: &[(&str, &str)] = &[
 pub struct PreparedConfig {
     pub name: &'static str,
     pub cfg: YamlLintConfig,
-    // Holds the tempdir containing the .ryl.toml that `discover_config` was
-    // given; kept alive so the path embedded in `cfg` (used by per-file
-    // ignore matching) stays valid for the lifetime of the LazyLock.
-    _backing: Option<TempDir>,
 }
 
 static SAFE_FIX_CONFIGS: LazyLock<Vec<PreparedConfig>> = LazyLock::new(|| {
@@ -185,11 +181,7 @@ static SAFE_FIX_CONFIGS: LazyLock<Vec<PreparedConfig>> = LazyLock::new(|| {
             let yaml = format!("{COMMON_SAFE_FIX_RULES_YAML}{suffix}");
             let cfg = YamlLintConfig::from_yaml_str(&yaml)
                 .expect("named safe-fix config must parse");
-            PreparedConfig {
-                name,
-                cfg,
-                _backing: None,
-            }
+            PreparedConfig { name, cfg }
         })
         .collect();
 
@@ -202,7 +194,6 @@ static SAFE_FIX_CONFIGS: LazyLock<Vec<PreparedConfig>> = LazyLock::new(|| {
             QUOTED_STRINGS_VARIANTS[1].1,
         ))
         .expect("removal config parses"),
-        _backing: None,
     });
 
     let target_1_2 = format!(
@@ -237,7 +228,6 @@ static SAFE_FIX_CONFIGS: LazyLock<Vec<PreparedConfig>> = LazyLock::new(|| {
         configs.push(PreparedConfig {
             name,
             cfg: ctx.config,
-            _backing: Some(dir),
         });
     }
 
@@ -254,7 +244,6 @@ pub static TRAILING_SPACES_ALONE: LazyLock<PreparedConfig> =
         name: "trailing-spaces-alone",
         cfg: YamlLintConfig::from_yaml_str("rules: {trailing-spaces: enable}")
             .expect("single-rule config parses"),
-        _backing: None,
     });
 
 pub fn named_config(name: &str) -> &'static YamlLintConfig {
