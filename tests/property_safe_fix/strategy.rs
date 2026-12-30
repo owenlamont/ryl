@@ -348,6 +348,7 @@ fn arb_block_scalar_spec() -> BoxedStrategy<BlockScalarSpec> {
                     leading_short,
                     body,
                     trailing_comment,
+                    tab_ended: false,
                 }
             },
         )
@@ -505,7 +506,8 @@ pub fn arb_document() -> impl Strategy<Value = Document> {
             prop_oneof![Just('|'), Just('>')],
             prop_oneof![Just(None), Just(Some('+'))],
             "[a-z][a-z0-9]{0,5}",
-        ).prop_map(|(style, chomp, text)| Document {
+            prop::option::of(0u8..=2),
+        ).prop_map(|(style, chomp, text, comment)| Document {
             version_directive: None,
             entries: vec![BlockEntry {
                 leading_comment: None,
@@ -520,7 +522,8 @@ pub fn arb_document() -> impl Strategy<Value = Document> {
                     offset: 2,
                     leading_short: None,
                     body: vec![BlockBodyLine::Content { text, trailing_ws: 0 }],
-                    trailing_comment: None,
+                    trailing_comment: comment,
+                    tab_ended: comment.is_some(),
                 }),
                 trailing_inline_comment: None,
                 layout: Layout::default(),

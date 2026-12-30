@@ -45,6 +45,13 @@ impl<'a> Blocks<'a> {
     pub(super) fn content_blank(&self, line: usize) -> bool {
         self.source.content_blank_lines().contains(&line)
     }
+    /// The first nonblank line after `line`, and its leading spaces.
+    pub(super) fn next_text(&self, line: usize) -> Option<(usize, usize)> {
+        (line + 1..)
+            .zip(self.source.line_contents_from(line))
+            .find(|(_, text)| !text.trim_matches([' ', '\t']).is_empty())
+            .map(|(at, text)| (at, text.len() - text.trim_start_matches(' ').len()))
+    }
     pub(super) fn line(&self, line: usize) -> Option<Line<'a>> {
         self.source.get_line(line - 1).map(|text| Line { text })
     }

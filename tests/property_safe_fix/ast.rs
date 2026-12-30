@@ -88,6 +88,8 @@ pub struct BlockScalarSpec {
     pub body: Vec<BlockBodyLine>,
     /// A comment line after the body, this many columns short of it.
     pub trailing_comment: Option<u8>,
+    /// A line of one tab ends the scalar, and the comment sits past the body's column.
+    pub tab_ended: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -350,9 +352,16 @@ impl BlockScalarSpec {
             }
         }
         if let Some(short) = self.trailing_comment {
+            let short = usize::from(short);
+            let column = if self.tab_ended {
+                buffer.push_str(line_term);
+                buffer.push('\t');
+                indent + short
+            } else {
+                indent - 1 - short.min(indent - 1)
+            };
             buffer.push_str(line_term);
-            buffer
-                .push_str(&" ".repeat(indent - 1 - usize::from(short).min(indent - 1)));
+            buffer.push_str(&" ".repeat(column));
             buffer.push_str("# after \t");
         }
     }

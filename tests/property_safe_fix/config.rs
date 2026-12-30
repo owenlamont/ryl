@@ -248,6 +248,15 @@ pub fn safe_fix_configs() -> &'static [PreparedConfig] {
     &SAFE_FIX_CONFIGS
 }
 
+/// `trailing-spaces` with no other rule to move or hide what it strips.
+pub static TRAILING_SPACES_ALONE: LazyLock<PreparedConfig> =
+    LazyLock::new(|| PreparedConfig {
+        name: "trailing-spaces-alone",
+        cfg: YamlLintConfig::from_yaml_str("rules: {trailing-spaces: enable}")
+            .expect("single-rule config parses"),
+        _backing: None,
+    });
+
 pub fn named_config(name: &str) -> &'static YamlLintConfig {
     &safe_fix_configs()
         .iter()

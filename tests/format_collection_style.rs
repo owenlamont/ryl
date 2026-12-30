@@ -804,6 +804,23 @@ fn leaf_block_collections_become_flow() {
 }
 
 #[test]
+fn a_tab_ended_block_scalar_never_absorbs_the_comment_below() {
+    let cfg = config("[format]\n");
+    let off = "# ryl disable rule:comments-indentation\n";
+    for (input, expected) in [
+        ("a: |\n  text\n\t\n  # note\n", "a: |\n  text\n\n# note\n"),
+        (
+            &format!("{off}a:  |\n  text\n\t\n  # note\n"),
+            &format!("{off}a: |\n  text\n\t\n  # note\n"),
+        ),
+    ] {
+        let output = format_str(input, &cfg, Path::new("case.yaml"), &[]);
+        assert_eq!(output, expected);
+        crate::property::reference::check_strict_events(input, &output).unwrap();
+    }
+}
+
+#[test]
 fn a_collection_below_a_comment_that_ends_in_a_blank_stays_block() {
     let cfg = config("[format]\nsequence-style='flow'\nmapping-style='flow'\n");
     for blank in ["", " ", "\t", " \t"] {

@@ -80,12 +80,15 @@ pub(crate) fn edits_restyled(
     input: Analysis<'_>,
     restyled: &crate::rules::quoted_strings::Restyled,
 ) -> Vec<Edit> {
-    edits_protected(input, protection(input, restyled).as_ref())
+    edits_protected(input, protection(input, restyled).as_ref(), |_| false)
 }
 
+/// `moves` says whether the comment on a line below a block scalar ends up left of the
+/// scalar's content.
 pub(crate) fn edits_protected(
     input: Analysis<'_>,
     protection: Option<&Protection>,
+    moves: impl Fn(usize) -> bool,
 ) -> Vec<Edit> {
     let buffer = input.text();
     let Some(protection) = protection else {
@@ -97,7 +100,9 @@ pub(crate) fn edits_protected(
 
     for (idx, raw_line, ending) in input.lines() {
         let line_no = idx + 1;
-        let stripped = if protection.line(line_no) {
+        let stripped = if protection.line(line_no)
+            || (protection.absorbed_without(line_no)).is_some_and(|text| !moves(text))
+        {
             raw_line
         } else {
             let trimmed = raw_line.trim_end_matches([' ', '\t']);

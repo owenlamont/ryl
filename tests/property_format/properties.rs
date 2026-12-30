@@ -404,6 +404,7 @@ pub fn arb_whitespace_block_scalar() -> impl Strategy<Value = String> {
             prop::sample::select(vec!["\n", "\r\n", "\r"]),
             any::<bool>(),
             any::<bool>(),
+            prop::option::weighted(0.2, 0usize..=indent + 2),
         )
             .prop_map(
                 move |(
@@ -416,6 +417,7 @@ pub fn arb_whitespace_block_scalar() -> impl Strategy<Value = String> {
                     ending,
                     terminated,
                     conversion,
+                    tab_ended,
                 )| {
                     let indicator = if explicit {
                         indent.to_string()
@@ -444,6 +446,9 @@ pub fn arb_whitespace_block_scalar() -> impl Strategy<Value = String> {
                         input.push('\n');
                     }
                     input.push_str(&"\n".repeat(trailing));
+                    if let Some(spaces) = tab_ended {
+                        input.push_str(&format!("\t\n{}# note\n", " ".repeat(spaces)));
+                    }
                     if !terminated {
                         input.pop();
                     }
