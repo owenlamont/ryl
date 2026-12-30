@@ -94,6 +94,35 @@ fn inline_mappings_still_fail_when_value_contains_spaces() {
 }
 
 #[test]
+fn inline_option_exempts_only_a_mapping_value_without_spaces() {
+    let resolved = build_config(
+        "rules:\n  line-length: {max: 10, allow-non-breakable-inline-mappings: true}\n",
+    );
+    for (line, reported) in [
+        ("- url: https://example.com", false),
+        ("a: {url: https://example.com}", false),
+        ("a: [{url: https://example.com}]", false),
+        ("&a !b c: https://example.com", false),
+        ("\"url\": \"https://example.com\",", false),
+        ("\"url\": \"https://example.com\"}],", false),
+        ("  client.get(url: 'https://example.com')", false),
+        ("a long key: |", false),
+        ("a long key: | # comment", true),
+        ("a long key:", true),
+        ("a: [bbbb, cccc, dddd]", true),
+        ("a: [bbbbbbbbbbbb]", true),
+        ("a: {b: 1, c: 2, d: 3}", true),
+        ("{a: 1, b: 2, c: 3}", true),
+        ("- {a: 1, b: 2, c: 3}", true),
+        ("a: !tag bbbbbbbb", true),
+        ("a: &anchor bbbbbbbb", true),
+    ] {
+        let hits = line_length::check(line, &resolved);
+        assert_eq!(!hits.is_empty(), reported, "{line}: {hits:?}");
+    }
+}
+
+#[test]
 fn handles_comment_prefixes_like_yamllint() {
     let resolved = build_config(
         "rules:\n  line-length:\n    max: 20\n    allow-non-breakable-words: true\n",
