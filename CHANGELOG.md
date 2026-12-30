@@ -84,6 +84,9 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Fixed
 
+- `ryl format` no longer loses a list or mapping below a comment that ends in a space or
+  tab. With `sequence-style = "flow"` or `mapping-style = "flow"`, it joined the
+  collection onto the comment, which **changed the file's values**.
 - `ryl check` no longer downloads the remote schemas a config lists when `--disable schema`,
   or an `--enable` list without `schema`, turns the rule off. A missing or invalid local
   schema file still exits 2.

@@ -59,10 +59,11 @@ impl Attachments {
             .is_some_and(|(start, _)| *start < to)
     }
 
+    /// Whether a comment holds the byte before `at`; its span keeps trailing blanks.
     pub(crate) fn touches(&self, at: usize) -> bool {
         self.0
             .get(self.0.partition_point(|(_, end)| *end < at))
-            .is_some_and(|(_, end)| *end == at)
+            .is_some_and(|(start, _)| *start < at)
     }
 }
 
