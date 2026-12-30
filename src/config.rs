@@ -264,7 +264,7 @@ impl YamlLintConfig {
     /// Cannot panic in practice: the `None` result is reserved for an absent `[tool.ryl]`
     /// table, which standalone parsing (`pyproject = false`) never produces.
     pub fn from_toml_str(s: &str) -> Result<Self, String> {
-        Self::from_toml_str_with_env(s, None, None, false)
+        Self::from_toml(s, false)
             .map(|config| config.expect("standalone TOML config is never absent"))
     }
 

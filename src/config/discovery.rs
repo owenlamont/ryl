@@ -557,28 +557,16 @@ fn load_config_from_path_core(
     } else {
         envx.read_to_string(path)?
     };
-    if path_has_name(path, &["pyproject.toml"], envx.case_insensitive_paths()) {
-        let cfg = YamlLintConfig::from_toml_str_with_env(
-            &data,
-            Some(envx),
-            Some(base_dir),
-            true,
-        )?;
+    let insensitive = envx.case_insensitive_paths();
+    if is_toml_path_with_case(path, insensitive) {
+        let pyproject = path_has_name(path, &["pyproject.toml"], insensitive);
+        let cfg = YamlLintConfig::from_toml(&data, pyproject)?;
         if cfg.is_none() && !discovered {
             return Err(format!(
                 "failed to parse config file {}: missing [tool.ryl] section",
                 path.display()
             ));
         }
-        return Ok(cfg);
-    }
-    if is_toml_path_with_case(path, envx.case_insensitive_paths()) {
-        let cfg = YamlLintConfig::from_toml_str_with_env(
-            &data,
-            Some(envx),
-            Some(base_dir),
-            false,
-        )?;
         return Ok(cfg);
     }
     let cfg = legacy_yaml::parse(&data, Some(envx), Some(base_dir))?;
