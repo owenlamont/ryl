@@ -375,12 +375,12 @@ fn lint_files_cached(
                 "check",
                 Some((bytes, format!("{prepared:?}"))),
             )?;
+            deprecation::record(&content, cfg, *kind, no_warnings);
             if let Some(problems) =
                 entry.as_ref().and_then(|(path, _)| settings.lint_hit(path))
             {
                 return Ok((Ok(problems), None));
             }
-            deprecation::record(&content, cfg, *kind, no_warnings);
             let problems = lint_source(&content, path, *kind, &prepared, base_dir);
             let stored = entry.filter(|_| prepared.schema_lookup_error().is_none());
             return Ok((Ok(problems), stored.map(|(path, _)| path)));

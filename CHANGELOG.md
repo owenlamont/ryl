@@ -78,6 +78,9 @@ summarize user-visible changes from the tagged commits and published release rec
 
 - Schema hover reads a referenced schema by that schema's own draft, as validation does,
   and starts at the part of a schema that a `$schema` comment selects.
+- `ryl check` repeats the warning about old `# yamllint` comments when it uses a cached
+  result and the `schema` rule reads schema comments or looks schemas up. It printed the
+  warning only on the first run.
 - JUnit and GitLab reports preserve literal backslashes in Unix filenames.
   ([#1089](https://github.com/owenlamont/ryl/issues/1089))
 - `ryl format` output passes `indentation` when the first indented line follows an open

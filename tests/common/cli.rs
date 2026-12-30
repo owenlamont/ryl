@@ -1,17 +1,42 @@
 use std::fs;
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 #[cfg(unix)]
 use std::process::Child;
 use std::process::{Command, Output, Stdio};
 #[cfg(unix)]
 use std::time::{Duration, Instant};
 
+use tempfile::TempDir;
+
 /// Bound project-config discovery, and on Unix the user's cache folder, at `home`.
 pub fn ryl(home: &Path) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_ryl"));
     cmd.env("HOME", home).env_remove("XDG_CACHE_HOME");
     cmd
+}
+
+/// A project beside, not inside, the user's cache folder: ryl keeps no cache otherwise.
+pub struct Project {
+    #[cfg_attr(
+        not(unix),
+        expect(dead_code, reason = "only Unix tests read it; it keeps the folder")
+    )]
+    pub home: TempDir,
+    path: PathBuf,
+}
+
+impl Project {
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+pub fn project() -> Project {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().canonicalize().unwrap().join("project");
+    fs::create_dir(&path).unwrap();
+    Project { home, path }
 }
 
 /// Run `cmd` to completion, returning `(exit code, stdout, stderr)`.

@@ -4,32 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use tempfile::TempDir;
-
-use common::cli::run;
-
-/// A project beside, not inside, the user's cache folder: ryl keeps no cache otherwise.
-struct Project {
-    #[cfg_attr(
-        not(unix),
-        expect(dead_code, reason = "only Unix tests read it; it keeps the folder")
-    )]
-    home: TempDir,
-    path: PathBuf,
-}
-
-impl Project {
-    fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
-fn project() -> Project {
-    let home = tempfile::tempdir().unwrap();
-    let path = home.path().canonicalize().unwrap().join("project");
-    fs::create_dir(&path).unwrap();
-    Project { home, path }
-}
+use common::cli::{project, run};
 
 fn ryl(project: &Path) -> Command {
     common::cli::ryl(project.parent().unwrap())
@@ -764,6 +739,7 @@ mod key {
     use std::os::unix::fs::{PermissionsExt, symlink};
 
     use super::*;
+    use crate::common::cli::Project;
 
     fn check(dir: &Path, cache_home: &Path) -> i32 {
         run(ryl(dir)
