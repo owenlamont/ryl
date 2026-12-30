@@ -342,7 +342,8 @@ proptest! {
             let rule = key_ordering::Config::resolve(cfg, path);
             let unfixed = key_ordering::unfixed(&fixed, &rule, &[]);
             prop_assert!(
-                unfixed.iter().all(|notice| notice.message != VERIFY),
+                !crate::property::parses_strictly(&fixed)
+                    || unfixed.iter().all(|notice| notice.message != VERIFY),
                 "the verification backstop fired; input {:?}; fixed {:?}", input, fixed
             );
             let mut remaining = lint_str(&fixed, path, cfg, Path::new("."));

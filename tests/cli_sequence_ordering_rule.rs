@@ -50,6 +50,16 @@ fn the_reason_shows_beside_a_clean_key_ordering() {
 }
 
 #[test]
+fn a_tab_that_indents_an_entry_is_a_syntax_error_not_a_failed_sort() {
+    let input = "words:\n- b\n- a\no:\n- |\n    a\n  \t\n- |\n  \t\n  \t";
+    let (code, stdout, stderr, after) = ryl_on(Some(WORDS), input, &["check", "--fix"]);
+    let out = command_output(&stdout, &stderr);
+    assert_eq!((code, after.as_str()), (1, input), "{out}");
+    assert!(out.contains("7:3") && out.contains("syntax error"), "{out}");
+    assert!(!out.contains("failed verification"), "{out}");
+}
+
+#[test]
 fn sorts_embedded_markdown_yaml() {
     let input = "> ```yaml\n> words:\n>   - b\n>   - a\n> ```\n";
     let (code, _, stderr, fixed) =
