@@ -1229,6 +1229,17 @@ proptest! {
     }
 
     #[test]
+    fn single_pairs_in_flow_collections_keep_their_events(
+        input in properties::arb_flow_pairs(),
+        config in settings::arb_format_config(),
+    ) {
+        let cfg = YamlLintConfig::from_toml_str(&config).unwrap();
+        let format = |text: &str| ryl::format::format_str(text, &cfg, synthetic_path(), &[]);
+        let output = check_invariants(&format, &input).map_err(TestCaseError::fail)?;
+        reference::check_strict_events(&input, &output).map_err(TestCaseError::fail)?;
+    }
+
+    #[test]
     fn a_nested_flow_places_its_parent_alike_whether_or_not_it_is_empty(
         (config, input, empty, filled) in properties::arb_flow_around_entry(),
     ) {

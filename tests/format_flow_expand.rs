@@ -153,6 +153,162 @@ fn formats(input: &str, toml: &str, expected: &str) {
 }
 
 #[test]
+fn single_pairs_keep_their_question_mark_however_they_expand() {
+    let input = "[? x, ? y : z, {? x}, [? ], {a: [? ]}]\n";
+    let inline = "[? x, ? y: z, {? x}, [? ], {a: [? ]}]\n";
+    for (expand, expected) in [
+        ("auto", inline),
+        ("never", inline),
+        (
+            "always",
+            "[\n  ? x,\n  ? y: z,\n  {\n    ? x,\n  },\n  [\n    ? ,\n  ],\n  {\n    a:\n      [\n        ? ,\n      ],\n  },\n]\n",
+        ),
+    ] {
+        let cfg = format!(
+            "[format]\nsequence-expand='{expand}'\nmapping-expand='{expand}'\n"
+        );
+        formats(input, &cfg, expected);
+    }
+}
+
+#[test]
+fn a_question_mark_alone_keeps_one_space_before_its_bracket() {
+    formats("{? ,}\n", "[format]\nbrace-spacing=true\n", "{ ? }\n");
+    formats("[? ,\n]\n", "[format]\n", "[? ,\n]\n");
+}
+
+#[test]
+fn a_plain_scalar_ending_in_a_question_mark_loses_its_trailing_comma() {
+    formats(
+        "questions: [Prêt ?,\n ]\n",
+        "[format]\n",
+        "questions: [Prêt ?\n ]\n",
+    );
+}
+
+#[test]
+fn a_key_that_is_a_plain_question_mark_survives_an_expand_setting() {
+    for text in ["{?: a}\n", "[?: a, b]\n", "{?:}\n"] {
+        formats(text, "[format]\nmapping-expand='auto'\n", text);
+    }
+}
+
+#[test]
+fn a_trailing_comma_that_starts_a_line_leaves_its_bracket_placed() {
+    for (input, expected) in [
+        ("[a\n ,]\n", "[a\n]\n"),
+        ("[a\n  , b\n  ,]\n", "[a\n , b\n]\n"),
+        ("k: [a\n    ,]\n", "k: [a\n ]\n"),
+        ("{a: 1\n  ,}\n", "{a: 1\n}\n"),
+        ("[a\n   ,\n  ]\n", "[a\n]\n"),
+        ("[a # c\n,\n]\n", "[a  # c\n]\n"),
+        ("[a # c ?\n,\n]\n", "[a  # c ?\n]\n"),
+        ("[?\n\n,\n\n]\n", "[?\n\n]\n"),
+        ("[?\n,\n]\n", "[?\n]\n"),
+    ] {
+        formats(input, "[format]\n", expected);
+    }
+    for (input, style, expected) in [
+        (
+            "[? a\n,\n]\n",
+            "sequence-style='block'\nmapping-style='flow'",
+            "- a:\n",
+        ),
+        (
+            "a:\n  - b\nc: [d\n  ,]\n",
+            "sequence-style='flow'",
+            "a: [b]\nc: [d\n ]\n",
+        ),
+    ] {
+        formats(input, &format!("[format]\n{style}\n"), expected);
+    }
+}
+
+#[test]
+fn an_entry_after_an_empty_value_stays_one_entry() {
+    for (toml, expected) in [
+        ("sequence-expand='auto'", "[a:, b]\n"),
+        ("sequence-expand='always'", "[\n  a:,\n  b,\n]\n"),
+        ("sequence-style='block'", "- a:\n- b\n"),
+    ] {
+        formats("[a: , b]\n", &format!("[format]\n{toml}\n"), expected);
+    }
+}
+
+#[test]
+fn a_quoted_key_with_no_value_keeps_its_quotes_only_where_its_colon_touches_what_follows()
+ {
+    let padded = "[format]\nbrace-spacing=true\n";
+    let expanded = "[format]\nsequence-expand='always'\n";
+    for (input, toml, expected) in [
+        ("{ 'name': }\n", padded, "{ name: }\n"),
+        ("{'q':}\n", padded, "{ q: }\n"),
+        ("{'q':,}\n", padded, "{ q: }\n"),
+        ("[a, 's':, #\n]\n", "[format]\n", "[a, s:  #\n]\n"),
+        ("{'q': }\n", "[format]\n", "{'q':}\n"),
+        (
+            "{'q':,\n}\n",
+            "[format]\nbrace-spacing=true\nmapping-expand='never'\n",
+            "{ q: }\n",
+        ),
+        ("['q':,\n]\n", expanded, "[\n  'q':,\n]\n"),
+        (
+            "k0: [c, 's':, '1']\n",
+            "line-length=17\n[format]\nsequence-expand='auto'\n",
+            "k0:\n  [c, 's':, '1']\n",
+        ),
+    ] {
+        formats(input, toml, expected);
+    }
+}
+
+#[test]
+fn a_mapping_converts_despite_a_trailing_comma_after_an_empty_value() {
+    formats(
+        "{a:,}\n",
+        "[format]\nbrace-spacing=true\nmapping-style='block'\n",
+        "a:\n",
+    );
+}
+
+#[test]
+fn a_flow_that_fits_without_its_question_mark_stays_flow() {
+    formats(
+        "[!t {? b c: &a0 x}]\n",
+        "line-length=20\n[format]\nsequence-style='flow'\nmapping-style='flow'\nbrace-spacing=true\n",
+        "- !t { ? b c: &a0 x }\n",
+    );
+}
+
+#[test]
+fn pairs_that_open_a_line_expand_and_convert() {
+    formats(
+        "[\n:]\n",
+        "[format]\nmapping-expand='always'\n",
+        "[\n  :,\n]\n",
+    );
+    formats(
+        "[\n? 1]\n",
+        "[format]\nsequence-style='block'\nmapping-style='flow'\n",
+        "- 1:\n",
+    );
+}
+
+#[test]
+fn a_scalar_continuation_stays_indented_where_its_collection_is_respelled() {
+    formats(
+        "-\n {b}\n- [1, {{\n  }}, n\n t ]\n",
+        "[format]\nmapping-expand='never'\n",
+        "- {b}\n- [1, {{\n }}, n\n t]\n",
+    );
+    formats(
+        "[l,[[\n ]],{q\n': [b,\nc]}]\n",
+        "[format]\n",
+        "[l, [[\n]], {q\n': [b,\n    c]}]\n",
+    );
+}
+
+#[test]
 fn auto_writes_prettiers_layout_where_a_line_overflows() {
     formats(
         "items: [first-item-with-long-name, second-item-with-long-name, third, fourth, fx]\n\

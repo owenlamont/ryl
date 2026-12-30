@@ -20,8 +20,12 @@ pub(crate) enum Structure {
         form: Form,
     },
     Entry(usize),
-    Key(usize),
+    Key {
+        node: usize,
+        spaced: bool,
+    },
     Value(usize),
+    Comma(usize),
 }
 
 pub(crate) enum FragmentPart {
@@ -94,9 +98,11 @@ impl Fragment {
             .iter()
             .take_while(|(from, _, _)| from.get() < self.range.end)
         {
-            observe(crate::format::layout::Piece::Text(&input[at..from.get()]));
+            observe(crate::format::layout::Piece::Text(
+                &input[at..from.get().max(at)],
+            ));
             observe(replacement.piece());
-            at = to.get();
+            at = to.get().min(self.range.end);
         }
         observe(crate::format::layout::Piece::Text(
             &input[at..self.range.end],
@@ -117,6 +123,7 @@ enum Part {
     FlowGap {
         node: usize,
         kind: Container,
+        least: usize,
         spaces: usize,
     },
     Text(&'static str),
@@ -150,12 +157,22 @@ impl Recipe {
         });
     }
 
-    pub(super) fn flow_gap(&mut self, node: usize, kind: Container) {
+    pub(super) fn flow_gap(&mut self, node: usize, kind: Container, least: usize) {
         self.parts.push(Part::FlowGap {
             node,
             kind,
-            spaces: 0,
+            least,
+            spaces: least,
         });
+    }
+
+    /// Ends the flow entry that opens with `node`, `gap` spaces after it.
+    pub(super) fn comma(&mut self, node: usize, gap: usize) {
+        if gap != 0 {
+            self.text(" ");
+        }
+        self.structure(Structure::Comma(node));
+        self.text(",");
     }
 
     pub(super) fn structure(&mut self, structure: Structure) {
@@ -286,8 +303,14 @@ impl Selected {
     ) -> bool {
         let mut changed = false;
         for part in &mut self.recipe.parts {
-            if let Part::FlowGap { node, kind, spaces } = part {
-                let selected = target(*node, *kind, *spaces);
+            if let Part::FlowGap {
+                node,
+                kind,
+                least,
+                spaces,
+            } = part
+            {
+                let selected = target(*node, *kind, *spaces).max(*least);
                 changed |= selected != *spaces;
                 *spaces = selected;
             }

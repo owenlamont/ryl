@@ -66,3 +66,36 @@ fn indentation_long_unicode_flow_line_finishes_within_bound() {
         .arg(input);
     assert_completes(command, 0);
 }
+
+fn assert_repair_completes(input: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("repair.yaml");
+    fs::write(&file, input).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ryl"));
+    command
+        .args(["check", "--fix", "--no-cache", "--enable", "anchors"])
+        .arg(&file);
+    // Unrepaired input keeps its syntax error, which exits 1.
+    assert_completes(command, 0);
+}
+
+#[test]
+fn many_unseparated_flow_keys_are_repaired_within_bound() {
+    assert_repair_completes(&format!("[{}b]\n", "?,".repeat(10_000)));
+}
+
+#[test]
+fn a_long_comment_run_is_repaired_within_bound() {
+    let comments = "#\n".repeat(100_000);
+    assert_repair_completes(&format!("a: 'one\ntwo'\n{comments}b: c\n"));
+}
+
+#[test]
+fn a_line_with_many_nodes_is_repaired_within_bound() {
+    let count = 40_000;
+    assert_repair_completes(&format!(
+        "a: [b\n{}{}]\nc: 'one\n\ttwo'\n",
+        " ".repeat(count),
+        ", b".repeat(count)
+    ));
+}

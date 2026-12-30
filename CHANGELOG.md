@@ -69,6 +69,10 @@ summarize user-visible changes from the tagged commits and published release rec
   One further down keeps none, where it used to leave a file with mixed endings.
   `# ryl format-disable` regions still keep theirs in `ryl format`.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- ryl repairs files with thousands of flow `?` keys missing a space, such as `[?,?,b]`,
+  in linear time.
+- `ryl format` lays out a flow collection with thousands of multi-line quoted scalars in
+  linear time.
 
 ### Fixed
 
@@ -158,6 +162,18 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl format` re-indents a document in which a comment follows an empty block scalar,
   such as `- >+`, instead of refusing it as unsafe.
   ([#1036](https://github.com/owenlamont/ryl/issues/1036))
+- `ryl format` with `sequence-expand` or `mapping-expand` set to `auto`, `always` or
+  `never` keeps the `?` of flow entries such as `[? x]`. It dropped the `?`, which changed
+  the value: `[? x]` holds a mapping with the key `x`, and `[x]` holds a string.
+- `ryl format` no longer adds an empty entry after a flow pair with no value, as in
+  `[a: , b]`, when an expand or `block` style setting rewrites the sequence.
+- `ryl format` lays out flow collections with empty keys or values, such as `[? ]` or
+  `{a:,}`, in one run, and keeps a multi-line scalar indented when a collection near it
+  is rewritten.
+- `ryl format` places a closing bracket in one run when the trailing comma before it
+  starts a line. It needed a second run.
+- `ryl format` removes the space before a closing bracket after text that ends in a space
+  and a `?`: `[ready ? ]` becomes `[ready ?]`.
 - When `ryl format` converts one collection to block or flow style, it no longer
   misplaces a value continued under another list entry, or leaves that entry's dash on
   its own line. ([#1062](https://github.com/owenlamont/ryl/issues/1062))

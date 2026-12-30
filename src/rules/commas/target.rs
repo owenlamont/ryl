@@ -51,6 +51,7 @@ impl<'a> Closing<'a> {
     pub(super) fn select(
         &self,
         initial: &crate::rules::support::flow_collection::RetainedClosing<'_>,
+        after_question: bool,
         edit: Option<&mut SpaceEdit>,
         closing: &mut Vec<(
             crate::rules::support::span_utils::BytePos,
@@ -61,7 +62,7 @@ impl<'a> Closing<'a> {
         if let Some(keep) = self.preserve
             && let Some(broken) = initial.closer()
         {
-            return !(keep && broken);
+            return !(broken && (keep || after_question));
         }
         let Some(edit) = edit else {
             return false;

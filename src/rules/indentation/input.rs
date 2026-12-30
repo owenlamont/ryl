@@ -89,8 +89,9 @@ impl<'a> Initial<'a> {
 
     pub(super) fn continuation_indent(self, index: usize) -> Option<usize> {
         let line = &self.lines.expect("target input has projected lines")[index];
-        let content = line.body.trim_start();
-        (!content.is_empty()).then_some(line.prefix + line.body.len() - content.len())
+        line.content_characters()
+            .position(|ch| !ch.is_whitespace())
+            .map(|leading| line.prefix + leading)
     }
 
     pub(super) fn quoted(self, token: &super::Token) -> bool {

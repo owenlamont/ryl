@@ -22,8 +22,9 @@ fn generated(placed: Placed) -> Token {
                 (Container::Mapping, Form::Flow) => Kind::FlowMappingEnd,
             },
             Structure::Entry(_) => Kind::BlockEntry,
-            Structure::Key(_) => Kind::Key { explicit: false },
+            Structure::Key { .. } => Kind::Key { explicit: false },
             Structure::Value(_) => Kind::Value,
+            Structure::Comma(_) => Kind::FlowEntry,
         },
     };
     Token {
@@ -97,6 +98,11 @@ pub(super) fn tokens<'a>(
                 token.column = first.column;
                 token.end_line = last.line;
                 token.end_column = last.column;
+                let dropped =
+                    (token.line, token.column) == (token.end_line, token.end_column);
+                if dropped && token.kind == Kind::FlowEntry {
+                    continue;
+                }
                 return Some(token);
             }
             match chunks.next()? {

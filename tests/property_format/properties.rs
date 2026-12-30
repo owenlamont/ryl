@@ -518,6 +518,59 @@ pub fn arb_flow_around_entry()
         )
 }
 
+/// Flow collections holding single pairs, with and without `?`, a key or a value, whose later
+/// lines are indented or, at the root, may start at the margin.
+pub fn arb_flow_pairs() -> impl Strategy<Value = String> {
+    let scalar = prop::sample::select(vec!["a", "b c", "'q'", "\"\"", "!t x", "&a é"]);
+    let collection =
+        scalar
+            .clone()
+            .prop_map(str::to_owned)
+            .prop_recursive(3, 24, 4, move |node| {
+                let key = prop::option::weighted(0.8, scalar.clone());
+                let value = prop::option::weighted(0.7, node.clone());
+                let pair = (key, any::<bool>(), prop::option::of(value)).prop_map(
+                    |(key, explicit, value)| {
+                        let question = if explicit { "? " } else { "" };
+                        let value = match value {
+                            Some(Some(value)) => format!(": {value}"),
+                            Some(None) => ":".to_owned(),
+                            None if explicit || key.is_some() => String::new(),
+                            None => ":".to_owned(),
+                        };
+                        format!("{question}{}{value}", key.unwrap_or_default())
+                    },
+                );
+                let entries = prop_oneof![
+                    prop::collection::vec(prop_oneof![pair.clone(), node], 0..4)
+                        .prop_map(|entries| ("[", entries, "]")),
+                    prop::collection::vec(pair, 0..4)
+                        .prop_map(|entries| ("{", entries, "}")),
+                ];
+                (
+                    entries,
+                    prop::sample::select(vec!["", " "]),
+                    prop::sample::select(vec![",", ", ", ",\n  ", "\n  , "]),
+                    prop::sample::select(vec!["", ",", "\n  ,", "\n  ,\n  "]),
+                )
+                    .prop_map(
+                        |((open, entries, close), padding, comma, trailing)| {
+                            let last = if entries.is_empty() { "" } else { trailing };
+                            let entries = entries.join(comma);
+                            format!("{open}{padding}{entries}{last}{padding}{close}")
+                        },
+                    )
+            });
+    prop_oneof![
+        (
+            prop::sample::select(vec!["", "- ", "k: "]),
+            collection.clone()
+        )
+            .prop_map(|(lead, collection)| format!("{lead}{collection}\n")),
+        collection.prop_map(|root| format!("{root}\n").replace("\n  ", "\n")),
+    ]
+}
+
 pub fn arb_document_start_removal() -> impl Strategy<Value = String> {
     (
         prop::sample::select(vec![

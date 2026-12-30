@@ -841,6 +841,7 @@ impl<'a> Layout<'a> {
         let projection =
             crate::format::layout::projection::Projection::new(self.input, edits);
         let mut styles = styles.cursor();
+        let tokens = tokens.filter(|token| !drops(edits, token));
         let tokens = if let Some(converted) = &self.converted {
             rayon::iter::Either::Right(super::projected::tokens(
                 converted, self.input, tokens,
@@ -1159,6 +1160,7 @@ impl<'a> Layout<'a> {
             });
         let mut tokens =
             super::normalized_tokens_from(input.text(), &self.source_starts, scanner)
+                .filter(|token| !drops(edits, token))
                 .peekable();
         let mut line = std::collections::VecDeque::new();
         std::iter::from_fn(move || {
@@ -1519,11 +1521,9 @@ impl<'a> Layout<'a> {
                         .end_position
                         .filter(|(line, _)| *line == original)
                         .and_then(|(_, end)| column.checked_sub(end))
-                        .unwrap_or_else(|| {
-                            self.input.text()[bridge.end..byte].chars().count()
-                        })
+                        .unwrap_or_else(|| self.input.character_count(bridge.end..byte))
             } else {
-                self.input.text()[bridge.start..byte].chars().count()
+                self.input.character_count(bridge.start..byte)
             };
             let selected = projection.characters(bridge.start, byte, retained);
             return prefix
@@ -1549,8 +1549,8 @@ impl<'a> Layout<'a> {
         start
             .filter(|&start| start <= byte)
             .and_then(|start| {
-                let from = column
-                    .checked_sub(self.input.text()[start..byte].chars().count())?;
+                let from =
+                    column.checked_sub(self.input.character_count(start..byte))?;
                 (project(byte, column) + from).checked_sub(project(start, from))
             })
             .unwrap_or_else(|| project(byte, column))
@@ -2089,4 +2089,13 @@ impl Layout<'_> {
             delta: targets.deltas()[index],
         }
     }
+}
+
+/// Whether `edits`, in text order, delete the comma `token`.
+fn drops(edits: &[crate::format::layout::PlanEdit], token: &super::Token) -> bool {
+    let after = edits.partition_point(|edit| edit.0.get() <= token.start);
+    token.kind == Kind::FlowEntry
+        && edits[..after]
+            .last()
+            .is_some_and(|edit| edit.1.get() > token.start)
 }

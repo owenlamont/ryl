@@ -355,12 +355,23 @@ impl Walk<'_> {
     }
 }
 
-pub(crate) fn separate_keys(text: &str, edits: Vec<SpaceEdit>) -> Vec<SpaceEdit> {
+/// Whether an explicit key's `?` ends at `end`.
+pub(crate) fn explicit_key(input: Analysis<'_>, end: usize) -> bool {
+    let bytes = input.text().as_bytes();
+    bytes[..end].ends_with(b"?")
+        && (end < 2 || b"[{, \t\r\n".contains(&bytes[end - 2]))
+        && !input.parsed().scalar_contains(end - 1)
+}
+
+pub(crate) fn separate_keys(
+    input: Analysis<'_>,
+    edits: Vec<SpaceEdit>,
+) -> Vec<SpaceEdit> {
     edits
         .into_iter()
         .filter_map(|edit| {
             target::separate(
-                input::ExplicitKey::observe(text, edit.0.get(), edit.1.get()),
+                input::ExplicitKey::observe(input, edit.0.get(), edit.1.get()),
                 edit,
             )
         })

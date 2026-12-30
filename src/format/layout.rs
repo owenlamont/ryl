@@ -540,10 +540,7 @@ fn collection_spellings(
         return Vec::new();
     };
     let guard = Guard::new(input, passes);
-    let spaced_colon = colons::Guarantees::new(
-        passes.colons,
-        Guard::permission(guard.as_deref(), colons::ID),
-    );
+    let spaced_colon = colon_guarantees(passes, guard.as_deref());
     quoted_strings::format_replacements(
         input,
         cfg,
@@ -560,6 +557,20 @@ fn collection_spellings(
             .is_none_or(|guard| guard.allows(quoted_strings::ID, *start, *end))
     })
     .collect()
+}
+
+fn colon_guarantees<'a>(
+    passes: &Passes<'_>,
+    guard: Option<&'a Guard>,
+) -> colons::Guarantees<'a> {
+    let ends = trailing_commas(passes).map(|keeps_comma| colons::Ends {
+        padded: passes
+            .braces
+            .as_ref()
+            .is_some_and(|cfg| cfg.min_spaces_inside() > 0),
+        keeps_comma,
+    });
+    colons::Guarantees::new(passes.colons, ends, Guard::permission(guard, colons::ID))
 }
 
 /// Under `ryl format`, whether a trailing comma before an own-line `]` or `}` stays: a
@@ -758,14 +769,11 @@ impl Presentation {
                         ),
                         Guard::permission(presentation.guard.as_deref(), commas::ID),
                     );
-                    if closing.select(
-                        input.text(),
-                        at,
-                        &mut comma_edits,
-                        &mut closing_edits,
-                    ) {
+                    if let Some((from, end)) =
+                        closing.select(input, at, &mut comma_edits, &mut closing_edits)
+                    {
                         comma_edits.retain(|edit| edit.0.get() != at + 1);
-                        comma_edits.push((BytePos::new(at), BytePos::new(at + 1), 0));
+                        comma_edits.push((BytePos::new(from), BytePos::new(end), 0));
                     }
                 }
                 _ => {}
@@ -773,14 +781,11 @@ impl Presentation {
         }
         presentation.extend_spaces(
             commas::ID,
-            crate::rules::support::token_spacing::separate_keys(
-                input.text(),
-                comma_edits,
-            ),
+            crate::rules::support::token_spacing::separate_keys(input, comma_edits),
         );
         let close = |edits: Vec<crate::rules::support::token_spacing::SpaceEdit>| {
             crate::rules::support::token_spacing::separate_keys(
-                input.text(),
+                input,
                 edits
                     .into_iter()
                     .filter(|(from, to, _)| {
@@ -1060,10 +1065,7 @@ impl Presentation {
             || Guard::new(input, passes),
             |view| Guard::projected(input, passes, view),
         );
-        let spaced_colon = colons::Guarantees::new(
-            passes.colons,
-            Guard::permission(guard.as_deref(), colons::ID),
-        );
+        let spaced_colon = colon_guarantees(passes, guard.as_deref());
         let mut quotes_refused = false;
         let result = passes.quoted_strings.as_ref().map_or(Ok(()), |cfg| {
             let (mut next, refused) = quoted_strings::format_replacements(
@@ -2303,7 +2305,7 @@ impl<'a> VirtualLine<'a> {
             && self.bridge.is_none()
     }
 
-    fn content_characters(&self) -> impl Iterator<Item = char> + '_ {
+    pub(crate) fn content_characters(&self) -> impl Iterator<Item = char> + '_ {
         self.body
             .chars()
             .chain(

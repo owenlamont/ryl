@@ -44,7 +44,7 @@ impl ViewFacts {
                     FragmentPart::Structure(Structure::Start {
                         node, form, ..
                     }) => forms.push((node, form)),
-                    FragmentPart::Structure(Structure::Key(node)) => {
+                    FragmentPart::Structure(Structure::Key { node, spaced: true }) => {
                         keys.push(plan.span(node).end.get());
                     }
                     _ => {}
@@ -733,8 +733,11 @@ impl<'a> Builder<'a, '_> {
                 (node, usize::from(matches!(form, Form::Flow)), true)
             }
             Structure::Entry(node) | Structure::Value(node) => (node, 1, false),
-            Structure::Key(node) => {
-                self.keys.push(plan.span(node).end.get());
+            Structure::Comma(node) => (node, 1, true),
+            Structure::Key { node, spaced } => {
+                if spaced {
+                    self.keys.push(plan.span(node).end.get());
+                }
                 (node, 0, false)
             }
         };

@@ -174,6 +174,19 @@ fn fix_removes_redundant_quotes_with_cli_fix_flag() {
 }
 
 #[test]
+fn fix_unquotes_a_flow_key_whose_colon_keeps_its_space() {
+    let dir = tempdir().unwrap();
+    let config = "[lint.rules.quoted-strings]\nrequired = 'only-when-needed'\ncheck-keys = true\n";
+    fs::write(dir.path().join(".ryl.toml"), config).unwrap();
+    let file = dir.path().join("data.yaml");
+    fs::write(&file, "limits: {'active': }\n").unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ryl"));
+    let (code, _, stderr) = run(command.args(["check", "--fix"]).arg(&file));
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(fs::read_to_string(&file).unwrap(), "limits: {active: }\n");
+}
+
+#[test]
 fn fix_handles_multibyte_comment_before_quoted_scalar() {
     let dir = tempdir().unwrap();
     let config = dir.path().join(".ryl.toml");

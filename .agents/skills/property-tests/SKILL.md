@@ -207,7 +207,8 @@ TOML row for the ryl-only ladder options.
   every line outside a refused document.
 - The generator (`property_format/properties.rs`) adds anchors, aliases, tags,
   escape-bearing quoted scalars and quoted block-mapping keys to the fix-convergence
-  stacked documents.
+  stacked documents. `arb_flow_pairs` covers single pairs in flow collections, with and
+  without `?`, a key or a value, under every `arb_format_config` setting.
 
 A new formatter pass, or a rule graduating to the formatter, adds its row to the pass table
 before it ships; widen the generator if it rewrites syntax the stacked documents lack.
