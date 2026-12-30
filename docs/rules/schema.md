@@ -150,8 +150,8 @@ Compose files and Ansible playbooks, taken from
 ryl check --schema-store .
 ```
 
-The `schema` rule must be enabled too, for example with `schema = "enable"` under
-`[lint.rules]`. No configuration file or editor setting can turn lookup on.
+The `schema` rule must be enabled too, with `schema = "enable"` under `[lint.rules]` or
+with `--enable schema`. No configuration file or editor setting can turn lookup on.
 
 **Before turning it on, consider that:**
 
@@ -188,7 +188,7 @@ edited or reopened.
 
 The list ships inside ryl and changes only with a ryl release. It leaves out schemas ryl
 cannot load, so some well-known files, including `.pre-commit-config.yaml`, OpenAPI,
-CircleCI and Azure Pipelines files, are not looked up.
+CircleCI, Azure Pipelines and Pulumi files, are not looked up.
 
 ## Loading and limits
 

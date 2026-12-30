@@ -80,7 +80,8 @@ In GitHub Actions, use [ryl-action](https://github.com/marketplace/actions/ryl-a
 
 - Validate YAML with project-supplied [JSON Schemas](docs/rules/schema.md), using
   local JSON or YAML files, or HTTPS resources behind user origin grants. Optional
-  schema headers select schemas per document; `--offline` uses cached resources only.
+  schema headers select schemas per document, and `--schema-store` looks up schemas for
+  well-known files by name; `--offline` uses cached resources only.
 - Import static Prettier, yamlfmt, dprint pretty_yaml, Biome or yamlfix settings with
   `ryl --migrate-configs --migrate-from prettier`. Add `--migrate-write` to apply;
   opt into suppression-comment conversion separately with `--migrate-directives`.
@@ -138,7 +139,10 @@ In GitHub Actions, use [ryl-action](https://github.com/marketplace/actions/ryl-a
   selection, and needs no config file. `--disable <RULES>` subtracts from the
   selected lint rules. `--exclude <GLOBS>` replaces config file exclusions;
   globs use the current directory and also exclude explicitly named files.
-  Both new flags accept comma-separated values and may appear once per command.
+  `--disable` and `--exclude` accept comma-separated values and may appear once per
+  command.
+- `ryl check --output-format` also writes JUnit, GitLab Code Quality and SARIF reports.
+  See [output formats](docs/output-formats.md).
 - `ryl check` and `ryl format` cache results by content and configuration.
   Use `--no-cache` to bypass the cache or `--cache-dir PATH` to place it elsewhere.
   See [caching](docs/getting-started/quickstart.md#caching).
@@ -151,7 +155,7 @@ In GitHub Actions, use [ryl-action](https://github.com/marketplace/actions/ryl-a
   `-` cannot be combined with other inputs; `--fix` cannot read from
   stdin, but `--diff` can.
 - `ryl server` runs ryl as a Language Server (LSP) over stdio, giving
-  editors inline diagnostics, JSON Schema validation and hover, a
+  editors inline diagnostics, JSON Schema validation, hover and completion, a
   `source.fixAll.ryl` code action, and formatting via `ryl format`. It is built in
   by default (a minimal binary without it builds with
   `cargo install ryl --no-default-features`). See

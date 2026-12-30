@@ -123,14 +123,16 @@ rule or grant origins; `none` skips a document. See the
 ## Machine-readable output
 
 `ryl check -f/--output-format`: `parsable` or `github` (line-oriented, stderr) for parsing
-diagnostics; `junit` or `gitlab` (stdout) for CI report artifacts. `--output-format` is
-repeatable and each
-`-o/--output-file` binds to the preceding format, so console + a report file can be
-produced together:
+diagnostics; `junit`, `gitlab` or `sarif` (stdout) for CI report artifacts.
+`--output-format` is repeatable and each `-o/--output-file` binds to the preceding
+format, so console + a report file can be produced together:
 
 ```bash
 ryl check --output-format github --output-format gitlab -o code-quality.json .
 ```
+
+A TOML `[output]` file path must stay inside the config's folder, or ryl exits `2`;
+`--output-file` can write anywhere.
 
 Formatter check mode accepts one `--output-format`; it has no `-f`, `--format`, or
 `-o` alias. See the [formatter guide](https://ryl-docs.pages.dev/formatter/) for
