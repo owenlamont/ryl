@@ -193,47 +193,17 @@ fn evaluate_comma(
 }
 
 fn compute_spaces_before(bytes: &[u8], comma_idx: usize) -> BeforeResult {
-    let mut spaces = 0usize;
-    let mut idx = comma_idx;
-
-    loop {
-        let Some(prev) = idx.checked_sub(1) else {
-            return BeforeResult::SameLine {
-                spaces,
-                start_idx: comma_idx,
-            };
-        };
-
-        let ch = bytes[prev];
-        if matches!(ch, b' ' | b'\t') {
-            spaces += 1;
-            idx = prev;
-            continue;
-        }
-        if matches!(ch, b'\n' | b'\r') {
-            return BeforeResult::Ignored;
-        }
-        return BeforeResult::SameLine {
-            spaces,
-            start_idx: idx,
-        };
+    let before = &bytes[..comma_idx];
+    let blanks = before
+        .iter()
+        .rev()
+        .take_while(|b| matches!(b, b' ' | b'\t'));
+    let spaces = blanks.count();
+    let start_idx = comma_idx - spaces;
+    if before[..start_idx].ends_with(b"\n") || before[..start_idx].ends_with(b"\r") {
+        return BeforeResult::Ignored;
     }
-}
-
-#[doc(hidden)]
-#[must_use]
-pub fn coverage_compute_spaces_before(buffer: &str, comma_idx: usize) -> Option<usize> {
-    let bytes = buffer.as_bytes();
-    let comma_idx = buffer
-        .char_indices()
-        .nth(comma_idx)
-        .expect("comma index identifies a character")
-        .0;
-    debug_assert!(comma_idx < bytes.len());
-    match compute_spaces_before(bytes, comma_idx) {
-        BeforeResult::SameLine { spaces, .. } => Some(spaces),
-        BeforeResult::Ignored => None,
-    }
+    BeforeResult::SameLine { spaces, start_idx }
 }
 
 #[doc(hidden)]
