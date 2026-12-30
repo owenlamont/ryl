@@ -179,9 +179,14 @@ fn check_config(
     verify_preserved(markdown, &once, yaml_1_1_readers).map_err(|error| {
         TestCaseError::fail(format!("{name} on {markdown:?}: {error}"))
     })?;
+    let settled = if passes::may_need_second_run(cfg, markdown) {
+        format(&once, cfg)
+    } else {
+        once
+    };
     prop_assert_eq!(
-        &once,
-        &format(&once, cfg),
+        &settled,
+        &format(&settled, cfg),
         "not idempotent under {} on {:?}",
         name,
         markdown

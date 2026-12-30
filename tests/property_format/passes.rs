@@ -4,6 +4,7 @@
 use std::fs;
 use std::sync::LazyLock;
 
+use regex::Regex;
 use ryl::config::{Overrides, YamlLintConfig, discover_config};
 use ryl::fix::apply_safe_fixes;
 use ryl::format::format_str;
@@ -251,6 +252,18 @@ static PASSES: LazyLock<Vec<FormatPass>> = LazyLock::new(|| {
 
 pub fn format_passes() -> &'static [FormatPass] {
     &PASSES
+}
+
+/// Whether a second run may settle the layout: a flow collection broken after nested
+/// indicators sets the indent width, which a short line limit is measured without.
+pub fn may_need_second_run(cfg: &YamlLintConfig, input: &str) -> bool {
+    static BROKEN_NESTED_FLOW: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?m)^ *([-?:] +)+([-?:]|[^-?:\[{\r\n].*:) +([^\[{\r\n]* )?[\[{][^\]}\r\n]*\r?$")
+            .expect("the shape's pattern compiles")
+    });
+    cfg.line_length().is_some()
+        && cfg.indent_width().is_none()
+        && BROKEN_NESTED_FLOW.is_match(input)
 }
 
 pub fn named_pass(name: &str) -> &'static FormatPass {

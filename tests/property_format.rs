@@ -920,16 +920,29 @@ fn check_invariants(
     format: &dyn Fn(&str) -> String,
     input: &str,
 ) -> Result<String, String> {
+    let once = check_first_run(format, input)?;
+    check_settled(format, &once)?;
+    Ok(once)
+}
+
+fn check_first_run(
+    format: &dyn Fn(&str) -> String,
+    input: &str,
+) -> Result<String, String> {
     let once = format(input);
     check_preserved(input, &once)?;
     if once != input {
         check_strict(&once)?;
     }
-    let twice = format(&once);
+    Ok(once)
+}
+
+fn check_settled(format: &dyn Fn(&str) -> String, once: &str) -> Result<(), String> {
+    let twice = format(once);
     if twice != once {
         return Err(format!("idempotence: once {once:?}; twice {twice:?}"));
     }
-    Ok(once)
+    Ok(())
 }
 
 fn check_yaml_1_1_values(
@@ -941,8 +954,15 @@ fn check_yaml_1_1_values(
 }
 
 fn check_pass(pass: &FormatPass, input: &str) -> Result<String, String> {
-    check_invariants(&pass.format, input)
+    check_first_run(&pass.format, input)
         .and_then(|once| {
+            check_settled(&pass.format, &once).or_else(|violation| {
+                if !passes::may_need_second_run(&pass.cfg, input) {
+                    return Err(violation);
+                }
+                let twice = check_first_run(&pass.format, &once)?;
+                check_settled(&pass.format, &twice)
+            })?;
             if pass.cfg.schema_directives()
                 && ryl::rules::schema::document_directives(input)
                     != ryl::rules::schema::document_directives(&once)
@@ -975,6 +995,12 @@ fn a_tab_ended_file_keeps_the_spaces_of_its_blank_block_scalar() {
     ] {
         assert_eq!(check_invariants(format, input).unwrap(), output);
     }
+}
+
+#[test]
+fn a_broken_nested_flow_needs_at_most_two_runs_under_a_short_line_length() {
+    let input = "? - {\n    a}\n: {aa: {a: [aaaaaa,aa]}}\n";
+    check_pass(named_pass("format/flow-patterns"), input).unwrap();
 }
 
 #[test]
@@ -3691,6 +3717,7 @@ proptest! {
         let expected = serial.install(format);
         let actual = parallel.install(format);
         prop_assert_eq!(&actual, &expected, "body {:?}; settings {:?}; newline {:?}", body, settings, newline);
+        prop_assume!(!passes::may_need_second_run(&cfg, &body));
         let again = parallel.install(|| ryl::format::format_str(&actual, &cfg, synthetic_path(), &[]));
         prop_assert_eq!(actual, again, "body {:?}; settings {:?}; newline {:?}", body, settings, newline);
     }

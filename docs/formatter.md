@@ -51,7 +51,8 @@ Every edit `ryl format` makes is checked by property tests to be:
 - **Comment-safe.** Every comment stays beside the node it annotates.
   With [schema directives](rules/schema.md#in-file-directives) enabled, comment spacing
   also preserves active and near-modeline spellings. Schema loading never runs during formatting.
-- **Idempotent.** Formatting formatted output changes nothing.
+- **Idempotent.** Formatting formatted output changes nothing, except for
+  [one layout under a short `line-length`](#option-reference).
 
 ### Syntax repairs and file handling
 
@@ -193,6 +194,9 @@ gives width 2, so `ryl format` indents the rest of the file by the width it does
   - b:
         c: 1
 ```
+
+`ryl format` still measures `line-length` with width 2 in such a file. With a short
+`line-length`, the file can need a second run to settle.
 
 The rest of the layout is fixed:
 
