@@ -1763,27 +1763,27 @@ impl DocumentPlan<'_> {
         }
         let mut position = self.prefix(index) + usize::from(line.bom) * 3;
         let mut valid = true;
-        [
-            Some(line.body),
-            line.bridge
-                .as_ref()
-                .map(|bridge| &source[bridge.start..bridge.end]),
-            Some(line.tail),
-        ]
-        .into_iter()
-        .flatten()
-        .filter(|part| !part.is_empty())
-        .find_map(|part| {
-            let start = part.as_ptr() as usize - source.as_ptr() as usize;
-            let end = start + part.len();
-            valid &= byte >= start;
-            valid
-                .then(|| {
-                    position = projection.byte_position(start, byte.min(end), position);
-                    (byte <= end).then(|| self.close_gaps(index, position))
-                })
-                .flatten()
-        })
+        std::iter::once(line.body)
+            .chain(line.middle.iter().copied())
+            .chain(
+                line.bridge
+                    .as_ref()
+                    .map(|bridge| &source[bridge.start..bridge.end]),
+            )
+            .chain([line.tail])
+            .filter(|part| !part.is_empty())
+            .find_map(|part| {
+                let start = part.as_ptr() as usize - source.as_ptr() as usize;
+                let end = start + part.len();
+                valid &= byte >= start;
+                valid
+                    .then(|| {
+                        position =
+                            projection.byte_position(start, byte.min(end), position);
+                        (byte <= end).then(|| self.close_gaps(index, position))
+                    })
+                    .flatten()
+            })
     }
 
     fn close_gaps(&self, index: usize, mut position: usize) -> usize {
@@ -2183,6 +2183,8 @@ pub(crate) struct VirtualLine<'a> {
     pub(crate) origin: usize,
     pub(crate) prefix: usize,
     pub(crate) body: &'a str,
+    /// The rows between the first and the last of nested dashes joined into one line.
+    pub(crate) middle: Vec<&'a str>,
     pub(crate) tail: &'a str,
     pub(crate) ending: &'a str,
     pub(crate) bom: bool,
@@ -2225,6 +2227,7 @@ impl<'a> VirtualLine<'a> {
             origin,
             prefix,
             body: &content[prefix..],
+            middle: Vec::new(),
             tail: "",
             ending,
             bom,
@@ -2344,7 +2347,13 @@ impl<'a> VirtualLine<'a> {
                     .flatten()
                     .flat_map(|part| part.piece().chars()),
             )
-            .chain(self.tail.chars())
+            .chain(
+                self.middle
+                    .iter()
+                    .copied()
+                    .chain([self.tail])
+                    .flat_map(str::chars),
+            )
     }
 
     pub(crate) fn end_column(&self) -> usize {
@@ -2469,24 +2478,20 @@ fn visit_body<'a>(
             })
             .and_then(|()| append(Piece::Text(&source[at..end])))
     };
-    match (selected, line.bridge.as_ref()) {
-        (Some(parts), _) => parts
-            .iter()
-            .copied()
-            .map(|part| (3, part))
-            .try_for_each(visit),
-        (None, Some(bridge)) => {
-            [line.body, &source[bridge.start..bridge.end], line.tail]
-                .into_iter()
-                .enumerate()
-                .map(|(piece, part)| (piece, RetainedPart::Source(part)))
-                .try_for_each(visit)
-        }
-        (None, None) => [line.body, line.tail]
-            .into_iter()
-            .map(|part| (0, RetainedPart::Source(part)))
-            .try_for_each(visit),
+    if let Some(parts) = selected {
+        return parts.iter().map(|&part| (3, part)).try_for_each(visit);
     }
+    let bridge = line
+        .bridge
+        .as_ref()
+        .map(|bridge| &source[bridge.start..bridge.end]);
+    std::iter::once(line.body)
+        .chain(line.middle.iter().copied())
+        .map(|part| (0, part))
+        .chain(bridge.map(|part| (1, part)))
+        .chain([(2, line.tail)])
+        .map(|(piece, part)| (piece, RetainedPart::Source(part)))
+        .try_for_each(visit)
 }
 
 pub(crate) fn emit_line(

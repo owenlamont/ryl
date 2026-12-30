@@ -93,6 +93,8 @@ summarize user-visible changes from the tagged commits and published release rec
   below it, as yamllint does, and reports one that is not.
 - `dash-on-own-line = true` splits every nested dash of a line, as in `- ? - x: y`, in one
   run. It needed a run for each.
+- `dash-on-own-line = false` joins nested dashes, as in `- ? - x: y`, in one run. It
+  needed a run for each.
 - `ryl format` output passes `indentation` when the first indented line follows an open
   bracket in a nested item, such as `- - [`. The rest of the file now takes the width
   `ryl check` reads from that line, often 4. `ryl check` rejected the output before.

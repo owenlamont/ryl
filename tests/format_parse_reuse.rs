@@ -237,6 +237,28 @@ fn every_dash_of_a_line_moves_to_its_own_line_in_one_run() {
 }
 
 #[test]
+fn nested_dashes_join_their_mappings_in_one_run() {
+    for (input, output) in [
+        ("-\n  ? -\n      x: y\n-\n  a: b", "- ? - x: y\n- a: b\n"),
+        (
+            "-\n  ? -\n      ? -\n          x: y\n          z: w",
+            "- ? - ? - x: y\n          z: w\n",
+        ),
+        (
+            "-\n    ?   -\n          x: \"y\n            z\"\n        ",
+            "- ? - x: y z\n",
+        ),
+    ] {
+        assert_format(input, output, "dash-on-own-line = false\n");
+    }
+    assert_format(
+        "k: [a]\nl:\n    -\n        ?   -\n              x: [b]\n              y: c\n",
+        "k:\n  - a\nl:\n  - ? - x:\n          - b\n        y: c\n",
+        BLOCK,
+    );
+}
+
+#[test]
 fn bare_cr_edits_refresh_comment_spacing_and_scalar_eof_facts() {
     assert_format(
         "a: \"é\" #comment\rb: [ 1,2 ]\rs: |+\r  value\r  ",

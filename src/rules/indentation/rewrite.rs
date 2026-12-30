@@ -300,7 +300,11 @@ impl<'a> Layout<'a> {
                             .chars()
                             .count(),
                         prefix_column: if joined {
-                            line.prefix + line.body.chars().count()
+                            line.prefix
+                                + std::iter::once(&line.body)
+                                    .chain(&line.middle)
+                                    .map(|part| part.chars().count())
+                                    .sum::<usize>()
                         } else {
                             source[prefix..start.get()].chars().count()
                         },
@@ -1108,13 +1112,19 @@ impl<'a> Layout<'a> {
             joined: self
                 .lines
                 .iter()
-                .filter_map(|line| {
-                    if let Some(bridge) = &line.bridge {
-                        bridge.tight_join.then_some(bridge.start)
-                    } else {
-                        (!line.tail.is_empty() && !line.tail.starts_with(' '))
-                            .then(|| line.tail.as_ptr() as usize - source)
-                    }
+                .flat_map(|line| {
+                    let start = |tail: &str| {
+                        (!tail.is_empty() && !tail.starts_with(' '))
+                            .then(|| tail.as_ptr() as usize - source)
+                    };
+                    let last = line.bridge.as_ref().map_or_else(
+                        || start(line.tail),
+                        |bridge| bridge.tight_join.then_some(bridge.start),
+                    );
+                    line.middle
+                        .iter()
+                        .filter_map(move |tail| start(tail))
+                        .chain(last)
                 })
                 .collect(),
             next: 0,
@@ -1853,13 +1863,15 @@ fn apply_shapes<'a>(
     let mut physical = original.into_iter().enumerate();
     let mut shapes = shapes.into_iter().peekable();
     while let Some((index, mut current)) = physical.next() {
-        while let Some(recipe) = shapes.next_if(|recipe| recipe.line() == index) {
+        let (mut row, mut column) = (index, current.prefix);
+        while let Some(recipe) = shapes.next_if(|recipe| recipe.line() == row) {
             let (_, split, dash) = recipe.into_parts();
             if let Some(at) = split {
                 let next = VirtualLine {
                     origin: current.origin,
                     prefix: at,
                     body: &current.body[at - current.prefix..],
+                    middle: Vec::new(),
                     tail: "",
                     ending: current.ending,
                     bom: false,
@@ -1875,7 +1887,12 @@ fn apply_shapes<'a>(
             let (_, below) = physical
                 .next()
                 .expect("a join has a following mapping line");
-            current.body = &current.body[..=dash - current.prefix];
+            if current.tail.is_empty() {
+                current.body = &current.body[..=dash - column];
+            } else {
+                current.middle.push(&current.tail[..=dash - column]);
+            }
+            (row, column) = (row + 1, dash + 1);
             let end = below.body.as_ptr() as usize - buffer.as_ptr() as usize
                 + below.body.len();
             let start = end - below.body.len() - below.prefix + dash + 1;

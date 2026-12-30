@@ -235,7 +235,8 @@ pub(super) fn apply_projected<'a>(
     while let Some((index, mut current)) = physical.next() {
         let output = lines.len();
         let mut splits: Vec<Split> = Vec::new();
-        while let Some(recipe) = recipes.next_if(|recipe| recipe.line == index) {
+        let (mut row, mut moved) = (index, 0);
+        while let Some(recipe) = recipes.next_if(|recipe| recipe.line == row) {
             if let Some(split) = recipe.split {
                 let drift = splits.last().map_or(0, |split| split.drift);
                 let mut below =
@@ -254,14 +255,16 @@ pub(super) fn apply_projected<'a>(
                 let (_, below) = physical
                     .next()
                     .expect("a join has a following mapping line");
-                let spaces = below.prefix.saturating_sub(recipe.dash + 1).max(1);
+                let after = (recipe.dash + 1).saturating_add_signed(moved);
+                let spaces = below.prefix.saturating_sub(after).max(1);
+                row += 1;
+                moved = super::to_isize(after + spaces) - super::to_isize(below.prefix);
                 rows.push(Row {
                     line: output,
-                    delta: super::to_isize(recipe.dash + 1 + spaces)
-                        - super::to_isize(below.prefix),
+                    delta: moved,
                     splits: Vec::new(),
                 });
-                current.truncate_at(source, recipe.dash + 1);
+                current.truncate_at(source, after);
                 current.append_parts(source, spaces, &below);
             }
         }

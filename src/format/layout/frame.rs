@@ -785,6 +785,7 @@ impl<'a> Builder<'a, '_> {
             origin,
             prefix: self.prefix,
             body: body.unwrap_or(&self.input.text()[at..at]),
+            middle: Vec::new(),
             tail: "",
             ending,
             bom: self.bom,

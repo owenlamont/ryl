@@ -613,23 +613,23 @@ pub fn arb_unterminated_spaces() -> impl Strategy<Value = String> {
 pub fn arb_displaced_comment() -> impl Strategy<Value = String> {
     let content = || {
         prop::sample::select(vec![
-            "-", ":", "?", "a", "- ? -", "|", "|+", "> \n   b", "---", "...", "[]",
-            "x: y",
+            "-", ":", "?", "a", "- ? -", "? -", "|", "|+", "> \n   b", "---", "...",
+            "[]", "x: y",
         ])
     };
     let item = || prop::sample::select(vec!["", "q", "[q]", "'s'"]);
     let indent = || (0usize..=4).prop_map(|width| " ".repeat(width));
     let comment = || prop::sample::select(vec!["#", "# c", "#c", "# c\n  # d"]);
-    let block =
-        prop::collection::vec((indent(), content(), indent(), comment()), 1..=4)
-            .prop_map(|lines| {
-                lines
-                    .into_iter()
-                    .map(|(indent, content, gap, comment)| {
-                        format!("{indent}{content}\n{gap}{comment}\n")
-                    })
-                    .collect::<String>()
-            });
+    let below = comment();
+    let block = prop::collection::vec((indent(), content(), indent(), below), 1..=4)
+        .prop_map(|lines| {
+            lines
+                .into_iter()
+                .map(|(indent, content, gap, comment)| {
+                    format!("{indent}{content}\n{gap}{comment}\n")
+                })
+                .collect::<String>()
+        });
     let comma = prop::sample::select(vec!["", ",", ", ", ",    ", ",\t "]);
     let flow = (
         prop::sample::select(vec!["", "- ", "k: ", "- k:\n    "]),
