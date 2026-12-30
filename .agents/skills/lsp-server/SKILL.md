@@ -98,14 +98,15 @@ has no per-occurrence fix; code actions honour `context.only`.
 
 ## Configuration
 
-Resolved per document via `discover_config_with` and `ServerEnv` (full CLI precedence incl.
-`YAMLLINT_CONFIG_FILE`), layering the client's `Settings` (`initializationOptions` /
+Resolved per document via `discover_config_with` and `LocalSchemasEnv` (full CLI
+precedence incl. `YAMLLINT_CONFIG_FILE`), layering the client's `Settings`
+(`initializationOptions` /
 `workspace/didChangeConfiguration`: `configPath`/`configData`/`enable`, CLI-equivalent
 precedence, plus `diagnosticMode`). `read_setting` reports a mistyped or unknown value via
 `showMessage` and ignores it; `null` counts as unset.
 Schema association source text is read by the schema worker before taking its state lock.
-`ServerEnv` returns typed `NeedsRemotePreparation` through the resolved config at the
-first remote resource; local schemas retain normal preparation. `schema_preparation`
+`LocalSchemasEnv` returns typed `NeedsRemotePreparation` through the resolved config at
+the first remote resource; local schemas retain normal preparation. `schema_preparation`
 owns a lazy single worker shared by document diagnostics and workspace scans. The
 service keeps one queued entry per config and processes entries in order. Local schema
 roots and local references (including attempted missing paths, any extension) are recorded

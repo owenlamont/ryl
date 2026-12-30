@@ -9,8 +9,8 @@ use ryl::cli_support::{
     resolve_ctx, sanitize_control,
 };
 use ryl::config::{
-    ConfigContext, Overrides, SourceKind, SystemEnv, YamlLintConfig,
-    discover_config_with, is_inline_toml,
+    ConfigContext, Overrides, SourceKind, YamlLintConfig, discover_config_with,
+    is_inline_toml,
 };
 use ryl::decoder;
 use ryl::directives::starts_with_jinja_header;
@@ -74,12 +74,7 @@ pub(crate) fn discover_cli_config(
     inputs: &[PathBuf],
     args: &LintArgs,
 ) -> Result<ConfigContext, String> {
-    let envx: &dyn ryl::config::Env = if args.format_only {
-        &ryl::config::FormatEnv
-    } else {
-        &SystemEnv
-    };
-    discover_config_with(inputs, &cli_overrides(args), envx)
+    discover_config_with(inputs, &cli_overrides(args), cli_config_flags(args).env())
 }
 
 fn build_global_cfg(

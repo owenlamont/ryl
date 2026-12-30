@@ -46,7 +46,7 @@ pub(crate) use discovery::{
     PerFileConfig, RYL_USER_GLOBAL_CONFIG_CANDIDATES, find_project_toml_config,
     is_toml_path, load_project_config, locate_per_file,
 };
-pub use env::{Env, FormatEnv, ServerEnv, SystemEnv};
+pub use env::{Env, FormatEnv, LocalSchemasEnv, SystemEnv};
 pub(crate) use paths::{CASE_INSENSITIVE_PATHS, PathGlob, validate_glob};
 #[cfg(feature = "lsp")]
 pub(crate) use paths::{path_has_name, paths_equal};

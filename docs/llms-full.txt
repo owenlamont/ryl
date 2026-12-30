@@ -2981,6 +2981,9 @@ ryl check --schema-allow-origin https://schemas.example.org app.yaml
 | `RYL_SCHEMA_CACHE_DIR` | Override the user schema cache (`<user-cache-dir>/ryl/schemas/v1`). |
 | `--no-progress` | Suppress schema download messages on stderr. |
 
+When `--disable schema`, or an `--enable` list without `schema`, turns the rule off, no
+remote schema is fetched. Local schema files are still checked.
+
 Offline failures distinguish a cache miss from disabled cache reads and suggest removing
 `--offline` to fetch a missing schema or removing `--no-cache` to read a cached schema.
 
