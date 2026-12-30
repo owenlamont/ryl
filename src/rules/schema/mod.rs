@@ -277,7 +277,9 @@ fn selected_association<'a>(
     headers: Option<&[Option<directives::Declaration>]>,
     document: usize,
 ) -> Option<&'a Association> {
-    let header = headers.and_then(|headers| headers.get(document)?.as_ref());
+    let header = headers
+        .and_then(|headers| headers.get(document))
+        .and_then(Option::as_ref);
     match header.and_then(|header| header.value.as_deref()) {
         Some(value) if value.eq_ignore_ascii_case("none") => None,
         Some(value) => cfg.schema_directive_for(value),
