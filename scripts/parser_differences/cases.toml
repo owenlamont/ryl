@@ -125,6 +125,16 @@ yaml12 = 'error'
 why = 'The continuation needs a space of indentation ([§6.3](https://yaml.org/spec/1.2.2/#63-line-prefixes))'
 
 [[parse]]
+yaml = 'k: &x{a: 1}'
+yaml12 = 'error'
+why = 'An anchor name cannot hold `{`, and a space must follow it ([§6.9.2](https://yaml.org/spec/1.2.2/#692-node-anchors))'
+
+[[parse]]
+yaml = ': - b'
+yaml12 = 'error'
+why = 'Only the value of a `?` key may start a block collection on its line ([§8.2.2](https://yaml.org/spec/1.2.2/#822-block-mappings))'
+
+[[parse]]
 yaml = "a: x\uFEFFy"
 yaml12 = 'error'
 why = 'A byte order mark is not content ([§5.4](https://yaml.org/spec/1.2.2/#54-line-break-characters))'

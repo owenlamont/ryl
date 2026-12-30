@@ -252,3 +252,42 @@ fn under_indented_flow_entries_keep_supported_and_invalid_key_cases() {
     assert_eq!(error.kind(), &ErrorKind::InvalidColonPlacement);
     assert_eq!(*error.marker(), Marker::new(20, 3, 0));
 }
+
+#[test]
+fn a_block_collection_shares_the_line_of_a_colon_only_after_an_explicit_key() {
+    for (source, kind, column) in [
+        (": - b", ErrorKind::BlockSequenceEntryNotAllowed, 2),
+        (": ? b", ErrorKind::MappingKeyNotAllowed, 2),
+        (": a: b", ErrorKind::MappingValueNotAllowed, 3),
+        ("? : - b", ErrorKind::BlockSequenceEntryNotAllowed, 4),
+        (
+            "? a\n: b\n: - c",
+            ErrorKind::BlockSequenceEntryNotAllowed,
+            2,
+        ),
+        (
+            "? a\nb: c\n: - d",
+            ErrorKind::BlockSequenceEntryNotAllowed,
+            2,
+        ),
+    ] {
+        let trace = trace_all_inputs(source, Options::default());
+        let error = trace.last().unwrap().as_ref().unwrap_err();
+        assert_eq!(
+            (error.kind(), error.marker().col()),
+            (&kind, column),
+            "{source:?}"
+        );
+    }
+    for source in [
+        "?\n: - b",
+        "? a\n: b: c",
+        "? - a\n: ? b",
+        "? [{a: b}, c: d, : e]\n: - b",
+        "? ? a\n  : - b\n: - c",
+        "k:\n- ? a\n  : - b\n? c\n: - d",
+        ":\n  - b",
+    ] {
+        parse_all_inputs(source, Options::default());
+    }
+}

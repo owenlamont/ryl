@@ -589,7 +589,7 @@ impl SimpleKey {
 #[derive(Clone, Debug, Default)]
 struct Indent {
     /// The former indentation level.
-    indent: isize,
+    former: isize,
     /// Whether, upon closing, this indents generates a `BlockEnd` token.
     ///
     /// There are levels of indentation which do not start a block. Examples of this would be:
@@ -608,6 +608,8 @@ struct Indent {
     /// `BlockEnd` when this indentation block ends would generate one `BlockEnd` per entry in the
     /// sequence, although we must have exactly one to end the sequence.
     needs_block_end: bool,
+    /// Whether a `?` at this level still waits for its `:`.
+    explicit_key: bool,
 }
 
 /// The knowledge we have about an implicit mapping.
@@ -2773,6 +2775,11 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         self.disallow_simple_key();
 
         let tok = self.scan_anchor(alias)?;
+        if is_flow(self.input.look_ch())
+            && !(self.flow_level > 0 && matches!(self.input.peek(), ',' | ']' | '}'))
+        {
+            return Err(self.scan_error(ErrorKind::InvalidAnchorTerminator));
+        }
 
         self.tokens.push_back(tok);
 
@@ -4039,6 +4046,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                 TokenType::BlockMappingStart,
                 start_mark,
             )?;
+            self.replace_explicit_key(true);
         } else {
             // The scanner, upon emitting a `Key`, will prepend a `MappingStart` event.
             self.set_current_flow_mapping_started(true);
@@ -4168,6 +4176,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                 TokenType::BlockMappingStart,
                 sk.mark,
             )?;
+            self.replace_explicit_key(false);
             self.roll_one_col_indent();
 
             self.clear_simple_key();
@@ -4195,11 +4204,12 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                     start_mark,
                 )?;
             }
+            let has_explicit_key = self.replace_explicit_key(false);
             self.roll_one_col_indent();
 
             // An explicit value may start a compact block collection on this line only when
             // its indentation contains only spaces. Tabs still separate scalar and flow values.
-            if self.flow_level == 0 && !found_tabs {
+            if has_explicit_key && !found_tabs {
                 self.allow_simple_key();
             } else {
                 self.disallow_simple_key();
@@ -4253,7 +4263,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         self.indents
             .last()
             .filter(|indent| !indent.needs_block_end)
-            .map_or(self.indent, |indent| indent.indent)
+            .map_or(self.indent, |indent| indent.former)
     }
 
     /// Add an indentation level to the stack with the given block token, if needed.
@@ -4279,7 +4289,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             && let Some(indent) = self.indents.last()
             && !indent.needs_block_end
         {
-            self.indent = indent.indent;
+            self.indent = indent.former;
             self.indents.pop();
         }
 
@@ -4296,8 +4306,9 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                 self.reject_indentation(error, false)?;
             }
             self.indents.push(Indent {
-                indent: self.indent,
+                former: self.indent,
                 needs_block_end: true,
+                explicit_key: false,
             });
             self.block_level += 1;
             self.indent = col as isize;
@@ -4312,6 +4323,15 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         Ok(())
     }
 
+    /// Record whether the current block mapping has a `?` waiting for its `:`, returning the
+    /// previous state.
+    fn replace_explicit_key(&mut self, waiting: bool) -> bool {
+        self.flow_level == 0
+            && self.indents.last_mut().is_some_and(|indent| {
+                std::mem::replace(&mut indent.explicit_key, waiting)
+            })
+    }
+
     /// Pop indentation levels from the stack as much as needed.
     ///
     /// Indentation levels are popped from the stack while they are further indented than `col`.
@@ -4323,7 +4343,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         }
         while self.indent > col {
             let indent = self.indents.pop().unwrap();
-            self.indent = indent.indent;
+            self.indent = indent.former;
             if indent.needs_block_end {
                 debug_assert!(self.block_level > 0);
                 self.block_level -= 1;
@@ -4343,8 +4363,9 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             && self.indents.last().is_some_and(|x| x.needs_block_end)
         {
             self.indents.push(Indent {
-                indent: self.indent,
+                former: self.indent,
                 needs_block_end: false,
+                explicit_key: false,
             });
             self.indent += 1;
         }
@@ -4356,7 +4377,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             if indent.needs_block_end {
                 break;
             }
-            self.indent = indent.indent;
+            self.indent = indent.former;
             self.indents.pop();
         }
     }

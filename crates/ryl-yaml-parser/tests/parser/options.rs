@@ -332,7 +332,7 @@ fn block_nesting_limit_honors_collection_and_zero_boundaries() {
 
 #[test]
 fn scanner_enforces_block_nesting_limit_for_compact_collections() {
-    for yaml in ["- - value", "? ? value", ": : value"] {
+    for yaml in ["- - value", "? ? value", "? a\n: : value"] {
         let options = ryl_yaml_parser::options! {
             block_nesting_limit: 1,
         };

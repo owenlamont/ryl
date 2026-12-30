@@ -213,6 +213,7 @@ mod property_report;
 mod property_safe_fix;
 mod property_schema;
 mod property_sequence_ordering_fix;
+mod property_syntax;
 mod property_unsafe_fix;
 mod property_yaml_migration;
 mod quote_cache;
