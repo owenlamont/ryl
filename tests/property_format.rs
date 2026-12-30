@@ -3688,7 +3688,7 @@ fn g11_refusal_maps_indentation_through_trailing_space_cleanup() {
     ));
     assert!(!consistency::refused(
         input,
-        &output.replace("value:", "changed:"),
+        &output.replace("key:\n  -  value:", "[key]:\n  -  changed:"),
         problem,
         &[refusal],
         &before,

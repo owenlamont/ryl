@@ -5,7 +5,7 @@ use ryl::config::YamlLintConfig;
 use ryl::config_schema::{
     DocumentStartTarget, LineEndingTarget, MarkerTarget, QuoteStyleTarget,
 };
-use ryl_yaml_parser::{ScalarStyle, Scanner, StrInput, TokenType};
+use ryl_yaml_parser::{Event, Parser, ScalarStyle, Scanner, StrInput, TokenType};
 use similar::{DiffTag, TextDiff};
 
 pub(super) fn scalar_value(output: &str, index: usize) -> Option<noyalib::Value> {
@@ -120,7 +120,7 @@ pub fn refused(
         }
         if unchanged_problem
             || tab_refused(output, notice, problem)
-            || requoted_in_place(input, output, notice, problem, before)
+            || retained_indentation(input, output, notice, problem, before)
         {
             return true;
         }
@@ -165,9 +165,9 @@ fn tab_refused(
         && same_document(output, notice.line, problem.line)
 }
 
-/// Whether a refused document keeps the wrong indentation of a scalar that only gained or
-/// changed quotes, which `unchanged_fragment` misses by comparing its first character.
-fn requoted_in_place(
+/// Whether a refused document keeps a wrong indentation the input had on the same node or
+/// block token, however the formatter respelled it.
+fn retained_indentation(
     input: &str,
     output: &str,
     notice: &ryl::lint::LintProblem,
@@ -179,14 +179,45 @@ fn requoted_in_place(
         .starts_with("cannot re-indent this document safely")
         && problem.message.starts_with("wrong indentation:")
         && same_document(output, notice.line, problem.line)
-        && same_value(input, output, problem).is_some_and(|(line, column)| {
-            column == problem.column
-                && before.iter().any(|old| {
-                    old.rule == problem.rule
-                        && old.message == problem.message
-                        && (old.line, old.column) == (line, column)
-                })
+        && before.iter().any(|old| {
+            (old.rule, &old.message, old.column)
+                == (problem.rule, &problem.message, problem.column)
+                && token_position(input, old) == token_position(output, problem)
         })
+}
+
+/// The document `problem` is in, how many of its nodes start earlier, and the indicator
+/// `problem` names, which shares that count with the node after it.
+fn token_position(
+    text: &str,
+    problem: &ryl::lint::LintProblem,
+) -> (usize, usize, Option<char>) {
+    let point = (problem.line, problem.column - 1);
+    let (mut documents, mut nodes) = (0, 0);
+    for (event, span) in Parser::new_from_str(text).map_while(Result::ok) {
+        let start = (span.start.line(), span.start.col());
+        match event {
+            Event::DocumentStart(..) if start <= point => {
+                (documents, nodes) = (documents + 1, 0);
+            }
+            Event::SequenceStart(..)
+            | Event::MappingStart(..)
+            | Event::Scalar(..)
+            | Event::Alias(..)
+                if start < point =>
+            {
+                nodes += 1;
+            }
+            _ => {}
+        }
+    }
+    let mut rest = yaml_lines(text)[problem.line - 1].chars().skip(point.1);
+    let indicator = rest.next().filter(|first| match first {
+        ']' | '}' | ',' => true,
+        '-' | '?' | ':' => rest.next().is_none_or(char::is_whitespace),
+        _ => false,
+    });
+    (documents, nodes, indicator)
 }
 
 fn same_document(output: &str, one: usize, other: usize) -> bool {
@@ -232,32 +263,31 @@ fn unchanged_fragment(
 ) -> bool {
     if !matches!(
         problem.rule,
-        Some("colons" | "hyphens" | "comments" | "indentation" | "trailing-spaces")
+        Some("colons" | "hyphens" | "comments" | "trailing-spaces")
     ) {
         return false;
     }
-    let scalar_identity =
-        if matches!(problem.rule, Some("indentation" | "colons" | "hyphens")) {
-            let tokens = scalar_tokens(output);
-            let Some(index) = tokens
-                .iter()
-                .position(|(span, _)| span.start.line() == problem.line)
-            else {
-                return false;
-            };
-            let old = scalar_tokens(input);
-            let Some((span, _)) = old.get(index) else {
-                return false;
-            };
-            if !scalar_value(input, index)
-                .is_some_and(|value| Some(value) == scalar_value(output, index))
-            {
-                return false;
-            }
-            Some(span.start.line())
-        } else {
-            None
+    let scalar_identity = if matches!(problem.rule, Some("colons" | "hyphens")) {
+        let tokens = scalar_tokens(output);
+        let Some(index) = tokens
+            .iter()
+            .position(|(span, _)| span.start.line() == problem.line)
+        else {
+            return false;
         };
+        let old = scalar_tokens(input);
+        let Some((span, _)) = old.get(index) else {
+            return false;
+        };
+        if !scalar_value(input, index)
+            .is_some_and(|value| Some(value) == scalar_value(output, index))
+        {
+            return false;
+        }
+        Some(span.start.line())
+    } else {
+        None
+    };
     let normalize = |source: &str| {
         yaml_lines(source)
             .into_iter()
@@ -290,13 +320,6 @@ fn unchanged_fragment(
     let mut start = at;
     let mut end = (at + 1).min(chars.len());
     match problem.rule {
-        Some("indentation") => {
-            start = line_start;
-            end = chars[line_start..line_end]
-                .iter()
-                .position(|ch| !matches!(ch, ' ' | '\t'))
-                .map_or(line_end, |i| line_start + i + 1);
-        }
         Some("comments") => {
             let comment = Scanner::new(StrInput::new(&output))
                 .map_while(Result::ok)
@@ -324,10 +347,8 @@ fn unchanged_fragment(
     while end < line_end && matches!(chars[end], ' ' | '\t') {
         end += 1;
     }
-    if problem.rule != Some("indentation") {
-        start = start.saturating_sub(1);
-        end = (end + 1).min(chars.len());
-    }
+    start = start.saturating_sub(1);
+    end = (end + 1).min(chars.len());
     TextDiff::from_chars(&input, &output)
         .ops()
         .iter()
@@ -354,32 +375,16 @@ fn same_scalar(
     output: &str,
     problem: &ryl::lint::LintProblem,
 ) -> Option<(usize, usize)> {
-    let style_at = |text: &str, at| {
-        scalar_tokens(text)
-            .into_iter()
-            .find(|(span, _)| (span.start.line(), span.start.col() + 1) == at)
-            .map(|(_, style)| style)
-    };
-    same_value(input, output, problem).filter(|&at| {
-        style_at(input, at) == style_at(output, (problem.line, problem.column))
-    })
-}
-
-/// Where the input holds the scalar `problem` names, if its value is the same.
-fn same_value(
-    input: &str,
-    output: &str,
-    problem: &ryl::lint::LintProblem,
-) -> Option<(usize, usize)> {
     let tokens = scalar_tokens(output);
-    let index = tokens.iter().position(|(span, _)| {
+    let (index, (_, style)) = tokens.iter().enumerate().find(|(_, (span, _))| {
         (span.start.line(), span.start.col() + 1) == (problem.line, problem.column)
     })?;
     let old = scalar_tokens(input);
-    let (span, _) = old.get(index)?;
-    scalar_value(input, index)
-        .is_some_and(|value| Some(value) == scalar_value(output, index))
-        .then(|| (span.start.line(), span.start.col() + 1))
+    let (span, old_style) = old.get(index)?;
+    (style == old_style
+        && scalar_value(input, index)
+            .is_some_and(|value| Some(value) == scalar_value(output, index)))
+    .then(|| (span.start.line(), span.start.col() + 1))
 }
 
 fn unchanged_quoted_scalar(
@@ -695,7 +700,7 @@ fn a_tab_notice_excuses_wrong_indentation_only_in_its_own_document() {
 }
 
 #[test]
-fn a_requoted_scalar_keeps_only_its_own_wrong_indentation() {
+fn a_refused_document_keeps_only_the_wrong_indentation_its_input_had() {
     let cfg = YamlLintConfig::from_toml_str(
         "indent-width = 1\n[format]\nquote-style = 'double'\n[lint.rules.indentation]\n\
          [lint.rules.quoted-strings]\nrequired = true\n",
@@ -703,45 +708,58 @@ fn a_requoted_scalar_keeps_only_its_own_wrong_indentation() {
     .unwrap();
     let path = crate::property::config::synthetic_path();
     let base = crate::property::config::synthetic_base_dir();
-    let lint = |text: &str| ryl::lint::lint_str(text, path, &cfg, base);
-    let input = "a: [\n   j\n ]\nb: |\n  1\n # c\n";
-    let (output, notices) = ryl::fix::rewrite_str(
-        input,
-        &cfg,
-        path,
-        base,
-        ryl::config::SourceKind::Yaml,
-        ryl::fix::Rewrite::Format,
-    );
-    let output = output.unwrap();
-    assert_eq!(output, "a: [\n   \"j\"\n ]\nb: |\n  1\n # c\n");
-    let before = lint(input);
-    let excused_from = |input: &str, output: &str, before: &[_]| {
-        let problems = lint(output);
-        let problem = problems
-            .iter()
-            .find(|problem| problem.message.starts_with("wrong indentation:"))
-            .unwrap();
-        refused(input, output, problem, &notices, before)
+    let lint = |text: &str| -> Vec<_> {
+        ryl::lint::lint_str(text, path, &cfg, base)
+            .into_iter()
+            .filter(|problem| problem.message.starts_with("wrong indentation:"))
+            .collect()
     };
-    let excused = |output: &str, before: &[_]| excused_from(input, output, before);
-    assert!(excused(&output, &before), "{notices:?} {before:?}");
-    assert!(!excused(&output, &[]), "created");
-    assert!(
-        !excused(&output.replace("   \"", "    \""), &before),
-        "moved"
-    );
-    assert!(
-        !excused(&output.replace('j', "k"), &before),
-        "changed value"
-    );
-    let correct = lint(&input.replace("   j", "  j"));
-    assert!(!excused(&output, &correct), "created by formatting");
-    let split = |text: &str| text.replace("\nb:", "\n---\nb:");
-    assert!(
-        !excused_from(&split(input), &split(&output), &before),
-        "notice for another document"
-    );
+    let refusal = "b: |\n  1\n # c\n";
+    for (input, output, corrected) in [
+        ("a: [\n   j\n ]\n", "a: [\n   \"j\"\n ]\n", "a: [\n j\n ]\n"),
+        ("a:\n  - -  { }\n", "a:\n  - - {}\n", "a:\n - -  { }\n"),
+        (
+            "a:\n   k: 'x\n     y'\n",
+            "a:\n   k: \"x y\"\n",
+            "a:\n k: 'x\n  y'\n",
+        ),
+    ] {
+        let source = format!("{input}{refusal}");
+        let (formatted, notices) = ryl::fix::rewrite_str(
+            &source,
+            &cfg,
+            path,
+            base,
+            ryl::config::SourceKind::Yaml,
+            ryl::fix::Rewrite::Format,
+        );
+        let formatted = formatted.unwrap();
+        assert_eq!(formatted, format!("{output}{refusal}"));
+        let excused = |source: &str, output: &str, before: &[_]| {
+            refused(source, output, &lint(output)[0], &notices, before)
+        };
+        let before = lint(&source);
+        assert!(excused(&source, &formatted, &before), "{input:?}");
+        assert!(!excused(&source, &formatted, &[]), "created: {input:?}");
+        let corrected = format!("{corrected}{refusal}");
+        assert!(
+            !excused(&corrected, &formatted, &lint(&corrected)),
+            "created by formatting: {input:?}"
+        );
+        let moved = formatted.replacen("\n  ", "\n   ", 1);
+        assert!(!excused(&source, &moved, &before), "moved: {input:?}");
+        let mut elsewhere = before.clone();
+        elsewhere[0].line += 1;
+        assert!(
+            !excused(&source, &formatted, &elsewhere),
+            "another node: {input:?}"
+        );
+        let split = |text: &str| text.replace("b:", "---\nb:");
+        assert!(
+            !excused(&split(&source), &split(&formatted), &before),
+            "notice for another document: {input:?}"
+        );
+    }
 }
 
 #[test]
@@ -845,12 +863,6 @@ fn reflow_refusal_fragments_keep_only_unchanged_local_concerns() {
         )
     };
     for (rule, input, output, changed) in [
-        (
-            "indentation",
-            "a:\n   text: 'first\n     second'\n",
-            "a:\n   text: 'first second'\n",
-            "a:\n    text: 'first second'\n",
-        ),
         (
             "hyphens",
             "items:\n  -   'first\n      second'\n",
