@@ -484,7 +484,9 @@ impl BlockEntry {
             buffer.push_str(indent);
         } else {
             buffer.push_str(&self.key);
-            push_spaces(buffer, self.colon.extra_before);
+            if !self.key.is_empty() {
+                push_spaces(buffer, self.colon.extra_before);
+            }
         }
         buffer.push(':');
         if explicit.is_some() && collection {
