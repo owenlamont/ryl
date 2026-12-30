@@ -2,10 +2,13 @@
 
 ## Unreleased
 
+## 0.2.0
+
 ### Added
 
 - `Options::accept_undeclared_aliases`, off by default, parses an alias to an undeclared
   anchor as `Event::Alias(0)`.
+- `ScanError::from_kind` and `input::is_printable` are public.
 
 ### Changed
 

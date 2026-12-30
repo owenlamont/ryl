@@ -17,7 +17,7 @@ Install: `pip install ryl`, `cargo install ryl`, or `npm i -g @owenlamont/ryl`.
 `ryl self update` upgrades only a ryl installed by the release install scripts.
 Pre-commit via `owenlamont/ryl-pre-commit`: `ryl-check` and `ryl-format`, plus
 `ryl-check-markdown` and `ryl-format-markdown` for embedded YAML. GitHub Actions:
-`owenlamont/ryl-action@v0.31.0` (default `args: check .`).
+`owenlamont/ryl-action@v0.32.0` (default `args: check .`).
 
 ## Critical: ryl has no default-on rules
 
