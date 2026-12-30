@@ -491,7 +491,7 @@ impl YamlLintConfig {
     }
 
     pub(crate) fn looks_up_schemas(&self) -> bool {
-        self.resolved.schema_store
+        self.resolved.schema_store && self.rule_level("schema").is_some()
     }
 
     /// Whether a file's schemas depend on its own name or text.

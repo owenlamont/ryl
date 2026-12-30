@@ -171,8 +171,7 @@ impl YamlLintConfig {
             self.look_up_schema(env);
             return Ok(());
         }
-        self.resolved.schema_store = self.rule_level("schema").is_some()
-            && crate::rules::schema::net::schema_store(env);
+        self.resolved.schema_store = crate::rules::schema::net::schema_store(env);
         match crate::rules::schema::prepare(self, base, env)? {
             crate::rules::schema::Preparation::Ready(schema) => {
                 self.resolved.schema = schema;

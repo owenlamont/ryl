@@ -354,6 +354,55 @@ fn the_lint_cache_separates_lookup_and_never_keeps_a_failed_one() {
     assert_eq!(check(&root, user.path(), &[], &[]).0, Some(0));
 }
 
+#[test]
+fn lookup_follows_the_rules_the_command_line_leaves_on() {
+    let unavailable = "not available in offline cache";
+    let other_rule = "[lint.rules]\nanchors = 'enable'\n";
+    for (discovered, config) in [
+        (None, &[][..]),
+        (Some(other_rule), &[]),
+        (None, &["-c", "other.toml"]),
+        (None, &["-d", other_rule]),
+    ] {
+        for enabled in ["schema", "ALL"] {
+            let dir = tempfile::tempdir().unwrap();
+            let user = tempfile::tempdir().unwrap();
+            let root = dir.path().canonicalize().unwrap();
+            std::fs::write(root.join("Chart.yaml"), "a: 1\n").unwrap();
+            std::fs::write(root.join("other.toml"), other_rule).unwrap();
+            if let Some(content) = discovered {
+                std::fs::write(root.join(".ryl.toml"), content).unwrap();
+            }
+            let args = [config, &["--enable", enabled]].concat();
+            let context = format!("{discovered:?} {args:?}");
+            let (_, plain) = check(&root, user.path(), &args, &[]);
+            assert!(!plain.contains(unavailable), "{context}: {plain}");
+            let looked_up = [
+                check(
+                    &root,
+                    user.path(),
+                    &[&args[..], &["--schema-store"]].concat(),
+                    &[],
+                ),
+                check(&root, user.path(), &args, &[("RYL_SCHEMA_STORE", "1")]),
+            ];
+            for (_, text) in looked_up {
+                assert_eq!(text.matches(unavailable).count(), 1, "{context}: {text}");
+            }
+        }
+    }
+}
+
+#[test]
+fn disabling_the_schema_rule_after_loading_fetches_nothing() {
+    let project = Project::new(&[(WORKFLOW, json!(false))]);
+    let mut context = project.config(ENABLED).unwrap();
+    context.config.disable_rules(&["schema"]);
+    let file = ".github/workflows/ci.yml";
+    assert_eq!(project.lint_with(&context, file, "a: 1\n"), [""; 0]);
+    assert!(project.calls().is_empty());
+}
+
 fn walk(dir: &Path) -> Vec<std::path::PathBuf> {
     std::fs::read_dir(dir)
         .unwrap()
