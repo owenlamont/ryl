@@ -105,13 +105,20 @@ fn flags_that_leave_the_schema_rule_off_never_load_a_remote_schema() {
 
 #[test]
 fn a_missing_schema_file_is_rejected_even_with_the_rule_disabled() {
-    let config = "[lint.rules]\nanchors = 'enable'\n\
-                  [[lint.rules.schema.schemas]]\npath = 'gone.json'\n";
+    let local = "[[lint.rules.schema.schemas]]\npath = 'gone.json'\n";
+    let remote = "[[lint.rules.schema.schemas]]\n\
+                  url = 'https://schemas.example.org/root.json'\n";
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("a.yaml"), "{}\n").unwrap();
-    std::fs::write(dir.path().join(".ryl.toml"), config).unwrap();
-    let error = rejects_or_accepts(dir.path(), &["--disable", "schema"], false);
-    assert!(error.unwrap_err().contains("schema 'gone.json'"));
+    for schemas in [&[local][..], &[local, remote], &[remote, local]] {
+        let config = format!("[lint.rules]\nanchors = 'enable'\n{}", schemas.concat());
+        std::fs::write(dir.path().join(".ryl.toml"), &config).unwrap();
+        let error = rejects_or_accepts(dir.path(), &["--disable", "schema"], false);
+        assert!(
+            error.unwrap_err().contains("schema 'gone.json'"),
+            "{config}"
+        );
+    }
 }
 
 #[cfg(feature = "schema-network")]
