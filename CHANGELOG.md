@@ -15,6 +15,14 @@ summarize user-visible changes from the tagged commits and published release rec
   One further down keeps none, where it used to leave a file with mixed endings.
   `# ryl format-disable` regions still keep theirs in `ryl format`.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- A `path` under `[output]`, or a `cache-dir`, set in a `-c` or project config must stay
+  inside that config's folder (the project root for a config under `.config/`), with no
+  symlink or version control folder on the way, and not be a device, pipe or socket.
+  Anything else exits 2. A report path still resolves against the current directory, so
+  `ryl check proj` and `ryl check -c proj/ryl.toml proj` now exit 2 when `proj` sets one.
+  Run ryl from inside the config's folder, or use `--output-format` with
+  `--output-file`. The command-line options, `RYL_CACHE_DIR` and your user-global config
+  can still write anywhere.
 
 ### Added
 
@@ -44,14 +52,6 @@ summarize user-visible changes from the tagged commits and published release rec
 ### Changed
 
 - File and cache handling is hardened. These changes are visible:
-  - A `path` under `[output]`, or a `cache-dir`, set in a `-c` or project config must
-    stay inside that config's folder (the project root for a config under `.config/`),
-    with no symlink or version control folder on the way, and not be a device, pipe or
-    socket. Anything else exits 2. A report path still resolves against the current
-    directory, so `ryl check proj` and `ryl check -c proj/ryl.toml proj` now exit 2 when
-    `proj` sets one. Run ryl from inside the config's folder, or use `--output-format`
-    with `--output-file`. The command-line options, `RYL_CACHE_DIR` and your user-global
-    config can still write anywhere.
   - Cached results now need a private key that ryl creates in your user cache folder.
     Results from another machine or CI job are recomputed, and some setups run without a
     cache; the quickstart's Caching section lists them.
