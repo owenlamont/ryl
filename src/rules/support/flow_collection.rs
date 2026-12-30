@@ -69,17 +69,7 @@ macro_rules! define_rule {
 
         #[must_use]
         pub fn fix(buffer: &str, cfg: &Config) -> Option<String> {
-            fix_with_analysis(
-                $crate::text_version::TextVersion::new(buffer).analysis(),
-                cfg,
-            )
-        }
-
-        pub(crate) fn fix_with_analysis(
-            input: $crate::text_version::Analysis<'_>,
-            cfg: &Config,
-        ) -> Option<String> {
-            $crate::text_version::edits::render(input.text(), edits(input, cfg))
+            $crate::text_version::edits::fix(buffer, |input| edits(input, cfg))
         }
 
         pub(crate) fn edits(

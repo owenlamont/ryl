@@ -124,11 +124,7 @@ pub(crate) fn check_with_analysis(input: Analysis<'_>, cfg: Config) -> Vec<Viola
 
 #[must_use]
 pub fn fix(buffer: &str, cfg: &Config) -> Option<String> {
-    fix_with_analysis(TextVersion::new(buffer).analysis(), *cfg)
-}
-
-pub(crate) fn fix_with_analysis(input: Analysis<'_>, cfg: Config) -> Option<String> {
-    crate::text_version::edits::render(input.text(), edits(input, cfg))
+    crate::text_version::edits::fix(buffer, |input| edits(input, *cfg))
 }
 
 pub(crate) fn edits(input: Analysis<'_>, cfg: Config) -> Vec<Edit> {
