@@ -117,7 +117,7 @@ impl Block<'_> {
     pub(super) fn followed(&self) -> bool {
         self.header.span.end.byte_offset().is_some_and(|offset| {
             !self.source.text()[offset..]
-                .trim_matches([' ', '\n', '\r'])
+                .trim_start_matches([' ', '\n', '\r'])
                 .is_empty()
         })
     }
