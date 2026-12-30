@@ -148,6 +148,8 @@ summarize user-visible changes from the tagged commits and published release rec
   next token, which could be in the next document.
   ([#1027](https://github.com/owenlamont/ryl/issues/1027),
   [#1033](https://github.com/owenlamont/ryl/issues/1033))
+- `empty-values` no longer reports a block scalar without content, such as `a: |`, whose
+  value is an empty string. The finding was on the line below it.
 - `key-ordering --fix` sorts entries around a value that ends in a bare `:`.
   ([#1027](https://github.com/owenlamont/ryl/issues/1027))
 - More than 1,024 consecutive comment lines before a nested block no longer make a valid
