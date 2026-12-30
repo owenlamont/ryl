@@ -1,10 +1,10 @@
-//! Every ryl-action and ryl-pre-commit example in the README, the docs and the agent skill
-//! pins the release being built, since both repos' tags mirror ryl releases.
+//! Every ryl-action, ryl-pre-commit and `uvx ryl@` example in the README, the docs and the
+//! agent skill pins the release being built, since both repos' tags mirror ryl releases.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const PINS: [&str; 3] = ["owenlamont/ryl-action@v", "rev: v", "rev = \"v"];
+const PINS: [&str; 4] = ["owenlamont/ryl-action@v", "rev: v", "rev = \"v", "uvx ryl@"];
 
 fn markdown_and_text(dir: &Path, found: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).unwrap() {

@@ -14,7 +14,8 @@ installs `ryl` from PyPI at the version matching `rev`.
 | `ryl-check-markdown` | `ryl check --markdown` | `.md`, `.markdown`, `.mdx`, `.qmd`, `.Rmd` |
 | `ryl-format-markdown` | `ryl format --markdown` | `.md`, `.markdown`, `.mdx`, `.qmd`, `.Rmd` |
 
-`ryl` and `ryl-markdown` are legacy aliases for `ryl-check` and `ryl-check-markdown`.
+`ryl` and `ryl-markdown` are deprecated aliases. Rename them to `ryl-check` and
+`ryl-check-markdown`.
 The format hooks need v0.25.0 or later. The Markdown hooks lint and format
 [YAML in Markdown](markdown.md) with no `[files]` config.
 
@@ -67,6 +68,13 @@ deprecation warnings. After upgrading ryl, run the hook verbosely to see them:
 ```sh
 prek run ryl-check --all-files --verbose
 pre-commit run ryl-check --all-files --verbose
+```
+
+Hooks do not put `ryl` on your `PATH`. Run a command that a warning names
+through `uvx`, at the hook's version:
+
+```sh
+uvx ryl@0.32.0 --migrate-configs --migrate-write
 ```
 
 A hook runs ryl once per batch of files, and each run warns once, so the same warning

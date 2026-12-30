@@ -13,8 +13,8 @@ description: >-
   - Cargo: update `Cargo.toml` `version`.
   - Python: update `pyproject.toml` `[project].version`.
   - NPM: update `package.json` `version`.
-  - Docs examples: move every `owenlamont/ryl-action@vX.Y.Z` and ryl-pre-commit `rev`
-    pin in the README, `docs/` and `skills/ryl/SKILL.md` to the new version;
+  - Docs examples: move every `owenlamont/ryl-action@vX.Y.Z`, ryl-pre-commit `rev` and
+    `uvx ryl@X.Y.Z` pin in the README, `docs/` and `skills/ryl/SKILL.md` to the new version;
     `tests/docs_release_pins.rs` fails on a stale pin.
   - If the release first ships a config deprecation, set its `deprecated_since` in
     `config_schema::DEPRECATED_TOML_KEYS` (and the test pinning that table) to this

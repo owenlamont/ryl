@@ -10,8 +10,9 @@ choose the schemas in your config, or in opted-in
 shows its schema title and description. Completion suggests keys and values from the
 same schemas, including while an entry is incomplete. Start the server with
 `--schema-store` or `RYL_SCHEMA_STORE=1` to
-[look up schemas by file name](rules/schema.md#lookup-by-file-name) as well. Read the
-risks there first; workspace settings cannot turn lookup on.
+[look up schemas by file name](rules/schema.md#lookup-by-file-name) as well; the
+`schema` rule must be on too. Read the risks there first; workspace settings cannot turn
+lookup on.
 
 ## What it provides
 
