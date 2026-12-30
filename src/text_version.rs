@@ -70,11 +70,6 @@ pub struct Analysis<'text> {
     source: &'text TextVersion<'text>,
 }
 
-pub struct EditPlan {
-    epoch: Rc<()>,
-    output: TextVersion<'static>,
-}
-
 impl<'text> TextVersion<'text> {
     pub fn new(text: impl Into<Cow<'text, str>>) -> Self {
         Self {
@@ -110,18 +105,6 @@ impl<'text> TextVersion<'text> {
 
     pub fn analysis(&self) -> Analysis<'_> {
         Analysis { source: self }
-    }
-
-    /// Returns `None` for a plan from another epoch, otherwise whether bytes changed.
-    pub fn apply(&mut self, plan: EditPlan) -> Option<bool> {
-        if !Rc::ptr_eq(&self.epoch, &plan.epoch) {
-            return None;
-        }
-        if self.text == plan.output.text {
-            return Some(false);
-        }
-        *self = plan.output;
-        Some(true)
     }
 
     pub fn into_text(self) -> String {
@@ -175,49 +158,6 @@ impl<'text> Analysis<'text> {
     #[must_use]
     pub fn text(self) -> &'text str {
         &self.source.text
-    }
-
-    #[must_use]
-    pub fn plan(self, output: String) -> EditPlan {
-        EditPlan {
-            epoch: Rc::clone(&self.source.epoch),
-            output: TextVersion::new(output),
-        }
-    }
-
-    /// Returns no plan for empty, overlapping or non-UTF-8-aligned byte edits.
-    #[must_use]
-    pub fn plan_byte_edits(
-        self,
-        mut edits: Vec<(std::ops::Range<usize>, String)>,
-    ) -> Option<EditPlan> {
-        edits.sort_by_key(|(range, _)| (range.start, range.end));
-        let buffer = self.text();
-        let mut previous = None;
-        for (range, _) in &edits {
-            if range.start > range.end
-                || !buffer.is_char_boundary(range.start)
-                || !buffer.is_char_boundary(range.end)
-                || previous.is_some_and(|(left, right)| {
-                    range.start < right || range.start == left
-                })
-            {
-                return None;
-            }
-            previous = Some((range.start, range.end));
-        }
-        if edits.is_empty() {
-            return None;
-        }
-        let mut output = String::with_capacity(buffer.len());
-        let mut cursor = 0;
-        for (range, text) in edits {
-            output.push_str(&buffer[cursor..range.start]);
-            output.push_str(&text);
-            cursor = range.end;
-        }
-        output.push_str(&buffer[cursor..]);
-        Some(self.plan(output))
     }
 
     pub(crate) fn parsed(self) -> &'text ParsedFacts {
