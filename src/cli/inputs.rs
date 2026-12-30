@@ -9,8 +9,8 @@ use ryl::cli_support::{
     resolve_ctx, sanitize_control,
 };
 use ryl::config::{
-    ConfigContext, Overrides, SourceKind, YamlLintConfig, discover_config_with,
-    is_inline_toml,
+    ConfigContext, Env, LocalSchemasEnv, Overrides, SourceKind, YamlLintConfig,
+    discover_config_with, is_inline_toml,
 };
 use ryl::decoder;
 use ryl::directives::starts_with_jinja_header;
@@ -92,7 +92,8 @@ fn build_global_cfg(
 }
 
 /// The config behind run-level output and strict settings: the global one, or the first
-/// project config discovered along the inputs (argument-order sensitive).
+/// project config discovered along the inputs (argument-order sensitive), whose remote
+/// schemas stay unfetched.
 ///
 /// # Errors
 ///
@@ -102,10 +103,17 @@ pub(crate) fn run_config<'a>(
     inputs: &[PathBuf],
     args: &LintArgs,
 ) -> Result<Cow<'a, YamlLintConfig>, String> {
-    global_cfg.map_or_else(
-        || discover_cli_config(inputs, args).map(|ctx| Cow::Owned(ctx.config)),
-        |ctx| Ok(Cow::Borrowed(&ctx.config)),
-    )
+    if let Some(ctx) = global_cfg {
+        return Ok(Cow::Borrowed(&ctx.config));
+    }
+    let flags = cli_config_flags(args);
+    let env: &dyn Env = if flags.format_only {
+        flags.env()
+    } else {
+        &LocalSchemasEnv
+    };
+    discover_config_with(inputs, &cli_overrides(args), env)
+        .map(|ctx| Cow::Owned(ctx.config))
 }
 
 pub(crate) fn file_paths(files: &[LintFile]) -> impl Iterator<Item = &Path> {

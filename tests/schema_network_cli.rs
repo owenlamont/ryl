@@ -104,6 +104,25 @@ fn flags_that_leave_the_schema_rule_off_never_load_a_remote_schema() {
 }
 
 #[test]
+fn run_settings_load_without_fetching_a_remote_schema() {
+    let dir = project("https://schemas.example.org/root.json");
+    let empty = dir.path().join("empty");
+    std::fs::create_dir(&empty).unwrap();
+    let check = || {
+        let mut command = crate::common::cli::ryl(dir.path());
+        command
+            .args(["check", "--offline", "--no-cache"])
+            .arg(&empty);
+        crate::common::cli::run(&mut command)
+    };
+    assert_eq!(check(), (0, String::new(), String::new()));
+    std::fs::write(empty.join("a.yaml"), "{}\n").unwrap();
+    let (code, _, stderr) = check();
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("invalid config: schema"), "{stderr}");
+}
+
+#[test]
 fn a_missing_schema_file_is_rejected_even_with_the_rule_disabled() {
     let local = "[[lint.rules.schema.schemas]]\npath = 'gone.json'\n";
     let remote = "[[lint.rules.schema.schemas]]\n\

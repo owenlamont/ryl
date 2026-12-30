@@ -93,6 +93,8 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl check` no longer downloads the remote schemas a config lists when `--disable schema`,
   or an `--enable` list without `schema`, turns the rule off. A missing or invalid local
   schema file still exits 2.
+- `ryl check --no-cache` downloads each remote schema that a discovered config lists once,
+  not twice.
 - Schema hover reads a referenced schema by that schema's own draft, as validation does,
   and starts at the part of a schema that a `$schema` comment selects.
 - `ryl format --check` and `--diff` report what a write would refuse to change. They
