@@ -162,7 +162,7 @@ impl Block<'_> {
     pub(super) fn following_blanks(&self) -> usize {
         self.source
             .line_contents_from(self.header.line)
-            .take_while(|line| line.trim().is_empty())
+            .take_while(|line| line.trim_matches(' ').is_empty())
             .count()
     }
     pub(super) fn next_token(&self) -> bool {

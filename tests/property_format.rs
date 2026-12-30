@@ -824,6 +824,20 @@ fn literal_clip_blank_only_eof_matches_reference_value() {
 }
 
 #[test]
+fn a_tab_line_after_a_blank_only_literal_settles_in_one_run() {
+    let cfg = YamlLintConfig::from_toml_str("[format]").unwrap();
+    for (input, expected) in [
+        ("- |\n \n\t", "- |\n"),
+        ("a: |2\n\n\t\n\t\n", "a: |2\n"),
+        ("- |\n\n \n\t", "- |\n\n\n"),
+    ] {
+        let output = ryl::format::format_str(input, &cfg, synthetic_path(), &[]);
+        assert_eq!(output, expected, "{input:?}");
+        check_pass(named_pass("format/default"), input).unwrap();
+    }
+}
+
+#[test]
 fn one_terminal_blank_after_clipped_literal_is_removable() {
     let input = "a:\r  a: |\r\r";
     let cfg = YamlLintConfig::from_toml_str(&consistency::agreeing_lint("[format]\n"))
@@ -1513,9 +1527,16 @@ proptest! {
         header in prop::sample::select(vec!["|", "|-", "|+", ">", ">-", ">+", "|2", "|2-", "|+2", "|2+", ">+2", ">2+"]),
         width in 1usize..=5,
         newline in prop::sample::select(vec!["\n", "\r\n"]),
+        tail in prop::collection::vec(prop::sample::select(vec!["", "\t", " \t"]), 0..=2),
         marker in any::<bool>(),
     ) {
+        // A wider line above a tab is text to the reference parser and an error to others.
+        let width = if tail.is_empty() { width } else { 1 };
         let mut input = format!("- {header}{newline}{}", " ".repeat(width));
+        for line in tail {
+            input.push_str(newline);
+            input.push_str(line);
+        }
         if marker {
             input.push_str(newline);
             input.push_str("...");
