@@ -213,30 +213,16 @@ fn check_files(
         },
         |decoded, (path, context, kind)| {
             let base_dir = &context.base_dir;
-            let cfg = context
-                .config
-                .document_schemas(
-                    decoded.content(),
-                    Some(path),
-                    base_dir,
-                    *kind,
-                    &crate::config::SystemEnv,
-                )
-                .map_err(|error| error.to_string())?;
-            Ok(match kind {
-                SourceKind::Yaml => lint::lint_str_with_repair_help(
-                    decoded.content(),
-                    path,
-                    &cfg,
-                    base_dir,
-                ),
-                SourceKind::Markdown => crate::markdown_embed::lint_markdown_str(
-                    decoded.content(),
-                    path,
-                    &cfg,
-                    base_dir,
-                ),
-            })
+            let text = decoded.content();
+            let cfg = rewrite_schemas(
+                &context.config,
+                text,
+                path,
+                base_dir,
+                *kind,
+                Rewrite::Fix,
+            )?;
+            Ok(lint::lint_source(text, path, *kind, &cfg, base_dir))
         },
         |_, (outcome, stderr)| {
             outcomes.push(outcome);
