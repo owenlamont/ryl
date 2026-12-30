@@ -76,14 +76,7 @@ fn cwd_relative_label(path: &Path) -> String {
             }
             _ => cwd.join(path),
         };
-        let mut absolute = std::path::PathBuf::new();
-        for component in rooted.components() {
-            if component == std::path::Component::ParentDir {
-                absolute.pop();
-            } else {
-                absolute.push(component.as_os_str());
-            }
-        }
+        let absolute = crate::cli_support::normalize_lexically(&rooted);
         windows_diff_label(&absolute.to_string_lossy(), &cwd.to_string_lossy())
     };
     #[cfg(not(windows))]
