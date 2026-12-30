@@ -256,7 +256,7 @@ fn suggestions<'a>(place: &Place<'a>, bare_entry: bool) -> Vec<Suggestion<'a>> {
     output
 }
 
-fn member<'v>(instance: &'v Value, token: &str) -> &'v Value {
+pub(super) fn member<'v>(instance: &'v Value, token: &str) -> &'v Value {
     match instance {
         Value::Array(items) => &items[array_index(token)],
         object => &object[token],
