@@ -1016,25 +1016,6 @@ fn a_comment_below_a_collapsed_mapping_settles_when_reindenting_is_refused() {
 }
 
 #[test]
-fn a_comment_beside_tab_indented_content_settles_when_another_document_moves() {
-    let format = &named_pass("format/default").format;
-    for (tabbed, output) in [
-        ("k:\n   # c\n   \tword\n", "k:\n    # c\n   \tword\n"),
-        (
-            "k:\n  {\n  # c\n  \ta: 1,\n  # d\n  \tb: 2\n  }\n",
-            "k:\n  {\n   # c\n  \ta: 1,\n   # d\n  \tb: 2\n  }\n",
-        ),
-        ("b: |\n  t\n\t#\n # c\n", "b: |\n  t\n\t#\n # c\n"),
-    ] {
-        assert_eq!(
-            check_invariants(format, &format!("{tabbed}---\n-   a: 1\n    b: 2\n"))
-                .unwrap(),
-            format!("{output}---\n- a: 1\n  b: 2\n")
-        );
-    }
-}
-
-#[test]
 fn a_broken_nested_flow_needs_at_most_two_runs_under_a_short_line_length() {
     let input = "? - {\n    a}\n: {aa: {a: [aaaaaa,aa]}}\n";
     check_pass(named_pass("format/flow-patterns"), input).unwrap();

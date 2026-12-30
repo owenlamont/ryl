@@ -199,8 +199,7 @@ pub(crate) fn align_projected(
             let original = retained[line.origin];
             let start = source.byte_line_starts()[line.origin];
             let anchor = line.source_anchor(source.text()).get();
-            let column = layout.column(index, candidates.deltas[index]).current();
-            let indent = usize::try_from(column).unwrap_or(0);
+            let indent = line.prefix.saturating_add_signed(candidates.deltas[index]);
             if matches!(
                 original.kind,
                 LineKind::ScalarBody | LineKind::ScalarTrailingComment
@@ -227,9 +226,9 @@ pub(crate) fn align_projected(
         if let Some(indent) = planner.line(index, false)
             && permission.allows(anchor, anchor)
         {
-            candidates.deltas[index] = layout
-                .column(index, 0)
-                .delta_to(isize::try_from(indent).expect("text fits isize"));
+            candidates.deltas[index] = isize::try_from(indent)
+                .expect("text fits isize")
+                - isize::try_from(line.prefix).expect("text fits isize");
         }
     }
 }
