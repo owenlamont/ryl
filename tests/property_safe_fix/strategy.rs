@@ -190,22 +190,27 @@ fn arb_seq_item(depth: u32) -> impl Strategy<Value = SeqItem> {
             .prop_map(SeqBody::CompactMap),
         2 => prop::collection::vec((1u8..=3, arb_item_node()), 1..=3)
             .prop_map(SeqBody::CompactSeq),
-        // A tab after a bare `-` refuses the whole document's re-indent.
-        1 => prop::option::of(arb_inline_comment().prop_map(|comment| InlineComment {
-            whitespace_before_hash: comment.whitespace_before_hash.replace('\t', " "),
-            ..comment
-        }))
-        .prop_map(SeqBody::Empty),
+        1 => Just(SeqBody::Empty),
         1 => prop::collection::vec((1u8..=3, arb_item_node()), 1..=3)
             .prop_map(SeqBody::BareSeq),
     ];
-    (1u8..=3, prop_oneof![3 => Just(2u8), 1 => 1u8..=4], body).prop_map(
-        |(dash_spaces, width, body)| SeqItem {
+    // A tab after a bare `-` refuses the whole document's re-indent.
+    let comment = arb_inline_comment().prop_map(|comment| InlineComment {
+        whitespace_before_hash: comment.whitespace_before_hash.replace('\t', " "),
+        ..comment
+    });
+    (
+        1u8..=3,
+        prop_oneof![3 => Just(2u8), 1 => 1u8..=4],
+        prop::option::of(comment),
+        body,
+    )
+        .prop_map(|(dash_spaces, width, comment, body)| SeqItem {
             dash_spaces,
             width,
+            comment,
             body,
-        },
-    )
+        })
 }
 
 fn arb_node() -> impl Strategy<Value = Node> {
@@ -259,7 +264,7 @@ fn arb_multiline_flow_spec() -> impl Strategy<Value = MultilineFlowSpec> {
         any::<bool>(),
         prop::sample::select(vec!["", "&flow ", "!local "]),
         any::<bool>(),
-        prop::sample::select(vec![None, Some(""), Some(" # open")]),
+        prop::sample::select(vec![None, Some(""), Some(" # open"), Some(" # open \t")]),
     )
         .prop_map(
             |(items, closer, trailing_comma, properties, mapping, after_opener)| {
@@ -309,7 +314,7 @@ fn arb_block_scalar_spec() -> BoxedStrategy<BlockScalarSpec> {
         prop::option::weighted(0.2, 0u8..=1),
         prop::option::weighted(0.1, 0i8..=3),
         prop_oneof![15 => 0usize..=3, 1 => 32usize..=128],
-        0u8..=3,
+        prop::sample::select(vec!["", "", " ", "   ", " # c", " # c ", " # c\t"]),
     )
         .prop_map(
             |(
@@ -324,7 +329,7 @@ fn arb_block_scalar_spec() -> BoxedStrategy<BlockScalarSpec> {
                 trailing_comment,
                 blank_only,
                 trailing_blanks,
-                header_spaces,
+                header_tail,
             )| {
                 let mut body: Vec<_> = first.into_iter().collect();
                 body.extend(rest);
@@ -338,11 +343,12 @@ fn arb_block_scalar_spec() -> BoxedStrategy<BlockScalarSpec> {
                     style,
                     chomp,
                     explicit_indent,
-                    header_spaces,
+                    header_tail,
                     offset,
                     leading_short,
                     body,
                     trailing_comment,
+                    tab_ended: false,
                 }
             },
         )
@@ -395,12 +401,12 @@ fn arb_inline_comment() -> impl Strategy<Value = InlineComment> {
             1 => Just("@overlay/match missing_ok=True".to_owned()),
         ],
         prop::option::of(arb_multibyte_char()),
+        prop::sample::select(vec!["", "", " ", "\t"]),
     )
         .prop_map(
-            |(whitespace_before_hash, spaces_after_hash, mut text, multibyte)| {
-                if let Some(ch) = multibyte {
-                    text.push(ch);
-                }
+            |(whitespace_before_hash, spaces_after_hash, mut text, multibyte, tail)| {
+                text.extend(multibyte);
+                text.push_str(tail);
                 InlineComment {
                     whitespace_before_hash,
                     spaces_after_hash,
@@ -413,7 +419,10 @@ fn arb_inline_comment() -> impl Strategy<Value = InlineComment> {
 fn arb_leading_comment() -> impl Strategy<Value = Option<String>> {
     prop::option::weighted(
         0.3,
-        prop_oneof!["[a-z][a-z0-9]{0,6}", Just("ascii é🦀 tail".to_owned())],
+        prop_oneof![
+            "[a-z][a-z0-9]{0,6}[ \t]?",
+            Just("ascii é🦀 tail".to_owned())
+        ],
     )
 }
 
@@ -497,7 +506,8 @@ pub fn arb_document() -> impl Strategy<Value = Document> {
             prop_oneof![Just('|'), Just('>')],
             prop_oneof![Just(None), Just(Some('+'))],
             "[a-z][a-z0-9]{0,5}",
-        ).prop_map(|(style, chomp, text)| Document {
+            prop::option::of(0u8..=2),
+        ).prop_map(|(style, chomp, text, comment)| Document {
             version_directive: None,
             entries: vec![BlockEntry {
                 leading_comment: None,
@@ -508,11 +518,12 @@ pub fn arb_document() -> impl Strategy<Value = Document> {
                     style,
                     chomp,
                     explicit_indent: None,
-                    header_spaces: 0,
+                    header_tail: "",
                     offset: 2,
                     leading_short: None,
                     body: vec![BlockBodyLine::Content { text, trailing_ws: 0 }],
-                    trailing_comment: None,
+                    trailing_comment: comment,
+                    tab_ended: comment.is_some(),
                 }),
                 trailing_inline_comment: None,
                 layout: Layout::default(),

@@ -6,7 +6,7 @@ first.
 
 <!-- table: date -->
 
-Last verified: 2026-12-27.
+Last verified: 2026-12-30.
 
 <!-- end -->
 
@@ -23,16 +23,16 @@ Passes out of the cases scored, on three separate axes:
 
 | Parser | Version | Judged by | Values | Documented 1.1 exceptions | `%YAML` must | `%YAML` should | Parse |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| ryl | 0.1.5 | 1.2 | n/a |  | 3/3 | 3/3 | 20/25 |
-| granit-parser | 3.1.1 | 1.2 | n/a |  | 3/3 | 3/3 | 18/25 |
-| saphyr | 0.4.1 | 1.2 | 16/17 |  | 3/3 | 2/3 | 21/25 |
-| eemeli yaml | 2.9.1 | 1.2 | 17/17 |  | 2/3 | 2/3 | 18/25 |
-| PyYAML | 6.0.5 | 1.1 | 12/16 |  | 1/1 | 5/5 | 10/21 |
-| ruamel.yaml | 0.19.1 | 1.2 | 10/17 |  | 3/3 | 2/3 | 12/25 |
-| go-yaml v2 | 2.4.5 | 1.1 | 10/16 |  | 1/1 | 2/5 | 11/21 |
-| go-yaml v3 | 3.0.6 | 1.2 | 9/17 | 1 | 2/3 | 1/3 | 6/25 |
-| go-yaml v4 | 4.0.0 | 1.2 | 9/17 | 2 | 2/3 | 1/3 | 15/25 |
-| reference parser | d58347b9 | 1.2 | n/a |  | 3/3 | 2/3 | 20/25 |
+| ryl | 0.2.0 | 1.2 | n/a |  | 3/3 | 3/3 | 26/27 |
+| granit-parser | 3.1.1 | 1.2 | n/a |  | 3/3 | 3/3 | 18/27 |
+| saphyr | 0.4.1 | 1.2 | 16/17 |  | 3/3 | 2/3 | 21/27 |
+| eemeli yaml | 2.9.1 | 1.2 | 17/17 |  | 2/3 | 2/3 | 20/27 |
+| PyYAML | 6.0.5 | 1.1 | 12/16 |  | 1/1 | 5/5 | 12/23 |
+| ruamel.yaml | 0.19.1 | 1.2 | 10/17 |  | 3/3 | 2/3 | 12/27 |
+| go-yaml v2 | 2.4.5 | 1.1 | 10/16 |  | 1/1 | 2/5 | 13/23 |
+| go-yaml v3 | 3.0.6 | 1.2 | 9/17 | 1 | 2/3 | 1/3 | 8/27 |
+| go-yaml v4 | 4.0.0 | 1.2 | 9/17 | 2 | 2/3 | 1/3 | 16/27 |
+| reference parser | d58347b9 | 1.2 | n/a |  | 3/3 | 2/3 | 22/27 |
 
 <!-- end -->
 
@@ -68,7 +68,7 @@ parser rejects the file.
 
 ## Where ryl is wrong
 
-Rows with an issue link are bugs. ryl accepts the lone backslash on purpose, as the
+ryl accepts the lone backslash on purpose, as the
 [migration guide](getting-started/migrating-from-yamllint.md#a-continuation-line-holding-only-a-backslash)
 explains.
 
@@ -76,10 +76,6 @@ explains.
 
 | Input | Expected | Parsers that differ | Notes |
 | :--- | :--- | :--- | :--- |
-| `- "one\n\ttwo"` | error | ryl, granit-parser, saphyr, PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: `["one two"]` | The continuation needs a space of indentation ([§6.3](https://yaml.org/spec/1.2.2/#63-line-prefixes)). [ryl issue 1060](https://github.com/owenlamont/ryl/issues/1060), open |
-| `a: x\ufeffy` | error | ryl, granit-parser, eemeli yaml, PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: `{"a": "x\ufeffy"}` | A byte order mark is not content ([§5.4](https://yaml.org/spec/1.2.2/#54-line-break-characters)). [ryl issue 1060](https://github.com/owenlamont/ryl/issues/1060), open |
-| `|2\n  x\n` | 1.1: `"x\n"`<br>1.2: `" x\n"` | ryl, granit-parser, saphyr, eemeli yaml, ruamel.yaml, go-yaml v3, go-yaml v4: `"x\n"` | A root scalar sits at indentation -1, so its content indents by 1 ([§9.1.3](https://yaml.org/spec/1.2.2/#913-bare-documents)); 1.1 counts from 0. [ryl issue 1063](https://github.com/owenlamont/ryl/issues/1063), open |
-| `|1\n\ttext\n` | 1.1: error<br>1.2: `"\ttext\n"` | ryl, granit-parser, saphyr, eemeli yaml, ruamel.yaml, go-yaml v3, go-yaml v4: error | As above, so content indents by 0. [ryl issue 1063](https://github.com/owenlamont/ryl/issues/1063), open |
 | `- "a\n  \\\n  b"` | 1.1: unscored<br>1.2: error | all but reference parser: `["a b"]` | A continuation line needs a character, and a lone backslash is not one ([§7.3.1](https://yaml.org/spec/1.2.2/#731-double-quoted-style)). ryl accepts it on purpose |
 
 <!-- end -->
@@ -142,6 +138,12 @@ Only acceptance is scored, not whether the parser warns. go-yaml accepts
 
 | Input | Expected | Parsers that differ | Notes |
 | :--- | :--- | :--- | :--- |
+| `- "one\n\ttwo"` | error | granit-parser, saphyr, PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: `["one two"]` | The continuation needs a space of indentation ([§6.3](https://yaml.org/spec/1.2.2/#63-line-prefixes)) |
+| `k: &x{a: 1}` | error | granit-parser: `{"k": {"a": "1"}}`<br>saphyr, ruamel.yaml: `{"k": {"a": 1}}` | An anchor name cannot hold `{`, and a space must follow it ([§6.9.2](https://yaml.org/spec/1.2.2/#692-node-anchors)) |
+| `: - b` | error | granit-parser, saphyr, ruamel.yaml: `{"null": ["b"]}`<br>go-yaml v4: `{"<nil>": ["b"]}` | Only the value of a `?` key may start a block collection on its line ([§8.2.2](https://yaml.org/spec/1.2.2/#822-block-mappings)) |
+| `a: x\ufeffy` | error | granit-parser, eemeli yaml, PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: `{"a": "x\ufeffy"}` | A byte order mark is not content ([§5.4](https://yaml.org/spec/1.2.2/#54-line-break-characters)) |
+| `|2\n  x\n` | 1.1: `"x\n"`<br>1.2: `" x\n"` | granit-parser, saphyr, eemeli yaml, ruamel.yaml, go-yaml v3, go-yaml v4: `"x\n"` | A root scalar sits at indentation -1, so its content indents by 1 ([§9.1.3](https://yaml.org/spec/1.2.2/#913-bare-documents)); 1.1 counts from 0 |
+| `|1\n\ttext\n` | 1.1: error<br>1.2: `"\ttext\n"` | granit-parser, saphyr, eemeli yaml, ruamel.yaml, go-yaml v3, go-yaml v4: error | As above, so content indents by 0 |
 | `[/health?ready=true]` | `["/health?ready=true"]` | PyYAML, go-yaml v2, go-yaml v3: error | A URL in a flow sequence ([§7.3.3](https://yaml.org/spec/1.2.2/#733-plain-style)) |
 | `[?x]` | `["?x"]` | PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3: `[{"x": null}]` | `?` starts a key only before a space ([§7.3.3](https://yaml.org/spec/1.2.2/#733-plain-style)) |
 | `[:foo]` | `[":foo"]` | PyYAML, go-yaml v2, go-yaml v3: error | As above, for `:` |

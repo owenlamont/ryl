@@ -804,6 +804,46 @@ fn leaf_block_collections_become_flow() {
 }
 
 #[test]
+fn a_tab_ended_block_scalar_never_absorbs_the_comment_below() {
+    let cfg = config("[format]\n");
+    let off = "# ryl disable rule:comments-indentation\n";
+    for (input, expected) in [
+        ("a: |\n  text\n\t\n  # note\n", "a: |\n  text\n\n# note\n"),
+        (
+            &format!("{off}a:  |\n  text\n\t\n  # note\n"),
+            &format!("{off}a: |\n  text\n\t\n  # note\n"),
+        ),
+    ] {
+        let output = format_str(input, &cfg, Path::new("case.yaml"), &[]);
+        assert_eq!(output, expected);
+        crate::property::reference::check_strict_events(input, &output).unwrap();
+    }
+}
+
+#[test]
+fn a_collection_below_a_comment_that_ends_in_a_blank_stays_block() {
+    let cfg = config("[format]\nsequence-style='flow'\nmapping-style='flow'\n");
+    for blank in ["", " ", "\t", " \t"] {
+        for lead in ["s: ", "-", "? ", "s: &a ", "s: !t ", "a:\n  b: "] {
+            for (body, newline) in [
+                ("    - x\n    - y\n", "\n"),
+                ("    k: v\n", "\n"),
+                ("\n    - x\n", "\r\n"),
+            ] {
+                let input = format!("{lead} # c{blank}\n{body}").replace('\n', newline);
+                let output = format_str(&input, &cfg, Path::new("case.yaml"), &[]);
+                assert!(
+                    output.contains("# c\r\n") || output.contains("# c\n"),
+                    "{output:?}"
+                );
+                crate::property::reference::check_strict_events(&input, &output)
+                    .unwrap();
+            }
+        }
+    }
+}
+
+#[test]
 fn block_collections_flow_cannot_hold_stay_block() {
     for input in [
         "- a\n- b\n",

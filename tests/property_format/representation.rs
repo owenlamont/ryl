@@ -316,6 +316,7 @@ fn record(
                     dash_comments.insert((span.start.line(), span.start.col()));
                     dash_line = None;
                 }
+                TokenType::Anchor(_) | TokenType::Tag(..) => {}
                 _ => dash_line = None,
             }
         }

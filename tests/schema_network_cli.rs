@@ -45,6 +45,101 @@ fn ungranted_url_is_schema_named_exit_two_without_query_leaks() {
     println!("ryl check: {stderr}");
 }
 
+fn rejects_or_accepts(dir: &Path, args: &[&str], stdin: bool) -> Result<(), String> {
+    let mut command = crate::common::cli::ryl(dir);
+    command
+        .current_dir(dir)
+        .args(["check", "--offline", "--no-cache"])
+        .args(args)
+        .env("XDG_CONFIG_HOME", dir.join("user-config"))
+        .env_remove("RYL_SCHEMA_ALLOWED_ORIGINS");
+    if stdin {
+        command
+            .arg("-")
+            .stdin(std::fs::File::open(dir.join("a.yaml")).unwrap());
+    } else {
+        command.arg(".");
+    }
+    let output = command.output().unwrap();
+    let text = String::from_utf8([output.stdout, output.stderr].concat()).unwrap();
+    match output.status.code() {
+        Some(0) if text.is_empty() => Ok(()),
+        code => Err(format!("{code:?} {text}")),
+    }
+}
+
+#[test]
+fn flags_that_leave_the_schema_rule_off_never_load_a_remote_schema() {
+    let remote = "[lint.rules]\nanchors = 'enable'\n\
+                  [[lint.rules.schema.schemas]]\n\
+                  url = 'https://schemas.example.org/root.json'\n";
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    std::fs::write(dir.join("a.yaml"), "{}\n").unwrap();
+    std::fs::write(dir.join("other.toml"), remote).unwrap();
+    for (discovered, config) in [
+        (true, &[][..]),
+        (false, &["-c", "other.toml"]),
+        (false, &["-d", remote]),
+    ] {
+        if discovered {
+            std::fs::write(dir.join(".ryl.toml"), remote).unwrap();
+        }
+        for stdin in [false, true] {
+            for flags in [
+                &["--disable", "schema"][..],
+                &["--enable", "anchors"],
+                &["--enable", "schema,anchors", "--disable", "schema"],
+            ] {
+                let args = [config, flags].concat();
+                assert_eq!(rejects_or_accepts(dir, &args, stdin), Ok(()), "{args:?}");
+            }
+            for flags in [&[][..], &["--enable", "schema"], &["--disable", "anchors"]] {
+                let args = [config, flags].concat();
+                let error = rejects_or_accepts(dir, &args, stdin).unwrap_err();
+                assert!(error.contains("invalid config: schema"), "{args:?} {error}");
+            }
+        }
+    }
+}
+
+#[test]
+fn run_settings_load_without_fetching_a_remote_schema() {
+    let dir = project("https://schemas.example.org/root.json");
+    let empty = dir.path().join("empty");
+    std::fs::create_dir(&empty).unwrap();
+    let check = || {
+        let mut command = crate::common::cli::ryl(dir.path());
+        command
+            .args(["check", "--offline", "--no-cache"])
+            .arg(&empty);
+        crate::common::cli::run(&mut command)
+    };
+    assert_eq!(check(), (0, String::new(), String::new()));
+    std::fs::write(empty.join("a.yaml"), "{}\n").unwrap();
+    let (code, _, stderr) = check();
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("invalid config: schema"), "{stderr}");
+}
+
+#[test]
+fn a_missing_schema_file_is_rejected_even_with_the_rule_disabled() {
+    let local = "[[lint.rules.schema.schemas]]\npath = 'gone.json'\n";
+    let remote = "[[lint.rules.schema.schemas]]\n\
+                  url = 'https://schemas.example.org/root.json'\n";
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.yaml"), "{}\n").unwrap();
+    for schemas in [&[local][..], &[local, remote], &[remote, local]] {
+        let config = format!("[lint.rules]\nanchors = 'enable'\n{}", schemas.concat());
+        std::fs::write(dir.path().join(".ryl.toml"), &config).unwrap();
+        let error = rejects_or_accepts(dir.path(), &["--disable", "schema"], false);
+        assert!(
+            error.unwrap_err().contains("schema 'gone.json'"),
+            "{config}"
+        );
+    }
+}
+
 #[cfg(feature = "schema-network")]
 #[test]
 fn progress_no_progress_offline_and_no_cache_flags_obey_gates() {
@@ -158,13 +253,13 @@ fn server_configuration_defers_remote_associations_before_network() {
             config_file: Some(dir.path().join(".ryl.toml")),
             config_data: None,
         },
-        &ryl::config::ServerEnv,
+        &ryl::config::LocalSchemasEnv,
     )
     .unwrap();
     assert!(context.config.needs_remote_preparation());
     use ryl::config::Env as _;
     assert_eq!(
-        ryl::config::ServerEnv.home_dir(),
+        ryl::config::LocalSchemasEnv.home_dir(),
         ryl::config::SystemEnv.home_dir(),
         "the server reads the same home directory as the CLI whatever XDG_CONFIG_HOME holds"
     );

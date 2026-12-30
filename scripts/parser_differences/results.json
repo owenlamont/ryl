@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-27",
+  "date": "2026-12-30",
   "outcomes": {
     "\"\\/\"": {
       "PyYAML": "\"/\"",
@@ -130,7 +130,7 @@
       "granit-parser": "[\"one two\"]",
       "reference parser": "error",
       "ruamel.yaml": "[\"one two\"]",
-      "ryl": "[\"one two\"]",
+      "ryl": "error",
       "saphyr": "[\"one two\"]"
     },
     "---\u00a0x": {
@@ -156,6 +156,18 @@
       "ruamel.yaml": "error",
       "ryl": "{\"a\": \"b\"}",
       "saphyr": "{\"a\": \"b\"}"
+    },
+    ": - b": {
+      "PyYAML": "error",
+      "eemeli yaml": "error",
+      "go-yaml v2": "error",
+      "go-yaml v3": "error",
+      "go-yaml v4": "{\"<nil>\": [\"b\"]}",
+      "granit-parser": "{\"null\": [\"b\"]}",
+      "reference parser": "error",
+      "ruamel.yaml": "{\"null\": [\"b\"]}",
+      "ryl": "error",
+      "saphyr": "{\"null\": [\"b\"]}"
     },
     "[/health?ready=true]": {
       "PyYAML": "error",
@@ -490,7 +502,7 @@
       "granit-parser": "{\"a\": \"x\\ufeffy\"}",
       "reference parser": "error",
       "ruamel.yaml": "{\"a\": \"x\\ufeffy\"}",
-      "ryl": "{\"a\": \"x\\ufeffy\"}",
+      "ryl": "error",
       "saphyr": "error"
     },
     "a: y": {
@@ -565,6 +577,18 @@
       "ryl": "{\"a\": \"\ud83e\udd80#\"}",
       "saphyr": "{\"a\": \"\ud83e\udd80#\"}"
     },
+    "k: &x{a: 1}": {
+      "PyYAML": "error",
+      "eemeli yaml": "error",
+      "go-yaml v2": "error",
+      "go-yaml v3": "error",
+      "go-yaml v4": "error",
+      "granit-parser": "{\"k\": {\"a\": \"1\"}}",
+      "reference parser": "error",
+      "ruamel.yaml": "{\"k\": {\"a\": 1}}",
+      "ryl": "error",
+      "saphyr": "{\"k\": {\"a\": 1}}"
+    },
     "k: 'a\nb'": {
       "PyYAML": "{\"k\": \"a b\"}",
       "eemeli yaml": "error",
@@ -598,7 +622,7 @@
       "granit-parser": "error",
       "reference parser": "\"\\ttext\\n\"",
       "ruamel.yaml": "error",
-      "ryl": "error",
+      "ryl": "\"\\ttext\\n\"",
       "saphyr": "error"
     },
     "|2\n  x\n": {
@@ -610,7 +634,7 @@
       "granit-parser": "\"x\\n\"",
       "reference parser": "\" x\\n\"",
       "ruamel.yaml": "\"x\\n\"",
-      "ryl": "\"x\\n\"",
+      "ryl": "\" x\\n\"",
       "saphyr": "\"x\\n\""
     }
   },
@@ -623,7 +647,7 @@
     "granit-parser": "3.1.1",
     "reference parser": "d58347b9",
     "ruamel.yaml": "0.19.1",
-    "ryl": "0.1.5",
+    "ryl": "0.2.0",
     "saphyr": "0.4.1"
   }
 }

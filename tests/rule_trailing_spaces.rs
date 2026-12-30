@@ -167,6 +167,30 @@ fn fix_strips_unterminated_block_scalar_indentation() {
 }
 
 #[test]
+fn fix_keeps_a_tab_that_stops_a_block_scalar_absorbing_a_comment() {
+    for input in [
+        "a: |\n  text\n\t\n  # note\n",
+        "a: >-\n  text\n\t\n    # note\n",
+        " |\n *\n\t\n #\n",
+        "a: |1\n  text\n\t\n # note\n",
+        "a: |\r\n  text\r\n\t\r\n  # note\r\n",
+        "a:\n  b: |\n\n\t\n   # note\n",
+    ] {
+        assert_eq!(trailing_spaces::fix(input), None, "{input:?}");
+    }
+    for (input, expected) in [
+        ("a: |\n  text\n\t\n # note\n", "a: |\n  text\n\n # note\n"),
+        ("a: |\n  text\n\t\nb: 1\n", "a: |\n  text\n\nb: 1\n"),
+        (
+            "a: |\n  text\n\t\n\t\n  # note\n",
+            "a: |\n  text\n\t\n\n  # note\n",
+        ),
+    ] {
+        assert_eq!(trailing_spaces::fix(input).as_deref(), Some(expected));
+    }
+}
+
+#[test]
 fn fix_handles_blank_only_block_scalars_and_unterminated_lines() {
     for header in ["|3", ">3", "|3-", ">-3", "|3+", ">+3"] {
         for suffix in ["", "b: 1\n"] {

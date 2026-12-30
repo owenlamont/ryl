@@ -3,14 +3,19 @@ mod input;
 use super::Restyled;
 use crate::text_version::Analysis;
 use input::{Block, Blocks};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub(crate) struct Protection {
     lines: HashSet<usize>,
+    /// Each tab-only line that ends a block scalar, by the line of the text it would absorb.
+    barriers: HashMap<usize, usize>,
     keep_blank_eof: bool,
 }
 
 impl Protection {
+    pub(crate) fn absorbed_without(&self, line: usize) -> Option<usize> {
+        self.barriers.get(&line).copied()
+    }
     pub(crate) fn line(&self, line: usize) -> bool {
         self.lines.contains(&line)
     }
@@ -47,10 +52,16 @@ pub(crate) fn protection(
             protected.extend(start..=last);
         }
     }
+    let mut barriers = HashMap::new();
     let mut keep_blank_eof = false;
     for block in blocks.blocks() {
         protected.remove(&block.header.line);
         let indent = scanner_indent(&block);
+        let absorbed_from = if indent == usize::MAX {
+            block.compact_indent() + 1
+        } else {
+            indent
+        };
         for line in block.header.line + 1..=block.end_line() {
             if blocks.line(line).is_some_and(|text| {
                 text.bytes() <= indent && text.spaces() && !blocks.content_blank(line)
@@ -62,15 +73,20 @@ pub(crate) fn protection(
                 {
                     keep_blank_eof = true;
                 }
-            } else if block.header.chomping == Some('+')
-                && blocks.line(line).is_some_and(|text| text.blank_tabs())
-            {
-                protected.insert(line);
+            } else if blocks.line(line).is_some_and(|text| text.blank_tabs()) {
+                if block.header.chomping == Some('+') {
+                    protected.insert(line);
+                } else if let Some((text, spaces)) = blocks.next_text(line)
+                    && spaces >= absorbed_from
+                {
+                    barriers.insert(line, text);
+                }
             }
         }
     }
     Some(Protection {
         lines: protected,
+        barriers,
         keep_blank_eof,
     })
 }

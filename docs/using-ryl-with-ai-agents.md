@@ -47,7 +47,8 @@ the [formatter guarantees](formatter.md#guarantees) and
 Use `ryl init` to create `.ryl.toml`, optionally with an
 [ecosystem preset](config-presets.md). For JSON Schema checks, configure the
 TOML-only [schema rule](rules/schema.md); remote URLs require separate user origin
-grants. `--offline` uses cached schemas only. In-file schema headers require
+grants. `--schema-store` looks up schemas by file name on other people's sites, so use
+it only when asked to. `--offline` uses cached schemas only. In-file schema headers require
 `directives = true` and cannot enable rules or grant network access.
 
 ## Migrating existing tooling

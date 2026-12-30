@@ -606,6 +606,7 @@ fn prepare_inner(
     let loaded = Arc::new(Mutex::new(Files::default()));
     let network = Arc::new(OnceLock::new());
     let mut progress = None;
+    let mut needs_remote = false;
     for (raw, remote, entry, declaration) in sources {
         if declaration.is_some() && directives.contains_key(raw) {
             continue;
@@ -665,13 +666,17 @@ fn prepare_inner(
                 )
             })?;
         let Some(association) = association else {
-            return Ok(super::Preparation::NeedsRemotePreparation);
+            needs_remote = true;
+            continue;
         };
         if declaration.is_some() {
             directives.insert(raw.to_owned(), association);
         } else {
             associations.push(association);
         }
+    }
+    if needs_remote {
+        return Ok(super::Preparation::NeedsRemotePreparation);
     }
     let usage = loaded.lock().expect("schema reader lock");
     Ok(super::Preparation::Ready(Some(Arc::new(Prepared {

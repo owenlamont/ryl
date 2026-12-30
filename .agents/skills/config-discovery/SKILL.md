@@ -11,7 +11,7 @@ description: >-
 
 TOML `[lint] strict` defaults to false. `--strict`/`--no-strict` override the config
 and conflict with each other. Strict mode uses the same run-level configuration as
-`[output]` (`cli::inputs::run_config_settings`), rather than combining per-file values.
+`[output]` (`cli::inputs::run_config`), rather than combining per-file values.
 
 ## Precedence
 

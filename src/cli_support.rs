@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::config::{
-    ConfigContext, PerFileConfig, SourceKind, SystemEnv, YamlLintConfig,
-    load_project_config, locate_per_file,
+    ConfigContext, Env, FormatEnv, LocalSchemasEnv, PerFileConfig, SourceKind,
+    SystemEnv, YamlLintConfig, load_project_config, locate_per_file,
 };
 
 pub struct ResolvedConfig {
@@ -259,11 +259,7 @@ pub fn resolve_ctx(
     if let Some(entry) = cache.by_dir.get(&start) {
         return Ok((Arc::clone(entry), Vec::new()));
     }
-    let envx: &dyn crate::config::Env = if flags.format_only {
-        &crate::config::FormatEnv
-    } else {
-        &SystemEnv
-    };
+    let envx = flags.env();
     let (entry, notices) = match locate_per_file(path, envx)? {
         PerFileConfig::Project {
             cfg_path,
@@ -317,6 +313,21 @@ pub struct CliConfigFlags {
 }
 
 impl CliConfigFlags {
+    /// The environment to load configs in, which fetches schemas only for a rule that runs.
+    #[must_use]
+    pub fn env(&self) -> &'static dyn Env {
+        let schema = &crate::rules::schema::ID;
+        let selected =
+            (self.enable.as_ref()).is_none_or(|rules| rules.contains(schema));
+        if self.format_only {
+            &FormatEnv
+        } else if selected && !self.disable.contains(schema) {
+            &SystemEnv
+        } else {
+            &LocalSchemasEnv
+        }
+    }
+
     /// Returns a warning when `--enable ALL` had to drop a rule the config conflicts with.
     ///
     /// # Errors

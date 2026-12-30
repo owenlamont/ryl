@@ -1266,16 +1266,20 @@ impl<'a> DocumentPlan<'a> {
         let mut edits = self.layout.closed_source_gaps(&self.targets);
         if passes.trailing_spaces {
             edits.extend(
-                trailing_spaces::edits_protected(self.input, self.layout.protection())
-                    .into_iter()
-                    .filter(|(start, end, _)| {
-                        start < end
-                            && self.layout.keeps_source_edit(*start, *end)
-                            && self.guard.as_ref().is_none_or(|guard| {
-                                guard.allows(trailing_spaces::ID, *start, *end)
-                            })
-                    })
-                    .map(plan_edit),
+                trailing_spaces::edits_protected(
+                    self.input,
+                    self.layout.protection(),
+                    realigns_comment(passes, self.guard.as_deref()),
+                )
+                .into_iter()
+                .filter(|(start, end, _)| {
+                    start < end
+                        && self.layout.keeps_source_edit(*start, *end)
+                        && self.guard.as_ref().is_none_or(|guard| {
+                            guard.allows(trailing_spaces::ID, *start, *end)
+                        })
+                })
+                .map(plan_edit),
             );
         }
         edits.sort_unstable_by_key(|(from, to, _)| (*from, *to));
@@ -1307,7 +1311,11 @@ impl<'a> DocumentPlan<'a> {
             })
             .collect();
         if passes.trailing_spaces {
-            let mut next = trailing_spaces::edits_protected(input, layout.protection());
+            let mut next = trailing_spaces::edits_protected(
+                input,
+                layout.protection(),
+                realigns_comment(passes, self.guard.as_deref()),
+            );
             next.retain(|(start, end, _)| layout.keeps_source_edit(*start, *end));
             if let Some(guard) = &self.guard {
                 next.retain(|(start, end, _)| {
@@ -2013,6 +2021,18 @@ impl DocumentPlan<'_> {
                 })
             });
         result.map(|breaks| self.folds.extend(breaks))
+    }
+}
+
+/// Whether `ryl format` may move the comment on a source line.
+fn realigns_comment(
+    passes: &Passes<'_>,
+    guard: Option<&Guard>,
+) -> impl Fn(usize) -> bool {
+    let moves = passes.preserve_events && passes.comments_indentation.is_some();
+    move |line| {
+        moves
+            && guard.is_none_or(|guard| guard.line(comments_indentation::ID, line - 1))
     }
 }
 

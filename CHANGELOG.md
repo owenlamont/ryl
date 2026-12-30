@@ -5,6 +5,25 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ## Unreleased
 
+## v0.32.0
+
+### Breaking changes
+
+- A `# ryl disable-line rule:new-lines` comment no longer protects a single line's ending.
+  `new-lines` is now decided once for the file. A directive that covers any line up to the
+  first key or value keeps every ending, in `ryl check`, `check --fix` and `ryl format`.
+  One further down keeps none, where it used to leave a file with mixed endings.
+  `# ryl format-disable` regions still keep theirs in `ryl format`.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- A `path` under `[output]`, or a `cache-dir`, set in a `-c` or project config must stay
+  inside that config's folder (the project root for a config under `.config/`), with no
+  symlink or version control folder on the way, and not be a device, pipe or socket.
+  Anything else exits 2. A report path still resolves against the current directory, so
+  `ryl check proj` and `ryl check -c proj/ryl.toml proj` now exit 2 when `proj` sets one.
+  Run ryl from inside the config's folder, or use `--output-format` with
+  `--output-file`. The command-line options, `RYL_CACHE_DIR` and your user-global config
+  can still write anywhere.
+
 ### Added
 
 - `ryl server` completes mapping keys and values from prepared JSON Schemas, including
@@ -33,14 +52,6 @@ summarize user-visible changes from the tagged commits and published release rec
 ### Changed
 
 - File and cache handling is hardened. These changes are visible:
-  - A `path` under `[output]`, or a `cache-dir`, set in a `-c` or project config must
-    stay inside that config's folder (the project root for a config under `.config/`),
-    with no symlink or version control folder on the way, and not be a device, pipe or
-    socket. Anything else exits 2. A report path still resolves against the current
-    directory, so `ryl check proj` and `ryl check -c proj/ryl.toml proj` now exit 2 when
-    `proj` sets one. Run ryl from inside the config's folder, or use `--output-format`
-    with `--output-file`. The command-line options, `RYL_CACHE_DIR` and your user-global
-    config can still write anywhere.
   - Cached results now need a private key that ryl creates in your user cache folder.
     Results from another machine or CI job are recomputed, and some setups run without a
     cache; the quickstart's Caching section lists them.
@@ -59,16 +70,13 @@ summarize user-visible changes from the tagged commits and published release rec
 - `check` and `check --fix` are faster with `key-ordering` `ignored-keys`, as are `check
   --fix` and `format` with the `quoted-strings` `extra-*` lists: each regex compiles once
   per config instead of once per file, and files share its match cache.
+- `ryl format` is faster and uses less memory on large files.
+  ([#1014](https://github.com/owenlamont/ryl/issues/1014),
+  [#1044](https://github.com/owenlamont/ryl/issues/1044))
 - Building ryl from source needs Rust 1.101 or newer, up from 1.100.1.
   ([#1021](https://github.com/owenlamont/ryl/issues/1021))
 - Release builds now remap Rust source paths instead of recording where they were built.
   ([#1021](https://github.com/owenlamont/ryl/issues/1021))
-- A `# ryl disable-line rule:new-lines` comment no longer protects a single line's ending.
-  `new-lines` is now decided once for the file. A directive that covers any line up to the
-  first key or value keeps every ending, in `ryl check`, `check --fix` and `ryl format`.
-  One further down keeps none, where it used to leave a file with mixed endings.
-  `# ryl format-disable` regions still keep theirs in `ryl format`.
-  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - ryl repairs files with thousands of flow `?` keys missing a space, such as `[?,?,b]`,
   in linear time.
 - `ryl format` lays out a flow collection with thousands of multi-line quoted scalars in
@@ -76,11 +84,25 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Fixed
 
+- `ryl format` no longer loses a list or mapping below a comment that ends in a space or
+  tab. With `sequence-style = "flow"` or `mapping-style = "flow"`, it joined the
+  collection onto the comment, which **changed the file's values**.
+- `ryl check --fix` and `ryl format` keep a line of only tabs that ends a block scalar
+  when an indented comment follows. Removing the tab turned the comment into text, which
+  **changed the scalar's value**.
+- `ryl check` no longer downloads the remote schemas a config lists when `--disable schema`,
+  or an `--enable` list without `schema`, turns the rule off. A missing or invalid local
+  schema file still exits 2.
+- `ryl check --no-cache` downloads each remote schema that a discovered config lists once,
+  not twice.
 - Schema hover reads a referenced schema by that schema's own draft, as validation does,
   and starts at the part of a schema that a `$schema` comment selects.
 - `ryl check` repeats the warning about old `# yamllint` comments when it uses a cached
   result and the `schema` rule reads schema comments or looks schemas up. It printed the
   warning only on the first run.
+- `ryl format --check` and `--diff` report what a write would refuse to change. They
+  could fail over a tab that `ryl format` fixes, and pass an unevenly indented Markdown
+  fence that it leaves unformatted. ([#1042](https://github.com/owenlamont/ryl/issues/1042))
 - JUnit and GitLab reports preserve literal backslashes in Unix filenames.
   ([#1089](https://github.com/owenlamont/ryl/issues/1089))
 - `ryl format` removes a last line of spaces with no line break after an explicit key that
@@ -201,6 +223,10 @@ summarize user-visible changes from the tagged commits and published release rec
 - `key-ordering --fix` no longer swaps two spellings of one key, which changed the value
   that wins, when they are equal only under `%YAML 1.1` (`yes` and `true`) or are
   integers past 64 bits. ([#1059](https://github.com/owenlamont/ryl/issues/1059))
+- `ryl check` rejects a `{` or `[` directly after an anchor name, as in `k: &x{a: 1}`.
+  YAML needs a space between them.
+- `ryl check` rejects a block sequence or mapping on the line of a `:` that has no key,
+  as in `: - b`. `? a` followed by `: - b` stays valid.
 - `ryl check` rejects a byte order mark in a plain scalar, block scalar or comment, as
   YAML requires. It stays valid in a quoted scalar and before a document.
   ([#1060](https://github.com/owenlamont/ryl/issues/1060))

@@ -244,6 +244,8 @@ pub enum ErrorKind {
     InvalidTagUtf8,
     /// An anchor or alias name was missing.
     MissingAnchorOrAliasName,
+    /// A flow indicator followed an anchor or alias name directly.
+    InvalidAnchorTerminator,
     /// A flow collection closing bracket was misplaced.
     MisplacedFlowCollectionEnd,
     /// A flow collection was closed with the wrong bracket type.
@@ -461,6 +463,9 @@ impl fmt::Display for ErrorKind {
             Self::InvalidTagUtf8 => {
                 f.write_str("while parsing a tag, found an invalid UTF-8 codepoint")
             }
+            Self::InvalidAnchorTerminator => f.write_str(
+                "while scanning an anchor or alias, did not find expected whitespace or line break",
+            ),
             Self::MissingAnchorOrAliasName => f.write_str(
                 "while scanning an anchor or alias, did not find expected alphabetic or numeric character",
             ),

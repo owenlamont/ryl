@@ -692,7 +692,7 @@ pub(crate) fn serve_tls<R>(
         let amount = stream.read(&mut buf).unwrap();
         if let Some(split) = response.windows(6).position(|part| part == b"|slow|") {
             stream.write_all(&response[..split]).unwrap();
-            std::thread::sleep(Duration::from_millis(400));
+            let _client_gives_up = stream.read(&mut [0]);
             let _ = stream.write_all(&response[split + 6..]);
         } else {
             let _ = stream.write_all(&response);
@@ -1026,7 +1026,7 @@ fn real_tls_transport_caps_body_headers_and_slow_streams() {
     assert!(
         tls_response(
             b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n|slow|true",
-            Duration::from_millis(200)
+            Duration::from_secs(1)
         )
         .unwrap_err()
         .to_string()

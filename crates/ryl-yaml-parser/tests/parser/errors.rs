@@ -280,6 +280,10 @@ fn every_error_kind_renders_its_message() {
             ErrorKind::MissingAnchorOrAliasName,
             "while scanning an anchor or alias, did not find expected alphabetic or numeric character",
         ),
+        (
+            ErrorKind::InvalidAnchorTerminator,
+            "while scanning an anchor or alias, did not find expected whitespace or line break",
+        ),
         (ErrorKind::MisplacedFlowCollectionEnd, "misplaced bracket"),
         (
             ErrorKind::MismatchedFlowCollectionEnd {

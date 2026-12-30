@@ -1,4 +1,4 @@
-name: README benchmark
+name: Benchmark
 
 on:
   workflow_dispatch:
@@ -63,4 +63,60 @@ jobs:
             target/benchmark/*.json
             target/benchmark/*.svg
             target/benchmark/*.txt
+          if-no-files-found: error
+
+  release-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          enable-cache: false
+
+      - name: Install Python 3.15 for inline scripts
+        run: uv python install 3.15
+
+      - name: Build ryl
+        run: cargo build --release --bin ryl
+
+      - name: Fetch the corpus
+        run: |-
+          for attempt in 1 2 3; do
+            uv run scripts/formatter_corpus_check.py fetch && exit 0
+            echo "::warning::attempt $attempt failed"
+            sleep 60
+          done
+          exit 1
+
+      # The gate's default load limit is 2 on a 4-core runner, and the build exceeds it.
+      - name: Compare speed with the newest release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |-
+          mkdir -p target/gates
+          lscpu > target/gates/lscpu.txt
+          uv run scripts/release_perf_gate.py --ryl-bin target/release/ryl \
+            --max-load 100 --output target/gates/release-perf.json \
+            | tee target/gates/release-perf.md
+
+      - name: Check that run time grows linearly
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |-
+          uv run --no-project scripts/scaling_check.py \
+            --report target/gates/scaling.json | tee target/gates/scaling.txt
+
+      - name: Upload the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-gates
+          path: target/gates
           if-no-files-found: error

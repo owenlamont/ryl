@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use ryl::config::{
-    Env, FormatEnv, Overrides, ServerEnv, SystemEnv, discover_config_with,
+    Env, FormatEnv, LocalSchemasEnv, Overrides, SystemEnv, discover_config_with,
     discover_per_file_with,
 };
 use tempfile::tempdir;
@@ -325,7 +325,7 @@ fn format_and_server_env_keep_system_io_with_distinct_schema_policies() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("config.toml");
     std::fs::write(&path, "[format]\n").unwrap();
-    for env in [&FormatEnv as &dyn Env, &ServerEnv] {
+    for env in [&FormatEnv as &dyn Env, &LocalSchemasEnv] {
         assert_eq!(env.home_dir(), SystemEnv.home_dir());
         assert_eq!(env.config_dir(), SystemEnv.config_dir());
         assert_eq!(env.current_dir(), SystemEnv.current_dir());
@@ -335,8 +335,8 @@ fn format_and_server_env_keep_system_io_with_distinct_schema_policies() {
     }
     assert!(!FormatEnv.prepare_lint_schemas());
     assert!(FormatEnv.remote_schemas());
-    assert!(ServerEnv.prepare_lint_schemas());
-    assert!(!ServerEnv.remote_schemas());
+    assert!(LocalSchemasEnv.prepare_lint_schemas());
+    assert!(!LocalSchemasEnv.remote_schemas());
 }
 
 #[test]

@@ -85,9 +85,10 @@ pub struct SystemEnv;
 #[derive(Debug, Default, Clone, Copy)]
 pub struct FormatEnv;
 
-pub struct ServerEnv;
+/// Loads local schemas and leaves remote ones unfetched.
+pub struct LocalSchemasEnv;
 
-impl Env for ServerEnv {
+impl Env for LocalSchemasEnv {
     fn remote_schemas(&self) -> bool {
         false
     }

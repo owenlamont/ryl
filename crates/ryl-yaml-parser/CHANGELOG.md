@@ -2,10 +2,13 @@
 
 ## Unreleased
 
+## 0.2.0
+
 ### Added
 
 - `Options::accept_undeclared_aliases`, off by default, parses an alias to an undeclared
   anchor as `Event::Alias(0)`.
+- `ScanError::from_kind` and `input::is_printable` are public.
 
 ### Changed
 
@@ -14,6 +17,10 @@
 
 ### Fixed
 
+- An anchor or alias name needs a space, line break or flow separator after it, so
+  `&x{a: 1}` is an error.
+- A block collection cannot start on the line of the `:` of an omitted key, as in
+  `: - b`. `? a` followed by `: - b` stays valid.
 - A byte order mark in a plain scalar, block scalar or comment is an error, as in
   `a: x\u{FEFF}y`. It stays content in a quoted scalar.
 - Strict indentation rejects a tab at a sequence entry's or `?` key's own column where a

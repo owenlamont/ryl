@@ -150,8 +150,8 @@ Compose files and Ansible playbooks, taken from
 ryl check --schema-store .
 ```
 
-The `schema` rule must be enabled too, for example with `schema = "enable"` under
-`[lint.rules]`. No configuration file or editor setting can turn lookup on.
+The `schema` rule must be enabled too, with `schema = "enable"` under `[lint.rules]` or
+with `--enable schema`. No configuration file or editor setting can turn lookup on.
 
 **Before turning it on, consider that:**
 
@@ -188,7 +188,7 @@ edited or reopened.
 
 The list ships inside ryl and changes only with a ryl release. It leaves out schemas ryl
 cannot load, so some well-known files, including `.pre-commit-config.yaml`, OpenAPI,
-CircleCI and Azure Pipelines files, are not looked up.
+CircleCI, Azure Pipelines and Pulumi files, are not looked up.
 
 ## Loading and limits
 
@@ -251,6 +251,9 @@ ryl check --schema-allow-origin https://schemas.example.org app.yaml
 | `--no-cache` / `RYL_NO_CACHE=1` | Disable both lint and schema caches. Offline then cannot retrieve remote schemas. |
 | `RYL_SCHEMA_CACHE_DIR` | Override the user schema cache (`<user-cache-dir>/ryl/schemas/v1`). |
 | `--no-progress` | Suppress schema download messages on stderr. |
+
+When `--disable schema`, or an `--enable` list without `schema`, turns the rule off, no
+remote schema is fetched. Local schema files are still checked.
 
 Offline failures distinguish a cache miss from disabled cache reads and suggest removing
 `--offline` to fetch a missing schema or removing `--no-cache` to read a cached schema.

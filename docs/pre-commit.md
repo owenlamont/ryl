@@ -15,7 +15,7 @@ installs `ryl` from PyPI at the version matching `rev`.
 | `ryl-format-markdown` | `ryl format --markdown` | `.md`, `.markdown`, `.mdx`, `.qmd`, `.Rmd` |
 
 `ryl` and `ryl-markdown` are legacy aliases for `ryl-check` and `ryl-check-markdown`.
-The format hooks need `rev: v0.25.0` or later. The Markdown hooks lint and format
+The format hooks need v0.25.0 or later. The Markdown hooks lint and format
 [YAML in Markdown](markdown.md) with no `[files]` config.
 
 ## Configuration
@@ -29,7 +29,7 @@ fix can leave layout the formatter then changes. Other CLI options also go in `a
     # .pre-commit-config.yaml
     repos:
       - repo: https://github.com/owenlamont/ryl-pre-commit
-        rev: v0.26.0
+        rev: v0.32.0
         hooks:
           - id: ryl-check
             args: [--fix]
@@ -44,7 +44,7 @@ fix can leave layout the formatter then changes. Other CLI options also go in `a
     # prek.toml
     [[repos]]
     repo = "https://github.com/owenlamont/ryl-pre-commit"
-    rev = "v0.26.0"
+    rev = "v0.32.0"
     hooks = [
       { id = "ryl-check", args = ["--fix"] },
       { id = "ryl-format" },
