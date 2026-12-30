@@ -462,6 +462,8 @@ fn a_run_without_a_disk_cache_downloads_each_schema_once() {
         digests.insert(format!("{prepared:?}"));
     }
     assert_eq!(digests.len(), 2, "the cache key covers the declared schema");
+    let error = h.network().fetch(ROOT, 1).unwrap_err().to_string();
+    assert!(error.contains("size limit"), "{error}");
     assert_eq!(*h.transport.calls.lock().unwrap(), [ROOT, declared]);
 }
 
