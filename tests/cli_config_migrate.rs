@@ -142,6 +142,26 @@ fn migrate_configs_write_with_rename_flattens_extends() {
 }
 
 #[test]
+fn migrating_an_enabled_rule_keeps_the_level_and_options_of_its_base() {
+    let td = tempdir().unwrap();
+    fs::write(
+        td.path().join(".yamllint"),
+        "extends: relaxed\nrules: { line-length: enable }\n",
+    )
+    .unwrap();
+
+    let exe = env!("CARGO_BIN_EXE_ryl");
+    let (code, stdout, stderr) = run(Command::new(exe)
+        .args(["--migrate-configs", "--migrate-stdout", "--migrate-root"])
+        .arg(td.path()));
+    assert_eq!(code, 0, "stdout={stdout} stderr={stderr}");
+    let expected = "[lint.rules.line-length]\n\
+                    allow-non-breakable-inline-mappings = true\n\
+                    level = \"warning\"\n";
+    assert!(stdout.contains(expected), "{stdout}");
+}
+
+#[test]
 fn migrate_configs_warns_when_multiple_yaml_configs_share_directory() {
     let td = tempdir().unwrap();
     let root = td.path();

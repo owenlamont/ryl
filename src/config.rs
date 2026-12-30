@@ -153,7 +153,12 @@ impl RuleConfig {
         }
     }
 
+    /// A bare `enable` sets no options, so it keeps those already here.
     fn merge(&mut self, value: &YamlOwned) {
+        let enables = value.as_mapping().is_none() && yaml_rule_level(value).is_some();
+        if enables && self.value.as_mapping().is_some() {
+            return;
+        }
         deep_merge_yaml_owned(&mut self.value, value);
         self.filter = rule_filter_from_node(&self.value);
     }
