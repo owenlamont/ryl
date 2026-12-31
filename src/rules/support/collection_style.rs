@@ -214,6 +214,9 @@ pub(crate) struct Plan {
     /// Whether a recipe rewrote the line that set the file's width, so the sites
     /// after it wait for the layout that follows.
     pub(crate) resumes: bool,
+    /// How many collections were pending when a refusal last made `reconsider`
+    /// resume. It resumes again only for fewer, so each resume settles a collection.
+    held_at: Option<usize>,
     comments: crate::rules::comments::Attachments,
     protected: Vec<bool>,
     retained_flow: Vec<bool>,
@@ -402,8 +405,9 @@ impl Plan {
         let inferred = targets.inferred;
         self.resumes = false;
         let mut more = Vec::new();
-        // The causes of the refusals that held a collection back.
-        let mut held = Vec::new();
+        // Whether a refusal held a collection back.
+        let mut held = false;
+        let waiting = pending.len();
         for index in pending {
             let site = &self.sites[index];
             planner.indent_by(
@@ -415,9 +419,8 @@ impl Plan {
             let place = placement(&self.nodes, &initial, index, column);
             let restyled = if let Some(recipe) = planner.flowed(index, &place) {
                 Some((recipe, true))
-            } else if let Some(cause) = targets.refused.get(document).copied().flatten()
-            {
-                held.push(cause);
+            } else if targets.refused.get(document).is_some_and(Option::is_some) {
+                held = true;
                 None
             } else {
                 planner.placed(index, &place)
@@ -437,12 +440,13 @@ impl Plan {
                 }
             }
         }
-        // A join that replaces the line a refusal turns on takes the refusal away, so
-        // the layout of the joined lines decides for the collections it held back.
-        self.resumes |= held.iter().filter_map(|cause| cause.line()).any(|line| {
-            let at = BytePos::new(source.byte_line_starts()[line - 1]);
-            more.iter().any(|(recipe, _)| recipe.range().contains(&at))
-        });
+        // A recipe can take a refusal away, in its own document or by removing the line
+        // another document's width clashed with, so the layout of the recipes chosen
+        // here decides for the collections a refusal held back.
+        if held && !more.is_empty() && self.held_at.is_none_or(|last| waiting < last) {
+            self.held_at = Some(waiting);
+            self.resumes = true;
+        }
         let changed = !more.is_empty();
         self.recipes.extend(more);
         self.recipes.sort_by_key(|(recipe, _)| recipe.range().start);
@@ -724,6 +728,7 @@ fn select(
         nodes,
         pending,
         resumes: false,
+        held_at: None,
         comments,
         protected,
         retained_flow,

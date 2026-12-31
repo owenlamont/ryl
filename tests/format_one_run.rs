@@ -477,6 +477,31 @@ fn a_join_that_removes_the_tab_refusing_its_document_lets_the_rest_expand() {
         "i: {a: z}\ne:\n  - []\nj: {a: w}\n",
         "the join that sets the width comes before the one that removes the tab"
     );
+    assert_eq!(
+        formatted(inferred_width, "a:\n  - c\ne: [b]\nj:\n  a:\n   \tw\n"),
+        "a:\n  - c\ne:\n  - b\nj: {a: w}\n",
+        "no other line of the document moves"
+    );
+}
+
+#[test]
+fn a_join_that_removes_the_width_another_document_clashed_with_lets_it_expand() {
+    let config = "[format]\nsequence-style = 'flow'\nmapping-style = 'block'\n";
+    let tab_keeps_the_document = "k:\n-\nf: {s: 1,\n \t t: 2}\n";
+    assert_eq!(
+        formatted(
+            config,
+            &format!("{tab_keeps_the_document}o:\n   - a\n---\nn:\n {{m: 1}}\n")
+        ),
+        format!("{tab_keeps_the_document}o: [a]\n---\nn:\n  m: 1\n")
+    );
+}
+
+#[test]
+fn a_collection_that_cannot_spread_at_the_kept_width_is_left_without_a_loop() {
+    let config = "[format]\nsequence-style = 'block'\nmapping-style = 'flow'\n";
+    let kept_at_width_three = "a:\n   - c\ne: [b]\nf: [s,\n \t t]\n---\nn: [[q]]\n";
+    assert_eq!(formatted(config, kept_at_width_three), kept_at_width_three);
 }
 
 #[test]

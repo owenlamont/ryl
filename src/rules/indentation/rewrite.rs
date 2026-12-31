@@ -53,13 +53,6 @@ impl Cause {
         !matches!(self, Self::Disabled | Self::Unmoved)
     }
 
-    pub(crate) const fn line(self) -> Option<usize> {
-        match self {
-            Self::Tab(line) | Self::Unfollowable(line) => Some(line),
-            Self::Disabled | Self::Unmoved | Self::Inconsistent => None,
-        }
-    }
-
     pub(crate) fn placed(mut self, place: impl Fn(usize) -> usize) -> Self {
         if let Self::Tab(line) | Self::Unfollowable(line) = &mut self {
             *line = place(*line);
