@@ -38,7 +38,7 @@ $ ryl check .github/workflows/ci.yml
 .github/workflows/ci.yml
   2:1       error    truthy value should be one of [false, true]  (truthy)
 
-1 unsafe fix available with `--fix --unsafe-fixes`.
+1 unsafe fix available with `--fix --unsafe-fixes` (source-version: 1.2; set source-version to change).
 ```
 
 Quoting the key also works: `'on': push` passes both `truthy` and

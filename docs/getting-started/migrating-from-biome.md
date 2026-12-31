@@ -50,7 +50,7 @@ A `yaml.formatter` setting overrides the same setting under `formatter`.
 | --- | --- |
 | `indentWidth: 2` | top-level `indent-width`; `0` warns and keeps ryl's default |
 | `lineWidth: 80` | top-level `line-length` |
-| `lineEnding: "lf"` | `[format] line-ending`: `"lf"`, `"crlf"`, or `"native"` for `"auto"`; `"cr"` warns and uses LF |
+| `lineEnding: "lf"` | `[format] line-ending`: `"lf"`, `"cr-lf"`, or `"native"` for `"auto"`; `"cr"` warns and uses LF |
 | `yaml.formatter.quoteStyle: "double"` | `[format] quote-style` |
 | `bracketSpacing` unset or `false` | `[format] brace-spacing`; `true` warns, see [flow sequences](#flow-sequences) |
 | `enabled: false`, at the root or in an override covering every YAML file | Nothing is imported |

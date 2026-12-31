@@ -62,7 +62,7 @@ comment-spacing = 1
 | `indent_sequence` (4), `indent_offset` (2) | top-level `indent-width` with `[format] indent-sequences` selects indented or flush sequences; independent sequence width and offset have no exact equivalent |
 | `line_length` (80) | top-level `line-length` with `[format] fold-long-lines = true` |
 | `preserve_quotes` (false) | `true` maps to `[format] quote-style = "preserve"`; for `false`, `quote-style = "single"` or `"double"` is the closest match, see [forcing quotes](#forcing-quotes) |
-| `quote_representation` (`'`) | `[lint.rules.quoted-strings] quote-type = "single"` or `"double"`, see [forcing quotes](#forcing-quotes) |
+| `quote_representation` (`'`) | `[format] quote-style = "single"` or `"double"`, see [forcing quotes](#forcing-quotes) |
 | `quote_basic_values`, `quote_keys_and_basic_values` (false) | see [forcing quotes](#forcing-quotes) |
 | `none_representation` (`""`) | none: ryl keeps each null as written |
 | `sequence_style` (`flow_style`) | `[format] sequence-style`; `[format] mapping-style` controls mappings. See [collection style](../formatter.md#collection-style) for refusal cases |
@@ -97,17 +97,15 @@ separators keep required markers.
 
 ryl's formatter quotes only where a value needs quotes. To quote every plain
 string, as yamlfix's `quote_basic_values` does, enable the `quoted-strings`
-lint rule with `required = true` and fix with `ryl check --fix`, and set
-`[format] quote-style = "preserve"` so `ryl format` keeps the quotes. The
-rule's `quote-type` picks the quote, as `quote_representation` does:
+lint rule with `required = true`. `quote-style` picks the quote, as
+`quote_representation` does:
 
 ```toml
 [format]
-quote-style = "preserve"
+quote-style = "single"
 
 [lint.rules.quoted-strings]
 required = true
-quote-type = "single"
 ```
 
 `quote_representation` only applies when force-quoting. ryl's

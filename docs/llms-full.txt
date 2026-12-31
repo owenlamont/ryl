@@ -460,8 +460,7 @@ trailing comma.
 `--fix` rewrites files in place but never writes through a symlink: a
 symlinked input is linted but skipped for fixing (with a warning on
 stderr), so a symlink in an untrusted tree cannot redirect a write to a
-file outside it. This mirrors directory scanning, which does not follow
-symlinks.
+file outside it.
 
 ## Format
 
@@ -1247,7 +1246,7 @@ skips `.jj`. Other hidden directories, such as `.github`, are still walked.
 
 ### Which files are checked
 
-- A directory walk honours `.gitignore`; yamllint does not. See
+- A directory walk in a Git repository honours `.gitignore`; yamllint does not. See
   [File ignores](https://ryl-docs.pages.dev/file-ignores/).
 - ryl exits `2` for a file you name that matches no `[files]` glob, or no `yaml-files`
   pattern in a YAML config. yamllint checks any file you name.
@@ -1262,7 +1261,8 @@ yamllint takes only the rules and `ignore`.
 ### Exit codes for errors
 
 ryl exits `1` for a file it cannot read and `2` for a usage or config error. yamllint exits
-`255` for an unreadable file or an invalid config.
+`255` for an unreadable file or an invalid config, and `1` with a traceback for a missing
+`extends` target or a file that is not UTF-8.
 
 ### Bare carriage-return (`\r`) line breaks
 
@@ -1493,14 +1493,14 @@ as two nested flow mappings and reports its spacing.
 
 ### A comma at the start of a line
 
-`commas` counts spaces only, so it accepts a comma that starts a line. yamllint reports
-`too many spaces before comma` there.
+`commas` accepts a comma that starts a line, where yamllint reports
+`too many spaces before comma`. Both check the spaces after the comma.
 
 ### Quotes around a lone indicator character
 
 With `required: only-when-needed`, `quoted-strings` accepts the quotes of a string that
 holds one of ``! & * | > ? @ % ` `` as a separate word, such as `'30 21 * * 0'`. yamllint
-reports them as redundant.
+reports them as redundant unless the string starts with the character.
 
 ### Spaces in a blank-only block scalar
 
@@ -1640,11 +1640,23 @@ between tokens, not a style choice.
 
 ### Comments ending a file with no final newline
 
+For `printf 'a: 1 #note'`, `comments` reports both missing spaces; yamllint reports nothing.
+
 For `printf 'a: 1\n# note'`, yamllint reports `comment not indented like content` on
 the first comment of a block that ends the file without a newline, and accepts one at
 the column where the file ends; ryl checks those comments against the content, as
 anywhere else. yamllint compares them with the stream end, whose column is the last
 line's length.
+
+### Anchored strings and strings that are the whole document
+
+`quoted-strings` checks a string after an anchor (`name: &app x`) and a string that is
+the whole document (`--- "foo"`); yamllint skips both.
+
+### A `...` before the first document
+
+ryl accepts a `...` before the first document, and only `document-end` with
+`present: false` reports it. yamllint reports a syntax error.
 
 ### A repeated `...` marker
 
@@ -1737,11 +1749,11 @@ second: value  # accepted
 With the option off (the default) ryl matches yamllint exactly. Being ryl-only, the
 option is configured in TOML and rejected in yamllint-compatible YAML config.
 
-### JUnit and GitLab report formats
+### JUnit, GitLab and SARIF report formats
 
 yamllint offers `standard`, `parsable`, `colored`, `github`, and `auto` output formats.
-ryl keeps those and adds two machine-readable report formats: `--output-format junit`
-(JUnit XML) and `--output-format gitlab` (GitLab Code Quality JSON), which write to stdout
+ryl keeps those and adds three machine-readable report formats: `--output-format junit`
+(JUnit XML), `gitlab` (GitLab Code Quality JSON) and `sarif` (SARIF), which write to stdout
 (or to a file with `-o`/`--output-file`) so a Git forge can ingest them as a report
 artifact. ryl names the flag `--output-format`, like ruff, and keeps yamllint's
 `-f`/`--format` as aliases. Going beyond yamllint, `--output-format` is repeatable and
@@ -2180,7 +2192,7 @@ comment-spacing = 1
 | `indent_sequence` (4), `indent_offset` (2) | top-level `indent-width` with `[format] indent-sequences` selects indented or flush sequences; independent sequence width and offset have no exact equivalent |
 | `line_length` (80) | top-level `line-length` with `[format] fold-long-lines = true` |
 | `preserve_quotes` (false) | `true` maps to `[format] quote-style = "preserve"`; for `false`, `quote-style = "single"` or `"double"` is the closest match, see [forcing quotes](#forcing-quotes) |
-| `quote_representation` (`'`) | `[lint.rules.quoted-strings] quote-type = "single"` or `"double"`, see [forcing quotes](#forcing-quotes) |
+| `quote_representation` (`'`) | `[format] quote-style = "single"` or `"double"`, see [forcing quotes](#forcing-quotes) |
 | `quote_basic_values`, `quote_keys_and_basic_values` (false) | see [forcing quotes](#forcing-quotes) |
 | `none_representation` (`""`) | none: ryl keeps each null as written |
 | `sequence_style` (`flow_style`) | `[format] sequence-style`; `[format] mapping-style` controls mappings. See [collection style](https://ryl-docs.pages.dev/formatter/#collection-style) for refusal cases |
@@ -2215,17 +2227,15 @@ separators keep required markers.
 
 ryl's formatter quotes only where a value needs quotes. To quote every plain
 string, as yamlfix's `quote_basic_values` does, enable the `quoted-strings`
-lint rule with `required = true` and fix with `ryl check --fix`, and set
-`[format] quote-style = "preserve"` so `ryl format` keeps the quotes. The
-rule's `quote-type` picks the quote, as `quote_representation` does:
+lint rule with `required = true`. `quote-style` picks the quote, as
+`quote_representation` does:
 
 ```toml
 [format]
-quote-style = "preserve"
+quote-style = "single"
 
 [lint.rules.quoted-strings]
 required = true
-quote-type = "single"
 ```
 
 `quote_representation` only applies when force-quoting. ryl's
@@ -2398,7 +2408,8 @@ node's anchor and tag; Prettier before 3.10 wrote the tag first, which
 | `singleQuote: false` | `[format] quote-style = "double"`; see [quotes](#quotes) |
 | `bracketSpacing: true` | `[format] brace-spacing = true` |
 | `endOfLine: "lf"` | `[format] line-ending = "lf"` (default) |
-| `printWidth: 80` | top-level `line-length = 80` plus `[format] fold-long-lines = true` is only an approximation; see [long lines](#long-lines) |
+| `printWidth: 80` | top-level `line-length = 80`; see [long lines](#long-lines) |
+| `proseWrap: "preserve"` | `[format] prose-wrap = "preserve"`; `"always"` and `"never"` map the same way |
 
 ## Deliberate differences
 
@@ -2419,8 +2430,6 @@ Prettier puts it after the `]`, so the comment stays beside the data it followed
 columns follow ryl's `indentation` rule: in a sequence entry (`- [`) and before a trailing
 comment, entries sit two past the start of the line rather than past the `[` or the key,
 and the `]` one past it.
-`fold-long-lines = true` folds eligible scalar text at `line-length`, and may fold
-scalars that Prettier keeps on one line.
 
 ### Layout and markers
 
@@ -2488,7 +2497,7 @@ A `yaml.formatter` setting overrides the same setting under `formatter`.
 | --- | --- |
 | `indentWidth: 2` | top-level `indent-width`; `0` warns and keeps ryl's default |
 | `lineWidth: 80` | top-level `line-length` |
-| `lineEnding: "lf"` | `[format] line-ending`: `"lf"`, `"crlf"`, or `"native"` for `"auto"`; `"cr"` warns and uses LF |
+| `lineEnding: "lf"` | `[format] line-ending`: `"lf"`, `"cr-lf"`, or `"native"` for `"auto"`; `"cr"` warns and uses LF |
 | `yaml.formatter.quoteStyle: "double"` | `[format] quote-style` |
 | `bracketSpacing` unset or `false` | `[format] brace-spacing`; `true` warns, see [flow sequences](#flow-sequences) |
 | `enabled: false`, at the root or in an override covering every YAML file | Nothing is imported |
@@ -2561,7 +2570,7 @@ Source: https://ryl-docs.pages.dev/rules/
 
 ## Introduction
 
-ryl implements 30 rules for checking YAML files. This page is a categorised
+ryl implements 31 rules for checking YAML files. This page is a categorised
 index of every rule with a brief description and a link to its detailed
 documentation. Each rule page covers what the rule does, why it matters,
 configuration options, and (where applicable) automatic fix behaviour.
@@ -2750,7 +2759,7 @@ $ ryl check config.yaml
 config.yaml
   1:10      error    truthy value should be one of [false, true]  (truthy)
 
-1 unsafe fix available with `--fix --unsafe-fixes`.
+1 unsafe fix available with `--fix --unsafe-fixes` (source-version: 1.2; set source-version to change).
 ```
 
 | Control | Effect |
@@ -3845,9 +3854,8 @@ says so.
 | [`line-length`](https://ryl-docs.pages.dev/rules/line-length/) | Never; folding is opt-in and leaves lines it cannot break |
 
 The table compares formatter settings with lint options; it does not promise every
-finding can be fixed. A keep-chomped (`|+`/`>+`) tail can exceed `empty-lines max`, and
-trailing spaces inside a block scalar can remain findings after `ryl format` and
-`ryl check --fix` because removing them would change the scalar value.
+finding can be fixed. Trailing spaces inside a block scalar can remain findings after
+`ryl format` and `ryl check --fix` because removing them would change the scalar value.
 
 `quoted-strings` accepts the formatter's output for every supported `required` mode
 and `extra-required` pattern when `quote-type` is either `"any"` or matches
@@ -5347,15 +5355,16 @@ matter (`name`, `description`) plus prose, so `ryl check --markdown SKILL.md` (o
 ## How rules apply
 
 The same rule set and configuration that applies to standalone YAML applies to
-each embedded region. Four file-shape rules are **suppressed** inside embedded
+each embedded region. Five file-shape rules are **suppressed** inside embedded
 regions, because a region is not a standalone file:
 
 - `document-start` and `document-end` — the front matter delimiters are not part
   of the linted content, and code-block fragments rarely carry markers.
 - `new-line-at-end-of-file` and `new-lines` — these are governed by the host
   Markdown file, not the embedded snippet.
+- `yaml-directive` — a fragment rarely carries a `%YAML` line.
 
-Those four are the **only** rules suppressed; every other rule runs normally inside an
+Those five are the **only** rules suppressed; every other rule runs normally inside an
 embedded region &mdash; layout (`indentation`, `colons`, `line-length`,
 `trailing-spaces`), keys and values (`key-duplicates`, `truthy`), and the ryl-only
 `block-scalar-chomping`, `merge-keys`, `tags`, and `unicode-line-breaks` rules alike.
@@ -5391,7 +5400,7 @@ columns include the block's indentation.
 `--fix` applies the same safe fixes to each embedded region and writes the result
 back into the Markdown document, re-applying whatever prefix the parser stripped
 from each line — leading spaces, a blockquote `> `, or a tab — and preserving the
-document's line endings (CRLF stays CRLF). The four file-shape rules suppressed in
+document's line endings (CRLF stays CRLF). The five file-shape rules suppressed in
 check mode are also excluded from fixing, so a fragment never gains a `---`/`...`
 marker or a trailing newline.
 
@@ -5533,8 +5542,8 @@ An `--output-file` pointing to a regular file overwrites its contents. On Unix,
 `--output-file` can also write to a device such as `/dev/stdout` or `/dev/null`, or to a
 named pipe. A named pipe needs a reader before ryl can start writing.
 
-`--diff` previews fixes and ignores `--output-format`, so it combines with
-neither `--output-file` nor a report format. A clean or empty project produces a valid
+`--diff` previews fixes and ignores a console `--output-format`; with
+`--output-file` or a report format it exits 2. A clean or empty project produces a valid
 empty report for each report target.
 
 ### `ryl format --check`
@@ -6244,8 +6253,6 @@ before changing the target.
 | `1_000`, `0b1010` | Integers | Plain strings |
 | `2026-10-10` | Timestamp | Plain string |
 
-ryl applies YAML 1.2 semantics to both linted files and configuration files.
-
 ## Which YAML version each reader follows
 
 Few readers follow one YAML version throughout, and a `%YAML` directive does
@@ -6343,29 +6350,8 @@ value for a 1.1 consumer.
 
 ## Implications for configuration files
 
-ryl parses `.yamllint` / `.yamllint.yaml` / `.yamllint.yml` configs with
-the same strict YAML 1.2 parser. A yamllint configuration that uses 1.1
-booleans like:
-
-<!-- ryl-config-check: skip -->
-```yaml
-rules:
-  truthy:
-    check-keys: no       # 1.1 boolean false
-  empty-values:
-    forbid-in-block-mappings: yes
-```
-
-…will fail to parse in ryl. Replace these values with their YAML 1.2
-equivalents (`false` / `true`) or run the built-in converter to produce
-a `.ryl.toml` instead:
-
-```bash
-ryl --migrate-configs --migrate-write
-```
-
-The migration converter writes TOML, where booleans have an unambiguous
-syntax independent of YAML version.
+ryl reads plain values in `.yamllint` configs as YAML 1.1, as yamllint does, so
+`check-keys: no` turns the option off.
 
 ## Implications for documents being linted
 
@@ -7404,8 +7390,8 @@ Source: https://ryl-docs.pages.dev/rules/commas/
 
 Controls the number of spaces before and after commas (`,`) in flow
 mappings and flow sequences.
-A comma that starts a line and an unquoted `{{ … }}` template
-without a `:` are skipped.
+For a comma that starts a line, only the spaces after it are checked. An unquoted
+`{{ … }}` template without a `:` is skipped.
 
 ## Why this matters
 
@@ -9172,7 +9158,7 @@ check-keys = false
 | :--- | :--- | :--- |
 | `quote-type` | `"any"` | `"single"`, `"double"`, `"any"`, or `"consistent"`. Consistent uses the first checked quoted scalar's style for subsequent checked scalars across the stream. |
 | `required` | `true` | `true` &mdash; every string scalar must be quoted. `false` &mdash; quotes are optional; configured quote style and `extra-required` still apply. `"only-when-needed"` &mdash; require quotes only when leaving the scalar bare would change its YAML type. |
-| `extra-required` | `[]` | Regular expressions; values matching any pattern must be quoted regardless of `required`. |
+| `extra-required` | `[]` | Regular expressions; values matching any pattern must be quoted. Not allowed with `required = true`. |
 | `extra-required-flow` | `[]` | **ryl-only, TOML-only.** Regular expressions requiring quotes on matching strings inside flow collections, including mapping keys regardless of `check-keys`. Allowed with every `required` mode. |
 | `extra-allowed` | `[]` | Regular expressions; matching strings may retain otherwise redundant quotes under `required = "only-when-needed"`. |
 | `allow-quoted-quotes` | `false` | Allow the other outer quote style when the string contains the configured quote character, avoiding escapes. |
@@ -9225,7 +9211,6 @@ quoting; `keep-quotes = true` retains optional quotes even when lint forbids the
 [Conflicting lint rules](https://ryl-docs.pages.dev/formatter/#conflicting-lint-rules) explains warnings
 and remedies. Quote additions inside implicit collection keys, or past an implicit
 scalar key's length limit, are refused with a notice.
-Scalars inside implicit collection keys never gain quotes.
 
 ## Document markers in flow collections
 
@@ -9691,9 +9676,6 @@ multi-line double-quoted scalars stays because removing it can change the
 value; its diagnostic remains. Multi-line single-quoted and plain scalars
 fold trailing whitespace away at parse time, so the fix can safely strip those.
 
-An indentation-only final line is stripped without adding a scalar line break.
-For example, `a: |+\r\n    ` becomes `a: |+\r\n`; both load as an empty string.
-
 The fix bails (leaves the file untouched) when the input cannot be
 parsed as YAML, so a broken document is never made worse.
 
@@ -9760,7 +9742,7 @@ $ ryl check .github/workflows/ci.yml
 .github/workflows/ci.yml
   2:1       error    truthy value should be one of [false, true]  (truthy)
 
-1 unsafe fix available with `--fix --unsafe-fixes`.
+1 unsafe fix available with `--fix --unsafe-fixes` (source-version: 1.2; set source-version to change).
 ```
 
 Quoting the key also works: `'on': push` passes both `truthy` and

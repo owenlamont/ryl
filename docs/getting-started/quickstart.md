@@ -172,8 +172,7 @@ trailing comma.
 `--fix` rewrites files in place but never writes through a symlink: a
 symlinked input is linted but skipped for fixing (with a warning on
 stderr), so a symlink in an untrusted tree cannot redirect a write to a
-file outside it. This mirrors directory scanning, which does not follow
-symlinks.
+file outside it.
 
 ## Format
 

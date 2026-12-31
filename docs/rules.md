@@ -4,7 +4,7 @@
 
 ## Introduction
 
-ryl implements 30 rules for checking YAML files. This page is a categorised
+ryl implements 31 rules for checking YAML files. This page is a categorised
 index of every rule with a brief description and a link to its detailed
 documentation. Each rule page covers what the rule does, why it matters,
 configuration options, and (where applicable) automatic fix behaviour.
@@ -193,7 +193,7 @@ $ ryl check config.yaml
 config.yaml
   1:10      error    truthy value should be one of [false, true]  (truthy)
 
-1 unsafe fix available with `--fix --unsafe-fixes`.
+1 unsafe fix available with `--fix --unsafe-fixes` (source-version: 1.2; set source-version to change).
 ```
 
 | Control | Effect |

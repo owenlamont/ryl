@@ -204,8 +204,6 @@ before changing the target.
 | `1_000`, `0b1010` | Integers | Plain strings |
 | `2026-10-10` | Timestamp | Plain string |
 
-ryl applies YAML 1.2 semantics to both linted files and configuration files.
-
 ## Which YAML version each reader follows
 
 Few readers follow one YAML version throughout, and a `%YAML` directive does
@@ -303,29 +301,8 @@ value for a 1.1 consumer.
 
 ## Implications for configuration files
 
-ryl parses `.yamllint` / `.yamllint.yaml` / `.yamllint.yml` configs with
-the same strict YAML 1.2 parser. A yamllint configuration that uses 1.1
-booleans like:
-
-<!-- ryl-config-check: skip -->
-```yaml
-rules:
-  truthy:
-    check-keys: no       # 1.1 boolean false
-  empty-values:
-    forbid-in-block-mappings: yes
-```
-
-…will fail to parse in ryl. Replace these values with their YAML 1.2
-equivalents (`false` / `true`) or run the built-in converter to produce
-a `.ryl.toml` instead:
-
-```bash
-ryl --migrate-configs --migrate-write
-```
-
-The migration converter writes TOML, where booleans have an unambiguous
-syntax independent of YAML version.
+ryl reads plain values in `.yamllint` configs as YAML 1.1, as yamllint does, so
+`check-keys: no` turns the option off.
 
 ## Implications for documents being linted
 

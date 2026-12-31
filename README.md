@@ -257,10 +257,9 @@ This project exists thanks to the tooling and ecosystems around YAML
 linting and developer automation, especially:
 
 - [yamllint](https://github.com/adrienverge/yamllint) - for giving me the
-  shoulders to stand on and the source of many of the automated tests
-  that ryl uses now to check for behaviour parity. Copying the behaviour
-  of an existing tool is infinitely easier than building one from
-  scratch - there'd be no ryl without yamllint.
+  shoulders to stand on. Copying the behaviour of an existing tool is
+  infinitely easier than building one from scratch - there'd be no ryl
+  without yamllint.
 - [ruff](https://github.com/astral-sh/ruff) - for showing the power of
   Rust tooling for Python development and inspiring the config and API
   for ryl.

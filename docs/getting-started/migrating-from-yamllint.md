@@ -394,7 +394,7 @@ skips `.jj`. Other hidden directories, such as `.github`, are still walked.
 
 ### Which files are checked
 
-- A directory walk honours `.gitignore`; yamllint does not. See
+- A directory walk in a Git repository honours `.gitignore`; yamllint does not. See
   [File ignores](../file-ignores.md).
 - ryl exits `2` for a file you name that matches no `[files]` glob, or no `yaml-files`
   pattern in a YAML config. yamllint checks any file you name.
@@ -409,7 +409,8 @@ yamllint takes only the rules and `ignore`.
 ### Exit codes for errors
 
 ryl exits `1` for a file it cannot read and `2` for a usage or config error. yamllint exits
-`255` for an unreadable file or an invalid config.
+`255` for an unreadable file or an invalid config, and `1` with a traceback for a missing
+`extends` target or a file that is not UTF-8.
 
 ### Bare carriage-return (`\r`) line breaks
 
@@ -640,14 +641,14 @@ as two nested flow mappings and reports its spacing.
 
 ### A comma at the start of a line
 
-`commas` counts spaces only, so it accepts a comma that starts a line. yamllint reports
-`too many spaces before comma` there.
+`commas` accepts a comma that starts a line, where yamllint reports
+`too many spaces before comma`. Both check the spaces after the comma.
 
 ### Quotes around a lone indicator character
 
 With `required: only-when-needed`, `quoted-strings` accepts the quotes of a string that
 holds one of ``! & * | > ? @ % ` `` as a separate word, such as `'30 21 * * 0'`. yamllint
-reports them as redundant.
+reports them as redundant unless the string starts with the character.
 
 ### Spaces in a blank-only block scalar
 
@@ -787,11 +788,23 @@ between tokens, not a style choice.
 
 ### Comments ending a file with no final newline
 
+For `printf 'a: 1 #note'`, `comments` reports both missing spaces; yamllint reports nothing.
+
 For `printf 'a: 1\n# note'`, yamllint reports `comment not indented like content` on
 the first comment of a block that ends the file without a newline, and accepts one at
 the column where the file ends; ryl checks those comments against the content, as
 anywhere else. yamllint compares them with the stream end, whose column is the last
 line's length.
+
+### Anchored strings and strings that are the whole document
+
+`quoted-strings` checks a string after an anchor (`name: &app x`) and a string that is
+the whole document (`--- "foo"`); yamllint skips both.
+
+### A `...` before the first document
+
+ryl accepts a `...` before the first document, and only `document-end` with
+`present: false` reports it. yamllint reports a syntax error.
 
 ### A repeated `...` marker
 
@@ -884,11 +897,11 @@ second: value  # accepted
 With the option off (the default) ryl matches yamllint exactly. Being ryl-only, the
 option is configured in TOML and rejected in yamllint-compatible YAML config.
 
-### JUnit and GitLab report formats
+### JUnit, GitLab and SARIF report formats
 
 yamllint offers `standard`, `parsable`, `colored`, `github`, and `auto` output formats.
-ryl keeps those and adds two machine-readable report formats: `--output-format junit`
-(JUnit XML) and `--output-format gitlab` (GitLab Code Quality JSON), which write to stdout
+ryl keeps those and adds three machine-readable report formats: `--output-format junit`
+(JUnit XML), `gitlab` (GitLab Code Quality JSON) and `sarif` (SARIF), which write to stdout
 (or to a file with `-o`/`--output-file`) so a Git forge can ingest them as a report
 artifact. ryl names the flag `--output-format`, like ruff, and keeps yamllint's
 `-f`/`--format` as aliases. Going beyond yamllint, `--output-format` is repeatable and
