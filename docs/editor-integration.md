@@ -235,6 +235,7 @@ issue tracker: [owenlamont/ryl-vscode](https://github.com/owenlamont/ryl-vscode)
 - A missing config or one that enables no rules produces **no diagnostics** — the editor
   stays quiet, matching ryl's "no rule is on unless you enable it" philosophy. A
   **malformed** config (which would make `ryl` exit non-zero on the CLI) is reported once
-  via a `window/showMessage` so you know linting is off, rather than failing silently.
+  via `window/showMessage`, and as an error on line 1 of each open document, so you know
+  linting is off.
 - The server is compiled in by default. A minimal build without it (and without its
   dependencies) is available via `cargo install ryl --no-default-features`.

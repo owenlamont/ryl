@@ -762,8 +762,8 @@ Configure `[[lint.rules.schema.schemas]]` with a relative `path` or HTTPS `url` 
 globs. The first matching association wins; empty `files` matches all inputs.
 Local schemas and references must remain under the config base directory. Remote
 resources require independent origin grants; see the [schema controls](https://ryl-docs.pages.dev/rules/schema/#remote-schemas)
-for flags, environment variables and the user allowlist. A config without schema
-associations performs no schema work.
+for flags, environment variables and the user allowlist. A config performs no schema
+work without associations, `directives` or lookup by file name.
 
 ---
 
@@ -1174,7 +1174,8 @@ scalar only when an `ns-plain-safe` character follows, which excludes `, [ ] { }
 context, and an explicit key needs separation after the `?`. The
 [reference parser](https://play.yaml.com/#Wz8sXQo=) rejects `[?,]`; with a space,
 [`[? ,]`](https://play.yaml.com/#Wz8gLF0K) is a valid empty key and value. `ryl format`
-and `ryl check --fix` read the input as PyYAML does and repair it: `[?,]` becomes `[? ]`.
+and `ryl check --fix` read the input as PyYAML does and repair it: `ryl format` turns
+`[?,]` into `[? ]`.
 
 ### Anchor and alias names containing a colon
 
@@ -1697,8 +1698,8 @@ options:
     - more stuff
 ```
 
-With the option off (the default) ryl matches yamllint exactly. Being ryl-only, the
-option is configured in TOML and rejected in yamllint-compatible YAML config.
+Being ryl-only, the option is configured in TOML and rejected in yamllint-compatible
+YAML config.
 
 ### Dash on its own line before a block mapping
 
@@ -1718,8 +1719,8 @@ items:
     port: 90
 ```
 
-With the option off (the default) ryl matches yamllint exactly. Being ryl-only, the
-option is configured in TOML and rejected in yamllint-compatible YAML config.
+Being ryl-only, the option is configured in TOML and rejected in yamllint-compatible
+YAML config.
 
 ### Empty mapping keys
 
@@ -1747,8 +1748,8 @@ first: value        # flagged with max-spaces-from-content = 2
 second: value  # accepted
 ```
 
-With the option off (the default) ryl matches yamllint exactly. Being ryl-only, the
-option is configured in TOML and rejected in yamllint-compatible YAML config.
+Being ryl-only, the option is configured in TOML and rejected in yamllint-compatible
+YAML config.
 
 ### JUnit, GitLab and SARIF report formats
 
@@ -2252,8 +2253,9 @@ does.
 - yamlfix rewrites `yes`, `on` and similar to `true`/`false`. Under YAML 1.2
   those are strings, so the rewrite changes values; ryl leaves them.
 - yamlfix escapes Jinja `{{ }}` templates. ryl refuses YAML it cannot parse.
-- yamlfix's `line_length` also joins lines the author broke. ryl only splits
-  lines longer than `line-length`, and only when `fold-long-lines` is on.
+- yamlfix's `line_length` also joins lines the author broke. ryl's
+  `fold-long-lines` only splits lines longer than `line-length`; `prose-wrap = "always"`
+  joins and wraps them.
 
 ---
 
@@ -2322,8 +2324,8 @@ formatter:
 | `formatter.line_ending: crlf` | `[format] line-ending = "cr-lf"` |
 | `formatter.include_document_start: false` (default) | `[format] document-start = "remove"`; see [markers](#document-markers) |
 | `formatter.include_document_start: true` | `[format] document-start = "add"` |
-| `formatter.max_line_length: 0` | `[format] fold-long-lines = false` (default) |
-| `formatter.max_line_length: 40` | Approximately: top-level `line-length = 40` and `[format] fold-long-lines = true` |
+| `formatter.max_line_length: 0` | `[format] prose-wrap = "never"` |
+| `formatter.max_line_length: 40` | Approximately: top-level `line-length = 40` and `[format] prose-wrap = "always"` |
 
 At 40 columns, yamlfmt wraps plain scalars differently and wraps flow sequences that ryl leaves on one line unless `sequence-expand` is set.
 
@@ -3062,7 +3064,8 @@ paths are accepted. Repeated recursive tuple items are conservatively refused.
 Drafts 04, 06 and 07 ignore keywords beside `$ref` during validation and complexity
 screening. Unreferenced definitions are conservatively screened in newer drafts.
 Bundled metaschemas for all supported drafts resolve offline and undergo the same
-complexity screening as other referenced schemas.
+complexity screening as other referenced schemas, which refuses a `$ref` to the
+2019-09 and 2020-12 metaschemas.
 Draft 2019-09 `$recursiveRef` follows the validator's resource-root lookup even
 when the reference contains a fragment. Dynamic references include all matching anchors as possible targets; this conservative
 screen can refuse schemas whose runtime scopes would select fewer targets. Only
@@ -4321,8 +4324,8 @@ Sources:
 Use for Home Assistant configurations and blueprints, with registered include,
 secret, environment, and input tags. Double quotes are preferred for string values;
 ordinary quoting stays optional because the guide exempts identifiers and fixed-choice
-values. Template strings containing `{{` or `{%` require double quotes. Keys are
-exempt. Field-specific quoting requirements need application-aware tooling.
+values. Template strings containing `{{` or `{%` require quotes, which `ryl format`
+writes as double quotes. Keys are exempt. Field-specific quoting requirements need application-aware tooling.
 
 ```toml
 # Home Assistant configurations and blueprints
@@ -4605,8 +4608,8 @@ Sources:
 Use for Helm `values.yaml` and `Chart.yaml`, excluding templates. String values
 must be quoted, using either quote type; mapping keys only need reader-required
 flow quotes. The values guide
-calls for quoting strings without prescribing a quote type. Existing quotes are
-preserved by the formatter.
+calls for quoting strings without prescribing a quote type. The formatter keeps
+strings quoted, and writes single quotes unless `quote-style` says otherwise.
 
 ```toml
 # Helm values.yaml and Chart.yaml files
@@ -4675,7 +4678,7 @@ Sources:
 
 Use for GitLab CI pipelines, including the native `!reference` tag.
 
-Existing quotes are retained so `v: ":foo"` remains a String in Ruby/Psych.
+Quoted strings stay quoted, so `v: ":foo"` remains a String in Ruby/Psych.
 Known limit: converting block `- :foo` to flow with `sequence-style = "flow"`
 quotes the scalar; Psych then reads a String instead of a Symbol.
 
@@ -6041,7 +6044,8 @@ issue tracker: [owenlamont/ryl-vscode](https://github.com/owenlamont/ryl-vscode)
 - A missing config or one that enables no rules produces **no diagnostics** — the editor
   stays quiet, matching ryl's "no rule is on unless you enable it" philosophy. A
   **malformed** config (which would make `ryl` exit non-zero on the CLI) is reported once
-  via a `window/showMessage` so you know linting is off, rather than failing silently.
+  via `window/showMessage`, and as an error on line 1 of each open document, so you know
+  linting is off.
 - The server is compiled in by default. A minimal build without it (and without its
   dependencies) is available via `cargo install ryl --no-default-features`.
 

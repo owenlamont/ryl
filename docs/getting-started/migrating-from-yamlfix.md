@@ -120,5 +120,6 @@ does.
 - yamlfix rewrites `yes`, `on` and similar to `true`/`false`. Under YAML 1.2
   those are strings, so the rewrite changes values; ryl leaves them.
 - yamlfix escapes Jinja `{{ }}` templates. ryl refuses YAML it cannot parse.
-- yamlfix's `line_length` also joins lines the author broke. ryl only splits
-  lines longer than `line-length`, and only when `fold-long-lines` is on.
+- yamlfix's `line_length` also joins lines the author broke. ryl's
+  `fold-long-lines` only splits lines longer than `line-length`; `prose-wrap = "always"`
+  joins and wraps them.

@@ -312,8 +312,8 @@ Sources:
 Use for Home Assistant configurations and blueprints, with registered include,
 secret, environment, and input tags. Double quotes are preferred for string values;
 ordinary quoting stays optional because the guide exempts identifiers and fixed-choice
-values. Template strings containing `{{` or `{%` require double quotes. Keys are
-exempt. Field-specific quoting requirements need application-aware tooling.
+values. Template strings containing `{{` or `{%` require quotes, which `ryl format`
+writes as double quotes. Keys are exempt. Field-specific quoting requirements need application-aware tooling.
 
 ```toml
 # Home Assistant configurations and blueprints
@@ -596,8 +596,8 @@ Sources:
 Use for Helm `values.yaml` and `Chart.yaml`, excluding templates. String values
 must be quoted, using either quote type; mapping keys only need reader-required
 flow quotes. The values guide
-calls for quoting strings without prescribing a quote type. Existing quotes are
-preserved by the formatter.
+calls for quoting strings without prescribing a quote type. The formatter keeps
+strings quoted, and writes single quotes unless `quote-style` says otherwise.
 
 ```toml
 # Helm values.yaml and Chart.yaml files
@@ -666,7 +666,7 @@ Sources:
 
 Use for GitLab CI pipelines, including the native `!reference` tag.
 
-Existing quotes are retained so `v: ":foo"` remains a String in Ruby/Psych.
+Quoted strings stay quoted, so `v: ":foo"` remains a String in Ruby/Psych.
 Known limit: converting block `- :foo` to flow with `sequence-style = "flow"`
 quotes the scalar; Psych then reads a String instead of a Symbol.
 
