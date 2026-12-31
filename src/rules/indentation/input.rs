@@ -90,7 +90,8 @@ impl<'a> Initial<'a> {
     pub(super) fn continuation_indent(self, index: usize) -> Option<usize> {
         let line = &self.lines.expect("target input has projected lines")[index];
         line.content_characters()
-            .position(|ch| !ch.is_whitespace())
+            // YAML indents with spaces and separates with tabs; any other space is text.
+            .position(|ch| !matches!(ch, ' ' | '\t' | '\n' | '\r'))
             .map(|leading| line.prefix + leading)
     }
 

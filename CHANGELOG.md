@@ -311,6 +311,9 @@ summarize user-visible changes from the tagged commits and published release rec
   default options, and `ryl --migrate-configs` wrote that to the TOML config.
 - `ryl format` settles in one run on a flow entry with no value whose comma is on a
   line of its own, as in `[{a` above `,`. It needed two.
+- `ryl format` keeps the indent of a continuation line that starts with a no-break
+  space or another Unicode space. It moved the line to the first column, and the
+  output was invalid YAML.
 
 ## v0.31.0
 
