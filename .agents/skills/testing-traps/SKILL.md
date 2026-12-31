@@ -95,3 +95,8 @@ top-level key in the YAML config schema), so other tools' TOML and rule-input YA
 skipped, and a malformed config example is caught. Put `<!-- ryl-config-check: skip -->`
 on the line before a fence to exempt an example that cannot load alone (e.g. the
 `exclude-from-file` config in `file-ignores.md`, which reads a file).
+
+`tests/docs_rule_examples.rs` runs each YAML block under a `###` heading in
+`docs/rules/`. The heading is an emoji, then `Allowed`, `Reported` or `After`, with
+options as TOML in code spans: ``Reported (with `present = true`)``. The skip marker
+works there too.

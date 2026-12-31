@@ -157,6 +157,7 @@ mod discover_per_file_dir;
 mod discover_per_file_project_config_error;
 mod docs_config_examples;
 mod docs_release_pins;
+mod docs_rule_examples;
 mod document_end_fix;
 mod document_start_fix;
 mod file_dispatch;

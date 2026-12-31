@@ -48,7 +48,7 @@ object: {key1: 4, key2: 8}
 object: { key1: 4, key2: 8 }
 ```
 
-### :x: Reported (with `forbid: non-empty`)
+### :x: Reported (with `forbid = "non-empty"`)
 
 ```yaml
 object: {key1: 4, key2: 8}

@@ -108,7 +108,7 @@ debug: true
 
 For files written for a 1.1 reader, [choose `source-version` first](../yaml-version.md#unsafe-fixes-and-source-version).
 
-### :white_check_mark: Allowed (with `allowed-values: ["true", "false", "yes", "no"]`)
+### :white_check_mark: Allowed (with `allowed-values = ["true", "false", "yes", "no"]`)
 
 ```yaml
 enabled: yes

@@ -36,7 +36,7 @@ check-multi-line-strings = false
 
 ## Examples
 
-### :white_check_mark: Allowed (with `spaces: 2, indent-sequences: true`)
+### :white_check_mark: Allowed (with `spaces = 2`, `indent-sequences = true`)
 
 ```yaml
 parent:
@@ -45,7 +45,7 @@ parent:
     - item two
 ```
 
-### :x: Reported (with `spaces: 2, indent-sequences: true`)
+### :x: Reported (with `spaces = 2`, `indent-sequences = true`)
 
 ```yaml
 parent:
@@ -54,7 +54,7 @@ parent:
   - item two
 ```
 
-### :white_check_mark: Allowed (with `indent-sequences: false`)
+### :white_check_mark: Allowed (with `indent-sequences = false`)
 
 ```yaml
 parent:
@@ -63,7 +63,7 @@ parent:
   - item two
 ```
 
-### :x: Reported (with `spaces: 2`)
+### :x: Reported (with `spaces = 2`)
 
 ```yaml
 parent:

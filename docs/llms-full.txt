@@ -6933,7 +6933,7 @@ receives one forbidden-alias diagnostic: both options forbid the same condition.
 - *anchor
 ```
 
-### :x: Reported (with `forbid-undeclared-aliases: true`)
+### :x: Reported (with `forbid-undeclared-aliases = true`)
 
 ```yaml
 ---
@@ -6990,7 +6990,7 @@ script: |
 # &defaults and *defaults
 ```
 
-### :x: Reported (with `forbid-duplicated-anchors: true`)
+### :x: Reported (with `forbid-duplicated-anchors = true`)
 
 ```yaml
 ---
@@ -6998,7 +6998,7 @@ script: |
 - &anchor [item 1, item 2]
 ```
 
-### :x: Reported (with `forbid-ambiguous-anchor-alias-names: true`)
+### :x: Reported (with `forbid-ambiguous-anchor-alias-names = true`)
 
 ```yaml
 ---
@@ -7176,7 +7176,7 @@ object: {key1: 4, key2: 8}
 object: { key1: 4, key2: 8 }
 ```
 
-### :x: Reported (with `forbid: non-empty`)
+### :x: Reported (with `forbid = "non-empty"`)
 
 ```yaml
 object: {key1: 4, key2: 8}
@@ -7251,7 +7251,7 @@ object: [1, 2, abc]
 object: [ 1, 2, abc ]
 ```
 
-### :x: Reported (with `forbid: true`)
+### :x: Reported (with `forbid = true`)
 
 ```yaml
 object: [1, 2, abc]
@@ -7323,7 +7323,7 @@ key : value
 key:   value
 ```
 
-### :white_check_mark: Allowed (with `max-spaces-after: 2`)
+### :white_check_mark: Allowed (with `max-spaces-after = 2`)
 
 ```yaml
 first:  1
@@ -7340,14 +7340,18 @@ mapping key, or an empty key carrying only an anchor or tag, therefore *requires
 separating space before the colon &mdash; `*anchor : value`, `&anchor : value`. That one
 space is not reported; more than one is reported as usual.
 
-```yaml
-base: &a name
-*a : value     # allowed: the one required separating space is not reported
-```
+### :white_check_mark: Allowed (an alias key with the one required space)
 
 ```yaml
 base: &a name
-*a  : value    # reported (2:4): too many spaces before colon
+*a : value
+```
+
+### :x: Reported (an alias key with two spaces)
+
+```yaml
+base: &a name
+*a  : value
 ```
 
 ## Automatic fixing
@@ -7695,7 +7699,7 @@ present = true
 
 ## Examples
 
-### :white_check_mark: Allowed (with `present: true`)
+### :white_check_mark: Allowed (with `present = true`)
 
 ```yaml
 ---
@@ -7703,21 +7707,21 @@ this: is the only document
 ...
 ```
 
-### :x: Reported (with `present: true`)
+### :x: Reported (with `present = true`)
 
 ```yaml
 ---
 this: is the only document
 ```
 
-### :white_check_mark: Allowed (with `present: false`)
+### :white_check_mark: Allowed (with `present = false`)
 
 ```yaml
 ---
 this: is the only document
 ```
 
-### :wrench: After `ryl check --fix` (with `present: true`)
+### :wrench: After `ryl check --fix` (with `present = true`)
 
 ```yaml
 ---
@@ -7785,26 +7789,26 @@ present = true
 
 ## Examples
 
-### :white_check_mark: Allowed (with `present: true`)
+### :white_check_mark: Allowed (with `present = true`)
 
 ```yaml
 ---
 title: example
 ```
 
-### :x: Reported (with `present: true`)
+### :x: Reported (with `present = true`)
 
 ```yaml
 title: example
 ```
 
-### :white_check_mark: Allowed (with `present: false`)
+### :white_check_mark: Allowed (with `present = false`)
 
 ```yaml
 title: example
 ```
 
-### :wrench: After `ryl check --fix` (with `present: true`)
+### :wrench: After `ryl check --fix` (with `present = true`)
 
 ```yaml
 ---
@@ -7998,7 +8002,7 @@ some-key: value
 explicit-null: null
 ```
 
-### :x: Reported (with `forbid-in-block-mappings: true`)
+### :x: Reported (with `forbid-in-block-mappings = true`)
 
 ```yaml
 ---
@@ -8006,14 +8010,14 @@ some-key:
 other-key: value
 ```
 
-### :x: Reported (with `forbid-in-flow-mappings: true`)
+### :x: Reported (with `forbid-in-flow-mappings = true`)
 
 ```yaml
 ---
 inline: {first: 1, second: }
 ```
 
-### :x: Reported (with `forbid-in-block-sequences: true`)
+### :x: Reported (with `forbid-in-block-sequences = true`)
 
 ```yaml
 ---
@@ -8091,20 +8095,20 @@ forbid-inf = false
 
 ## Examples
 
-### :white_check_mark: Allowed (with `require-numeral-before-decimal: true`)
+### :white_check_mark: Allowed (with `require-numeral-before-decimal = true`)
 
 ```yaml
 factor: 0.5
 ratio: 0.0
 ```
 
-### :x: Reported (with `require-numeral-before-decimal: true`)
+### :x: Reported (with `require-numeral-before-decimal = true`)
 
 ```yaml
 factor: .5
 ```
 
-### :x: Reported (with `forbid-nan: true` and `forbid-inf: true`)
+### :x: Reported (with `forbid-nan = true` and `forbid-inf = true`)
 
 ```yaml
 not-a-number: .nan
@@ -8175,7 +8179,7 @@ list:
   -   second
 ```
 
-### :white_check_mark: Allowed (with `max-spaces-after: 3`)
+### :white_check_mark: Allowed (with `max-spaces-after = 3`)
 
 ```yaml
 list:
@@ -8183,7 +8187,7 @@ list:
   -   second
 ```
 
-### :x: Reported (with `dash-on-own-line: true`)
+### :x: Reported (with `dash-on-own-line = true`)
 
 The mapping starts on the dash's line, so the `-` is not on its own line:
 
@@ -8193,7 +8197,7 @@ items:
     port: 80
 ```
 
-### :white_check_mark: Allowed (with `dash-on-own-line: true`)
+### :white_check_mark: Allowed (with `dash-on-own-line = true`)
 
 The `-` stands alone and the mapping body is indented below it (a dash carrying
 only an anchor/tag or a comment is also accepted, since the keys remain below):
@@ -8279,7 +8283,7 @@ check-multi-line-strings = false
 
 ## Examples
 
-### :white_check_mark: Allowed (with `spaces: 2, indent-sequences: true`)
+### :white_check_mark: Allowed (with `spaces = 2`, `indent-sequences = true`)
 
 ```yaml
 parent:
@@ -8288,7 +8292,7 @@ parent:
     - item two
 ```
 
-### :x: Reported (with `spaces: 2, indent-sequences: true`)
+### :x: Reported (with `spaces = 2`, `indent-sequences = true`)
 
 ```yaml
 parent:
@@ -8297,7 +8301,7 @@ parent:
   - item two
 ```
 
-### :white_check_mark: Allowed (with `indent-sequences: false`)
+### :white_check_mark: Allowed (with `indent-sequences = false`)
 
 ```yaml
 parent:
@@ -8306,7 +8310,7 @@ parent:
   - item two
 ```
 
-### :x: Reported (with `spaces: 2`)
+### :x: Reported (with `spaces = 2`)
 
 ```yaml
 parent:
@@ -8408,7 +8412,7 @@ key: 1
 key: 2
 ```
 
-### :x: Reported (with `forbid-duplicated-merge-keys: true`)
+### :x: Reported (with `forbid-duplicated-merge-keys = true`)
 
 ```yaml
 base: &base {host: localhost}
@@ -8418,7 +8422,7 @@ server:
   <<: *extra
 ```
 
-### :x: Reported (with `check-canonical: true`)
+### :x: Reported (with `check-canonical = true`)
 
 ```yaml
 # 0xB and 11 are both the integer 11
@@ -8442,7 +8446,7 @@ c:
   <<: [*a, *b]
 ```
 
-### :x: Reported (with `forbid-merge-key-shadowing: true`)
+### :x: Reported (with `forbid-merge-key-shadowing = true`)
 
 ```yaml
 # the explicit `timeout` shadows the merged one
@@ -8518,7 +8522,7 @@ alpha: 1
 beta: 2
 ```
 
-### :white_check_mark: Allowed (with `ignored-keys: ["^x-"]`)
+### :white_check_mark: Allowed (with `ignored-keys = ["^x-"]`)
 
 ```yaml
 ---
@@ -9044,13 +9048,13 @@ permissions: "0755"
 explicit: 493
 ```
 
-### :x: Reported (with `forbid-implicit-octal: true`)
+### :x: Reported (with `forbid-implicit-octal = true`)
 
 ```yaml
 permissions: 0755
 ```
 
-### :x: Reported (with `forbid-explicit-octal: true`)
+### :x: Reported (with `forbid-explicit-octal = true`)
 
 ```yaml
 permissions: 0o755
@@ -9116,8 +9120,13 @@ The rule answers three questions:
 
 ## Examples
 
-The examples below assume `quote-type = "double"` and
-`required = "only-when-needed"` (the recommended starting point).
+The examples below use the recommended starting point:
+
+```toml
+[lint.rules.quoted-strings]
+quote-type = "double"
+required = "only-when-needed"
+```
 
 ### :white_check_mark: Allowed
 
@@ -9445,6 +9454,16 @@ cspell.yaml
   5:3       error    wrong ordering of entry "lychee" in sequence  (sequence-ordering)
 ```
 
+### :wrench: After `ryl check --fix`
+
+```yaml
+words:
+  - Zensical
+  - lychee  # link checker
+  # The formatter this repository uses.
+  - rumdl
+```
+
 ## How entries compare
 
 Entries compare as text, whatever their type, so `10` sorts before `9`. Quotes and
@@ -9459,16 +9478,7 @@ uses an alias as a key, though a merge (`<<: *base`) is fine.
 
 ## Automatic fixing
 
-`ryl check --fix` sorts each selected block array, nested ones included. The example above
-becomes:
-
-```yaml
-words:
-  - Zensical
-  - lychee  # link checker
-  # The formatter this repository uses.
-  - rumdl
-```
+`ryl check --fix` sorts each selected block array, nested ones included.
 
 Comments move with their entry as they do in
 [`key-ordering`](https://ryl-docs.pages.dev/rules/key-ordering/#automatic-fixing). Blank lines and a line-1 `#!` shebang
@@ -9572,27 +9582,27 @@ collection begins on the next line.
 
 ## Examples
 
-### :x: Reported (with `forbid-unsafe-tags: true`)
+### :x: Reported (with `forbid-unsafe-tags = true`)
 
 ```yaml
 payload: !!python/object/apply:os.system ["id"]
 record: !ruby/object:Account {}
 ```
 
-### :x: Reported (with `forbid-removed-types: true`)
+### :x: Reported (with `forbid-removed-types = true`)
 
 ```yaml
 ordered: !!omap [{a: 1}]
 unique: !!set {a, b}
 ```
 
-### :x: Reported (with `allowed-tags: ["!keep"]`)
+### :x: Reported (with `allowed-tags = ["!keep"]`)
 
 ```yaml
 database: !env DATABASE_URL
 ```
 
-### :white_check_mark: Allowed (with `allowed-tags: ["!keep"]`)
+### :white_check_mark: Allowed (with `allowed-tags = ["!keep"]`)
 
 ```yaml
 secret: !keep VALUE
@@ -9814,7 +9824,7 @@ debug: true
 
 For files written for a 1.1 reader, [choose `source-version` first](https://ryl-docs.pages.dev/yaml-version/#unsafe-fixes-and-source-version).
 
-### :white_check_mark: Allowed (with `allowed-values: ["true", "false", "yes", "no"]`)
+### :white_check_mark: Allowed (with `allowed-values = ["true", "false", "yes", "no"]`)
 
 ```yaml
 enabled: yes
@@ -10037,7 +10047,7 @@ config.yaml
   2:1       error    missing version directive "%YAML"  (yaml-directive)
 ```
 
-### :wrench: After `ryl check --fix` (with `target-version = "1.2"`)
+### :wrench: After `ryl check --fix` (with `target-version = "1.2"`, `present = true`)
 
 ```yaml
 %YAML 1.2
@@ -10049,8 +10059,15 @@ name: web
 name: db
 ```
 
-With only `yaml-directive` enabled and `target-version = "1.2"`, a document
-declaring an older version:
+With only `yaml-directive` enabled, under this config, a document declaring an older
+version:
+
+```toml
+target-version = "1.2"
+
+[lint.rules.yaml-directive]
+present = true
+```
 
 ```console
 $ cat legacy.yaml
@@ -10087,6 +10104,13 @@ The second document keeps its report: a date has no YAML 1.2 core spelling.
 
 With `present = false`, still under `target-version = "1.2"`:
 
+```toml
+target-version = "1.2"
+
+[lint.rules.yaml-directive]
+present = false
+```
+
 ```console
 $ cat deploy.yaml
 %YAML 1.2
@@ -10103,7 +10127,7 @@ deploy.yaml
   5:1       error    found forbidden version directive "%YAML 1.1"  (yaml-directive)
 ```
 
-### :wrench: After `ryl check --fix` (with `present = false`)
+### :wrench: After `ryl check --fix` (with `target-version = "1.2"`, `present = false`)
 
 ```yaml
 ---

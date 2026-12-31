@@ -33,20 +33,20 @@ forbid-inf = false
 
 ## Examples
 
-### :white_check_mark: Allowed (with `require-numeral-before-decimal: true`)
+### :white_check_mark: Allowed (with `require-numeral-before-decimal = true`)
 
 ```yaml
 factor: 0.5
 ratio: 0.0
 ```
 
-### :x: Reported (with `require-numeral-before-decimal: true`)
+### :x: Reported (with `require-numeral-before-decimal = true`)
 
 ```yaml
 factor: .5
 ```
 
-### :x: Reported (with `forbid-nan: true` and `forbid-inf: true`)
+### :x: Reported (with `forbid-nan = true` and `forbid-inf = true`)
 
 ```yaml
 not-a-number: .nan

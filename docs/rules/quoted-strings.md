@@ -26,8 +26,13 @@ The rule answers three questions:
 
 ## Examples
 
-The examples below assume `quote-type = "double"` and
-`required = "only-when-needed"` (the recommended starting point).
+The examples below use the recommended starting point:
+
+```toml
+[lint.rules.quoted-strings]
+quote-type = "double"
+required = "only-when-needed"
+```
 
 ### :white_check_mark: Allowed
 
