@@ -717,7 +717,7 @@ pub fn conflicts(cfg: &YamlLintConfig) -> Vec<String> {
             .filter_map(|problem| {
                 let forbidden = [braces::FORBID_MESSAGE, brackets::FORBID_MESSAGE]
                     .contains(&problem.message.as_str());
-                Some((problem.rule?, forbidden))
+                problem.rule.map(|rule| (rule, forbidden))
             })
             .collect();
     if cfg.rule_level(indentation::ID).is_some() && !spaces_admit_format(cfg) {

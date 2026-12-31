@@ -1664,18 +1664,22 @@ impl DocumentPlan<'_> {
         let len = self.input.text().len();
         // Indentation often grows the text a little, which would double an exact buffer.
         let mut output = String::with_capacity(len + len / 16);
-        self.visit(|piece| piece.append(&mut output))?;
-        self.overlong_key()?
-            .map_or(Ok(output), |start| Err(Fallback::OverlongKey(start)))
+        self.visit(|piece| piece.append(&mut output))
+            .and_then(|()| self.overlong_key())
+            .and_then(|key| {
+                key.map_or(Ok(output), |start| Err(Fallback::OverlongKey(start)))
+            })
     }
 
     /// The start of the first implicit key that this plan takes past YAML's limit.
     fn overlong_key(&self) -> Result<Option<usize>, Fallback> {
         let mut widths = key_length::Widths::new(self.input, &self.edits);
-        if !widths.is_empty() {
-            self.visit(|piece| widths.write(piece))?;
-        }
-        Ok(widths.overlong())
+        let measured = if widths.is_empty() {
+            Ok(())
+        } else {
+            self.visit(|piece| widths.write(piece))
+        };
+        measured.map(|()| widths.overlong())
     }
 
     fn visit<'s>(&'s self, mut write: impl FnMut(Piece<'s>)) -> Result<(), Fallback> {

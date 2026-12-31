@@ -155,7 +155,7 @@ pub(crate) fn overlong_key_edits<'e>(
         for &(at, added) in &growth[first..last] {
             if added > room {
                 refused.insert(at);
-            } else if !refused.contains(&at) {
+            } else {
                 room -= added;
             }
         }
