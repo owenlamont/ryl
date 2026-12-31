@@ -69,6 +69,34 @@ fn reports_trailing_space() {
 }
 
 #[test]
+fn reports_trailing_whitespace_inside_block_scalars_like_yamllint() {
+    for (input, expected) in [
+        ("lit: |\n  hello  \n  world \n", vec![(2, 8), (3, 8)]),
+        ("fold: >\n  foo   \n  bar \n", vec![(2, 6), (3, 6)]),
+        ("a: |-\n  x \n", vec![(2, 4)]),
+        ("a: |+\n  x \n", vec![(2, 4)]),
+        ("a: >-\n  x \n", vec![(2, 4)]),
+        ("a: >+\n  x \n", vec![(2, 4)]),
+        ("a: |\n  x  \n    y \n", vec![(2, 4), (3, 6)]),
+        ("a: |\n  x  ", vec![(2, 4)]),
+        ("a: |\n  x\t\n  y \t\n", vec![(2, 4), (3, 4)]),
+        ("a: |\r\n  x \r\n", vec![(2, 4)]),
+        ("- |\n  x \n- >\n  y  \n", vec![(2, 4), (4, 4)]),
+        ("a: |2\n   x \n", vec![(2, 5)]),
+        ("a: |+\n  \nb: 1\n", vec![(2, 1)]),
+        ("a: |\n  \nb: 1\n", vec![(2, 1)]),
+        ("|2\n  x\n  ", vec![(3, 1)]),
+        ("g:\n  - &a: |+\n     \n  - x\n", vec![(3, 1)]),
+    ] {
+        let expected: Vec<_> = expected
+            .into_iter()
+            .map(|(line, column)| Violation { line, column })
+            .collect();
+        assert_eq!(trailing_spaces::check(input), expected, "{input:?}");
+    }
+}
+
+#[test]
 fn reports_trailing_tab() {
     let input = "key:\t\n";
     let hits = trailing_spaces::check(input);
