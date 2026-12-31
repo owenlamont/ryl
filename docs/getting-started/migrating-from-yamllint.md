@@ -539,10 +539,11 @@ with a syntax skip. See the [formatter guarantees](../formatter.md#guarantees).
 
 ### Lines below a syntax error
 
-ryl reports nothing on the line of a syntax error or below it, in that file or embedded
-block. yamllint keeps checking after the error, at least with the rules that read only
-the text, such as `line-length` and `trailing-spaces`, and leaves out the first finding
-at or past the error's line and column.
+ryl reports nothing on the line of a syntax error or below it, nor in a value the error
+cuts short, in that file or embedded block. yamllint keeps checking after the error, at
+least with the rules that read only the text, such as `line-length` and
+`trailing-spaces`, and leaves out the first finding at or past the error's line and
+column.
 
 ### Byte order marks
 

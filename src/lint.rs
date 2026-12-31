@@ -12,6 +12,7 @@ use crate::rules::{
     schema, schema_dependent_values, sequence_ordering, tags, trailing_spaces, truthy,
     unicode_line_breaks, yaml_directive,
 };
+use crate::text_version::lexical::Kind;
 use crate::text_version::{Analysis, ParsedFacts, TextVersion};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -346,11 +347,20 @@ fn with_findings_above(
     base_dir: &Path,
 ) -> Vec<LintProblem> {
     let mut problems = rule_findings(input, path, cfg, base_dir, None);
-    problems.retain(|problem| {
-        problem.line < syntax.line && problem.rule != Some(schema::ID)
-    });
+    let end = scanned_lines(input, syntax.line);
+    problems.retain(|problem| problem.line < end && problem.rule != Some(schema::ID));
     problems.push(syntax);
     problems
+}
+
+/// The first line at or above `error` that a rule may misread: one the scanner had not
+/// passed when it failed, or the start of a scalar running into the error's line.
+fn scanned_lines(input: Analysis<'_>, error: usize) -> usize {
+    match input.tokens().iter(input.text()).last() {
+        Some((_, Kind::StreamEnd)) | None => error,
+        Some((last, _)) if last.end.line() >= error => last.start.line().min(error),
+        Some((last, _)) => last.end.line() + 1,
+    }
 }
 
 fn rule_findings(

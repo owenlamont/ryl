@@ -125,7 +125,7 @@ fn a_finding_above_a_syntax_error_offers_an_unsafe_fix_only_if_one_can_run() {
 #[test]
 fn a_syntax_error_adds_no_finding_above_it() {
     let cfg = YamlLintConfig::from_toml_str(
-        "[lint.rules]\nempty-lines = { max = 1 }\n\
+        "[lint.rules]\nempty-lines = { max = 1 }\nquoted-strings = 'enable'\n\
          comments-indentation = { allow-any-open-indent = true }\n",
     )
     .unwrap();
@@ -133,6 +133,10 @@ fn a_syntax_error_adds_no_finding_above_it() {
         "a: |\n  x\n\n\n  y\nb: @z\n",
         "a: \"x\n\n\n  y\"\nb: @z\n",
         "a:\n  b:\n    c: 1\n  # d\n    e: 2\nf: @g\n",
+        "a: 1\n  b: 2\n",
+        "{\n  a: b, # ryl disable-line\n  c: 'it's'\n}\n",
+        "a: 'x\n    # y\n  it's'\n",
+        "a: 'x\n\n\n  it's'\n",
     ] {
         let problems = lint_str(content, Path::new("in.yaml"), &cfg, Path::new("."));
         let [syntax] = &problems[..] else {

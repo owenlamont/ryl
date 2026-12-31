@@ -153,7 +153,17 @@ proptest! {
     fn a_syntax_error_adds_no_finding_above_it(
         document in arb_document(),
         (error, valid) in prop::sample::select(
-            &[("z: a: b\n", "z: ab\n"), ("- @\n", "- a\n"), ("z: [a\n", "z: [a]\n")][..],
+            &[
+                ("z: a: b\n", "z: ab\n"),
+                ("- @\n", "- a\n"),
+                ("z: [a\n", "z: [a]\n"),
+                ("z: 3\n  y: 8\n", "z: 3\ny: 8\n"),
+                ("z: 'a\n\n\n\n  # b\n  it's'\n", "z: 'a\n\n\n\n  # b\n  its'\n"),
+                (
+                    "z: {\n  a: yes , # ryl disable-line\n  b: 'it's'\n }\n",
+                    "z: {\n  a: yes , # ryl disable-line\n  b: 'its'\n }\n",
+                ),
+            ][..],
         ),
     ) {
         let mut content = document.render();
@@ -178,10 +188,13 @@ proptest! {
                     .collect()
             };
             let (broken, fixed) = (findings(error), findings(valid));
-            if errors(&broken) != [line] || !errors(&fixed).is_empty() {
+            let [error_line] = errors(&broken)[..] else {
+                continue;
+            };
+            if error_line < line || !errors(&fixed).is_empty() {
                 continue;
             }
-            let above = broken.iter().filter(|(at, _, rule)| *at < line && rule.is_some());
+            let above = broken.iter().filter(|(at, _, rule)| *at < error_line && rule.is_some());
             for finding in above {
                 prop_assert!(fixed.contains(finding), "{finding:?}: {content:?}{error:?}");
             }
