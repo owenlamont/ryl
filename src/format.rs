@@ -707,7 +707,7 @@ pub fn conflicts(cfg: &YamlLintConfig) -> Vec<String> {
         }
         _ => false,
     };
-    let mut rejected: BTreeSet<&str> =
+    let mut rejected: BTreeSet<(&str, bool)> =
         lint_str(&formatted, Path::new(""), cfg, Path::new(""))
             .into_iter()
             .chain(
@@ -716,21 +716,29 @@ pub fn conflicts(cfg: &YamlLintConfig) -> Vec<String> {
                 }),
             )
             .filter(|problem| !preserved_forbid(problem))
-            .filter_map(|problem| problem.rule)
+            .filter_map(|problem| {
+                let forbidden = [braces::FORBID_MESSAGE, brackets::FORBID_MESSAGE]
+                    .contains(&problem.message.as_str());
+                Some((problem.rule?, forbidden))
+            })
             .collect();
     if cfg.rule_level(indentation::ID).is_some() && !spaces_admit_format(cfg) {
-        rejected.insert(indentation::ID);
+        rejected.insert((indentation::ID, false));
     }
     if cfg.rule_level(new_lines::ID).is_some()
         && table.line_ending == LineEndingTarget::Auto
     {
-        rejected.insert(new_lines::ID);
+        rejected.insert((new_lines::ID, false));
     }
     FORMAT_RULE_IDS
         .into_iter()
-        .filter(|rule| rejected.contains(rule))
         .filter_map(|rule| {
-            target(rule, cfg).map(|target| {
+            let targets: Vec<String> = [true, false]
+                .into_iter()
+                .filter(|&forbidden| rejected.contains(&(rule, forbidden)))
+                .filter_map(|forbidden| target(rule, forbidden, cfg))
+                .collect();
+            (!targets.is_empty()).then(|| {
                 if rule == quoted_strings::ID {
                     return quote_conflict(cfg, &formatted, consistent.as_deref());
                 }
@@ -744,8 +752,9 @@ pub fn conflicts(cfg: &YamlLintConfig) -> Vec<String> {
                 }
                 format!(
                     "the {rule} lint rule's options are incompatible with the \
-                     formatter's {target}. Disable {rule} when using `ryl format`, or \
+                     formatter's {}. Disable {rule} when using `ryl format`, or \
                      {}.",
+                    targets.join(" and "),
                     remedy(rule, cfg)
                 )
             })
@@ -853,8 +862,8 @@ fn remedy(rule: &str, cfg: &YamlLintConfig) -> String {
 }
 
 /// How a warning names the formatter's target for `rule`, or `None` where the `[format]`
-/// table leaves that rule's concern alone.
-fn target(rule: &str, cfg: &YamlLintConfig) -> Option<String> {
+/// table leaves that rule's concern alone; `forbidden` when its `forbid` option objects.
+fn target(rule: &str, forbidden: bool, cfg: &YamlLintConfig) -> Option<String> {
     let table = cfg.format().targets();
     let key = match rule {
         indentation::ID if !spaces_admit_format(cfg) => {
@@ -880,12 +889,8 @@ fn target(rule: &str, cfg: &YamlLintConfig) -> Option<String> {
         }
         document_end::ID if table.document_end == MarkerTarget::Preserve => None,
         line_length::ID => return None,
-        braces::ID if table.mapping_style == CollectionStyleTarget::Flow => {
-            Some("mapping-style")
-        }
-        brackets::ID if table.sequence_style == CollectionStyleTarget::Flow => {
-            Some("sequence-style")
-        }
+        braces::ID if forbidden => Some("mapping-style"),
+        brackets::ID if forbidden => Some("sequence-style"),
         quoted_strings::ID => Some("quote-style"),
         new_lines::ID => Some("line-ending"),
         braces::ID => Some("brace-spacing"),

@@ -128,6 +128,9 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl format --check` and `--diff` report what a write would refuse to change. They
   could fail over a tab that `ryl format` fixes, and pass an unevenly indented Markdown
   fence that it leaves unformatted. ([#1042](https://github.com/owenlamont/ryl/issues/1042))
+- The `ryl format` warning about a `braces` or `brackets` conflict names the setting that
+  clashes. With `forbid` set it could name `brace-spacing`, and with a flow style it could
+  name `mapping-style` or `sequence-style` for a spacing clash.
 - JUnit and GitLab reports preserve literal backslashes in Unix filenames.
   ([#1089](https://github.com/owenlamont/ryl/issues/1089))
 - `ryl format` removes a last line of spaces with no line break after an explicit key that

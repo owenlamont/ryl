@@ -284,19 +284,46 @@ fn each_conflicting_config_file_warns_under_its_own_path() {
 }
 
 #[test]
-fn a_forbidden_flow_style_names_the_collection_key() {
-    let toml = "[format]\nsequence-style = 'flow'\nmapping-style = 'flow'\n\
-                [lint.rules.brackets]\nforbid = true\n[lint.rules.braces]\nforbid = true\n";
-    let warnings = conflicts(toml, true, &[]);
-    assert_eq!(warnings.len(), 2, "{warnings:#?}");
-    assert!(
-        warnings[0].contains("`[format] mapping-style = \"flow\"`"),
-        "{warnings:#?}"
-    );
-    assert!(
-        warnings[1].contains("`[format] sequence-style = \"flow\"`"),
-        "{warnings:#?}"
-    );
+fn a_collection_warning_names_each_setting_that_clashes() {
+    for (style, options, targets) in [
+        (
+            "block",
+            "forbid = true",
+            [
+                "`[format] mapping-style = \"block\"`",
+                "`[format] sequence-style = \"block\"`",
+            ],
+        ),
+        (
+            "flow",
+            "forbid = 'non-empty'\nmin-spaces-inside-empty = 1",
+            [
+                "`[format] mapping-style = \"flow\"` and `[format] brace-spacing = false`",
+                "`[format] sequence-style = \"flow\"` and built-in brackets style",
+            ],
+        ),
+        (
+            "flow",
+            "min-spaces-inside = 1",
+            [
+                "`[format] brace-spacing = false`",
+                "built-in brackets style",
+            ],
+        ),
+    ] {
+        let config = format!(
+            "[format]\nmapping-style = '{style}'\nsequence-style = '{style}'\n\
+             [lint.rules.braces]\n{options}\n[lint.rules.brackets]\n{options}\n"
+        );
+        let warnings = conflicts(&config, true, &[]);
+        assert_eq!(warnings.len(), 2, "{warnings:#?}");
+        for (warning, target) in warnings.iter().zip(targets) {
+            assert!(
+                warning.contains(&format!("the formatter's {target}. Disable")),
+                "{options}: {warning}"
+            );
+        }
+    }
 }
 
 #[test]
