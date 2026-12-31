@@ -141,6 +141,32 @@ fn reports_tagged_empty_value_at_eof_in_bounds() {
 }
 
 #[test]
+fn skips_the_values_inside_an_unquoted_template() {
+    let cfg = resolve_config("rules:\n  empty-values: enable\n");
+    for (yaml, expected) in [
+        ("é: {{ a }}\n", &[][..]),
+        ("a: {{ [b, c] }}\n", &[]),
+        ("- {{ pin('é', max='x') }}\n", &[]),
+        ("{{ a }}: 1\n", &[]),
+        ("{{ a }}:\n", &[(1, 9)]),
+        ("a: [{{ b }}, {c}]\n", &[(1, 17)]),
+        ("a: {{ b: }}\n", &[(1, 9), (1, 12)]),
+        ("a: {{ b }, c}\n", &[]),
+        ("a: {{ b }, c}\nd: 1\n", &[(1, 10), (1, 11), (1, 14)]),
+        ("- {{ b }, c}\n-\n- {{ d }}\n", &[(2, 2)]),
+        ("a: [{{ b }}: , c]\n", &[(1, 13)]),
+        ("x: {{{ k1 }}: v1, k2: , k3: }\n", &[(1, 22), (1, 28)]),
+        ("x: {{{ k }}: {{ v }}}\n", &[]),
+    ] {
+        let found: Vec<_> = empty_values::check(yaml, &cfg)
+            .iter()
+            .map(|hit| (hit.line, hit.column))
+            .collect();
+        assert_eq!(found, expected, "{yaml:?}");
+    }
+}
+
+#[test]
 fn accepts_a_block_scalar_without_content() {
     let cfg = resolve_config("rules:\n  empty-values: enable\n");
     for yaml in [
