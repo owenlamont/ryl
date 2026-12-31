@@ -190,6 +190,13 @@ impl Config {
         self
     }
 
+    /// Leaves dash lines and blank lines as they are, so the line count holds.
+    pub(crate) const fn keeping_every_line(mut self) -> Self {
+        self.dash_on_own_line = None;
+        self.drops_blank_lines = false;
+        self
+    }
+
     pub(crate) const fn dropping_blank_lines(mut self, value: bool) -> Self {
         self.drops_blank_lines = value;
         self

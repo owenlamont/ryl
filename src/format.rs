@@ -81,8 +81,12 @@ impl Passes<'static> {
                 .protecting_modelines(cfg.schema_directives()),
             ),
             indentation,
+            // `Directives::reconcile` needs the repair to keep every line: the layout
+            // joins and splits dash lines afterwards.
             repair_indentation: Some(
-                indentation.unwrap_or_else(|| indentation_target(cfg, indent)),
+                indentation
+                    .unwrap_or_else(|| indentation_target(cfg, indent))
+                    .keeping_every_line(),
             ),
             comments_indentation: on(comments_indentation::ID)
                 .then_some(comments_indentation::Config::new(false)),

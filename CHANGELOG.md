@@ -318,6 +318,8 @@ summarize user-visible changes from the tagged commits and published release rec
   or as a block, when a `# ryl format-disable` comment follows at the list's column.
   It moved only the block form. The comment keeps its column when the mapping is
   converted.
+- `ryl format` writes the lines of a `# ryl format-disable` region once when it
+  repairs a tab further down and joins a dash above the region. It wrote them twice.
 
 ## v0.31.0
 

@@ -23,6 +23,14 @@ fn formatted(config: &str, input: &str) -> String {
     output
 }
 
+/// The file written for an `input` the reference parser rejects, which it now reads.
+fn repaired(config: &str, input: &str) -> String {
+    assert!(!reference::accepts(input), "{input:?} needs no repair");
+    let output = settled(config, input);
+    assert!(reference::accepts(&output), "{output:?}");
+    output
+}
+
 #[test]
 fn a_comma_on_its_own_line_after_an_empty_value_settles() {
     let config =
@@ -74,5 +82,16 @@ fn format_ignore_covers_the_comment_that_ends_its_node() {
             "p: 0\n# ryl format-ignore\na:\n    b: 1\n      #B\nq:\n    r: 1\n"
         ),
         "p: 0\n# ryl format-ignore\na:\n    b: 1\n      #B\nq:\n  r: 1\n"
+    );
+}
+
+#[test]
+fn a_repair_keeps_each_line_once_beside_a_disabled_region() {
+    assert_eq!(
+        repaired(
+            BARE,
+            "-\n  e0:\n# ryl format-disable\n# ryl format-enable\n- [a,\n\tb]\n"
+        ),
+        "- e0:\n# ryl format-disable\n# ryl format-enable\n- [a,\n   b]\n"
     );
 }
