@@ -268,15 +268,15 @@ fn a_comment_below_a_comment_format_may_not_move_settles() {
     for (input, output) in [
         (
             " - {} \n - |\n   t\n\t\n  #ryl format-disable\n\t#ryl format-enable\n #",
-            " - {}\n - |\n   t\n\n  #ryl format-disable\n\t#ryl format-enable\n #\n",
+            " - {}\n - |\n   t\n\n  #ryl format-disable\n\t#ryl format-enable\n#\n",
         ),
         (
             "#\n :\n#ryl format-disable\n  1\n #ryl format-enable\n#\n :",
-            " #\n :\n#ryl format-disable\n  1\n #ryl format-enable\n  #\n :\n",
+            " #\n :\n#ryl format-disable\n  1\n #ryl format-enable\n #\n :\n",
         ),
         (
             "k:\n- a\n# ryl format-disable\n# ryl format-enable\n# c\n",
-            "k:\n  - a\n# ryl format-disable\n# ryl format-enable\n  # c\n",
+            "k:\n  - a\n# ryl format-disable\n# ryl format-enable\n# c\n",
         ),
     ] {
         assert_eq!(formatted(BARE, input), output);

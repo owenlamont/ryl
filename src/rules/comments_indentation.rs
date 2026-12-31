@@ -198,8 +198,8 @@ pub(crate) struct Wanted {
 
 impl Wanted {
     /// `pinned` says which source lines the format directives keep as they are: no
-    /// comment follows one of those, since whether it reads as a block scalar's
-    /// trailing comment turns on text the run rewrites.
+    /// comment follows one of those, or one its rule is disabled for, since whether it
+    /// reads as a block scalar's trailing comment turns on text the run rewrites.
     pub(crate) fn new(
         source: Analysis<'_>,
         config: Option<Config>,
@@ -217,12 +217,13 @@ impl Wanted {
             .iter()
             .enumerate()
             .map(|(index, line)| {
-                let held = line.kind.comment() && directives.is_disabled(ID, index + 1);
+                let held = line.kind.comment()
+                    && (pinned(index) || directives.is_disabled(ID, index + 1));
                 if held {
                     planner.hold(index);
                 }
                 let wanted = config
-                    .filter(|_| !(held || line.kind.comment() && pinned(index)))
+                    .filter(|_| !held)
                     .and_then(|_| planner.line(index, false))
                     .unwrap_or(line.indent);
                 (line.kind == LineKind::Comment).then_some((line.indent, wanted))
@@ -318,14 +319,13 @@ pub(crate) fn place(
     let mut planner = target::Planner::new(&lines, &[]);
     let mut changed = false;
     for index in 0..count {
-        if held[index] {
+        // No comment follows one that cannot move, as in `Wanted`.
+        if held[index] || !free[index] && lines[index].kind.comment() {
             planner.hold(index);
             continue;
         }
-        // No comment follows one the format directives pin, as in `Wanted`.
-        let pinned = !free[index] && lines[index].kind.comment();
         // A run that re-indents nothing leaves `check` the only say.
-        let aligned = (config == Some(Config::default()) && !pinned)
+        let aligned = (config == Some(Config::default()))
             .then(|| planner.line(index, false))
             .flatten()
             .filter(|_| !candidates.held);
