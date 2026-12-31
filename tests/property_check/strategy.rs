@@ -256,6 +256,7 @@ fn arb_bare_value() -> impl Strategy<Value = String> {
         Just("[? missing: ]".to_string()),
         Just("[ ]".to_string()),
         Just("{}".to_string()),
+        Just("{{ é, x }}".to_string()),
         Just("&anchor value".to_string()),
         prop::sample::select(vec!["&empty", "!!str", "&empty !!str", "!!str &empty"])
             .prop_map(str::to_owned),

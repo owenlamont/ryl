@@ -8,6 +8,8 @@ use ryl_yaml_parser::{Event, ScalarStyle, Span, SpannedEventReceiver, StructureS
 
 use crate::config::YamlLintConfig;
 use crate::rules::support::mapping_key_walker::Walker;
+use crate::rules::support::punctuation::template_double_curly_end;
+use crate::rules::support::span_utils::marker_byte_offset;
 use crate::text_version::lexical::Kind;
 
 pub const ID: &str = "empty-values";
@@ -69,7 +71,7 @@ pub(crate) fn check_with_analysis(
     input: crate::text_version::Analysis<'_>,
     cfg: Config,
 ) -> Vec<Violation> {
-    let mut receiver = EmptyValuesReceiver::new(&cfg);
+    let mut receiver = EmptyValuesReceiver::new(&cfg, input.text().as_bytes());
     for (event, span) in input.event_iter() {
         receiver.on_event(event, span);
     }
@@ -121,21 +123,26 @@ fn empty_key_violations(
 
 struct EmptyValuesReceiver<'cfg> {
     config: &'cfg Config,
+    bytes: &'cfg [u8],
     walker: Walker<(), StructureStyle>,
     diagnostics: Vec<Violation>,
     previous: Span,
     /// The spans of the event before each empty key and of the key.
     empty_keys: Vec<(Span, Span)>,
+    /// The collections open inside an unquoted `{{ … }}` template, its own included.
+    template_depth: usize,
 }
 
 impl<'cfg> EmptyValuesReceiver<'cfg> {
-    fn new(config: &'cfg Config) -> Self {
+    fn new(config: &'cfg Config, bytes: &'cfg [u8]) -> Self {
         Self {
             config,
+            bytes,
             walker: Walker::new(),
             diagnostics: Vec::new(),
             previous: Span::default(),
             empty_keys: Vec::new(),
+            template_depth: 0,
         }
     }
 
@@ -148,6 +155,9 @@ impl<'cfg> EmptyValuesReceiver<'cfg> {
             if self.config.forbid_empty_keys {
                 self.empty_keys.push((self.previous, span));
             }
+            return;
+        }
+        if self.template_depth > 0 {
             return;
         }
         let mapping = self.walker.current_mapping_mut().is_some();
@@ -186,12 +196,24 @@ impl SpannedEventReceiver<'_> for EmptyValuesReceiver<'_> {
                 } else {
                     style
                 };
+                let start = marker_byte_offset(span.start).get();
+                if self.template_depth > 0
+                    || style == StructureStyle::Flow
+                        && self.bytes.get(start + 2) != Some(&b'{')
+                        && template_double_curly_end(self.bytes, start).is_some()
+                {
+                    self.template_depth += 1;
+                }
                 self.walker.enter_mapping((), style);
             }
             Event::SequenceStart(style, _, _) => {
+                if self.template_depth > 0 {
+                    self.template_depth += 1;
+                }
                 self.walker.enter_sequence(style);
             }
             Event::MappingEnd | Event::SequenceEnd => {
+                self.template_depth = self.template_depth.saturating_sub(1);
                 self.walker.exit_container();
             }
             Event::Scalar(_, style, _, _) => {
