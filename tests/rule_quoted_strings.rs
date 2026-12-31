@@ -751,6 +751,33 @@ fn fix_only_when_needed_keeps_quotes_for_indicator_tokens() {
 }
 
 #[test]
+fn only_when_needed_reports_quotes_around_an_indicator_word_like_yamllint() {
+    let cfg = build_config(
+        "rules:\n  document-start: disable\n  quoted-strings:\n    required: only-when-needed\n",
+    );
+    for (yaml, expected) in [
+        ("cron: '30 21 * * 0'\n", vec![(1, 7)]),
+        ("value: 'foo & bar'\n", vec![(1, 8)]),
+        ("value: \"foo ! bar\"\n", vec![(1, 8)]),
+        ("value: 'foo ` bar'\n", vec![(1, 8)]),
+        ("key: 'x ?'\n", vec![(1, 6)]),
+        ("seq: ['a | b', 'c > d']\n", vec![(1, 7), (1, 16)]),
+        ("cron: '* * * * *'\n", vec![]),
+        ("value: '& x'\n", vec![]),
+        ("value: '@ x'\n", vec![]),
+    ] {
+        let hits = quoted_strings::check(yaml, &cfg);
+        let found: Vec<_> = hits.iter().map(|hit| (hit.line, hit.column)).collect();
+        assert_eq!(found, expected, "{yaml:?}");
+        assert!(
+            hits.iter().all(|hit| hit.message
+                == "string value is redundantly quoted with any quotes"),
+            "{hits:?}"
+        );
+    }
+}
+
+#[test]
 fn only_when_needed_does_not_flag_indicator_token_content_as_redundant() {
     let cfg = build_config(
         "rules:\n  document-start: disable\n  quoted-strings:\n    required: only-when-needed\n",
