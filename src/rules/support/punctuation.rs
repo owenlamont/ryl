@@ -198,7 +198,7 @@ pub(crate) fn line_and_column(
 
 /// The end of the `{{ … }}` template at `idx`, unless a `:` or a lone `}` before its own
 /// `}}` makes it a flow mapping.
-fn template_double_curly_end(chars: &[u8], idx: usize) -> Option<usize> {
+pub(crate) fn template_double_curly_end(chars: &[u8], idx: usize) -> Option<usize> {
     if !chars[idx..].starts_with(b"{{") {
         return None;
     }

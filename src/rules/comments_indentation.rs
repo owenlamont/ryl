@@ -353,7 +353,8 @@ pub(crate) fn classify_headers(lines: &mut [LineInfo], headers: &[Header]) {
 
 /// For each line (1-based `L` -> `result[L - 1]`), the start columns of the block
 /// collections enclosing it: the levels `allow-any-open-indent` accepts a comment
-/// against. On a parse error every set is empty, degrading to the base rule.
+/// against. A collection still open at a syntax error encloses every line below its
+/// start.
 fn compute_open_indents(input: Analysis<'_>, line_count: usize) -> Vec<Vec<usize>> {
     struct Collector<'b> {
         buffer: &'b str,
@@ -395,11 +396,13 @@ fn compute_open_indents(input: Analysis<'_>, line_count: usize) -> Vec<Vec<usize
         stack: Vec::new(),
         intervals: Vec::new(),
     };
-    if !input.parsed().valid {
-        return vec![Vec::new(); line_count];
-    }
     for (event, span) in input.event_iter() {
         collector.on_event(event, span);
+    }
+    for (col, is_block, start_line) in collector.stack.drain(..) {
+        if is_block {
+            collector.intervals.push((col, start_line, line_count));
+        }
     }
 
     let mut result = vec![Vec::new(); line_count];

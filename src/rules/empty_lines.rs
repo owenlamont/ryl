@@ -126,12 +126,6 @@ fn append_blank_edits(input: Analysis<'_>, removed: &[usize], edits: &mut Vec<Ed
     }
 }
 
-fn preserved_scalar_lines(
-    buffer: &str,
-) -> Option<crate::rules::quoted_strings::protection::Preserved> {
-    preserved_scalar_lines_with_analysis(TextVersion::new(buffer).analysis())
-}
-
 pub(crate) fn preserved_scalar_lines_with_analysis(
     input: Analysis<'_>,
 ) -> Option<crate::rules::quoted_strings::protection::Preserved> {
@@ -184,9 +178,14 @@ pub fn check(buffer: &str, cfg: &Config) -> Vec<Violation> {
         }
     }
 
-    if !violations.is_empty()
-        && let Some(protected) = preserved_scalar_lines(buffer)
-    {
+    if !violations.is_empty() {
+        let text = TextVersion::new(buffer);
+        let input = text.analysis();
+        let protected =
+            crate::rules::quoted_strings::protection::preserved_lines_so_far(
+                input,
+                &BlankLines::retained(input),
+            );
         violations.retain(|violation| !protected.line(violation.line - 1));
     }
     violations

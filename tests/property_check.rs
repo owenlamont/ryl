@@ -147,6 +147,60 @@ proptest! {
         }
     }
 
+    /// A syntax error adds no finding to the lines above it: they report what they report
+    /// when the error's line is valid.
+    #[test]
+    fn a_syntax_error_adds_no_finding_above_it(
+        document in arb_document(),
+        (error, valid) in prop::sample::select(
+            &[
+                ("z: a: b\n", "z: ab\n"),
+                ("- @\n", "- a\n"),
+                ("z: [a\n", "z: [a]\n"),
+                ("z: 3\n  y: 8\n", "z: 3\ny: 8\n"),
+                ("z: 'a\n\n\n\n  # b\n  it's'\n", "z: 'a\n\n\n\n  # b\n  its'\n"),
+                (
+                    "z: {\n  a: yes , # ryl disable-line\n  b: 'it's'\n }\n",
+                    "z: {\n  a: yes , # ryl disable-line\n  b: 'its'\n }\n",
+                ),
+            ][..],
+        ),
+    ) {
+        let mut content = document.render();
+        if !content.ends_with(['\n', '\r']) {
+            content.push('\n');
+        }
+        let line =
+            content.matches(['\n', '\r']).count() - content.matches("\r\n").count() + 1;
+        for cfg in [trigger_all_config(), comments_indentation_open_config()] {
+            let findings = |last: &str| -> Vec<_> {
+                let text = format!("{content}{last}");
+                lint_str(&text, Path::new("in.yaml"), cfg, Path::new("."))
+                    .into_iter()
+                    .map(|problem| (problem.line, problem.column, problem.rule))
+                    .collect()
+            };
+            let errors = |found: &[(usize, usize, Option<&str>)]| -> Vec<usize> {
+                found
+                    .iter()
+                    .filter(|(_, _, rule)| rule.is_none())
+                    .map(|&(at, ..)| at)
+                    .collect()
+            };
+            let (broken, fixed) = (findings(error), findings(valid));
+            let [error_line] = errors(&broken)[..] else {
+                continue;
+            };
+            if error_line < line || !errors(&fixed).is_empty() {
+                continue;
+            }
+            let above = broken.iter().filter(|(at, _, rule)| *at < error_line && rule.is_some());
+            for finding in above {
+                prop_assert!(fixed.contains(finding), "{finding:?}: {content:?}{error:?}");
+            }
+        }
+    }
+
     /// `comments-indentation: allow-any-open-indent` is purely additive acceptance:
     /// enabling it can only *remove* violations the default reports (a comment now
     /// matches an open block level) and never adds one or moves a span. Exercises the

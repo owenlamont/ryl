@@ -180,7 +180,7 @@ fn duplicate_anchor_reports_error_when_enabled() {
 fn malformed_anchor_after_undeclared_alias_reports_syntax_error() {
     // An undefined alias is tolerated (reported via the rule), but a malformed
     // anchor after it is a real syntax error: it must surface (not be masked by
-    // the tolerated alias), and the alias diagnostics are then suppressed.
+    // the tolerated alias), and no rule then reports the lines below it.
     let dir = tempdir().unwrap();
     let file = dir.path().join("masked.yaml");
     fs::write(&file, "- *first\n- & value\n- *second\n").unwrap();
@@ -199,8 +199,8 @@ fn malformed_anchor_after_undeclared_alias_reports_syntax_error() {
         "expected error at the anchor: {output}"
     );
     assert!(
-        !output.contains("undeclared alias"),
-        "alias diagnostics should be suppressed by the syntax error: {output}"
+        output.contains(r#"undeclared alias "first""#) && !output.contains("second"),
+        "expected only the alias above the syntax error: {output}"
     );
 }
 

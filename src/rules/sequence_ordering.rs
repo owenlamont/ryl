@@ -135,7 +135,8 @@ fn analyse(input: Analysis<'_>, cfg: &Config<'_>) -> (Vec<Finding>, Option<Strin
         return (findings, None);
     }
     let fixed = mover.apply(&sorts);
-    if fixed.is_none() {
+    // `Mover::apply` refuses any output that is not valid YAML.
+    if fixed.is_none() && input.parsed().strict_error().is_none() {
         for finding in findings.iter_mut().filter(|finding| finding.order.is_ok()) {
             finding.order = Err(UNVERIFIED.to_owned());
         }

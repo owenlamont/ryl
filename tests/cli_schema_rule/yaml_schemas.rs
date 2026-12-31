@@ -302,3 +302,10 @@ fn a_json_named_link_to_a_yaml_schema_is_named_in_the_error() {
     config(dir.path(), &["link.json"]).unwrap_err();
     failure(dir.path(), "link.json: expected value at line 1 column 1");
 }
+
+#[test]
+fn a_syntax_error_leaves_the_schema_unchecked() {
+    let problems = findings("required: [z]\n", "a: 1\nb: [c\n");
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert_eq!(problems[0].rule, None);
+}

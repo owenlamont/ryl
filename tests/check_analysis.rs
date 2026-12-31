@@ -63,18 +63,86 @@ fn shared_check_analysis_matches_relaxed_helpers_with_unicode() {
 }
 
 #[test]
-fn strict_syntax_errors_override_rules_and_disable_directives() {
-    let cfg = YamlLintConfig::from_yaml_str("extends: default").unwrap();
-    for content in [
-        "# ryl disable\ncafé: [unfinished\n",
-        "café: *missing\nb: [unfinished\n",
-        "café: [first\nsecond]\n",
-        "%YAML 2.0\n---\ncafé: True\n",
+fn a_syntax_error_follows_the_findings_on_the_lines_above_it() {
+    let cfg = YamlLintConfig::from_toml_str(
+        "[lint.rules]\nanchors = { forbid-unused-anchors = true }\ncolons = 'enable'\n",
+    )
+    .unwrap();
+    for (content, above, syntax) in [
+        ("a:  1\nb: [x\nc:  2\n", &[(1, 4, "colons")][..], 3),
+        ("a:  1\nb: [x,\ny]\nc:  2\n", &[(1, 4, "colons")], 3),
+        ("a:  *x\nb: [x\n", &[(1, 4, "colons"), (1, 5, "anchors")], 2),
+        ("a: &x 1\nb: [x\n", &[], 2),
+        ("a: &x 1\n---\nb: [x\n", &[(1, 4, "anchors")], 3),
+        (
+            "a:  1\n# ryl disable\nb:  1\nc: [x\n",
+            &[(1, 4, "colons")],
+            4,
+        ),
+        ("%YAML 2.0\n---\na:  1\n", &[], 1),
     ] {
         let problems = lint_str(content, Path::new("in.yaml"), &cfg, Path::new("."));
-        assert_eq!(problems.len(), 1, "{content:?}: {problems:?}");
-        assert_eq!(problems[0].rule, None);
-        assert!(problems[0].message.starts_with("syntax error:"));
+        let (last, rest) = problems.split_last().unwrap();
+        let found: Vec<_> = rest
+            .iter()
+            .map(|problem| (problem.line, problem.column, problem.rule.unwrap()))
+            .collect();
+        assert_eq!(found, above, "{content:?}");
+        assert_eq!((last.line, last.rule), (syntax, None), "{content:?}");
+        assert!(last.message.starts_with("syntax error:"), "{last:?}");
+    }
+}
+
+#[test]
+fn a_finding_above_a_syntax_error_offers_an_unsafe_fix_only_if_one_can_run() {
+    for (content, offered) in [
+        ("a: yes\n", true),
+        ("a: yes\nb: [x\n", false),
+        ("a: yes\nb: [c,\nd]\n", true),
+    ] {
+        for unsafe_fixes in [false, true] {
+            let mut cfg =
+                YamlLintConfig::from_toml_str("[lint.rules.truthy]\n").unwrap();
+            if unsafe_fixes {
+                cfg.set_unsafe_fixes(true);
+            }
+            let problems =
+                lint_str(content, Path::new("in.yaml"), &cfg, Path::new("."));
+            let truthy = &problems[0];
+            assert_eq!(truthy.rule, Some("truthy"), "{content:?}");
+            assert_eq!(
+                (
+                    truthy.hidden_unsafe_fix,
+                    truthy.message.contains("unsafe fix")
+                ),
+                (offered && !unsafe_fixes, offered && unsafe_fixes),
+                "{content:?}: {truthy:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_syntax_error_adds_no_finding_above_it() {
+    let cfg = YamlLintConfig::from_toml_str(
+        "[lint.rules]\nempty-lines = { max = 1 }\nquoted-strings = 'enable'\n\
+         comments-indentation = { allow-any-open-indent = true }\n",
+    )
+    .unwrap();
+    for content in [
+        "a: |\n  x\n\n\n  y\nb: @z\n",
+        "a: \"x\n\n\n  y\"\nb: @z\n",
+        "a:\n  b:\n    c: 1\n  # d\n    e: 2\nf: @g\n",
+        "a: 1\n  b: 2\n",
+        "{\n  a: b, # ryl disable-line\n  c: 'it's'\n}\n",
+        "a: 'x\n    # y\n  it's'\n",
+        "a: 'x\n\n\n  it's'\n",
+    ] {
+        let problems = lint_str(content, Path::new("in.yaml"), &cfg, Path::new("."));
+        let [syntax] = &problems[..] else {
+            panic!("{content:?}: {problems:?}");
+        };
+        assert_eq!(syntax.rule, None, "{content:?}");
     }
 }
 
@@ -96,10 +164,12 @@ fn syntax_errors_after_an_undeclared_alias_match_those_after_a_scalar() {
         ("k: *x\n- y\nj: 'open\n", 2, 3),
     ] {
         let problems = lint(content);
-        assert_eq!(problems, lint(&content.replace("*x", "''")), "{content:?}");
-        let [problem] = &problems[..] else {
-            panic!("{content:?}: {problems:?}");
-        };
+        let problem = problems.last().unwrap();
+        assert_eq!(
+            Some(problem),
+            lint(&content.replace("*x", "''")).last(),
+            "{content:?}"
+        );
         assert_eq!(
             (problem.line, problem.column),
             (line, column),
@@ -180,6 +250,9 @@ fn direct_helpers_keep_relaxed_input_diagnostics() {
         2
     );
     let problems = lint_str(content, Path::new("in.yaml"), &cfg, Path::new("."));
-    assert_eq!(problems.len(), 1);
-    assert_eq!(problems[0].rule, None);
+    let truthy = problems
+        .iter()
+        .filter(|problem| problem.rule == Some("truthy"));
+    assert_eq!(truthy.count(), 1);
+    assert_eq!(problems.last().unwrap().rule, None);
 }

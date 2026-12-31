@@ -295,8 +295,8 @@ odd indentation, trailing spaces, `%YAML` version directives) interleaved with m
 chars, raw NEL/LS/PS, and mixed LF/CRLF/bare-CR (a bare `\r` is a YAML 1.2 line break
 everywhere, so the oracle `line_char_lengths` is CR-aware too). `harness.rs` holds the
 trigger-all config and the per-rule dispatch, which calls each `check()` directly (not
-`lint_str`, which drops rule spans on a parse error) so spans are bounds-checked even on
-input that fails to parse.
+`lint_str`, which drops rule spans at and below a parse error) so spans are
+bounds-checked even on input that fails to parse.
 
 When you add a new rule, extend `collect_spans` in `harness.rs` to call its
 `check()` and add a `(rule-id, triggering-input)` row to `RULE_TRIGGERS` in

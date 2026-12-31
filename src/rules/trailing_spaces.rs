@@ -9,12 +9,9 @@
 use crate::rules::quoted_strings::Restyled;
 use crate::rules::support::span_utils::BytePos;
 use crate::text_version::edits::Edit;
-use ryl_yaml_parser::ScalarStyle;
 use std::collections::HashSet;
 
-use crate::rules::support::line_syntax::{
-    buffer_newline, protected_scalar_lines_with_analysis,
-};
+use crate::rules::support::line_syntax::buffer_newline;
 use crate::text_version::{Analysis, TextVersion};
 
 pub const ID: &str = "trailing-spaces";
@@ -34,32 +31,16 @@ pub fn check(buffer: &str) -> Vec<Violation> {
 }
 
 pub(crate) fn check_with_analysis(input: Analysis<'_>) -> Vec<Violation> {
-    let mut violations = Vec::new();
-    for (idx, line, _ending) in input.lines() {
-        let trimmed = line.trim_end_matches([' ', '\t']);
-        if trimmed.len() < line.len() {
-            violations.push(Violation {
+    input
+        .lines()
+        .filter_map(|(idx, line, _ending)| {
+            let trimmed = line.trim_end_matches([' ', '\t']);
+            (trimmed.len() < line.len()).then(|| Violation {
                 line: idx + 1,
                 column: trimmed.chars().count() + 1,
-            });
-        }
-    }
-    if !violations.is_empty() {
-        let mut content = input.content_blank_lines().clone();
-        let protected = protected_scalar_lines_with_analysis(input, |style, _span| {
-            matches!(style, ScalarStyle::Literal | ScalarStyle::Folded)
-        });
-        let headers: HashSet<_> =
-            input.headers().iter().map(|header| header.line).collect();
-        content.extend(protected.into_iter().flatten().filter(|line| {
-            input
-                .get_line(line - 1)
-                .is_some_and(|text| !text.trim().is_empty())
-                && !headers.contains(line)
-        }));
-        violations.retain(|violation| !content.contains(&violation.line));
-    }
-    violations
+            })
+        })
+        .collect()
 }
 
 #[must_use]

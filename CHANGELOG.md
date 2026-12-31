@@ -89,6 +89,9 @@ summarize user-visible changes from the tagged commits and published release rec
   in linear time.
 - `ryl format` lays out a flow collection with thousands of multi-line quoted scalars in
   linear time.
+- `ryl check` and `ryl server` report the findings on the lines above a syntax error,
+  then the error. They reported only the error.
+  ([#1106](https://github.com/owenlamont/ryl/issues/1106))
 
 ### Fixed
 
@@ -229,6 +232,9 @@ summarize user-visible changes from the tagged commits and published release rec
   much less time, as does `empty-values` with many findings on one line.
 - `empty-values` no longer reports a block scalar without content, such as `a: |`, whose
   value is an empty string. The finding was on the line below it.
+- `empty-values` no longer reports an unquoted `{{ … }}` template without a `:`, which
+  `braces` and `commas` already skip.
+  ([#1107](https://github.com/owenlamont/ryl/issues/1107))
 - `key-ordering --fix` sorts entries around a value that ends in a bare `:`.
   ([#1027](https://github.com/owenlamont/ryl/issues/1027))
 - More than 1,024 consecutive comment lines before a nested block no longer make a valid
@@ -340,6 +346,10 @@ summarize user-visible changes from the tagged commits and published release rec
   default options, and `ryl --migrate-configs` wrote that to the TOML config.
 - `document-end` with `present: false` now also reports a `...` that ends no document,
   such as the second of two in a row.
+- `trailing-spaces` reports trailing whitespace inside block scalars, as yamllint does.
+  `--fix` and `ryl format` still keep whitespace that is part of a value, so its
+  finding remains.
+  ([#1111](https://github.com/owenlamont/ryl/issues/1111))
 
 ## v0.31.0
 
