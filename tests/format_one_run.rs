@@ -337,3 +337,12 @@ fn a_dash_joins_a_flow_value_broken_before_its_comma() {
         "- d0: [a\n   ]\n"
     );
 }
+
+#[test]
+fn a_format_directive_in_an_under_indented_flow_collection_skips_the_file() {
+    let input = "a:\n b: [\n# ryl format-disable\nx]\n";
+    let (_, _, notices, written) =
+        common::cli::ryl_on(Some(BARE), input, &["format", "--no-cache"]);
+    assert_eq!(written, input);
+    assert!(notices.contains(":4:1 skipped by ryl format"), "{notices}");
+}

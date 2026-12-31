@@ -812,7 +812,7 @@ impl<'a> Analyzer<'a> {
             self.spaces = Some(indent - line);
             self.inferred = Some(InferredWidth {
                 line: next.line,
-                width: usize::try_from(indent - line).expect("deeper than its line"),
+                width: usize::try_from(indent - line).unwrap_or(0),
             });
         }
         indent
