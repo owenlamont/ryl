@@ -555,6 +555,32 @@ fn flow_contents_stay_deeper_than_a_block_opened_on_the_same_line() {
 }
 
 #[test]
+fn entries_of_a_flow_value_inside_a_nested_item_set_no_consistent_width() {
+    let cfg = config(
+        SpacesSetting::Consistent,
+        IndentSequencesSetting::True,
+        false,
+    );
+    for opening in [
+        "- k: [\n    a]\n",
+        "- - [\n    a]\n",
+        "- ? k: {\n      a: 1}\n",
+    ] {
+        for body in ["- k:\n    b: 1\n", "- k:\n      b: 1\n"] {
+            assert_eq!(
+                hits(&format!("{opening}{body}"), &cfg),
+                [],
+                "{opening}{body}"
+            );
+        }
+        assert_eq!(
+            hits(&format!("{opening}- k:\n    b:\n       c: 1\n"), &cfg),
+            [wrong(5, 8, 6)]
+        );
+    }
+}
+
+#[test]
 fn consistent_width_comes_from_the_first_line_that_is_deeper() {
     let cfg = config(
         SpacesSetting::Consistent,
@@ -562,8 +588,7 @@ fn consistent_width_comes_from_the_first_line_that_is_deeper() {
         false,
     );
     for (rest, expected) in [
-        ("- k: [\n   a]\n- k: [\n    a]\n", wrong(6, 5, 3)),
-        ("- - - [\n     a]\n- - - [\n      a]\n", wrong(6, 7, 5)),
+        ("- [\n  a]\n- k:\n     a: 1\n", wrong(6, 6, 4)),
         ("- b\n---\nk:\n  a: 1\nj:\n    a: 1\n", wrong(8, 5, 2)),
     ] {
         assert_eq!(

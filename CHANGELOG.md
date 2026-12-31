@@ -157,8 +157,8 @@ summarize user-visible changes from the tagged commits and published release rec
 - `dash-on-own-line = false` joins a mapping one column after its dash in one run when a
   `hyphens` directive covers only the mapping's line. It needed two at `indent-width = 4`.
 - `ryl format` output passes `indentation` when the first indented line follows an open
-  bracket in a nested item, such as `- - [`. The rest of the file now takes the width
-  `ryl check` reads from that line, often 4. `ryl check` rejected the output before.
+  bracket in a nested item, such as `- - [` or `- key: [`. With `spaces = "consistent"`,
+  such a line no longer sets the file's width, which `ryl check` often read as 4.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - With `dash-on-own-line = true`, `ryl format` no longer moves a mapping off the line
   that a `# ryl disable-line` comment above it covers. The first run applied the

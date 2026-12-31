@@ -184,20 +184,6 @@ Without `indent-width`, `ryl format` targets width 2. Set the top-level
 If re-indenting would leave inconsistent indentation, `ryl format` keeps that
 document's indentation and reports the sites it cannot fix.
 
-One layout sets another width. `spaces = "consistent"` reads the file's width from its
-first indented line. When that line follows an open bracket in a nested item, no column
-gives width 2, so `ryl format` indents the rest of the file by the width it does give:
-
-```yaml
-- - [  # four spaces from the start of the line
-    a]
-  - b:
-        c: 1
-```
-
-`ryl format` still measures `line-length` with width 2 in such a file. With a short
-`line-length`, the file can need a second run to settle.
-
 The rest of the layout is fixed:
 
 | Concern | `ryl format` writes |

@@ -374,6 +374,24 @@ fn a_commented_value_joined_onto_a_dash_line_spreads_in_the_same_run() {
 }
 
 #[test]
+fn a_collection_spread_under_a_first_key_leaves_later_lines_at_width_two() {
+    for (lead, entries) in [("- k: ", 4), ("- - ", 4), ("- - k: ", 6)] {
+        let rest = "- k: 1\n  j: [  # c\n    aaaa,\n    bbbb,\n   ]\n- m:\n    n: 1\n";
+        formats(
+            &format!(
+                "{lead}[aaaa, bbbb]  # c\n- k: 1\n  j: [aaaa, bbbb]  # c\n- m:\n    n: 1\n"
+            ),
+            &format!("line-length = 12\n{AUTO}"),
+            &format!(
+                "{lead}[  # c\n{0:entries$}aaaa,\n{0:entries$}bbbb,\n{0:1$}]\n{rest}",
+                "",
+                entries - 1
+            ),
+        );
+    }
+}
+
+#[test]
 fn a_collection_in_a_key_value_entry_of_a_flow_sequence_is_respelled_too() {
     formats(
         "k: [a: [x, y]]\n",

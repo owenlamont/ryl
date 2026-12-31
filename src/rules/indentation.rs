@@ -595,8 +595,6 @@ struct Analyzer<'a> {
     cur_line: usize,
     cur_line_indent: isize,
     spaces: Option<isize>,
-    /// Whether `check` is still to infer the file's width from the target layout.
-    infers_width: bool,
     indent_sequences: IndentSequencesSetting,
     diagnostics: Vec<Violation>,
     mode: Mode,
@@ -647,7 +645,6 @@ impl<'a> Analyzer<'a> {
                 SpacesSetting::Fixed(value) => Some(to_isize(value)),
                 SpacesSetting::Consistent => None,
             },
-            infers_width: cfg.require_consistent,
             indent_sequences: cfg.indent_sequences,
             diagnostics: Vec::new(),
             mode,
@@ -754,34 +751,24 @@ impl<'a> Analyzer<'a> {
             .filter(|&width| width > 0)
             .unwrap_or(found - base);
         self.spaces = Some(width);
-        self.infers_width = false;
         base.saturating_add(width)
     }
 
-    /// Runs `detect` where `check` reads no width from the indentation.
-    fn uninferred(&mut self, detect: impl FnOnce(&mut Self) -> isize) -> isize {
-        let infers_width = self.infers_width;
-        let indent = detect(self);
-        self.infers_width = infers_width;
-        indent
-    }
-
     fn detect_flow_indent(&mut self, found: isize) -> isize {
-        let infers = self.infers_width;
         let line = self.cur_line_indent;
-        let indent = self.detect_indent(line, found);
-        let Some(block) = self
-            .block_parent()
-            .map(|parent| parent.indent)
-            .filter(|&block| indent <= block)
-        else {
-            return indent;
-        };
-        let indent = self.detect_indent(block, found);
-        if infers {
-            self.spaces = Some(indent - line);
+        let block = self.block_parent().map_or(line, |parent| parent.indent);
+        // A width from the line and one from the key both fit entries after `- key: [`, so
+        // a later indent sets it.
+        let unsettled = self.spaces.is_none_or(|width| width <= 0);
+        if unsettled && line < block && block < found {
+            return found;
         }
-        indent
+        let indent = self.detect_indent(line, found);
+        if indent > block {
+            indent
+        } else {
+            self.detect_indent(block, found)
+        }
     }
 
     fn step(
@@ -1011,8 +998,6 @@ impl<'a> Analyzer<'a> {
             && next.is(&[Kind::BlockSequenceStart, Kind::BlockEntry])
         {
             self.sequence_value_indent(key.indent, next_column)
-        } else if same_line {
-            self.uninferred(|analyzer| analyzer.detect_indent(key.indent, next_column))
         } else {
             self.detect_indent(key.indent, next_column)
         }
@@ -1174,9 +1159,7 @@ impl<'a> Analyzer<'a> {
             if held(last + 1) && found > parent {
                 0
             } else {
-                self.uninferred(|analyzer| {
-                    analyzer.expected_scalar_indent(token, style, found)
-                }) - found
+                self.expected_scalar_indent(token, style, found) - found
             }
         } else {
             self.block_parent().map_or(0, |parent| {

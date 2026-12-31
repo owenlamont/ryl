@@ -1995,12 +1995,12 @@ fn an_ignored_sibling_leaves_a_collapsed_scalar_foldable_beside_a_conversion() {
 }
 
 #[test]
-fn a_file_takes_the_width_check_reads_from_a_bracket_in_a_nested_item() {
+fn a_bracket_in_a_nested_item_leaves_the_rest_of_the_file_at_width_two() {
     let lint = "[lint.rules]\nindentation = 'enable'\n";
     for (input, expected) in [
         (
             "- - [  # c\n    m]\n  - b:\n      c: 1\n---\nx:\n  y: 1\n",
-            "- - [  # c\n    m]\n  - b:\n        c: 1\n---\nx:\n    y: 1\n",
+            "- - [  # c\n    m]\n  - b:\n      c: 1\n---\nx:\n  y: 1\n",
         ),
         (
             "? a\n: b: {\n    c: 1}\n  d:\n    - 1\n",
@@ -2008,7 +2008,7 @@ fn a_file_takes_the_width_check_reads_from_a_bracket_in_a_nested_item() {
         ),
         (
             "? a\n: b: {  # c\n    d: 'e\n    f:'}\n  g:\n    - 1\n",
-            "? a\n: b: {  # c\n    d: 'e\n    f:'}\n  g:\n      - 1\n",
+            "? a\n: b: {  # c\n    d: 'e\n    f:'}\n  g:\n    - 1\n",
         ),
         (
             "- - [\n    a]\n  - {\n    a: 1}\n",
@@ -2016,11 +2016,11 @@ fn a_file_takes_the_width_check_reads_from_a_bracket_in_a_nested_item() {
         ),
         (
             "- - [  # c\n    m]\n  - {b: {c: 1}}\n",
-            "- - [  # c\n    m]\n  - b:\n        c: 1\n",
+            "- - [  # c\n    m]\n  - b:\n      c: 1\n",
         ),
         (
             "-  |\n  x\n- - [  # c\n    m]\n- b:\n    c: 1\n",
-            "- |\n    x\n- - [  # c\n    m]\n- b:\n      c: 1\n",
+            "- |\n    x\n- - [  # c\n    m]\n- b:\n    c: 1\n",
         ),
         (
             "- a:\n    b: 1\n- - [  # c\n    m]\n  - b:\n      c: 1\n",

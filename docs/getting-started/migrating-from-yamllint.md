@@ -518,6 +518,16 @@ y:
   - z   # ryl: correct; yamllint: "expected 1 but found 2"
 ```
 
+Entries below `- key: [` sit two columns past `key` and four past the line's start, so ryl
+waits for a later line to show the width. yamllint reads 4:
+
+```yaml
+- key: [
+    a]
+- key:
+    b: 1   # ryl: correct; yamllint: "expected 6 but found 4"
+```
+
 ### Strict indentation
 
 ryl rejects under-indented flow collections and scalar continuations that yamllint's
