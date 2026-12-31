@@ -16,6 +16,7 @@ pub(crate) mod facts;
 mod folding;
 pub(crate) mod frame;
 mod guard;
+mod key_length;
 pub(crate) mod line_endings;
 use folding::FoldBreak;
 use guard::Guard;
@@ -23,6 +24,7 @@ pub(crate) use guard::Permission;
 mod pieces;
 pub(crate) mod projection;
 mod properties;
+pub(crate) use key_length::{MAX_KEY_CHARACTERS, overlong_key_edits};
 pub(crate) use pieces::Piece;
 pub(crate) use pieces::PlanEdit;
 pub(crate) use pieces::Replacement;
@@ -38,6 +40,8 @@ pub(crate) enum Fallback {
     Verification,
     DryEdits,
     Ambiguous,
+    /// The key at this byte would outgrow YAML's limit.
+    OverlongKey(usize),
 }
 
 struct LayoutTargets<'a>(DocumentPlan<'a>);
@@ -449,8 +453,14 @@ fn format_document_refused<'a>(
     tracking: &mut PassTracking<'_>,
 ) -> Result<(TextVersion<'a>, bool), Fallback> {
     let mut quotes = HashMap::new();
-    let (prepared, kept) =
-        prepare_candidate(source.analysis(), passes, tracking, &mut quotes)?;
+    let prepared = prepare_candidate(source.analysis(), passes, tracking, &mut quotes);
+    let (prepared, kept) = match prepared {
+        Err(Fallback::OverlongKey(start)) => {
+            source.refuse_overlong_key(start);
+            (None, Kept::default())
+        }
+        prepared => prepared?,
+    };
     let Some(text) = prepared else {
         remember(tracking, source, passes.indentation, kept, false);
         source.release_tokens();
@@ -1655,6 +1665,25 @@ impl DocumentPlan<'_> {
         let len = self.input.text().len();
         // Indentation often grows the text a little, which would double an exact buffer.
         let mut output = String::with_capacity(len + len / 16);
+        self.visit(|piece| piece.append(&mut output))
+            .and_then(|()| self.overlong_key())
+            .and_then(|key| {
+                key.map_or(Ok(output), |start| Err(Fallback::OverlongKey(start)))
+            })
+    }
+
+    /// The start of the first implicit key that this plan takes past YAML's limit.
+    fn overlong_key(&self) -> Result<Option<usize>, Fallback> {
+        let mut widths = key_length::Widths::new(self.input, &self.edits);
+        let measured = if widths.is_empty() {
+            Ok(())
+        } else {
+            self.visit(|piece| widths.write(piece))
+        };
+        measured.map(|()| widths.overlong())
+    }
+
+    fn visit<'s>(&'s self, mut write: impl FnMut(Piece<'s>)) -> Result<(), Fallback> {
         let fold_newline = self.endings.folding();
         let mut boundary = 0;
         let emitted =
@@ -1665,13 +1694,13 @@ impl DocumentPlan<'_> {
                 .try_for_each(|(index, line)| {
                     let line_start = self.input.byte_line_starts()[line.origin];
                     if line.bom {
-                        output.push('\u{feff}');
+                        write(Piece::Text("\u{feff}"));
                     }
                     while self.boundaries.get(boundary).is_some_and(|edit| {
                         edit.0.get() <= line_start + usize::from(line.bom) * 3
                     }) {
                         let (_, _, text) = &self.boundaries[boundary];
-                        output.push_str(text);
+                        write(Piece::Text(text));
                         boundary += 1;
                     }
                     if self.removed(line_start) {
@@ -1680,10 +1709,7 @@ impl DocumentPlan<'_> {
                     let prefix = line
                         .prefix
                         .saturating_add_signed(self.targets.deltas()[index]);
-                    output.extend(std::iter::repeat_n(
-                        ' ',
-                        prefix * usize::from(!line.is_empty()),
-                    ));
+                    write(Piece::Spaces(prefix * usize::from(!line.is_empty())));
                     let first = self.folds.partition_point(|site| site.line < index);
                     let last = self.folds.partition_point(|site| site.line <= index);
                     let mut fold = first;
@@ -1695,24 +1721,23 @@ impl DocumentPlan<'_> {
                         {
                             let site = &self.folds[fold];
                             let at = site.byte - position;
-                            text.slice(from..at).append(&mut output);
-                            output.push_str(fold_newline);
-                            output.extend(std::iter::repeat_n(' ', site.indent));
+                            write(text.slice(from..at));
+                            write(Piece::Text(fold_newline));
+                            write(Piece::Spaces(site.indent));
                             from = at + 1;
                             fold += 1;
                         }
-                        text.slice(from..text.len()).append(&mut output);
+                        write(text.slice(from..text.len()));
                         position += text.len();
                     })
                     .map(|()| {
-                        output.push_str(line.ending);
+                        write(Piece::Text(line.ending));
                     })
                 });
         emitted.map(|()| {
             for (_, _, text) in &self.boundaries[boundary..] {
-                output.push_str(text);
+                write(Piece::Text(text));
             }
-            output
         })
     }
 }

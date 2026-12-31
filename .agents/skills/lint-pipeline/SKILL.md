@@ -32,8 +32,9 @@ Meta-actions
 - Accepts one or more inputs: files, directories, or `-` to read from stdin.
 - Directories: recursively scanned, honoring git ignore and git exclude, skipping
   `.git`/`.hg`/`.svn`/`.jj` below the root (`discover::walk_dir`, shared with the
-  LSP); does not follow symlinks. Each file's source kind is resolved from the
-  `[files]` globs (TOML) or `yaml-files` (YAML); files matching no kind are skipped.
+  LSP); lints symlinked files, never enters symlinked directories. Each file's source
+  kind is resolved from the `[files]` globs (TOML) or `yaml-files` (YAML); files matching
+  no kind are skipped.
 - Files named explicitly are linted as their resolved source kind; one that matches no
   `[files]` kind is rejected with an error (rather than silently treated as YAML).
 - A YAML-kind file whose first line is a Salt Jinja renderer header
@@ -102,8 +103,8 @@ linted as its own document) and maps diagnostics back to the Markdown file. The
 `[markdown]` `front-matter`/`fenced-blocks` booleans (default true) select sources.
 Extractor in `src/markdown_embed/` (fenced blocks via `pulldown-cmark`, front matter via
 a line scan); each `EmbeddedRegion` carries the `raw_span` and per-line column remap.
-`document-start`/`document-end`/`new-line-at-end-of-file`/`new-lines` are suppressed in
-regions via `fix::suppressed_rules()`.
+`document-start`/`document-end`/`new-line-at-end-of-file`/`new-lines`/`yaml-directive`
+are suppressed in regions via `fix::suppressed_rules()`.
 
 `--fix` writes back (`fix::fix_markdown_str`): re-applies each line's stripped prefix
 (spaces, `> `, or a tab), preserves CRLF, and only rewrites a region when that reproduces
@@ -173,10 +174,10 @@ separate batches: the later path reads the earlier path's write, as a serial run
 
 `--diff` (#269) previews `--fix` without writing: prints a unified diff (3 lines of
 context) per changed file to **stdout** and exits `1` iff any file would change,
-mirroring `ruff check --diff`. `conflicts_with` `--fix`, ignores `-f`, supports
-stdin. Diff-only: remaining *unfixable* findings are neither printed nor counted (a file
-tripping only an unfixable rule exits `0`). Reuses the fix pipeline
-(`fix::diff_files` → `fix::diff_outcome`), inheriting the parse-error gate
+mirroring `ruff check --diff`. `conflicts_with` `--fix`, ignores a console `-f`
+(a report format exits 2), supports stdin. Diff-only: remaining *unfixable* findings are
+neither printed nor counted (a file tripping only an unfixable rule exits `0`). Reuses the
+fix pipeline (`fix::diff_files` → `fix::diff_outcome`), inheriting the parse-error gate
 and symlink skip (both → a `skipped by --diff` notice, no exit effect).
 
 A non-UTF-8/BOM input runs through `fix::decoded_diff_outcome` for files and stdin:

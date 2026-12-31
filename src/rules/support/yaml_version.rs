@@ -15,9 +15,13 @@ use regex::Regex;
 use ryl_yaml_parser::{Scanner, Span, StrInput, TokenType, YamlVersion};
 
 use crate::config::{SourceVersion, TargetVersion, YamlLintConfig};
+use crate::format::layout::overlong_key_edits;
 use crate::rules::quoted_strings;
 use crate::rules::support::span_utils::{BytePos, marker_byte_offset};
-use crate::text_version::Analysis;
+use crate::text_version::{
+    Analysis,
+    edits::{Edit, respell},
+};
 use crate::yaml_dom::{
     core_schema_int, is_core_schema_null, parse_core_schema_bool, parse_core_schema_fp,
 };
@@ -229,6 +233,17 @@ pub(crate) fn yaml_1_1_tagged_float(text: &str) -> Option<f64> {
         .or_else(|| parse_core_schema_fp(&number))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Violation {
+    pub line: usize,
+    pub column: usize,
+    pub message: String,
+    pub hidden_unsafe_fix: bool,
+}
+
+/// A violation, and the unsafe edit that would fix it.
+pub(crate) type Finding = (Violation, Option<Edit>);
+
 /// The unsafe fix `truthy`, `octal-values` and `schema-dependent-values` offer for a plain
 /// scalar of a document YAML 1.1 and 1.2 readers must both load: a spelling both read as
 /// the value `source-version` reads.
@@ -252,13 +267,46 @@ impl Respelling {
         }
     }
 
-    pub(crate) const fn enabled(self) -> bool {
-        self.enabled
+    /// The violations of `findings`, each with an applicable unsafe fix naming the fix, or
+    /// counted in `ryl check`'s hint where the config leaves unsafe fixes off.
+    pub(crate) fn report(
+        self,
+        input: Analysis<'_>,
+        findings: Vec<Finding>,
+    ) -> Vec<Violation> {
+        let edits = findings.iter().filter_map(|(_, edit)| edit.as_ref());
+        let refused = overlong_key_edits(input, edits);
+        let applicable = |(start, _, _): &Edit| !refused.contains(start);
+        findings
+            .into_iter()
+            .map(|(mut violation, edit)| {
+                if let Some((start, end, new)) = edit.filter(applicable) {
+                    violation.hidden_unsafe_fix = !self.enabled && self.hinted;
+                    if self.enabled {
+                        let old = &input.text()[start.get()..end.get()];
+                        violation.message = format!(
+                            "{}; unsafe fix: {old} -> {new}",
+                            violation.message
+                        );
+                    }
+                }
+                violation
+            })
+            .collect()
     }
 
-    /// Whether `ryl check` counts the fix in its unsafe-fix hint.
-    pub(crate) const fn hidden(self) -> bool {
-        !self.enabled && self.hinted
+    /// Applies the `safe` edits, and those of `findings` where the config enables them.
+    pub(crate) fn fix(
+        self,
+        input: Analysis<'_>,
+        findings: Vec<Finding>,
+        safe: Vec<Edit>,
+    ) -> Option<String> {
+        let offered = findings.into_iter().filter_map(|(_, edit)| edit);
+        let mut edits = safe;
+        edits.extend(offered.filter(|_| self.enabled));
+        edits.sort_unstable();
+        respell(input, edits)
     }
 
     /// The edit respelling the single-line plain scalar `text` at `span` of `input`, or
@@ -268,7 +316,7 @@ impl Respelling {
         input: Analysis<'_>,
         span: Span,
         text: &str,
-    ) -> Option<(BytePos, BytePos, String)> {
+    ) -> Option<Edit> {
         let start = marker_byte_offset(span.start);
         let end = BytePos::new(start.get() + text.len());
         (!input.parsed().has_undeclared_alias()
@@ -304,15 +352,6 @@ impl Respelling {
         (core_value(&spelling).as_ref() == Some(&value)
             && yaml_1_1_value(&spelling).is_some_and(|(read, _)| read == value))
         .then_some(spelling)
-    }
-
-    /// The message suffix naming the fix, once the config enables it.
-    pub(crate) fn note(self, old: &str, new: &str) -> String {
-        if self.enabled {
-            format!("; unsafe fix: {old} -> {new}")
-        } else {
-            String::new()
-        }
     }
 }
 

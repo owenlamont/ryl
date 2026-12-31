@@ -501,11 +501,7 @@ pub(crate) fn format_replacements<'a>(
     fixer.spaced_colon = Some(spaced_colon);
     fixer.frame = frame;
     let mut replacements = fixer.run();
-    let refusals = if format {
-        input::constrain_keys(input, &mut replacements)
-    } else {
-        Vec::new()
-    };
+    let refusals = input::constrain_keys(input, &mut replacements, format);
     (replacements, !refusals.is_empty())
 }
 
@@ -516,7 +512,7 @@ pub(crate) fn format_refusals(
     let mut replacements = Fixer::new(cfg, input, &mut HashMap::new()).run();
     let directives =
         crate::directives::Directives::scoped(input, crate::directives::Scope::Format);
-    input::constrain_keys(input, &mut replacements)
+    input::constrain_keys(input, &mut replacements, true)
         .into_iter()
         .filter(|violation| !directives.is_disabled(ID, violation.line))
         .collect()

@@ -126,3 +126,34 @@ fn check_and_fix_treat_a_directive_as_covering_the_whole_file() {
         assert_eq!((code, after.as_str()), (0, fixed), "{input:?}: {stderr}");
     }
 }
+
+#[test]
+fn fix_rewrites_a_later_break_that_check_does_not_report() {
+    let unix = "a: 1\nb: 2\n";
+    let dos = "a: 1\r\nb: 2\r\n";
+    let late_dos = "a: 1\nb: 2\r\n";
+    let late_unix = "a: 1\r\nb: 2\n";
+    let rule = "[lint.rules]\nnew-lines = 'enable'\n";
+    let dos_type = "[lint.rules.new-lines]\ntype = 'dos'\n";
+    let platform = "[lint.rules.new-lines]\ntype = 'platform'\n";
+    let native = if cfg!(windows) { dos } else { unix };
+    let ignored = "[lint.rules.new-lines]\nignore = ['*.yaml']\n";
+    let unfixable = &format!("[lint]\nunfixable = ['new-lines']\n{rule}");
+    let disabled = &format!("# ryl disable rule:new-lines\n{late_dos}");
+    for (config, input, fixed) in [
+        (rule, late_dos, unix),
+        (dos_type, late_unix, dos),
+        (platform, late_dos, native),
+        (rule, unix, unix),
+        (dos_type, dos, dos),
+        (ignored, late_dos, late_dos),
+        (unfixable, late_dos, late_dos),
+        (rule, disabled, disabled),
+    ] {
+        let (code, _, stderr, after) = ryl_on(Some(config), input, &["check", "--fix"]);
+        assert_eq!((code, after.as_str()), (0, fixed), "{config}: {stderr}");
+        let (code, diff, stderr, _) = ryl_on(Some(config), input, &["check", "--diff"]);
+        assert_eq!(code, i32::from(input != fixed), "{config}: {stderr}");
+        assert_eq!(diff.is_empty(), input == fixed, "{config}: {diff}");
+    }
+}

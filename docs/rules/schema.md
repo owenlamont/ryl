@@ -278,7 +278,8 @@ paths are accepted. Repeated recursive tuple items are conservatively refused.
 Drafts 04, 06 and 07 ignore keywords beside `$ref` during validation and complexity
 screening. Unreferenced definitions are conservatively screened in newer drafts.
 Bundled metaschemas for all supported drafts resolve offline and undergo the same
-complexity screening as other referenced schemas.
+complexity screening as other referenced schemas, which refuses a `$ref` to the
+2019-09 and 2020-12 metaschemas.
 Draft 2019-09 `$recursiveRef` follows the validator's resource-root lookup even
 when the reference contains a fragment. Dynamic references include all matching anchors as possible targets; this conservative
 screen can refuse schemas whose runtime scopes would select fewer targets. Only

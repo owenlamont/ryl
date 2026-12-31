@@ -77,10 +77,14 @@ pub(crate) fn check_with_analysis(
     // that the parser positions at a virtual spot which can fall past the document;
     // keep the report on a real position.
     let mut diagnostics = receiver.diagnostics;
+    let mut measured = (0, 0);
     for violation in &mut diagnostics {
         violation.line = violation.line.min(input.line_count());
-        let max_column = input.line_content(violation.line - 1).chars().count() + 1;
-        violation.column = violation.column.min(max_column);
+        if measured.0 != violation.line {
+            let line = input.line_content(violation.line - 1);
+            measured = (violation.line, line.chars().count() + 1);
+        }
+        violation.column = violation.column.min(measured.1);
     }
     if !receiver.empty_keys.is_empty() {
         diagnostics.extend(empty_key_violations(input, receiver.empty_keys));

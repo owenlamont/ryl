@@ -58,27 +58,27 @@ collection begins on the next line.
 
 ## Examples
 
-### :x: Reported (with `forbid-unsafe-tags: true`)
+### :x: Reported (with `forbid-unsafe-tags = true`)
 
 ```yaml
 payload: !!python/object/apply:os.system ["id"]
 record: !ruby/object:Account {}
 ```
 
-### :x: Reported (with `forbid-removed-types: true`)
+### :x: Reported (with `forbid-removed-types = true`)
 
 ```yaml
 ordered: !!omap [{a: 1}]
 unique: !!set {a, b}
 ```
 
-### :x: Reported (with `allowed-tags: ["!keep"]`)
+### :x: Reported (with `allowed-tags = ["!keep"]`)
 
 ```yaml
 database: !env DATABASE_URL
 ```
 
-### :white_check_mark: Allowed (with `allowed-tags: ["!keep"]`)
+### :white_check_mark: Allowed (with `allowed-tags = ["!keep"]`)
 
 ```yaml
 secret: !keep VALUE

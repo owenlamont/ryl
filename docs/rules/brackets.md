@@ -46,7 +46,7 @@ object: [1, 2, abc]
 object: [ 1, 2, abc ]
 ```
 
-### :x: Reported (with `forbid: true`)
+### :x: Reported (with `forbid = true`)
 
 ```yaml
 object: [1, 2, abc]

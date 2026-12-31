@@ -797,25 +797,20 @@ impl<'a> Analyzer<'a> {
     }
 
     fn detect_flow_indent(&mut self, found: isize, next: &Token) -> isize {
-        let infers = self.infers_width;
         let line = self.cur_line_indent;
-        let indent = self.detect_indent(line, found, next);
-        let Some(block) = self
-            .block_parent()
-            .map(|parent| parent.indent)
-            .filter(|&block| indent <= block)
-        else {
-            return indent;
-        };
-        let indent = self.detect_indent(block, found, next);
-        if infers {
-            self.spaces = Some(indent - line);
-            self.inferred = Some(InferredWidth {
-                line: next.line,
-                width: usize::try_from(indent - line).unwrap_or(0),
-            });
+        let block = self.block_parent().map_or(line, |parent| parent.indent);
+        // A width from the line and one from the key both fit entries after `- key: [`, so
+        // a later indent sets it.
+        let unsettled = self.spaces.is_none_or(|width| width <= 0);
+        if unsettled && line < block && block < found {
+            return found;
         }
-        indent
+        let indent = self.detect_indent(line, found, next);
+        if indent > block {
+            indent
+        } else {
+            self.detect_indent(block, found, next)
+        }
     }
 
     fn step(

@@ -96,6 +96,18 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Fixed
 
+- `ryl --migrate-configs` reads `line_ending` in yamlfmt's `formatter` table, which wins
+  over the top-level one. It only read the top-level one.
+- `ryl --migrate-configs` warns that it leaves out Biome's `files.maxSize` and yamlfix's
+  `allow_duplicate_keys = true`. It dropped both without a warning.
+- `ryl check --fix` with `new-lines` gives every line ending the configured style again,
+  also where only a later line has another one. Since v0.29.0 it left such a file mixed
+  unless another rule had something to fix.
+- `ryl check --fix` and `ryl format` no longer lengthen a key past YAML's limit of 1,024
+  characters, which made the file invalid. `--fix` could with `quoted-strings` and
+  `check-keys = true`, and both could by adding spaces inside a key such as `[a,b]`.
+  Where added spaces would, the file stays as it was and a notice gives the key's line
+  and column.
 - `ryl format` no longer loses a list or mapping below a comment that ends in a space or
   tab. With `sequence-style = "flow"` or `mapping-style = "flow"`, it joined the
   collection onto the comment, which **changed the file's values**.
@@ -134,6 +146,12 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl format --check` and `--diff` report what a write would refuse to change. They
   could fail over a tab that `ryl format` fixes, and pass an unevenly indented Markdown
   fence that it leaves unformatted. ([#1042](https://github.com/owenlamont/ryl/issues/1042))
+- The `ryl format` warning about a `braces` or `brackets` conflict names the setting that
+  clashes. With `forbid` set it could name `brace-spacing`, and with a flow style it could
+  name `mapping-style` or `sequence-style` for a spacing clash.
+- `ryl --migrate-configs` says how to quote plain strings when it imports yamlfix's
+  `quote_basic_values`, and no longer says dprint's `forceSingle` and `forceDouble` quote
+  them.
 - JUnit and GitLab reports preserve literal backslashes in Unix filenames.
   ([#1089](https://github.com/owenlamont/ryl/issues/1089))
 - `ryl format` removes a last line of spaces with no line break after an explicit key that
@@ -151,8 +169,8 @@ summarize user-visible changes from the tagged commits and published release rec
 - `dash-on-own-line = false` joins a mapping one column after its dash in one run when a
   `hyphens` directive covers only the mapping's line. It needed two at `indent-width = 4`.
 - `ryl format` output passes `indentation` when the first indented line follows an open
-  bracket in a nested item, such as `- - [`. The rest of the file now takes the width
-  `ryl check` reads from that line, often 4. `ryl check` rejected the output before.
+  bracket in a nested item, such as `- - [` or `- key: [`. With `spaces = "consistent"`,
+  such a line no longer sets the file's width, which `ryl check` often read as 4.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - With `dash-on-own-line = true`, `ryl format` no longer moves a mapping off the line
   that a `# ryl disable-line` comment above it covers. The first run applied the
@@ -218,6 +236,9 @@ summarize user-visible changes from the tagged commits and published release rec
   next token, which could be in the next document.
   ([#1027](https://github.com/owenlamont/ryl/issues/1027),
   [#1033](https://github.com/owenlamont/ryl/issues/1033))
+- `braces` and `commas` look for the end of an unquoted `{{ … }}` template at its own
+  `}}`, so flow mappings such as `{{a}, b}` are checked. Checking a long line of them takes
+  much less time, as does `empty-values` with many findings on one line.
 - `empty-values` no longer reports a block scalar without content, such as `a: |`, whose
   value is an empty string. The finding was on the line below it.
 - `key-ordering --fix` sorts entries around a value that ends in a bare `:`.
@@ -239,6 +260,12 @@ summarize user-visible changes from the tagged commits and published release rec
   the value: `[? x]` holds a mapping with the key `x`, and `[x]` holds a string.
 - `ryl format` no longer adds an empty entry after a flow pair with no value, as in
   `[a: , b]`, when an expand or `block` style setting rewrites the sequence.
+- `ryl format` with `sequence-expand` or `mapping-expand` set to `auto` or `always`
+  spreads a collection after a second `-`, as in `- - [a, b]`, and one with a trailing
+  comment under the first key after a `-` or `?`, as in `- key: [a, b]  # note`. Both
+  stayed on one line.
+- `ryl format` with `mapping-style = "flow"` settles in one run when a nested flow mapping
+  that is too wide ends in a key with no value, a comma and a line break. It needed two.
 - `ryl format` lays out flow collections with empty keys or values, such as `[? ]` or
   `{a:,}`, in one run, and keeps a multi-line scalar indented when a collection near it
   is rewritten.
@@ -318,6 +345,8 @@ summarize user-visible changes from the tagged commits and published release rec
 - A comment after a tab, below an empty block scalar such as `a: |`, is no longer a syntax
   error when nothing but comments follows it in the document.
   ([#1088](https://github.com/owenlamont/ryl/issues/1088))
+- A rule's `ignore-from-file` in a YAML config replaces the rule's `ignore`, as in
+  yamllint, also when one of them comes from `extends`. ryl ignored the paths in both.
 - A rule set to `enable` in a YAML config keeps the level and options it gets from
   `extends`. `line-length: enable` over `extends: relaxed` went back to an error with
   default options, and `ryl --migrate-configs` wrote that to the TOML config.
@@ -363,6 +392,8 @@ summarize user-visible changes from the tagged commits and published release rec
 - `dash-on-own-line = false` joins a dash and its mapping with one space when a flow
   value in the mapping has a comma on a line of its own. It left extra spaces and
   needed a second run.
+- `document-end` with `present: false` now also reports a `...` that ends no document,
+  such as the second of two in a row.
 
 ## v0.31.0
 

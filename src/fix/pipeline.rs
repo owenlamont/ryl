@@ -340,6 +340,13 @@ impl<'a> Passes<'a> {
         self.preserve_events
             || input.text().contains('\u{feff}')
             || input.parsed().has_block_scalars()
+            || self.new_lines.is_some_and(|cfg| {
+                let newline =
+                    new_lines::expected_newline(cfg, new_lines::platform_newline());
+                input.lines().any(|(_, _, ending)| {
+                    !ending.is_empty() && ending != newline.as_ref()
+                })
+            })
             || self.comments_indentation.is_some()
                 && input
                     .event_values()

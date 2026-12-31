@@ -36,7 +36,6 @@ uv tool install prek
 uv tool install ripgrep
 uv tool install rumdl
 uv tool install typos
-uv tool install yamllint
 uv tool install zizmor
 cargo install cargo-audit --locked
 cargo install cargo-nextest --locked
@@ -49,11 +48,12 @@ Install the Git hooks, then run the lint gate and the tests your change touches:
 ```text
 prek install --install-hooks
 prek run --all-files
-cargo nextest run --test <suite>
+cargo test --test integration <suite>::
 uv run --group docs zensical build --clean
 ```
 
-CI runs the full suite on Linux and Windows plus coverage; `cargo test --release` and
+CI runs the full suite on Linux and Windows plus coverage;
+`cargo test --workspace --tests` and
 `uv run .agents/skills/coverage/coverage-missing.py` reproduce them locally. CI skips
 random property cases, so a rule or formatter change also runs the
 [property-tests skill](.agents/skills/property-tests/SKILL.md)'s suites. See [AGENTS.md](AGENTS.md#code-change-requirements) for when to run

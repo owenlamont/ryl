@@ -48,14 +48,11 @@ pub(super) fn convert(
     } else {
         options.dimension("max_line_length", width_value)
     };
-    let line_ending = match root.typed("line_ending") {
-        None => LineEndingTarget::Native,
-        Some(Value::String(value)) if value.is_empty() => LineEndingTarget::Native,
-        Some(Value::String(value)) if value == "lf" => LineEndingTarget::Lf,
-        Some(Value::String(value)) if value == "crlf" => LineEndingTarget::CrLf,
-        _ => return Err("invalid yamlfmt line_ending: expected lf or crlf".to_owned()),
-    };
-    options.text("line_ending", "")?;
+    // A formatter key replaces the root one, even when it is empty.
+    let root_ending = line_ending(root.take("line_ending").as_ref())?;
+    let line_ending = options
+        .take("line_ending")
+        .map_or(Ok(root_ending), |value| line_ending(Some(&value)))?;
     let include_start = options.boolean("include_document_start", false)?;
     let max_blank_lines = blank_limit(&mut options)?;
     let (sequence_style, indent_sequences) =
@@ -102,6 +99,17 @@ pub(super) fn convert(
     converted.cleanup_safe &= !root.has_unknown_options();
     converted.warnings.extend(root.into_warnings());
     Ok(converted)
+}
+
+fn line_ending(value: Option<&Value>) -> Result<LineEndingTarget, String> {
+    match value.map_or(Some(""), |value| {
+        value.as_str().or(value.is_null().then_some(""))
+    }) {
+        Some("") => Ok(LineEndingTarget::Native),
+        Some("lf") => Ok(LineEndingTarget::Lf),
+        Some("crlf") => Ok(LineEndingTarget::CrLf),
+        _ => Err("invalid yamlfmt line_ending: expected lf or crlf".to_owned()),
+    }
 }
 
 fn source_excludes(

@@ -71,8 +71,8 @@ An `--output-file` pointing to a regular file overwrites its contents. On Unix,
 `--output-file` can also write to a device such as `/dev/stdout` or `/dev/null`, or to a
 named pipe. A named pipe needs a reader before ryl can start writing.
 
-`--diff` previews fixes and ignores `--output-format`, so it combines with
-neither `--output-file` nor a report format. A clean or empty project produces a valid
+`--diff` previews fixes and ignores a console `--output-format`; with
+`--output-file` or a report format it exits 2. A clean or empty project produces a valid
 empty report for each report target.
 
 ### `ryl format --check`

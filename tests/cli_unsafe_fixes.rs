@@ -331,3 +331,30 @@ fn unsafe_hint_names_the_configured_source_version_including_mixed_subtrees() {
         );
     }
 }
+
+#[test]
+fn a_fix_that_would_make_a_key_too_long_is_left_out() {
+    let anchor = |length| format!("&{}", "a".repeat(length));
+    for (before, after) in [("yes", "\"yes\""), ("1_000", "\"1_000\"")] {
+        // The first key is at the limit; the second has room for one pair of quotes.
+        let full = anchor(1022 - before.len());
+        let nearly = anchor(1016 - 2 * before.len());
+        let input = format!(
+            "{full} {before}: {before}\n? [{nearly} {before}, {before}]: x\n: v\n"
+        );
+        let expected = format!(
+            "{full} {before}: {after}\n? [{nearly} {after}, {before}]: x\n: v\n"
+        );
+        let (code, output, fixed) =
+            ryl_with(RULES, &input, &["check", "--fix", "--unsafe-fixes"]);
+        assert_eq!(code, 1, "{output}");
+        assert_eq!(code, 1, "{output}");
+        assert_eq!(fixed, expected);
+
+        let (_, output, _) = ryl_with(RULES, &input, &["check", "--unsafe-fixes"]);
+        assert_eq!(output.matches("unsafe fix: ").count(), 2, "{output}");
+        let (_, output, _) =
+            ryl_with(RULES, &input, &["check", "--format", "standard"]);
+        assert!(output.contains("2 unsafe fixes available"), "{output}");
+    }
+}

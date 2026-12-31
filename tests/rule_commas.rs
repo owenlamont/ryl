@@ -258,6 +258,26 @@ fn ignores_commas_inside_double_curly_templates() {
 }
 
 #[test]
+fn a_template_ends_at_its_own_closing_braces() {
+    for template in [
+        "{{ a,b }}",
+        "{{ f({a},b) }}",
+        "{{{ a,b }}}",
+        "{{ a,'}}' }}",
+        r#"{{ a,"\"}" }}"#,
+        "{{ don't,b }}",
+    ] {
+        let hits = commas::check(&format!("[{template} , x]\n"), &defaults());
+        let columns: Vec<_> = hits.iter().map(|hit| hit.column).collect();
+        assert_eq!(columns, [template.len() + 2], "{template}");
+    }
+    for mapping in ["{{ a }, b,c}", "{{a}, b,c}", "{{a:}, b,c}"] {
+        let hits = commas::check(&format!("- {mapping}\n- {{{{ x }}}}\n"), &defaults());
+        assert_eq!(hits.len(), 1, "{mapping}: {hits:?}");
+    }
+}
+
+#[test]
 fn fix_ignores_commas_inside_double_curly_templates() {
     let cfg = defaults();
     let fixed = commas::fix("value: {{ foo(1,2) }}\n", &cfg);

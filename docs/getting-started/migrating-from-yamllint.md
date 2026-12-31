@@ -124,7 +124,7 @@ positional paths: `ryl --migrate-configs sub/` exits 2, so scope it with
 
 To convert existing yamllint comments without importing configuration, preview
 `ryl --migrate-directives --migrate-from yamllint`; add `--migrate-write` to apply.
-`# yamllint` aliases remain supported throughout 0.29.x.
+`# yamllint` aliases are deprecated but still accepted.
 See [source comment conversion](migrating-from-formatters.md#suppression-comments)
 for supported formatter markers and retained cases.
 
@@ -201,15 +201,14 @@ targets:
 - `YAMLLINT_CONFIG_FILE` honours only a yamllint YAML config; pointing it at a
   `.toml` errors (see
   [`YAMLLINT_CONFIG_FILE` rejects TOML](#yamllint_config_file-rejects-toml)).
-- The three built-in presets &mdash; `default`, `relaxed`, and `empty` &mdash;
-  match yamllint's behaviour. YAML configs can still use `extends:` to
-  reference them; TOML configs must inline the `default`/`relaxed` content (see
-  the example below). `empty` has no usable TOML form because ryl rejects a
-  config that enables no rules. The full preset content is in
-  [Configuration presets](../config-presets.md).
+- The `default` and `relaxed` presets match yamllint's. YAML configs can still use
+  `extends:` to reference them, or ryl's own `empty` preset; TOML configs must
+  inline the `default`/`relaxed` content (see the example below). `empty` has no
+  usable TOML form because ryl rejects a config that enables no rules. The full
+  preset content is in [Configuration presets](../config-presets.md).
 - Inline `# yamllint disable` / `disable-line` / `enable` comments are honoured
   with the same grammar and semantics, so existing in-file suppressions keep
-  working through 0.29.x. The CLI emits a deprecation notice for `# yamllint …`.
+  working. The CLI emits a deprecation notice for `# yamllint …`.
   The equivalent `# ryl …` spelling is preferred for new files, and can also
   share a comment with other text; see
   [Inline directives](../directives.md#alongside-other-comments).
@@ -323,7 +322,8 @@ scalar only when an `ns-plain-safe` character follows, which excludes `, [ ] { }
 context, and an explicit key needs separation after the `?`. The
 [reference parser](https://play.yaml.com/#Wz8sXQo=) rejects `[?,]`; with a space,
 [`[? ,]`](https://play.yaml.com/#Wz8gLF0K) is a valid empty key and value. `ryl format`
-and `ryl check --fix` read the input as PyYAML does and repair it: `[?,]` becomes `[? ]`.
+and `ryl check --fix` read the input as PyYAML does and repair it: `ryl format` turns
+`[?,]` into `[? ]`.
 
 ### `:` directly before the value of a `?` key
 
@@ -407,6 +407,27 @@ yamllint walks into them and lints any YAML there. Naming one as an input
 **Why ryl differs:** a VCS directory holds the tool's own state, never project YAML,
 and walking a large `.git` costs time. ruff skips `.git`, `.hg` and `.svn`; ryl also
 skips `.jj`. Other hidden directories, such as `.github`, are still walked.
+
+### Which files are checked
+
+- A directory walk in a Git repository honours `.gitignore`; yamllint does not. See
+  [File ignores](../file-ignores.md).
+- ryl exits `2` for a file you name that matches no `[files]` glob, or no `yaml-files`
+  pattern in a YAML config. yamllint checks any file you name that its `ignore` does
+  not cover.
+- A `yaml-files` pattern such as `sub/*.yml` matches the file's path. yamllint compares
+  the file name only, so there the pattern matches nothing.
+
+### Settings a YAML config inherits
+
+A YAML config with `extends` also takes `yaml-files` and `locale` from the file it extends.
+yamllint takes only the rules and `ignore`.
+
+### Exit codes for errors
+
+ryl exits `1` for a file it cannot read and `2` for a usage or config error. yamllint exits
+`255` for an unreadable file or an invalid config, and `1` with a traceback for a missing
+`extends` target or a file that is not UTF-8.
 
 ### Bare carriage-return (`\r`) line breaks
 
@@ -510,6 +531,16 @@ x: [
  ]
 y:
   - z   # ryl: correct; yamllint: "expected 1 but found 2"
+```
+
+Entries below `- key: [` sit two columns past `key` and four past the line's start, so ryl
+waits for a later line to show the width. yamllint reads 4:
+
+```yaml
+- key: [
+    a]
+- key:
+    b: 1   # ryl: correct; yamllint: "expected 6 but found 4"
 ```
 
 ### Strict indentation
@@ -621,6 +652,30 @@ same meaning.
 YAML 1.2.2's [folded content production](https://yaml.org/spec/1.2.2/#rule-l-folded-content)
 (`l-folded-content(n,t) ::= (l-nb-diff-lines(n) b-chomped-last(t))?
 l-chomped-empty(n,t)`) separates content from chomped trailing empty lines.
+
+### Blank lines and trailing spaces inside scalars
+
+ryl skips whitespace that yamllint reports but that belongs to a scalar's value:
+
+- `empty-lines` does not count blank lines inside block, quoted and plain scalars, or
+  those kept at the end of a `|+` or `>+` scalar.
+- `trailing-spaces` does not report whitespace after text in a block scalar.
+
+### Unquoted templates
+
+`braces` and `commas` skip an unquoted `{{ … }}` template without a `:`. yamllint reads it
+as two nested flow mappings and reports its spacing.
+
+### A comma at the start of a line
+
+`commas` accepts a comma that starts a line, where yamllint reports
+`too many spaces before comma`. Both check the spaces after the comma.
+
+### Quotes around a lone indicator character
+
+With `required: only-when-needed`, `quoted-strings` accepts the quotes of a string that
+holds one of ``! & * | > ? @ % ` `` as a separate word, such as `'30 21 * * 0'`. yamllint
+reports them as redundant unless the string starts with the character.
 
 ### Spaces in a blank-only block scalar
 
@@ -760,11 +815,23 @@ between tokens, not a style choice.
 
 ### Comments ending a file with no final newline
 
+For `printf 'a: 1 #note'`, `comments` reports both missing spaces; yamllint reports nothing.
+
 For `printf 'a: 1\n# note'`, yamllint reports `comment not indented like content` on
 the first comment of a block that ends the file without a newline, and accepts one at
 the column where the file ends; ryl checks those comments against the content, as
 anywhere else. yamllint compares them with the stream end, whose column is the last
 line's length.
+
+### Anchored strings and strings that are the whole document
+
+`quoted-strings` checks a string after an anchor (`name: &app x`) and a string that is
+the whole document (`--- "foo"`); yamllint skips both.
+
+### A `...` before the first document
+
+ryl accepts a `...` before the first document, and only `document-end` with
+`present: false` reports it. yamllint reports a syntax error.
 
 ### A repeated `...` marker
 
@@ -804,8 +871,8 @@ options:
     - more stuff
 ```
 
-With the option off (the default) ryl matches yamllint exactly. Being ryl-only, the
-option is configured in TOML and rejected in yamllint-compatible YAML config.
+Being ryl-only, the option is configured in TOML and rejected in yamllint-compatible
+YAML config.
 
 ### Dash on its own line before a block mapping
 
@@ -825,8 +892,8 @@ items:
     port: 90
 ```
 
-With the option off (the default) ryl matches yamllint exactly. Being ryl-only, the
-option is configured in TOML and rejected in yamllint-compatible YAML config.
+Being ryl-only, the option is configured in TOML and rejected in yamllint-compatible
+YAML config.
 
 ### Empty mapping keys
 
@@ -854,14 +921,14 @@ first: value        # flagged with max-spaces-from-content = 2
 second: value  # accepted
 ```
 
-With the option off (the default) ryl matches yamllint exactly. Being ryl-only, the
-option is configured in TOML and rejected in yamllint-compatible YAML config.
+Being ryl-only, the option is configured in TOML and rejected in yamllint-compatible
+YAML config.
 
-### JUnit and GitLab report formats
+### JUnit, GitLab and SARIF report formats
 
 yamllint offers `standard`, `parsable`, `colored`, `github`, and `auto` output formats.
-ryl keeps those and adds two machine-readable report formats: `--output-format junit`
-(JUnit XML) and `--output-format gitlab` (GitLab Code Quality JSON), which write to stdout
+ryl keeps those and adds three machine-readable report formats: `--output-format junit`
+(JUnit XML), `gitlab` (GitLab Code Quality JSON) and `sarif` (SARIF), which write to stdout
 (or to a file with `-o`/`--output-file`) so a Git forge can ingest them as a report
 artifact. ryl names the flag `--output-format`, like ruff, and keeps yamllint's
 `-f`/`--format` as aliases. Going beyond yamllint, `--output-format` is repeatable and

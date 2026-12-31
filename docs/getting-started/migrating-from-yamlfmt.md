@@ -61,8 +61,8 @@ formatter:
 | `formatter.line_ending: crlf` | `[format] line-ending = "cr-lf"` |
 | `formatter.include_document_start: false` (default) | `[format] document-start = "remove"`; see [markers](#document-markers) |
 | `formatter.include_document_start: true` | `[format] document-start = "add"` |
-| `formatter.max_line_length: 0` | `[format] fold-long-lines = false` (default) |
-| `formatter.max_line_length: 40` | Approximately: top-level `line-length = 40` and `[format] fold-long-lines = true` |
+| `formatter.max_line_length: 0` | `[format] prose-wrap = "never"` |
+| `formatter.max_line_length: 40` | Approximately: top-level `line-length = 40` and `[format] prose-wrap = "always"` |
 
 At 40 columns, yamlfmt wraps plain scalars differently and wraps flow sequences that ryl leaves on one line unless `sequence-expand` is set.
 

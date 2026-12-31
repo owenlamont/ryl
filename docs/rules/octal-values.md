@@ -36,13 +36,13 @@ permissions: "0755"
 explicit: 493
 ```
 
-### :x: Reported (with `forbid-implicit-octal: true`)
+### :x: Reported (with `forbid-implicit-octal = true`)
 
 ```yaml
 permissions: 0755
 ```
 
-### :x: Reported (with `forbid-explicit-octal: true`)
+### :x: Reported (with `forbid-explicit-octal = true`)
 
 ```yaml
 permissions: 0o755

@@ -30,13 +30,13 @@ check-multi-line-strings = false
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `spaces` | top-level `indent-width` if set, else `"consistent"` | An integer such as `2` for a fixed indent width, or `"consistent"` to lock the rest of the file to the first indent that is deeper than its parent, closing brackets aside. |
+| `spaces` | top-level `indent-width` if set, else `"consistent"` | An integer such as `2` for a fixed indent width, or `"consistent"` to lock the rest of the file to the first indent that is deeper than its parent. A closing bracket sets no width, nor does an entry of a flow collection opened after a `-` or `?` and another indicator, as in `- key: [`. |
 | `indent-sequences` | `true` | `true`, `false`, `"whatever"`, or `"consistent"`. Whether block sequence items are indented under the parent key. |
 | `check-multi-line-strings` | `false` | When `true`, apply indent checks inside block scalars and multi-line flow strings. |
 
 ## Examples
 
-### :white_check_mark: Allowed (with `spaces: 2, indent-sequences: true`)
+### :white_check_mark: Allowed (with `spaces = 2`, `indent-sequences = true`)
 
 ```yaml
 parent:
@@ -45,7 +45,7 @@ parent:
     - item two
 ```
 
-### :x: Reported (with `spaces: 2, indent-sequences: true`)
+### :x: Reported (with `spaces = 2`, `indent-sequences = true`)
 
 ```yaml
 parent:
@@ -54,7 +54,7 @@ parent:
   - item two
 ```
 
-### :white_check_mark: Allowed (with `indent-sequences: false`)
+### :white_check_mark: Allowed (with `indent-sequences = false`)
 
 ```yaml
 parent:
@@ -63,7 +63,7 @@ parent:
   - item two
 ```
 
-### :x: Reported (with `spaces: 2`)
+### :x: Reported (with `spaces = 2`)
 
 ```yaml
 parent:

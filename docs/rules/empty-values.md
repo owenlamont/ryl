@@ -46,7 +46,7 @@ some-key: value
 explicit-null: null
 ```
 
-### :x: Reported (with `forbid-in-block-mappings: true`)
+### :x: Reported (with `forbid-in-block-mappings = true`)
 
 ```yaml
 ---
@@ -54,14 +54,14 @@ some-key:
 other-key: value
 ```
 
-### :x: Reported (with `forbid-in-flow-mappings: true`)
+### :x: Reported (with `forbid-in-flow-mappings = true`)
 
 ```yaml
 ---
 inline: {first: 1, second: }
 ```
 
-### :x: Reported (with `forbid-in-block-sequences: true`)
+### :x: Reported (with `forbid-in-block-sequences = true`)
 
 ```yaml
 ---

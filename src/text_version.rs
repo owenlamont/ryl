@@ -18,6 +18,7 @@ use crate::rules::block_scalar_chomping::{self, Header};
 pub struct TextVersion<'text> {
     text: Cow<'text, str>,
     strict_valid: bool,
+    overlong_key: Option<(usize, usize)>,
     event_capacity: usize,
     epoch: Rc<()>,
     parsed: OnceCell<ParsedFacts>,
@@ -75,6 +76,7 @@ impl<'text> TextVersion<'text> {
         Self {
             text: text.into(),
             strict_valid: false,
+            overlong_key: None,
             event_capacity: 0,
             epoch: Rc::new(()),
             parsed: OnceCell::new(),
@@ -115,6 +117,16 @@ impl<'text> TextVersion<'text> {
         self.strict_valid = true;
     }
 
+    /// Records the key that a rewrite of this text would take past YAML's length limit.
+    pub(crate) fn refuse_overlong_key(&mut self, start: usize) {
+        let analysis = self.analysis();
+        let line = analysis
+            .byte_line_starts()
+            .partition_point(|&from| from <= start);
+        let from = analysis.byte_line_starts()[line - 1];
+        self.overlong_key = Some((line, analysis.character_count(from..start) + 1));
+    }
+
     pub(crate) fn release_tokens(&mut self) {
         self.tokens.take();
     }
@@ -149,6 +161,11 @@ impl Deref for TextVersion<'_> {
 impl<'text> Analysis<'text> {
     pub(crate) fn epoch(self) -> Rc<()> {
         Rc::clone(&self.source.epoch)
+    }
+
+    /// The 1-based position given to [`TextVersion::refuse_overlong_key`].
+    pub(crate) fn overlong_key(self) -> Option<(usize, usize)> {
+        self.source.overlong_key
     }
 
     pub(crate) fn strict_valid(self) -> bool {

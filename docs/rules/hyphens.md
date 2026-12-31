@@ -46,7 +46,7 @@ list:
   -   second
 ```
 
-### :white_check_mark: Allowed (with `max-spaces-after: 3`)
+### :white_check_mark: Allowed (with `max-spaces-after = 3`)
 
 ```yaml
 list:
@@ -54,7 +54,7 @@ list:
   -   second
 ```
 
-### :x: Reported (with `dash-on-own-line: true`)
+### :x: Reported (with `dash-on-own-line = true`)
 
 The mapping starts on the dash's line, so the `-` is not on its own line:
 
@@ -64,7 +64,7 @@ items:
     port: 80
 ```
 
-### :white_check_mark: Allowed (with `dash-on-own-line: true`)
+### :white_check_mark: Allowed (with `dash-on-own-line = true`)
 
 The `-` stands alone and the mapping body is indented below it (a dash carrying
 only an anchor/tag or a comment is also accepted, since the keys remain below):

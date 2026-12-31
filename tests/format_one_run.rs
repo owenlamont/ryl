@@ -147,13 +147,13 @@ fn a_tab_line_is_emptied_once_the_comment_below_it_moves_left() {
 }
 
 #[test]
-fn a_broken_flow_key_sets_the_width_the_line_limit_is_measured_with() {
+fn a_broken_flow_key_in_a_nested_item_leaves_the_line_limit_measured_at_width_two() {
     assert_eq!(
-        formatted(
+        settled(
             "line-length = 24\n[format]\nmapping-style = 'flow'\n",
             "? - {\n    a}\n: {aa: {a: [aaaaaa,aa]}}\n"
         ),
-        "? - {\n    a}\n:\n    aa:\n        a: [aaaaaa, aa]\n"
+        "? - {\n    a}\n:\n  aa: {a: [aaaaaa, aa]}\n"
     );
 }
 
@@ -204,7 +204,8 @@ fn implicit_pairs_close_after_the_width_line_is_rewritten() {
 }
 
 #[test]
-fn a_width_set_by_a_flow_continuation_line_passes_the_indentation_rule() {
+fn a_flow_continuation_line_in_a_nested_item_sets_no_width_and_passes_the_indentation_rule()
+ {
     let config =
         "[format]\nmapping-style = 'block'\n[lint.rules]\nindentation = 'enable'\n";
     let output = formatted(
@@ -213,7 +214,7 @@ fn a_width_set_by_a_flow_continuation_line_passes_the_indentation_rule() {
     );
     assert_eq!(
         output,
-        "- - [  # c\n    m]\n  - b:\n        c: 1\n---\nx:\n    y: 1\n"
+        "- - [  # c\n    m]\n  - b:\n      c: 1\n---\nx:\n  y: 1\n"
     );
     let (code, _, diagnostics, _) =
         common::cli::ryl_on(Some(config), &output, &["check", "--no-cache"]);

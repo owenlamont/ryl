@@ -64,7 +64,20 @@ pub(crate) fn check_with_analysis(input: Analysis<'_>, cfg: Config) -> Vec<Viola
 }
 
 fn scan(input: Analysis<'_>, cfg: Config) -> Scan {
-    target::scan(input::boundaries(input), cfg)
+    if cfg.requires_marker() {
+        return target::scan(input::boundaries(input));
+    }
+    let violations = input::markers(input)
+        .map(|(line, column)| Violation {
+            line,
+            column,
+            message: FORBIDDEN_MESSAGE.to_string(),
+        })
+        .collect();
+    Scan {
+        violations,
+        ..Scan::default()
+    }
 }
 
 #[must_use]

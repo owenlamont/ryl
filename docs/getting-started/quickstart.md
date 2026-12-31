@@ -172,8 +172,7 @@ trailing comma.
 `--fix` rewrites files in place but never writes through a symlink: a
 symlinked input is linted but skipped for fixing (with a warning on
 stderr), so a symlink in an untrusted tree cannot redirect a write to a
-file outside it. This mirrors directory scanning, which does not follow
-symlinks.
+file outside it.
 
 ## Format
 
@@ -475,5 +474,5 @@ Configure `[[lint.rules.schema.schemas]]` with a relative `path` or HTTPS `url` 
 globs. The first matching association wins; empty `files` matches all inputs.
 Local schemas and references must remain under the config base directory. Remote
 resources require independent origin grants; see the [schema controls](../rules/schema.md#remote-schemas)
-for flags, environment variables and the user allowlist. A config without schema
-associations performs no schema work.
+for flags, environment variables and the user allowlist. A config performs no schema
+work without associations, `directives` or lookup by file name.

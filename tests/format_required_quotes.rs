@@ -110,7 +110,10 @@ fn retained_implicit_mapping_after_compact_dashes_stays_valid() {
     let output = format_str(input, &cfg, Path::new("a.yaml"), &[]);
     check_values(input, &output).unwrap();
     assert_eq!(format_str(&output, &cfg, Path::new("a.yaml"), &[]), output);
-    assert!(output.ends_with("  - - plain\n"), "{output}");
+    assert_eq!(
+        output,
+        "v:\n  - - {\n      key: a?b,\n     }\n  - - plain\n"
+    );
 }
 
 #[test]
@@ -468,6 +471,86 @@ fn long_implicit_key_quote_refused() {
         &cfg,
         &format!("? '{key}'\n: 'text'\n"),
     );
+}
+
+#[test]
+fn fix_and_format_keep_implicit_keys_within_the_length_limit() {
+    let spacing = "[lint.rules]\ncommas = 'enable'\n[lint.rules.brackets]\nmin-spaces-inside = 1\nmax-spaces-inside = 1\n";
+    let quotes = &format!("{REQUIRED}check-keys = true\n");
+    let both = &format!("{spacing}{quotes}");
+    let key = |open: &str, ch: &str, count, close: &str| {
+        format!("{open}{}{close}: 1\n", ch.repeat(count))
+    };
+    for (command, config, ch, last, (open, close), (fixed_open, fixed_close)) in [
+        ("check", quotes.as_str(), "a", 1022, ("", ""), ("'", "'")),
+        ("check", quotes, "é", 1022, ("", ""), ("'", "'")),
+        ("check", quotes, "a", 1016, ("[b,", "]"), ("['b','", "']")),
+        ("check", spacing, "é", 1017, ("[b,", "]"), ("[ b, ", " ]")),
+        ("check", both, "a", 1013, ("[b,", "]"), ("[ 'b', '", "' ]")),
+        ("format", spacing, "é", 1019, ("[b,", "]"), ("[b, ", "]")),
+    ] {
+        let args: &[&str] = if command == "check" {
+            &["check", "--fix"]
+        } else {
+            &["format"]
+        };
+        let input = key(open, ch, last, close);
+        let (code, _, stderr, output) = ryl_on(Some(config), &input, args);
+        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(output, key(fixed_open, ch, last, fixed_close));
+        let input = key(open, ch, last + 1, close);
+        let (code, _, stderr, output) = ryl_on(Some(config), &input, args);
+        assert_eq!(code, i32::from(command == "check"), "{stderr}");
+        assert_eq!(output, input);
+        assert!(!stderr.contains("syntax"), "{stderr}");
+    }
+}
+
+#[test]
+fn a_key_that_spacing_would_make_too_long_is_reported_where_it_is() {
+    let config = "[files]\nmarkdown = ['*.md']\n[lint.rules]\ncommas = 'enable'\n";
+    let yaml = format!("a: é\nb: {{? é : 1, [b,{}]: v}}\n", "a".repeat(1020));
+    let markdown = format!("```yaml\n{yaml}```\n");
+    for (args, expected) in [
+        (&["check", "--fix"][..], 1),
+        (&["check", "--diff"], 0),
+        (&["format"], 0),
+        (&["format", "--check"], 1),
+        (&["format", "--diff"], 1),
+    ] {
+        let verb = if args[0] == "check" { "fix" } else { "format" };
+        for (input, flag, line) in
+            [(&yaml, None, 2), (&markdown, Some("--markdown"), 3)]
+        {
+            let args: Vec<_> = args.iter().copied().chain(flag).collect();
+            let (code, _, stderr, output) = ryl_on(Some(config), input, &args);
+            assert_eq!(code, expected, "{args:?}: {stderr}");
+            assert_eq!(&output, input);
+            let reason = format!(
+                "cannot {verb} this file safely: this implicit key would exceed 1024 characters"
+            );
+            let notices: Vec<_> = stderr
+                .lines()
+                .filter(|line| line.contains(&reason))
+                .collect();
+            assert_eq!(notices.len(), 1, "{args:?}: {stderr}");
+            assert!(notices[0].contains(&format!("{line}:14 ")), "{stderr}");
+        }
+    }
+}
+
+#[test]
+fn spacing_counts_towards_a_flow_key_on_several_lines() {
+    let input = |count| format!("x: {{[b,\n    c,{}]: v}}\n", "a".repeat(count));
+    let config = "[format]\n";
+    let (_, _, stderr, output) = ryl_on(Some(config), &input(1010), &["format"]);
+    assert_eq!(stderr, "");
+    let widest = 1010 + 1024 - output[output.find("[b").unwrap()..].find(':').unwrap();
+    for (count, refused) in [(widest, false), (widest + 1, true)] {
+        let (_, _, stderr, output) = ryl_on(Some(config), &input(count), &["format"]);
+        assert_eq!(output == input(count), refused, "{output}");
+        assert_eq!(stderr.contains("would exceed"), refused, "{stderr}");
+    }
 }
 
 #[test]

@@ -81,6 +81,20 @@ fn tabbed_scalar_documents_keep_their_original_indentation() {
 }
 
 #[test]
+fn keys_near_the_length_limit_need_no_second_parse() {
+    let key = "a".repeat(1019);
+    for (input, refused) in [
+        (format!("{{c: [1,2],[b,{key}]: 1}}\n"), false),
+        (format!("{{c: [1,2],[b,{key}a]: 1}}\n"), true),
+    ] {
+        let (output, statistics) = format_with_statistics(&input, "[format]\n");
+        assert_eq!(output == input, refused);
+        assert_eq!(statistics["analyses"], 1, "{statistics}");
+        assert_eq!(statistics["lexical_scans"], 0, "{statistics}");
+    }
+}
+
+#[test]
 fn inconsistent_sibling_documents_keep_their_width_without_a_rollback() {
     let (output, statistics) = format_with_statistics(
         "first :\n    body: |\n      \tinside\n    list: [ a,b ] #note\n---\nsecond :\n    mapping:\n        key: 'café'\n",
@@ -1956,12 +1970,12 @@ fn an_ignored_sibling_leaves_a_collapsed_scalar_foldable_beside_a_conversion() {
 }
 
 #[test]
-fn a_file_takes_the_width_check_reads_from_a_bracket_in_a_nested_item() {
+fn a_bracket_in_a_nested_item_leaves_the_rest_of_the_file_at_width_two() {
     let lint = "[lint.rules]\nindentation = 'enable'\n";
     for (input, expected) in [
         (
             "- - [  # c\n    m]\n  - b:\n      c: 1\n---\nx:\n  y: 1\n",
-            "- - [  # c\n    m]\n  - b:\n        c: 1\n---\nx:\n    y: 1\n",
+            "- - [  # c\n    m]\n  - b:\n      c: 1\n---\nx:\n  y: 1\n",
         ),
         (
             "? a\n: b: {\n    c: 1}\n  d:\n    - 1\n",
@@ -1969,7 +1983,7 @@ fn a_file_takes_the_width_check_reads_from_a_bracket_in_a_nested_item() {
         ),
         (
             "? a\n: b: {  # c\n    d: 'e\n    f:'}\n  g:\n    - 1\n",
-            "? a\n: b: {  # c\n    d: 'e\n    f:'}\n  g:\n      - 1\n",
+            "? a\n: b: {  # c\n    d: 'e\n    f:'}\n  g:\n    - 1\n",
         ),
         (
             "- - [\n    a]\n  - {\n    a: 1}\n",
@@ -1977,11 +1991,11 @@ fn a_file_takes_the_width_check_reads_from_a_bracket_in_a_nested_item() {
         ),
         (
             "- - [  # c\n    m]\n  - {b: {c: 1}}\n",
-            "- - [  # c\n    m]\n  - b:\n        c: 1\n",
+            "- - [  # c\n    m]\n  - b:\n      c: 1\n",
         ),
         (
             "-  |\n  x\n- - [  # c\n    m]\n- b:\n    c: 1\n",
-            "- |\n    x\n- - [  # c\n    m]\n- b:\n      c: 1\n",
+            "- |\n    x\n- - [  # c\n    m]\n- b:\n    c: 1\n",
         ),
         (
             "- a:\n    b: 1\n- - [  # c\n    m]\n  - b:\n      c: 1\n",

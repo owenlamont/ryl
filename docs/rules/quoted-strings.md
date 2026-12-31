@@ -26,8 +26,13 @@ The rule answers three questions:
 
 ## Examples
 
-The examples below assume `quote-type = "double"` and
-`required = "only-when-needed"` (the recommended starting point).
+The examples below use the recommended starting point:
+
+```toml
+[lint.rules.quoted-strings]
+quote-type = "double"
+required = "only-when-needed"
+```
 
 ### :white_check_mark: Allowed
 
@@ -70,7 +75,7 @@ check-keys = false
 | :--- | :--- | :--- |
 | `quote-type` | `"any"` | `"single"`, `"double"`, `"any"`, or `"consistent"`. Consistent uses the first checked quoted scalar's style for subsequent checked scalars across the stream. |
 | `required` | `true` | `true` &mdash; every string scalar must be quoted. `false` &mdash; quotes are optional; configured quote style and `extra-required` still apply. `"only-when-needed"` &mdash; require quotes only when leaving the scalar bare would change its YAML type. |
-| `extra-required` | `[]` | Regular expressions; values matching any pattern must be quoted regardless of `required`. |
+| `extra-required` | `[]` | Regular expressions; values matching any pattern must be quoted. Not allowed with `required = true`. |
 | `extra-required-flow` | `[]` | **ryl-only, TOML-only.** Regular expressions requiring quotes on matching strings inside flow collections, including mapping keys regardless of `check-keys`. Allowed with every `required` mode. |
 | `extra-allowed` | `[]` | Regular expressions; matching strings may retain otherwise redundant quotes under `required = "only-when-needed"`. |
 | `allow-quoted-quotes` | `false` | Allow the other outer quote style when the string contains the configured quote character, avoiding escapes. |
@@ -123,13 +128,17 @@ quoting; `keep-quotes = true` retains optional quotes even when lint forbids the
 [Conflicting lint rules](../formatter.md#conflicting-lint-rules) explains warnings
 and remedies. Quote additions inside implicit collection keys, or past an implicit
 scalar key's length limit, are refused with a notice.
-Scalars inside implicit collection keys never gain quotes.
 
 ## Document markers in flow collections
 
 In a flow collection, quotes on a string that starts with a `---` or `...` marker, as in
 `['--- a', b]`, are never redundant: at the start of a line the bare text would end the
 document. `ryl check` accepts them, and `--fix` and `ryl format` keep them.
+
+## Lone indicator characters with `required = "only-when-needed"`
+
+Quotes are never redundant on a string that holds one of ``! & * | > ? @ % ` `` as a
+separate word, such as the schedule `'30 21 * * 0'`.
 
 ## YAML 1.1 values with `required = "only-when-needed"`
 

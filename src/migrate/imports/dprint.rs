@@ -53,7 +53,7 @@ pub(super) fn convert(mut values: Map<String, Value>) -> Result<Converted, Strin
         QuoteStyleTarget::Double
     };
     if quote.starts_with("force") {
-        options.warn("quotes", &Value::from(quote), "forcing quotes onto plain strings is not available; existing quoted presentation is retained");
+        options.warn("quotes", &Value::from(quote), "ryl's formatter uses the other quote where that avoids escaping, as in \"it's\"");
     }
     let format_comments = options.boolean("formatComments", false)?;
     let mut collection_targets = FormatTable::default();

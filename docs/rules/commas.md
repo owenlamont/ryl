@@ -4,6 +4,8 @@
 
 Controls the number of spaces before and after commas (`,`) in flow
 mappings and flow sequences.
+For a comma that starts a line, only the spaces after it are checked. An unquoted
+`{{ … }}` template without a `:` is skipped.
 
 ## Why this matters
 

@@ -184,19 +184,6 @@ Without `indent-width`, `ryl format` targets width 2. Set the top-level
 If re-indenting would leave inconsistent indentation, `ryl format` keeps that
 document's indentation and reports the sites it cannot fix.
 
-One layout sets another width. `spaces = "consistent"` reads the file's width from its
-first indented line. When that line follows an open bracket in a nested item, no column
-gives width 2, so `ryl format` indents the rest of the file by the width it does give:
-
-```yaml
-- - [  # four spaces from the start of the line
-    a]
-  - b:
-        c: 1
-```
-
-`ryl format` measures `line-length` with that width too.
-
 The rest of the layout is fixed:
 
 | Concern | `ryl format` writes |
@@ -534,15 +521,13 @@ items: [
 
 A trailing comma does not keep a collection spread; with either key set, one before a
 bracket on its own line stays, where `ryl format` otherwise removes it. Each nested
-collection is judged at
-its own line, and one that must spread spreads its parents too. A sequence entry keeps
-its `[` on the `-` line, re-indented as the `indentation` rule expects; one after a
-second `-` on the line, as in `- - [`, stays as written rather than spread. So does
-one in a document that cannot be re-indented, or that spreading would indent
-differently from the rest of the file. A comment
-after a collection is left out of the width and rules out the move to the next line. A
-spread collection keeps its `[` and the comment on the key line, so the comment keeps
-its place among the data:
+collection is judged at its own line, and one that must spread spreads its parents too.
+A sequence entry keeps its `[` on the `-` line, re-indented as the `indentation` rule
+expects. A collection stays as written rather than spread in a document that cannot be
+re-indented, or where spreading would indent it differently from the rest of the file.
+A comment after a collection is left out of the width and rules out the move to the
+next line. A spread collection keeps its `[` and the comment on the key line, so the
+comment keeps its place among the data:
 
 ```yaml
 # input and output, sequence-expand = "auto"
@@ -744,9 +729,8 @@ says so.
 | [`line-length`](rules/line-length.md) | Never; folding is opt-in and leaves lines it cannot break |
 
 The table compares formatter settings with lint options; it does not promise every
-finding can be fixed. A keep-chomped (`|+`/`>+`) tail can exceed `empty-lines max`, and
-trailing spaces inside a block scalar can remain findings after `ryl format` and
-`ryl check --fix` because removing them would change the scalar value.
+finding can be fixed. Trailing spaces inside a block scalar can remain findings after
+`ryl format` and `ryl check --fix` because removing them would change the scalar value.
 
 `quoted-strings` accepts the formatter's output for every supported `required` mode
 and `extra-required` pattern when `quote-type` is either `"any"` or matches
