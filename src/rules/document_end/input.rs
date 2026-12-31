@@ -1,4 +1,4 @@
-use crate::text_version::Analysis;
+use crate::text_version::{Analysis, lexical::Kind as Token};
 use ryl_yaml_parser::Event;
 
 pub(super) enum Kind {
@@ -10,7 +10,6 @@ pub(super) enum Kind {
 pub(super) struct Boundary {
     pub(super) kind: Kind,
     pub(super) line: usize,
-    pub(super) column: usize,
 }
 
 pub(super) fn boundaries(source: Analysis<'_>) -> impl Iterator<Item = Boundary> {
@@ -23,8 +22,16 @@ pub(super) fn boundaries(source: Analysis<'_>) -> impl Iterator<Item = Boundary>
             _ => Kind::Other,
         },
         line: span.start.line(),
-        column: span.start.col(),
     })
+}
+
+/// The line and column of every `...`, one that ends no document included.
+pub(super) fn markers(source: Analysis<'_>) -> impl Iterator<Item = (usize, usize)> {
+    source
+        .tokens()
+        .iter(source.text())
+        .filter(|(_, kind)| matches!(kind, Token::DocumentEnd))
+        .map(|(span, _)| (span.start.line(), span.start.col() + 1))
 }
 
 pub(crate) struct RetainedMarker(bool);

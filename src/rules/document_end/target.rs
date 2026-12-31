@@ -1,9 +1,6 @@
-use super::{Config, FORBIDDEN_MESSAGE, MISSING_MESSAGE, Scan, Violation, input};
+use super::{MISSING_MESSAGE, Scan, Violation, input};
 
-pub(super) fn scan(
-    boundaries: impl Iterator<Item = input::Boundary>,
-    cfg: Config,
-) -> Scan {
+pub(super) fn scan(boundaries: impl Iterator<Item = input::Boundary>) -> Scan {
     let mut result = Scan::default();
     let mut pending = false;
     for boundary in boundaries {
@@ -22,14 +19,7 @@ pub(super) fn scan(
                 message: MISSING_MESSAGE.to_string(),
             });
         } else if let input::Kind::End { explicit } = boundary.kind {
-            pending = !explicit && cfg.requires_marker();
-            if explicit && !cfg.requires_marker() {
-                result.violations.push(Violation {
-                    line: boundary.line,
-                    column: boundary.column + 1,
-                    message: FORBIDDEN_MESSAGE.to_string(),
-                });
-            }
+            pending = !explicit;
         }
     }
     result

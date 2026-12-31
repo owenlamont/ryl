@@ -79,6 +79,26 @@ fn forbidding_marker_flags_explicit_marker() {
 }
 
 #[test]
+fn forbidding_marker_flags_a_marker_that_ends_no_document() {
+    let cfg = Config::new(false);
+    for (input, lines) in [
+        ("a: 1\n...\n\n...\n", vec![2, 4]),
+        ("...\na: 1\n", vec![1]),
+        ("# note\n...\n---\na: 1\n", vec![2]),
+    ] {
+        let hits: Vec<_> = document_end::check(input, &cfg)
+            .into_iter()
+            .map(|hit| (hit.line, hit.column, hit.message))
+            .collect();
+        let expected: Vec<_> = lines
+            .into_iter()
+            .map(|line| (line, 1, FORBIDDEN_MESSAGE.to_string()))
+            .collect();
+        assert_eq!(hits, expected, "{input:?}");
+    }
+}
+
+#[test]
 fn forbidding_marker_allows_absent_marker() {
     let cfg = Config::new(false);
     let input = "---\nwith:\n  document: end\n";
