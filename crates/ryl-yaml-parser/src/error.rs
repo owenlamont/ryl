@@ -319,6 +319,9 @@ pub enum ErrorKind {
     FlowMappingValueAdjacentCollection,
     /// A value indicator was placed illegally in an implicit flow mapping.
     InvalidColonPlacement,
+    /// The `:` of an explicit key's entry was written straight before a value that is
+    /// not a block collection.
+    MissingSpaceAfterColon,
     /// A mapping value appeared in a context that does not allow one.
     MappingValueNotAllowed,
 }
@@ -552,6 +555,7 @@ impl fmt::Display for ErrorKind {
                 f.write_str("':' may not precede any of `[{` in flow mapping")
             }
             Self::InvalidColonPlacement => f.write_str("illegal placement of ':' indicator"),
+            Self::MissingSpaceAfterColon => f.write_str("a space is missing after ':'"),
             Self::MappingValueNotAllowed => {
                 f.write_str("mapping values are not allowed in this context")
             }

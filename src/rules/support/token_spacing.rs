@@ -239,7 +239,11 @@ impl<'a> Sites<'a> {
             && target::compact(&extent, line)
         {
             self.found[index].fix = Fix::Reindents;
-            self.open.push((index, line, 1));
+            // The layout closes a gap and cannot open one, so a `:` written straight
+            // before its collection stays that way on one line too.
+            if !self.found[index].ws.is_empty() {
+                self.open.push((index, line, 1));
+            }
         }
         let walk = &self.walk;
         let at = marker_byte_offset(span.start).get();

@@ -770,6 +770,8 @@ pub struct Scanner<'input, T> {
     /// The tab that ended a block scalar, which only comments and the document's end may
     /// follow.
     tab_after_block_scalar: Option<Marker>,
+    /// The `:` written straight before its value, which only a compact collection may follow.
+    compact_value: Option<Marker>,
     /// The line whose first token follows a tab, so no block collection may start on it.
     tab_led_line: Option<usize>,
     /// A stack of markers for opening brackets `[` and `{`.
@@ -1252,6 +1254,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             strict_indentation_error: None,
             next_strict_indentation_error: None,
             tab_after_block_scalar: None,
+            compact_value: None,
             tab_led_line: None,
 
             buf_leading_break: String::with_capacity(128),
@@ -1648,6 +1651,8 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
 
         self.input.lookahead(4);
 
+        self.check_compact_value(mark)?;
+
         if self.input.next_is_z() {
             self.fetch_stream_end()?;
             return Ok(());
@@ -1707,6 +1712,9 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                 self.fetch_key()
             }
             ':' if is_blank_or_breakz(nc) => self.fetch_value(),
+            ':' if self.explicit_key_waits_at(mark.col) => {
+                self.fetch_compact_value(mark)
+            }
             ':' if self.flow_level > 0
                 && (is_flow(nc)
                     || self.mark.index() == self.adjacent_value_allowed_at) =>
@@ -4324,6 +4332,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             });
             self.block_level += 1;
             self.indent = col as isize;
+            self.compact_value = None;
             let tokens_parsed = self.tokens_parsed;
             match number {
                 Some(n) => {
@@ -4342,6 +4351,30 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             && self.indents.last_mut().is_some_and(|indent| {
                 std::mem::replace(&mut indent.explicit_key, waiting)
             })
+    }
+
+    fn explicit_key_waits_at(&self, col: usize) -> bool {
+        self.flow_level == 0
+            && self.indent == col as isize
+            && self
+                .indents
+                .last()
+                .is_some_and(|indent| indent.explicit_key)
+    }
+
+    /// [191] has no lookahead after the `:` that ends an explicit key's entry.
+    fn fetch_compact_value(&mut self, colon: Marker) -> ScanResult {
+        self.compact_value = Some(colon);
+        self.fetch_value()
+    }
+
+    fn check_compact_value(&self, mark: Marker) -> ScanResult {
+        match self.compact_value {
+            Some(colon) if colon.line != mark.line || self.input.next_is_z() => Err(
+                ScanError::from_kind(colon, ErrorKind::MissingSpaceAfterColon),
+            ),
+            _ => Ok(()),
+        }
     }
 
     /// Pop indentation levels from the stack as much as needed.

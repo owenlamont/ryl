@@ -325,6 +325,21 @@ context, and an explicit key needs separation after the `?`. The
 [`[? ,]`](https://play.yaml.com/#Wz8gLF0K) is a valid empty key and value. `ryl format`
 and `ryl check --fix` read the input as PyYAML does and repair it: `[?,]` becomes `[? ]`.
 
+### `:` directly before the value of a `?` key
+
+For `printf '? a\n:x: 1\n'` yamllint reads two keys, `a` and `:x`. ryl reads one key,
+`a`, whose value is the mapping `x: 1`. YAML 1.2.2
+[production 191](https://yaml.org/spec/1.2.2/#rule-l-block-map-explicit-value) puts no
+space after the `:` that follows a `?` key, and the
+[reference parser](https://play.yaml.com/#PyBhCjp4OiAxCg==) emits `+MAP`, `=VAL :a`,
+`+MAP`, `=VAL :x`, `=VAL :1`, `-MAP`, `-MAP`.
+
+Where anything but a block sequence or mapping follows such a `:`, as in `:{a: 1}`
+after `? a`, ryl reports `a space is missing after ':'`. yamllint accepts the line, and
+so does the [reference parser](https://play.yaml.com/#PyBhCjp7YTogMX0K), which reads an
+empty value and then a second key `:{a` with the value `1}`. ryl differs on purpose: the
+line is almost certainly a missing space, so failing loudly is better.
+
 ### Anchor and alias names containing a colon
 
 YAML 1.2.2 §6.9.2 defines an anchor/alias name as `ns-anchor-char+`, and

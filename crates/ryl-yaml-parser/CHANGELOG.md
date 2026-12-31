@@ -21,6 +21,10 @@
   `&x{a: 1}` is an error.
 - A block collection cannot start on the line of the `:` of an omitted key, as in
   `: - b`. `? a` followed by `: - b` stays valid.
+- A `:` at the column of a `?` key that waits for its value is the value indicator with
+  no space after it, so `? a` followed by `:x: 1` holds the mapping `x: 1`. It was read
+  as the key `:x`. Anything but a block collection after such a `:` is the new
+  `ErrorKind::MissingSpaceAfterColon`.
 - Strict indentation rejects a tab that indents the line after a block scalar, as in
   `a: |\n  x\n\t\nb: 1`, unless only comments come before the document ends.
 - A byte order mark in a plain scalar, block scalar or comment is an error, as in

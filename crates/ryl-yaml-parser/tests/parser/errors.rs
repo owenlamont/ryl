@@ -408,6 +408,10 @@ fn every_error_kind_renders_its_message() {
             "illegal placement of ':' indicator",
         ),
         (
+            ErrorKind::MissingSpaceAfterColon,
+            "a space is missing after ':'",
+        ),
+        (
             ErrorKind::MappingValueNotAllowed,
             "mapping values are not allowed in this context",
         ),

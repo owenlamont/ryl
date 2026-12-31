@@ -422,3 +422,15 @@ fn a_comment_stays_level_with_the_comment_above_that_no_pass_may_move() {
         "k:\n  k: x\n# ryl disable rule:comments-indentation\n# ryl enable\n"
     );
 }
+
+#[test]
+fn a_colon_written_straight_before_its_collection_keeps_the_value() {
+    assert_eq!(
+        formatted(BARE, "? a\n:x: 1\n y: 2\n"),
+        "? a\n:x: 1\n y: 2\n"
+    );
+    assert_eq!(formatted(BARE, "?\n:! :\n"), "?\n:! :\n");
+    let flow = "[format]\nsequence-style = 'flow'\n";
+    assert_eq!(formatted(flow, "? a\n:x:\n   - 1\n"), "? a\n:x: [1]\n");
+    assert_eq!(formatted(flow, "? a\n:- 1\n"), "? a\n: [1]\n");
+}

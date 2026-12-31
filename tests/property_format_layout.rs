@@ -53,6 +53,7 @@ const TAILS: &[&str] = &[
     " ...",
     "? - {\n    a}\n: x",
     "? - [\n  a]\n:\n  aa: {a: [aaaaaa,aaaa]}",
+    "? a\n:x: [a,\n   b]\n y:\n   - {c: 1,\n      d: 2}",
     "  \t|+",
     " |\n\t\n # c",
     "-\n    ? -\n        x: \"y\n          z\"",

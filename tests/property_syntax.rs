@@ -63,6 +63,21 @@ fn arb_line() -> impl Strategy<Value = String> {
         })
 }
 
+/// A `?` key, then a `:` at its column with a block collection or a scalar straight after.
+fn arb_explicit_entry() -> impl Strategy<Value = String> {
+    (
+        0usize..=2,
+        prop::sample::select(vec!["", " a", " - a", " a: b"]),
+        prop::sample::select(vec![
+            "b", "b: c", "- b", "-", "? b", "\"q\": c", "! :", ": c", "b:", "",
+        ]),
+    )
+        .prop_map(|(indent, key, value)| {
+            let indent = " ".repeat(indent);
+            format!("{indent}?{key}\n{indent}:{value}\n")
+        })
+}
+
 const REPAIR_CONFIGS: [&str; 6] = [
     "[lint.rules.anchors]\n",
     "[lint.rules.anchors]\n[lint.rules.trailing-spaces]\n[lint.rules.indentation]\n",
@@ -201,7 +216,7 @@ proptest! {
     #[test]
     fn syntax_errors_match_the_reference_parser(
         lines in prop::collection::vec(
-            prop_oneof![3 => arb_line(), 1 => arb_block_scalar()],
+            prop_oneof![3 => arb_line(), 1 => arb_block_scalar(), 1 => arb_explicit_entry()],
             1..=4,
         )
     ) {

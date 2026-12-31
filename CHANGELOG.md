@@ -31,6 +31,10 @@ summarize user-visible changes from the tagged commits and published release rec
   YAML needs a space between them.
 - `ryl check` rejects a block sequence or mapping on the line of a `:` that has no key,
   as in `: - b`. `? a` followed by `: - b` stays valid.
+- After a `?` key, a `:` at the key's column is its value indicator even with no space
+  after it: `? a` followed by `:x: 1` gives `a` the mapping `x: 1`, where ryl read a
+  second key `:x`. Anything else straight after that `:`, as in `:{a: 1}`, is the
+  syntax error `a space is missing after ':'`.
 
 ### Added
 

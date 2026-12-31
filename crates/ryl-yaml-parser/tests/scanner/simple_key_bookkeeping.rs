@@ -291,3 +291,38 @@ fn a_block_collection_shares_the_line_of_a_colon_only_after_an_explicit_key() {
         parse_all_inputs(source, Options::default());
     }
 }
+
+#[test]
+fn a_colon_at_the_column_of_a_waiting_explicit_key_is_its_value_indicator() {
+    let events = |source| outline(&trace_all_inputs(source, Options::default()));
+    for (glued, spaced) in [
+        ("? a\n:x: 1\n y: 2", "? a\n: x: 1\n  y: 2"),
+        ("? a\n:- 1", "? a\n: - 1"),
+        ("?\n:? b", "?\n: ? b"),
+        ("?\n:! :", "?\n: ! :"),
+        ("- ? a\n  :\"q\": 1\n  z: 2", "- ? a\n  : \"q\": 1\n  z: 2"),
+        ("? [a]\n:{b: 1}: 2", "? [a]\n: {b: 1}: 2"),
+    ] {
+        assert_eq!(events(glued), events(spaced), "{glued:?}");
+    }
+    for source in [
+        "? a\n:x",
+        "? a\n:x\nb: 1",
+        "? a\n:\"q\" # c\n",
+        "? a\n:{b: 1}",
+    ] {
+        let trace = trace_all_inputs(source, Options::default());
+        let error = trace.last().unwrap().as_ref().unwrap_err();
+        assert_eq!(
+            (error.kind(), *error.marker()),
+            (&ErrorKind::MissingSpaceAfterColon, Marker::new(4, 2, 0)),
+            "{source:?}"
+        );
+    }
+    for source in ["a: 1\n:b: 2", "? a\n: 1\n:b: 2", "- :b: 2"] {
+        assert!(
+            events(source).contains(&"scalar::b".to_string()),
+            "{source:?}"
+        );
+    }
+}
