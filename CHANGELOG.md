@@ -206,6 +206,8 @@ summarize user-visible changes from the tagged commits and published release rec
   next token, which could be in the next document.
   ([#1027](https://github.com/owenlamont/ryl/issues/1027),
   [#1033](https://github.com/owenlamont/ryl/issues/1033))
+- `empty-values` no longer reports a block scalar without content, such as `a: |`, whose
+  value is an empty string. The finding was on the line below it.
 - `key-ordering --fix` sorts entries around a value that ends in a bare `:`.
   ([#1027](https://github.com/owenlamont/ryl/issues/1027))
 - More than 1,024 consecutive comment lines before a nested block no longer make a valid
@@ -263,6 +265,10 @@ summarize user-visible changes from the tagged commits and published release rec
   value on its `:` line no longer set it either. `spaces = 0` no longer flags every
   indented line, and takes its width the same way.
   ([#1071](https://github.com/owenlamont/ryl/issues/1071))
+- `line-length` with `allow-non-breakable-inline-mappings` no longer exempts a long line
+  that can be broken, such as `a: [b, c, d]`, `{a: 1, b: 2, c: 3}` or a key of several
+  words with nothing after its `:`. It now exempts a line of JSON such as
+  `"url": "https://example.com/a/long/path",`.
 - `ryl check` rejects a tab that indents a block mapping or sequence, as in `-\tk: v`, and
   a tab-only line inside a plain scalar. `ryl format` and `--fix` repair both.
   ([#1069](https://github.com/owenlamont/ryl/issues/1069))
@@ -297,6 +303,9 @@ summarize user-visible changes from the tagged commits and published release rec
 - A comment after a tab, below an empty block scalar such as `a: |`, is no longer a syntax
   error when nothing but comments follows it in the document.
   ([#1088](https://github.com/owenlamont/ryl/issues/1088))
+- A rule set to `enable` in a YAML config keeps the level and options it gets from
+  `extends`. `line-length: enable` over `extends: relaxed` went back to an error with
+  default options, and `ryl --migrate-configs` wrote that to the TOML config.
 
 ## v0.31.0
 

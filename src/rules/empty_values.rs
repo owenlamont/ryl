@@ -141,11 +141,11 @@ impl<'cfg> EmptyValuesReceiver<'cfg> {
 
     fn handle_scalar(&mut self, scalar: ScalarStyle, span: Span) {
         let key = self.walker.node().key_root();
-        if !span.is_empty() {
+        if scalar != ScalarStyle::Plain || !span.is_empty() {
             return;
         }
         if key {
-            if scalar == ScalarStyle::Plain && self.config.forbid_empty_keys {
+            if self.config.forbid_empty_keys {
                 self.empty_keys.push((self.previous, span));
             }
             return;
