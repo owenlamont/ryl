@@ -3,8 +3,8 @@
 ## What this rule does
 
 Reports keys whose value is missing (empty), separately for block
-mappings, flow mappings, and block sequences. With `forbid-empty-keys`, also
-reports mapping entries that have no key.
+mappings, flow mappings, and block sequences. An unquoted `{{ … }}` template without a
+`:` is skipped. With `forbid-empty-keys`, also reports mapping entries that have no key.
 
 ## Why this matters
 
@@ -44,6 +44,7 @@ only a tag or an anchor counts as empty; `""`, `~`, `null` and an alias do not.
 ---
 some-key: value
 explicit-null: null
+template: {{ name }}
 ```
 
 ### :x: Reported (with `forbid-in-block-mappings: true`)

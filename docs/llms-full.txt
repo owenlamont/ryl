@@ -1602,6 +1602,13 @@ setting.
 the unsigned `0777`. YAML 1.1 reads `-0777` as -511 and YAML 1.2 reads it as
 -777, the same split the unsigned form has.
 
+### A value that is only a tag
+
+`empty-values` reports a value that is only a tag, such as `a: !remove`; yamllint
+accepts it. ryl can't tell a complete one, such as `!!python/name:foo.bar`, from a `!Ref`
+whose name is missing, and the second is what the rule is for.
+`# ryl disable-line rule:empty-values` turns the finding off on that line.
+
 ### ytt directives
 
 ryl's `comments` rule skips ytt `#@` directives, including their inline spacing.
@@ -7939,8 +7946,8 @@ Source: https://ryl-docs.pages.dev/rules/empty-values/
 ## What this rule does
 
 Reports keys whose value is missing (empty), separately for block
-mappings, flow mappings, and block sequences. With `forbid-empty-keys`, also
-reports mapping entries that have no key.
+mappings, flow mappings, and block sequences. An unquoted `{{ … }}` template without a
+`:` is skipped. With `forbid-empty-keys`, also reports mapping entries that have no key.
 
 ## Why this matters
 
@@ -7980,6 +7987,7 @@ only a tag or an anchor counts as empty; `""`, `~`, `null` and an alias do not.
 ---
 some-key: value
 explicit-null: null
+template: {{ name }}
 ```
 
 ### :x: Reported (with `forbid-in-block-mappings: true`)

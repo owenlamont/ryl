@@ -196,7 +196,8 @@ pub(crate) fn line_and_column(
     )
 }
 
-fn template_double_curly_end(chars: &[u8], idx: usize) -> Option<usize> {
+/// Where the unquoted `{{ … }}` template starting at `idx` ends. One with a `:` is a mapping.
+pub(crate) fn template_double_curly_end(chars: &[u8], idx: usize) -> Option<usize> {
     if idx + 1 >= chars.len() || chars[idx] != b'{' || chars[idx + 1] != b'{' {
         return None;
     }
