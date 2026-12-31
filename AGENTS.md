@@ -105,7 +105,7 @@ Working on the codebase:
 - `.agents/skills/config-discovery/SKILL.md` — config precedence, the candidate walk, and
   the explicit-opt-in exit-2 cases.
 - `.agents/skills/output-formats/SKILL.md` — `check` output targets, the
-  `[output]` table, JUnit/GitLab reports.
+  `[output]` table, JUnit/GitLab/SARIF reports.
 - `.agents/skills/lsp-server/SKILL.md` — `ryl server` diagnostics, code actions, and
   position encoding.
 - `.agents/skills/payload-hardening/SKILL.md` — the invariants that contain a hostile

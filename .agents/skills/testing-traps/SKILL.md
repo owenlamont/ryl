@@ -93,5 +93,5 @@ A block is recognised as ryl config structurally from its content (a `toml` bloc
 `[tool.ryl]` table or a table named in the TOML config schema; a `yaml` block with a
 top-level key in the YAML config schema), so other tools' TOML and rule-input YAML are
 skipped, and a malformed config example is caught. Put `<!-- ryl-config-check: skip -->`
-on the line before a fence to exempt an intentional counter-example (e.g. the YAML-1.1
-config in `yaml-version.md` shown as failing).
+on the line before a fence to exempt an example that cannot load alone (e.g. the
+`exclude-from-file` config in `file-ignores.md`, which reads a file).
