@@ -711,20 +711,32 @@ fn a_refused_document_keeps_only_the_wrong_indentation_its_input_had() {
     let lint = |text: &str| -> Vec<_> {
         ryl::lint::lint_str(text, path, &cfg, base)
             .into_iter()
-            .filter(|problem| problem.message.starts_with("wrong indentation:"))
+            .filter(|problem| {
+                problem.line > 1 && problem.message.starts_with("wrong indentation:")
+            })
             .collect()
     };
-    let refusal = "b: |\n  1\n # c\n";
+    // At column 0 the first key would read as a document marker, so the root stays at
+    // column 1, on the line that carries the notice.
+    let refusal = " --- b: 1\n";
     for (input, output, corrected) in [
-        ("a: [\n   j\n ]\n", "a: [\n   \"j\"\n ]\n", "a: [\n j\n ]\n"),
-        ("a:\n  - -  { }\n", "a:\n  - - {}\n", "a:\n - -  { }\n"),
         (
-            "a:\n   k: 'x\n     y'\n",
-            "a:\n   k: \"x y\"\n",
-            "a:\n k: 'x\n  y'\n",
+            " a: [\n    j\n  ]\n",
+            " a: [\n    \"j\"\n  ]\n",
+            " a: [\n  j\n  ]\n",
+        ),
+        (
+            " a:\n   - -  { }\n",
+            " a:\n   - - {}\n",
+            " a:\n  - -  { }\n",
+        ),
+        (
+            " a:\n    k: 'x\n      y'\n",
+            " a:\n    k: \"x y\"\n",
+            " a:\n  k: 'x\n   y'\n",
         ),
     ] {
-        let source = format!("{input}{refusal}");
+        let source = format!("{refusal}{input} z: 0\n");
         let (formatted, notices) = ryl::fix::rewrite_str(
             &source,
             &cfg,
@@ -734,14 +746,14 @@ fn a_refused_document_keeps_only_the_wrong_indentation_its_input_had() {
             ryl::fix::Rewrite::Format,
         );
         let formatted = formatted.unwrap();
-        assert_eq!(formatted, format!("{output}{refusal}"));
+        assert_eq!(formatted, format!("{refusal}{output} z: 0\n"));
         let excused = |source: &str, output: &str, before: &[_]| {
             refused(source, output, &lint(output)[0], &notices, before)
         };
         let before = lint(&source);
         assert!(excused(&source, &formatted, &before), "{input:?}");
         assert!(!excused(&source, &formatted, &[]), "created: {input:?}");
-        let corrected = format!("{corrected}{refusal}");
+        let corrected = format!("{refusal}{corrected} z: 0\n");
         assert!(
             !excused(&corrected, &formatted, &lint(&corrected)),
             "created by formatting: {input:?}"
@@ -754,7 +766,7 @@ fn a_refused_document_keeps_only_the_wrong_indentation_its_input_had() {
             !excused(&source, &formatted, &elsewhere),
             "another node: {input:?}"
         );
-        let split = |text: &str| text.replace("b:", "---\nb:");
+        let split = |text: &str| text.replacen('\n', "\n---\n", 1);
         assert!(
             !excused(&split(&source), &split(&formatted), &before),
             "notice for another document: {input:?}"

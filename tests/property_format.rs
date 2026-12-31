@@ -477,9 +477,11 @@ fn root_explicit_block_scalar_properties_keep_reference_value() {
 
 #[test]
 fn a_comment_after_an_indicated_block_scalar_stays_out_of_its_value() {
-    let refused = "k:\n-  a: |1\n     x\n   # c\n";
     for (input, expected) in [
-        (refused, refused),
+        (
+            "k:\n-  a: |1\n     x\n   # c\n",
+            "k:\n  - a: |1\n      x\n    # c\n",
+        ),
         (
             "k:\n-  a: |2\n     x\n   # c\n",
             "k:\n  - a: |2\n      x\n     # c\n",
@@ -956,13 +958,7 @@ fn check_yaml_1_1_values(
 fn check_pass(pass: &FormatPass, input: &str) -> Result<String, String> {
     check_first_run(&pass.format, input)
         .and_then(|once| {
-            check_settled(&pass.format, &once).or_else(|violation| {
-                if !passes::may_need_second_run(&pass.cfg, input) {
-                    return Err(violation);
-                }
-                let twice = check_first_run(&pass.format, &once)?;
-                check_settled(&pass.format, &twice)
-            })?;
+            check_settled(&pass.format, &once)?;
             if pass.cfg.schema_directives()
                 && ryl::rules::schema::document_directives(input)
                     != ryl::rules::schema::document_directives(&once)
@@ -1878,27 +1874,6 @@ fn lines(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Re-indent's own guarantee on top of the pipeline's: only leading spaces and the gaps
-/// after indicators change, a refused document keeps its bytes, and every other line is
-/// where `indentation` expects. An input the parser cannot parse is left to the
-/// parse-preservation check.
-fn has_block_scalar(input: &str) -> bool {
-    ryl_yaml_parser::Parser::new_from_str(input).any(|event| {
-        matches!(
-            event,
-            Ok((
-                ryl_yaml_parser::Event::Scalar(
-                    _,
-                    ryl_yaml_parser::ScalarStyle::Literal
-                        | ryl_yaml_parser::ScalarStyle::Folded,
-                    ..
-                ),
-                _
-            ))
-        )
-    })
-}
-
 /// Moving every line to the column `check` expects keeps a valid file valid.
 fn check_expected_columns(input: &str, spaces: SpacesSetting) -> Result<(), String> {
     if check_strict(input).is_err() {
@@ -1941,6 +1916,10 @@ fn expected_columns_keep_a_flow_collection_inside_its_block() {
     }
 }
 
+/// Re-indent's own guarantee on top of the pipeline's: only leading spaces and the gaps
+/// after indicators change, a refused document keeps its bytes, and every other line is
+/// where `indentation` expects. An input the parser cannot parse is left to the
+/// parse-preservation check.
 fn check_reindent(input: &str, width: usize) -> Result<(), String> {
     if representation(input).is_none() {
         return Ok(());
@@ -1955,18 +1934,6 @@ fn check_reindent(input: &str, width: usize) -> Result<(), String> {
         false,
     );
     let out = indentation::reindent(input, &cfg);
-    // Block scalar bodies carry their own re-indent refusals; structure alone must never
-    // need the event check.
-    let changed = out
-        .refused
-        .iter()
-        .find(|doc| matches!(doc.cause, indentation::Cause::Changed(_)));
-    if let Some(doc) = changed.filter(|_| !has_block_scalar(input)) {
-        return Err(format!(
-            "plan changed events: lines {:?}, width {width}, {input:?}",
-            doc.lines
-        ));
-    }
     let (before, after) = (lines(input), lines(&out.text));
     check_values(input, &out.text)?;
     let refused = |line: usize| out.refused.iter().any(|doc| doc.lines.contains(&line));
@@ -3486,7 +3453,7 @@ fn g11_refusal_exempts_only_the_reported_line_and_concern() {
 fn g11_document_refusal_exempts_an_unchanged_indentation_violation() {
     let table = "indent-width = 155\n[format]\n[lint.rules.indentation]\n";
     let cfg = YamlLintConfig::from_toml_str(table).unwrap();
-    let input = "a:\n  - ? a\n    :  - |1\n       #";
+    let input = "a:\n  - a\nb: |\n  \tx\n";
     let (formatted, refusals) = ryl::fix::rewrite_str(
         input,
         &cfg,
@@ -3717,7 +3684,6 @@ proptest! {
         let expected = serial.install(format);
         let actual = parallel.install(format);
         prop_assert_eq!(&actual, &expected, "body {:?}; settings {:?}; newline {:?}", body, settings, newline);
-        prop_assume!(!passes::may_need_second_run(&cfg, &body));
         let again = parallel.install(|| ryl::format::format_str(&actual, &cfg, synthetic_path(), &[]));
         prop_assert_eq!(actual, again, "body {:?}; settings {:?}; newline {:?}", body, settings, newline);
     }

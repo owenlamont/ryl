@@ -8,12 +8,11 @@ use std::fs;
 use tempfile::tempdir;
 
 use crate::common;
+use common::REFUSED;
 use common::cli::{run, run_with_stdin, ryl, ryl_on};
 
 const DIRTY: &str = "---\na :  1\nlist:\n  -   x\n";
 const COMPACT: &str = "---\nseq:\n  -   a: 1\n      b: 2\n? k\n:   - x\n    - y\n";
-/// A tab indents the scalar's body and `c` is over-indented, so re-indenting is refused.
-const REFUSED: &str = "b: |\n  \tx\nc:\n    d: 1\n";
 const REINDENT: &str = "cannot re-indent this document safely";
 const TAB: &str = "cannot re-indent this document safely: a tab indents this line";
 
@@ -720,4 +719,20 @@ fn verbatim_tag_hash_is_not_a_comment_inside_flow_collections() {
         (0, "a: [!<tag:foo#bar>]\nb: {k: !<tag:foo#bar>}\n"),
         "{stderr}"
     );
+}
+
+#[test]
+fn a_refused_document_names_the_colon_gap_it_keeps() {
+    let input = "b: |\n  \tx\n? a\n:    b: 1\n     c: 2\n";
+    let (code, _, diagnostics, output) = ryl_on(
+        Some("[format]\n"),
+        input,
+        &["format", "--no-cache", "--output-format", "parsable"],
+    );
+    assert_eq!(code, 0, "{diagnostics}");
+    assert!(
+        diagnostics.contains(":4:5 colons not fixed: too many spaces after colon"),
+        "{diagnostics}"
+    );
+    assert_eq!(output, input);
 }

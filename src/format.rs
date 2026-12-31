@@ -625,9 +625,7 @@ fn refusal_site(
                 (line, column),
             )
         }
-        indentation::Cause::Unfollowable(line) | indentation::Cause::Changed(line) => {
-            (REINDENT_REFUSED, (line, 1))
-        }
+        indentation::Cause::Unfollowable(line) => (REINDENT_REFUSED, (line, 1)),
         _ => (REINDENT_REFUSED, (*refusal.lines.start(), 1)),
     }
 }

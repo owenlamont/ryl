@@ -5,6 +5,9 @@ use crate::common;
 use crate::property::reference;
 
 const BARE: &str = "[format]\n";
+const FLOW: &str = "[format]\nmapping-style = 'flow'\n";
+const AUTO_EXPAND: &str =
+    "line-length = 24\n[format]\nsequence-expand = 'auto'\nmapping-expand = 'auto'\n";
 
 fn settled(config: &str, input: &str) -> String {
     let format = |text: &str| {
@@ -140,5 +143,197 @@ fn a_tab_line_is_emptied_once_the_comment_below_it_moves_left() {
             "- b\n- [b\n ]\n- >\n t\n\t\n #\n#ryl format-disable\n..."
         ),
         "- b\n- - b\n- >\n    t\n\n#\n#ryl format-disable\n..."
+    );
+}
+
+#[test]
+fn a_broken_flow_key_sets_the_width_the_line_limit_is_measured_with() {
+    assert_eq!(
+        formatted(
+            "line-length = 24\n[format]\nmapping-style = 'flow'\n",
+            "? - {\n    a}\n: {aa: {a: [aaaaaa,aa]}}\n"
+        ),
+        "? - {\n    a}\n:\n    aa:\n        a: [aaaaaa, aa]\n"
+    );
+}
+
+#[test]
+fn a_joined_flow_key_leaves_the_width_to_the_next_indented_line() {
+    for (input, output) in [
+        (
+            "? - {\n    a}\n:\n  aa: {a: [aaaaaa,aa]}\n",
+            "? - {a}\n:\n  aa: {a: [aaaaaa, aa]}\n",
+        ),
+        (
+            "? - {\n    a}\n:\n  aa: {a: [aaaaaa,aaaa]}\n",
+            "? - {a}\n:\n  aa:\n    {a: [aaaaaa, aaaa]}\n",
+        ),
+    ] {
+        assert_eq!(formatted(AUTO_EXPAND, input), output);
+    }
+    assert_eq!(
+        repaired(AUTO_EXPAND, "? - [\n  a]\n:\n  aa: {a: [aaaaaa,aaaa]}\n"),
+        "? - [a]\n:\n  aa:\n    {a: [aaaaaa, aaaa]}\n"
+    );
+}
+
+#[test]
+fn a_collection_restyled_above_the_width_line_keeps_that_width() {
+    let config =
+        "line-length = 18\n[format]\nmapping-style = 'flow'\nsequence-style = 'flow'\n";
+    assert_eq!(
+        formatted(
+            config,
+            "a0: {x: [p, q], y: 2}\n? - {\n    a}\n: 1\nc2:\n   - {aa: [aaa, aa]}\n"
+        ),
+        "a0:\n  x: [p, q]\n  y: 2\n? - {\n    a}\n: 1\nc2:\n  - aa: [aaa, aa]\n"
+    );
+}
+
+#[test]
+fn implicit_pairs_close_after_the_width_line_is_rewritten() {
+    let config =
+        "line-length = 12\n[format]\nmapping-style = 'flow'\nsequence-style = 'flow'\n";
+    assert_eq!(
+        formatted(
+            config,
+            "- {a: 1,\n  b: 2 }\n- - [  # c\n      m]\n- [\n  a: 1,\n  b: 2\n  ]\n"
+        ),
+        "- a: 1\n  b: 2\n- - [  # c\n    m]\n- - {a: 1}\n  - {b: 2}\n"
+    );
+}
+
+#[test]
+fn a_width_set_by_a_flow_continuation_line_passes_the_indentation_rule() {
+    let config =
+        "[format]\nmapping-style = 'block'\n[lint.rules]\nindentation = 'enable'\n";
+    let output = formatted(
+        config,
+        "- - [  # c\n    m]\n  - b:\n      c: 1\n---\nx:\n  y: 1\n",
+    );
+    assert_eq!(
+        output,
+        "- - [  # c\n    m]\n  - b:\n        c: 1\n---\nx:\n    y: 1\n"
+    );
+    let (code, _, diagnostics, _) =
+        common::cli::ryl_on(Some(config), &output, &["check", "--no-cache"]);
+    assert_eq!(code, 0, "{diagnostics}");
+}
+
+#[test]
+fn a_line_format_may_not_move_does_not_set_the_width() {
+    assert_eq!(
+        formatted(
+            "line-length = 16\n[format]\nmapping-style = 'flow'\n",
+            "\tq\n---\n- !l\n e\n-\n k: {a: {b: [aaa]}}\n   #ryl format-disable"
+        ),
+        "\tq\n---\n- !l\n  e\n- k:\n    a:\n      b: [aaa]\n   #ryl format-disable"
+    );
+    let pinned_first = "\tq\n---\na:\n    # ryl format-disable\n    - x\n    # ryl format-enable\nz:\n  k: v\n";
+    assert_eq!(formatted(BARE, pinned_first), pinned_first);
+}
+
+#[test]
+fn a_comment_is_placed_once() {
+    assert_eq!(
+        formatted("indent-width = 1\n[format]\n", "-\n  -\n #\n---\n ---\n"),
+        "-\n -\n #\n---\n ---\n"
+    );
+    for (input, output) in [
+        (
+            "a:\n g: x\n # c\nb: |\n\t#\n",
+            "a: {g: x}\n# c\nb: |\n\t#\n",
+        ),
+        ("a:\n g: x\n\t# z\n", "a: {g: x}\n# z\n"),
+    ] {
+        assert_eq!(formatted(FLOW, input), output);
+    }
+}
+
+#[test]
+fn a_tab_led_comment_moves_with_its_document() {
+    assert_eq!(formatted(BARE, "  -  x\n \t#\n"), "- x\n#\n");
+}
+
+#[test]
+fn a_repaired_comment_follows_its_own_document() {
+    assert_eq!(
+        repaired(BARE, "a:\n  g\n #\n---\nb: {c: 1,\nd: 2}\n"),
+        "a:\n  g\n  #\n---\nb: {c: 1,\n    d: 2}\n"
+    );
+}
+
+#[test]
+fn a_comment_below_a_comment_format_may_not_move_settles() {
+    for (input, output) in [
+        (
+            " - {} \n - |\n   t\n\t\n  #ryl format-disable\n\t#ryl format-enable\n #",
+            " - {}\n - |\n   t\n\n  #ryl format-disable\n\t#ryl format-enable\n #\n",
+        ),
+        (
+            "#\n :\n#ryl format-disable\n  1\n #ryl format-enable\n#\n :",
+            " #\n :\n#ryl format-disable\n  1\n #ryl format-enable\n  #\n :\n",
+        ),
+        (
+            "k:\n- a\n# ryl format-disable\n# ryl format-enable\n# c\n",
+            "k:\n  - a\n# ryl format-disable\n# ryl format-enable\n  # c\n",
+        ),
+    ] {
+        assert_eq!(formatted(BARE, input), output);
+    }
+}
+
+#[test]
+fn a_comment_the_lint_directives_hold_stays_below_its_block_scalar() {
+    assert_eq!(
+        formatted(
+            BARE,
+            "- |\n   x\n # yamllint disable rule:comments-indentation\n- y\n"
+        ),
+        "- |\n    x\n # yamllint disable rule:comments-indentation\n- y\n"
+    );
+}
+
+#[test]
+fn a_repair_keeps_a_comment_level_with_the_item_below_it() {
+    let config = "indent-width = 4\n[format]\nsequence-style = 'block'\nmapping-style = 'block'\n";
+    assert_eq!(
+        repaired(
+            config,
+            "repos:\n  - repo: a\n    files: y\n\n  # next\n  - repo: b\nk: [a,\n\tb]\n"
+        ),
+        "repos:\n    - repo: a\n      files: y\n\n    # next\n    - repo: b\nk:\n    - a\n    - b\n"
+    );
+}
+
+#[test]
+fn a_repaired_comment_stays_left_of_the_block_scalar_text_above_it() {
+    for (input, output) in [
+        (": [a\n] \n: |\n   c\n  #\n", ": [a\n ]\n: |\n  c\n #\n"),
+        (
+            ": [a\n] \n: |\n   c\n  #\n---\n-",
+            ": [a\n ]\n: |\n  c\n #\n---\n-\n",
+        ),
+    ] {
+        assert_eq!(repaired(BARE, input), output);
+    }
+}
+
+#[test]
+fn check_fix_places_a_comment_after_a_byte_order_mark() {
+    let (code, _, diagnostics, output) = common::cli::ryl_on(
+        Some("[lint.rules]\ncomments = 'enable'\ncomments-indentation = 'enable'\n"),
+        "a: 1\n...\n\u{feff}#bad",
+        &["check", "--fix", "--no-cache"],
+    );
+    assert_eq!(output, "a: 1\n...\n\u{feff}# bad", "{diagnostics}");
+    assert_ne!(code, 101, "{diagnostics}");
+}
+
+#[test]
+fn a_dash_joins_a_flow_value_broken_before_its_comma() {
+    assert_eq!(
+        formatted(BARE, " -\n     d0: [a\n       ,\n       ]\n"),
+        "- d0: [a\n   ]\n"
     );
 }

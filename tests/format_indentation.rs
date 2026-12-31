@@ -6,6 +6,7 @@
 use std::ops::RangeInclusive;
 use std::path::Path;
 
+use crate::common::REFUSED;
 use ryl::config::YamlLintConfig;
 use ryl::format::format_str;
 use ryl::rules::indentation::{
@@ -271,35 +272,20 @@ fn nothing_to_move_is_no_fix() {
 }
 
 #[test]
-fn changed_events_roll_back_only_the_unsafe_document() {
+fn a_refusal_rolls_back_only_its_own_document() {
     let cfg = Config::new(
         SpacesSetting::Fixed(2),
         IndentSequencesSetting::False,
         false,
     );
     for newline in ["\n", "\r\n", "\r"] {
-        let input =
-            "k:\n    a: 1\n---\na:\n  - a\nb: >\n   x\n  #\n".replace('\n', newline);
-        let expected =
-            "k:\n  a: 1\n---\na:\n  - a\nb: >\n   x\n  #\n".replace('\n', newline);
+        let input = format!("k:\n    a: 1\n---\n{REFUSED}").replace('\n', newline);
+        let expected = format!("k:\n  a: 1\n---\n{REFUSED}").replace('\n', newline);
         let output = reindent(&input, &cfg);
         assert_eq!(output.text, expected);
-        assert_eq!(output.refused, refusal(3..=8, Cause::Changed(8)));
+        assert_eq!(output.refused, refusal(3..=7, Cause::Tab(5)));
         assert_eq!(reindent(&output.text, &cfg), output);
     }
-}
-
-#[test]
-fn changed_events_roll_back_a_single_document() {
-    let input = "a:\n  - a\nb: >\n   x\n  #\n";
-    let cfg = Config::new(
-        SpacesSetting::Fixed(2),
-        IndentSequencesSetting::False,
-        false,
-    );
-    let output = reindent(input, &cfg);
-    assert_eq!(output.text, input);
-    assert_eq!(output.refused, refusal(1..=5, Cause::Changed(5)));
 }
 
 #[test]
@@ -410,7 +396,7 @@ fn large_reindent_keeps_the_strictly_valid_result() {
 
 #[test]
 fn large_reindent_retains_single_document_rollback() {
-    let input = format!("# {}\na:\n  - a\nb: >\n   x\n  #\n", "x".repeat(1_000_000));
+    let input = format!("# {}\n{REFUSED}", "x".repeat(1_000_000));
     let cfg = Config::new(
         SpacesSetting::Fixed(2),
         IndentSequencesSetting::False,
@@ -418,7 +404,7 @@ fn large_reindent_retains_single_document_rollback() {
     );
     let output = reindent(&input, &cfg);
     assert_eq!(output.text, input);
-    assert_eq!(output.refused, refusal(1..=6, Cause::Changed(6)));
+    assert_eq!(output.refused, refusal(1..=5, Cause::Tab(3)));
 }
 
 #[test]
@@ -426,11 +412,7 @@ fn large_multi_document_reindent_keeps_strict_verification_and_rollback() {
     let prefix = format!("# {}\n", "x".repeat(1_000_000));
     for (suffix, expected, refused) in [
         ("z:\n    b: 2\n", "z:\n  b: 2\n", vec![]),
-        (
-            "a:\n  - a\nb: >\n   x\n  #\n",
-            "a:\n  - a\nb: >\n   x\n  #\n",
-            refusal(4..=9, Cause::Changed(9)),
-        ),
+        (REFUSED, REFUSED, refusal(4..=8, Cause::Tab(6))),
     ] {
         let input = format!("{prefix}k:\n    a: 1\n---\n{suffix}");
         let expected = format!("{prefix}k:\n  a: 1\n---\n{expected}");

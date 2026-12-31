@@ -3256,8 +3256,7 @@ gives width 2, so `ryl format` indents the rest of the file by the width it does
         c: 1
 ```
 
-`ryl format` still measures `line-length` with width 2 in such a file. With a short
-`line-length`, the file can need a second run to settle.
+`ryl format` measures `line-length` with that width too.
 
 The rest of the layout is fixed:
 

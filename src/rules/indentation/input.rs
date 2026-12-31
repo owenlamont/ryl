@@ -30,21 +30,6 @@ pub(super) struct Initial<'a> {
     lines: Option<&'a [VirtualLine<'a>]>,
 }
 
-#[derive(Clone, Copy)]
-pub(super) struct GapInitial<'a> {
-    lines: &'a [VirtualLine<'a>],
-}
-
-impl<'a> GapInitial<'a> {
-    pub(super) const fn new(lines: &'a [VirtualLine<'a>]) -> Self {
-        Self { lines }
-    }
-
-    pub(super) fn after(self, line: usize, column: usize) -> usize {
-        self.lines[line].spaces_after(column)
-    }
-}
-
 impl<'a> Initial<'a> {
     pub(super) fn source_leading(self, at: usize) -> bool {
         let first = self.text[..at].rfind(['\n', '\r']).map_or(0, |at| at + 1);

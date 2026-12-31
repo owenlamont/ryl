@@ -103,6 +103,16 @@ pub struct Finding {
 }
 
 impl Finding {
+    fn restyled(site: &input::Site, rule: &'static str, to_flow: bool) -> Self {
+        Self {
+            line: site.line,
+            column: site.column + 1,
+            rule,
+            refused: None,
+            to_flow,
+        }
+    }
+
     #[must_use]
     pub fn into_problem(self) -> LintProblem {
         let reason = self
@@ -196,6 +206,9 @@ pub(crate) struct Plan {
     sites: Vec<input::Site>,
     nodes: Vec<crate::text_version::model::Node>,
     pending: Vec<usize>,
+    /// Whether a recipe rewrote the line that set the file's width, so the sites
+    /// after it wait for the layout that follows.
+    pub(crate) resumes: bool,
     comments: crate::rules::comments::Attachments,
     protected: Vec<bool>,
     retained_flow: Vec<bool>,
@@ -349,21 +362,14 @@ impl Plan {
                 layout.collection_position(site.start, targets, &coordinates);
             site.line = position.line + 1;
         }
-        let positions = pending
-            .iter()
-            .map(|&index| {
-                let before = source.text()[..self.sites[index].start]
-                    .trim_end_matches(is_space)
-                    .len();
-                (
-                    before,
-                    layout
-                        .collection_position(before, targets, &coordinates)
-                        .column,
-                )
-            })
-            .collect();
-        let geometry = indentation::CollectionGeometry::selected(positions);
+        let position = |byte| layout.collection_position(byte, targets, &coordinates);
+        let positions = pending.iter().map(|&index| {
+            let before = source.text()[..self.sites[index].start]
+                .trim_end_matches(is_space)
+                .len();
+            (before, position(before).column)
+        });
+        let geometry = indentation::CollectionGeometry::selected(positions.collect());
         let directives = source.directives();
         let enabled = |target, rule| {
             (!directives.disables_any(rule) && !disables_file(source.text()))
@@ -386,14 +392,18 @@ impl Plan {
         .with_protection(&self.protected)
         .with_retained_flow(&self.retained_flow)
         .with_spellings(block, flow);
-        let column = |byte| {
-            layout
-                .collection_position(byte, targets, &coordinates)
-                .column
-        };
+        let column = |byte| position(byte).column;
+        let line = |byte| position(byte).line;
+        let inferred = targets.inferred;
+        self.resumes = false;
         let mut more = Vec::new();
         for index in pending {
             let site = &self.sites[index];
+            planner.indent_by(
+                inferred
+                    .filter(|inferred| inferred.line <= line(site.start))
+                    .map_or(usize::from(cfg.indent), |inferred| inferred.width),
+            );
             let document = source
                 .parsed()
                 .document_starts
@@ -409,17 +419,17 @@ impl Plan {
             };
             if let Some((recipe, to_flow)) = restyled {
                 let finding = self.findings.len();
-                self.findings.push(Finding {
-                    line: site.line,
-                    column: site.column + 1,
-                    rule: match self.nodes[index].kind() {
-                        Kind::Mapping => braces::ID,
-                        _ => brackets::ID,
-                    },
-                    refused: None,
-                    to_flow,
-                });
+                let rule = match self.nodes[index].kind() {
+                    Kind::Mapping => braces::ID,
+                    _ => brackets::ID,
+                };
+                self.findings.push(Finding::restyled(site, rule, to_flow));
+                self.resumes = !layout.is_converted()
+                    && inferred.is_some_and(|first| sets_width(&recipe, first, line));
                 more.push((recipe, finding));
+                if self.resumes {
+                    break;
+                }
             }
         }
         let changed = !more.is_empty();
@@ -513,13 +523,8 @@ impl Plan {
         }
         for &node in replacements.keys() {
             let site = &self.sites[node];
-            self.findings.push(Finding {
-                line: site.line,
-                column: site.column + 1,
-                rule: braces::ID,
-                refused: None,
-                to_flow: true,
-            });
+            self.findings
+                .push(Finding::restyled(site, braces::ID, true));
         }
         for (recipe, _) in &mut self.recipes {
             recipe.replace_bodies(&mut replacements);
@@ -683,6 +688,7 @@ fn select(
         sites,
         nodes,
         pending,
+        resumes: false,
         comments,
         protected,
         retained_flow,
@@ -710,6 +716,19 @@ fn retained_flow_collections(
         }
     }
     collections
+}
+
+/// Whether `recipe` rewrites the `first` indented line or adds a line above it. Either
+/// changes the file's width and so every column after it, and the sites not yet decided
+/// wait for the layout that follows.
+fn sets_width(
+    recipe: &spelling::Selected,
+    first: indentation::InferredWidth,
+    line: impl Fn(usize) -> usize,
+) -> bool {
+    let range = recipe.range();
+    line(range.start.get()) < first.line
+        && (first.line <= line(range.end.get()) || recipe.breaks())
 }
 
 /// Where the outermost collection `index` sits, given each byte's final `column`.

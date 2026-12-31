@@ -248,7 +248,8 @@ fn prepare_selected<'a>(
                 |LayoutTargets(plan)| {
                     let trailing = plan.settled_source_edits(passes);
                     let flow = flow_spellings(input, passes, cache, collections);
-                    let native = initially_selected
+                    let resumed = collections.resumes;
+                    let native = (initially_selected || resumed)
                         && collections.reconsider(
                             input,
                             config,
@@ -260,6 +261,18 @@ fn prepare_selected<'a>(
                                 flow.as_ref(),
                             ),
                         );
+                    if resumed && native {
+                        drop(plan);
+                        return prepare_selected(
+                            input,
+                            passes,
+                            cache,
+                            config,
+                            collections,
+                            false,
+                            None,
+                        );
+                    }
                     let implicit = collections.close_implicit(
                         input,
                         config,
@@ -321,25 +334,9 @@ fn converted_presentation<'a>(
     collections: &mut collection_style::Plan,
     observed: Option<ConvertedLines<'a>>,
 ) -> Result<(Presentation, Option<ConvertedLines<'a>>), Fallback> {
-    let prefixes: Vec<_> = passes
-        .comments_indentation
-        .map_or_else(Vec::new, |cfg| comments_indentation::edits(input, cfg))
-        .into_iter()
-        .map(plan_edit)
-        .collect();
-    let (presentation, retained) = if prefixes.is_empty() {
-        let view = frame::View::new(input, collections, &[], observed);
-        let presentation =
-            Presentation::pre_scan_view(input, passes, cache, Some(&view));
-        (presentation, view.into_lines())
-    } else {
-        drop(observed);
-        let view = frame::View::new(input, collections, &prefixes, None);
-        (
-            Presentation::pre_scan_view(input, passes, cache, Some(&view)),
-            None,
-        )
-    };
+    let view = frame::View::new(input, collections, &[], observed);
+    let presentation = Presentation::pre_scan_view(input, passes, cache, Some(&view));
+    let retained = view.into_lines();
     presentation.and_then(|mut presentation| {
         presentation.spacing(
             input,
@@ -347,7 +344,6 @@ fn converted_presentation<'a>(
             passes.hyphens,
             passes.property_order,
         );
-        presentation.edits.extend(prefixes);
         presentation.settle().map(|()| {
             let changed = presentation.collection_spacing(passes, collections);
             let retained =
@@ -379,6 +375,7 @@ fn converted_targets<'a>(
         passes.directive_scope,
     );
     layout.trimmed = passes.trailing_spaces;
+    layout.place_comments(passes.comments_indentation);
     layout.restyle(presentation.restyled());
     presentation.comments(input, passes, &mut layout);
     presentation
@@ -391,8 +388,7 @@ fn converted_targets<'a>(
                 passes.line_length.is_some(),
             )
         })
-        .and_then(|mut targets| {
-            presentation.align_trailing_comments(input, passes, &layout, &mut targets);
+        .and_then(|targets| {
             LayoutCandidates {
                 input,
                 layout,
@@ -869,14 +865,13 @@ impl Presentation {
             self.extend(comments::ID, edits);
         }
         if !layout.is_converted() {
-            self.align_comments(input, passes, layout);
+            self.align_comments(input, layout);
         }
     }
 
     fn align_comments(
         &mut self,
         input: Analysis<'_>,
-        passes: &Passes<'_>,
         layout: &mut indentation::Layout<'_>,
     ) {
         let mut place = |start: BytePos, end: BytePos, width: usize| {
@@ -887,52 +882,30 @@ impl Presentation {
             let index = layout.project_line(original, start.get());
             let line = &mut layout.lines[index];
             let body = line.body.as_ptr() as usize - input.text().as_ptr() as usize;
-            if end.get() > body {
-                line.body = &line.body[end.get() - body..];
-            }
+            line.body = &line.body[end.get() - body..];
             line.prefix = width;
         };
         for &(start, end) in &self.bared {
             place(start, end, 0);
         }
-        if let Some(cfg) = passes.comments_indentation {
-            let mut prefixes = comments_indentation::edits(input, cfg);
-            if let Some(guard) = &self.guard {
-                prefixes.retain(|(start, end, _)| {
-                    guard.allows(comments_indentation::ID, *start, *end)
-                });
-            }
-            self.dirty |= !prefixes.is_empty();
-            for (start, end, text) in prefixes {
-                place(start, end, text.len());
-            }
-        }
     }
 
-    fn align_trailing_comments(
-        &self,
+    /// Places every whole-line comment, once the refused documents are frozen.
+    fn place_comments(
+        &mut self,
         input: Analysis<'_>,
         passes: &Passes<'_>,
-        layout: &indentation::Layout<'_>,
+        layout: &mut indentation::Layout<'_>,
         targets: &mut indentation::Candidates,
     ) {
-        comments_indentation::align_projected(
-            input,
-            passes.comments_indentation.filter(|_| {
-                layout.is_converted()
-                    || !self.bared.is_empty()
-                    || targets.deltas.iter().any(|&delta| delta != 0)
-            }),
-            layout,
-            targets,
-            Guard::permission(self.guard.as_deref(), comments_indentation::ID),
-        );
-        comments_indentation::align_trailing(
+        layout.freeze_candidates(targets);
+        self.dirty |= comments_indentation::place(
             input,
             passes.comments_indentation,
             layout,
             targets,
             Guard::permission(self.guard.as_deref(), comments_indentation::ID),
+            passes.indentation.is_some(),
         );
     }
 
@@ -945,9 +918,7 @@ impl Presentation {
         cfg: &indentation::Config,
     ) -> Result<Vec<indentation::Violation>, Fallback> {
         if passes.indentation.is_none() {
-            targets.deltas.fill(0);
-            targets.gaps.clear();
-            targets.refused.clear();
+            targets.hold();
         }
         if passes.final_newline.is_some()
             && quoted_strings::protection::drops_final_break(input)
@@ -1006,8 +977,7 @@ impl Presentation {
                 break;
             }
         }
-        self.align_comments(input, passes, layout);
-        self.align_trailing_comments(input, passes, layout, targets);
+        self.align_comments(input, layout);
         self.settle().map(|()| violations)
     }
 
@@ -1039,6 +1009,7 @@ impl Presentation {
         let mut layout =
             indentation::Layout::format(input, cfg, passes.directive_scope);
         layout.trimmed = passes.trailing_spaces;
+        layout.place_comments(passes.comments_indentation);
         layout.restyle(presentation.restyled());
         layout.collapse_scalars(&presentation.edits);
         layout
@@ -1070,13 +1041,7 @@ impl Presentation {
                 presentation.lint_spacing(input, passes);
                 presentation.comments(input, passes, &mut layout);
                 presentation.settle().map(|()| {
-                    let mut targets = targets.finish(&layout, &presentation.edits);
-                    presentation.align_trailing_comments(
-                        input,
-                        passes,
-                        &layout,
-                        &mut targets,
-                    );
+                    let targets = targets.finish(&layout, &presentation.edits);
                     (layout, targets, presentation)
                 })
             })
@@ -1185,6 +1150,7 @@ impl<'a> LayoutCandidates<'a> {
             &mut targets,
             &config,
         )?;
+        presentation.place_comments(input, passes, &mut layout, &mut targets);
         let (targets, refused) = targets.settle(&layout);
         Ok(DocumentPlan::assemble(
             input,

@@ -324,6 +324,22 @@ summarize user-visible changes from the tagged commits and published release rec
   comment or key follows. It emptied the line. Where a comment below a block scalar
   moves left of the text, the tab line above it is emptied in the same run, not the
   next.
+- `ryl format` places a whole-line comment in one run in a file with several
+  documents, below a comment that `# ryl format-disable` holds, and beside a
+  collection it converts. It needed two.
+- `ryl format` re-indents a document that has a tab before a whole-line comment, and
+  writes that comment's indent as spaces. It refused the document with "a tab indents
+  this line".
+- When `ryl format` repairs a file with several documents, a comment above `---` stays
+  with the document it ends. A comment that `comments-indentation` is disabled for
+  keeps its column below a block scalar.
+- Without `indent-width`, `ryl format` settles in one run when it rewrites the line
+  that sets the file's width, such as the first broken line of a flow collection. It
+  measured `line-length` with width 2 and indented with the file's width. A line that
+  `# ryl format-disable` holds no longer sets the width.
+- `dash-on-own-line = false` joins a dash and its mapping with one space when a flow
+  value in the mapping has a comma on a line of its own. It left extra spaces and
+  needed a second run.
 
 ## v0.31.0
 

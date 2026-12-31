@@ -5,7 +5,7 @@ use std::ops::RangeInclusive;
 
 use super::{
     Analyzer, Config, Gap, Kind, Mode, Shift,
-    input::{GapInitial, Initial, MappingSite},
+    input::{Initial, MappingSite},
     settlement::{Content, Refusals},
     shape,
 };
@@ -44,8 +44,6 @@ pub enum Cause {
     /// The analyzer cannot place a token or satisfy scalar indentation safely.
     Unfollowable(usize),
     Inconsistent,
-    /// The re-indented document parses to different events.
-    Changed(usize),
 }
 
 impl Cause {
@@ -56,9 +54,7 @@ impl Cause {
     }
 
     pub(crate) fn placed(mut self, place: impl Fn(usize) -> usize) -> Self {
-        if let Self::Tab(line) | Self::Unfollowable(line) | Self::Changed(line) =
-            &mut self
-        {
+        if let Self::Tab(line) | Self::Unfollowable(line) = &mut self {
             *line = place(*line);
         }
         self
@@ -109,6 +105,8 @@ pub(crate) struct Layout<'a> {
     consistent: Option<bool>,
     /// Whether `trailing-spaces` empties whitespace-only lines.
     pub(crate) trimmed: bool,
+    /// Where `comments-indentation` wants each comment, when the run places them.
+    pub(crate) comments: Option<crate::rules::comments_indentation::Wanted>,
     /// The start of each scalar the plan restyles out of double quotes.
     restyled: crate::rules::quoted_strings::Restyled,
     protection: OnceCell<Option<crate::rules::trailing_spaces::Protection>>,
@@ -233,7 +231,10 @@ impl<'a> Layout<'a> {
     pub(crate) fn column(&self, index: usize, delta: isize) -> super::Column {
         let line = &self.lines[index];
         let retained = super::to_isize(
-            line.prefix + line.body.len() - line.body.trim_start().len(),
+            line.prefix
+                + crate::rules::support::line_syntax::leading_whitespace_width(
+                    line.content(),
+                ),
         );
         super::Column {
             origin: line.origin,
@@ -496,10 +497,16 @@ impl<'a> Layout<'a> {
     }
 
     pub(crate) fn frozen(&self, refused: &[Option<Cause>], line: usize) -> bool {
-        refused[self.starts.partition_point(|&at| at <= line) - 1].is_some()
+        refused
+            .get(
+                self.starts
+                    .partition_point(|&at| at <= line)
+                    .wrapping_sub(1),
+            )
+            .is_some_and(Option::is_some)
     }
 
-    fn freeze_candidates(&self, targets: &mut Candidates) -> Vec<Refusal> {
+    pub(crate) fn freeze_candidates(&self, targets: &mut Candidates) {
         for (index, line) in self.lines.iter().enumerate() {
             if self.frozen(&targets.refused, line.origin) {
                 targets.deltas[index] = 0;
@@ -509,8 +516,31 @@ impl<'a> Layout<'a> {
         targets
             .gaps
             .retain(|gap| !self.frozen(refused, self.lines[gap.line()].origin));
-        self.result(String::new(), &targets.refused, self.input.line_count())
-            .refused
+    }
+
+    /// Whether no token leads line `index`, a comment the format directives leave free.
+    pub(crate) fn free_comment(&self, targets: &Candidates, index: usize) -> bool {
+        let line = &self.lines[index];
+        !targets.led[index]
+            && crate::rules::comments_indentation::is_comment(line)
+            && !self.directives.is_format_disabled(line.origin + 1)
+    }
+
+    /// The column a comment on line `index` must stay left of to end the block scalar
+    /// before it.
+    pub(crate) fn limit(&self, targets: &Candidates, index: usize) -> Option<isize> {
+        let frozen = self.frozen(&targets.refused, self.lines[index].origin);
+        let at = targets
+            .limits
+            .binary_search_by_key(&index, |&(line, ..)| line)
+            .ok()?;
+        let (_, body, content) = targets.limits[at];
+        Some(if frozen { content } else { content + body })
+    }
+
+    pub(crate) fn document(&self, index: usize) -> usize {
+        self.starts
+            .partition_point(|&at| at <= self.lines[index].origin)
     }
 
     /// Refuses each document holding a violation as [`Cause::Inconsistent`], and
@@ -607,6 +637,7 @@ impl<'a> Layout<'a> {
             reshaped: Vec::new(),
             consistent: None,
             trimmed: false,
+            comments: None,
             restyled: crate::rules::quoted_strings::Restyled::default(),
             protection: OnceCell::new(),
         };
@@ -762,30 +793,56 @@ impl<'a> Layout<'a> {
         );
         analyzer.format_constraints = Some(&self.directives);
         analyzer.scalar_owners = folding.then(Vec::new);
-        let initial = GapInitial::new(&self.lines);
         super::walk(
             self.projected_from(tokens, edits, styles),
             |token, previous, next, after| {
                 let gap = analyzer.gap_request(token, next).and_then(|request| {
-                    let spaces = initial.after(request.line(), request.column());
+                    let spaces = self.gap_after(request.line(), request.column());
                     request.resolve(spaces).filter(|&gap| self.allows_gap(gap))
                 });
                 analyzer.advance(token, previous, next, after, gap);
             },
         );
-        let deltas = self.deltas(&analyzer.shifts);
-        let refused = self.refusals(
-            &analyzer.gaps,
-            &analyzer.diagnostics,
-            (&analyzer.block_tails, &deltas),
-            edits,
-        );
+        let deltas = self.deltas(&analyzer.shifts, &analyzer.block_tails);
+        let refused =
+            self.refusals(&analyzer.gaps, &analyzer.diagnostics, &deltas, edits);
+        let limits = analyzer.block_tails.clone();
         Candidates {
             deltas,
             gaps: analyzer.gaps,
             refused,
             scalar_owners: analyzer.scalar_owners.unwrap_or_default(),
             document_tails: document_tails(&analyzer.shifts[..self.lines.len()]),
+            limits,
+            held: false,
+            led: analyzer.shifts[..self.lines.len()]
+                .iter()
+                .map(Option::is_some)
+                .collect(),
+            inferred: analyzer.inferred,
+        }
+    }
+
+    /// The spaces after the indicator at `column` of line `index`. A row joined onto
+    /// the line's last dash and then collapsed keeps its text in the bridge.
+    fn gap_after(&self, index: usize, column: usize) -> usize {
+        let line = &self.lines[index];
+        let spaces = line.spaces_after(column);
+        let end = line.prefix + line.content_characters().count();
+        match &line.bridge {
+            Some(bridge)
+                if bridge.joined
+                    && bridge.parts.is_none()
+                    && line.tail.is_empty()
+                    && column + 1 + spaces == end =>
+            {
+                spaces
+                    + self.input.text()[bridge.start..bridge.end]
+                        .chars()
+                        .take_while(|&ch| ch == ' ')
+                        .count()
+            }
+            _ => spaces,
         }
     }
 
@@ -805,17 +862,106 @@ impl<'a> Layout<'a> {
             })
     }
 
-    fn deltas(&self, shifts: &[Option<Shift>]) -> Vec<isize> {
-        let mut deltas = settle(&self.lines, shifts);
-        if self.starts.is_empty() {
-            return deltas;
-        }
-        for (line, delta) in self.lines.iter().zip(&mut deltas) {
-            if self.directives.is_format_disabled(line.origin + 1) {
-                *delta = 0;
+    fn deltas(
+        &self,
+        shifts: &[Option<Shift>],
+        block_tails: &[super::BlockTail],
+    ) -> Vec<isize> {
+        let pinned = |line: usize| {
+            !self.starts.is_empty()
+                && self
+                    .directives
+                    .is_format_disabled(self.lines[line].origin + 1)
+        };
+        let delta = |line: usize| {
+            shifts[line].map(|shift| if pinned(line) { 0 } else { shift.delta() })
+        };
+        let token = |line: usize| match shifts[line] {
+            Some(Shift::Token { found, .. }) => delta(line).map(|delta| (found, delta)),
+            _ => None,
+        };
+        let mut following = (0..self.lines.len())
+            .filter_map(|line| token(line).map(|target| (line, target)))
+            .peekable();
+        let mut deltas = Vec::with_capacity(self.lines.len());
+        let mut tails = block_tails.iter().peekable();
+        let mut previous = None;
+        let mut carried = 0;
+        let mut document = 0;
+        for line in 0..self.lines.len() {
+            while following.next_if(|(index, _)| *index <= line).is_some() {}
+            if std::mem::replace(&mut document, self.document(line)) != document {
+                previous = None;
             }
+            let column = -self.column(line, 0).delta_to(0);
+            let comment = shifts[line].is_none()
+                && crate::rules::comments_indentation::is_comment(&self.lines[line]);
+            let delta = if pinned(line) {
+                carried = shifts[line].map_or(carried, Shift::delta);
+                0
+            } else if !comment {
+                carried = shifts[line].map_or(carried, Shift::delta);
+                carried
+            } else {
+                let own = self.comment_column(line).unwrap_or(column);
+                let next = following
+                    .peek()
+                    .filter(|(index, _)| self.document(*index) == document)
+                    .map(|(_, target)| *target);
+                let target = match (next, previous) {
+                    (Some((found, delta)), _) | (_, Some((found, delta)))
+                        if found == own =>
+                    {
+                        own + delta
+                    }
+                    (Some((found, delta)), _) => found + delta,
+                    (None, Some((_, delta))) => own + delta,
+                    (None, None) => own,
+                };
+                // Indented as far as a block scalar's text, the comment would join it.
+                while tails.next_if(|tail| tail.0 < line).is_some() {}
+                let spaces = super::to_isize(self.lines[line].prefix);
+                let room = tails
+                    .next_if(|tail| tail.0 == line)
+                    .map_or(isize::MAX, |&(_, body, content)| {
+                        content + body - 1 - spaces
+                    });
+                (target.max(0) - column).min(room).max(-column)
+            };
+            deltas.push(delta);
+            previous = token(line).or(previous);
         }
         deltas
+    }
+
+    /// Whether `comments_indentation::place` rewrites the indentation of `line`, a
+    /// comment on a line of its own.
+    fn places(&self, line: &VirtualLine<'_>) -> bool {
+        self.comments.is_some()
+            && crate::rules::comments_indentation::whole_line_comment(self.input, line)
+            && !self.directives.is_format_disabled(line.origin + 1)
+    }
+
+    /// Has `comments_indentation::place` put every whole-line comment.
+    pub(crate) fn place_comments(
+        &mut self,
+        config: Option<crate::rules::comments_indentation::Config>,
+    ) {
+        self.comments = Some(crate::rules::comments_indentation::Wanted::new(
+            self.input,
+            config,
+            |line| self.directives.is_format_disabled(line + 1),
+        ));
+    }
+
+    /// The column `comments-indentation` wants the whole-line comment on line `index`
+    /// at.
+    pub(crate) fn comment_column(&self, index: usize) -> Option<isize> {
+        let line = &self.lines[index];
+        let (indent, wanted) = self.comments.as_ref()?.column(line.origin)?;
+        let start = self.input.byte_line_starts()[line.origin];
+        (line.source_anchor(self.input.text()).get() <= start + indent)
+            .then(|| super::to_isize(wanted))
     }
 
     /// Each token on its virtual line, at its column after `edits`.
@@ -1040,12 +1186,11 @@ impl<'a> Layout<'a> {
                 &facts,
                 &mut spacing,
             );
-            let initial = GapInitial::new(&self.lines);
             super::walk(tokens, |(raw, token), previous, next, after| {
                 let gap = analyzer
                     .gap_request(token, next.map(|pair| &pair.1))
                     .and_then(|request| {
-                        let spaces = initial.after(request.line(), request.column());
+                        let spaces = self.gap_after(request.line(), request.column());
                         request.resolve(spaces).filter(|&gap| self.allows_gap(gap))
                     });
                 analyzer.advance(
@@ -1073,6 +1218,7 @@ impl<'a> Layout<'a> {
             diagnostics,
             scalar_owners,
             block_tails,
+            inferred,
             ..
         } = analyzer;
         let consistent = consistency.map(|check| check.diagnostics.is_empty());
@@ -1087,6 +1233,7 @@ impl<'a> Layout<'a> {
                     diagnostics,
                     scalar_owners: scalar_owners.unwrap_or_default(),
                     block_tails,
+                    inferred,
                 },
                 spacing,
             )
@@ -1564,13 +1711,26 @@ impl<'a> Layout<'a> {
             .unwrap_or_else(|| project(byte, column))
     }
 
-    /// Each document's first [`Cause`]; [`Cause::Changed`] only where a block scalar's
-    /// first trailing comment could move into its body.
+    /// Each document's first [`Cause`].
+    /// Per document, the count of its lines where none moves, repeats or is skipped.
+    fn unmoved(&self, deltas: &[isize]) -> Vec<Option<usize>> {
+        let mut still = vec![Some(0); self.starts.len() + 1];
+        for (line, &delta) in self.lines.iter().zip(deltas) {
+            let at = self.starts.partition_point(|&start| start <= line.origin);
+            let kept =
+                delta == 0 || crate::rules::comments_indentation::is_comment(line);
+            still[at] = still[at]
+                .filter(|lines| kept && line.origin == self.starts[at - 1] + lines)
+                .map(|lines| lines + 1);
+        }
+        still
+    }
+
     fn refusals(
         &self,
         gaps: &[Gap],
         diagnostics: &[super::Violation],
-        (block_tails, deltas): (&[super::BlockTail], &[isize]),
+        deltas: &[isize],
         edits: &[crate::format::layout::PlanEdit],
     ) -> Vec<Option<Cause>> {
         if self.starts.is_empty() {
@@ -1587,34 +1747,11 @@ impl<'a> Layout<'a> {
         for problem in diagnostics {
             refused.unfollowable(self.lines[problem.line - 1].origin);
         }
-        for &(line, body, content) in block_tails {
-            let Some(&delta) = deltas.get(line) else {
-                continue;
-            };
-            let tail = &self.lines[line];
-            if crate::rules::comments_indentation::is_comment(tail) {
-                refused.block_tail(
-                    tail.origin,
-                    super::to_isize(tail.prefix) + delta,
-                    content + body,
-                );
-            }
-        }
         let document = |line: usize| self.starts.partition_point(|&at| at <= line);
         let still = OnceCell::new();
         // A dash split repeats its line; a join or a collapsed scalar skips one.
         let moves = |line: usize| {
-            let still = still.get_or_init(|| {
-                let mut still = vec![Some(0); self.starts.len() + 1];
-                for (line, &delta) in self.lines.iter().zip(deltas) {
-                    let at = document(line.origin);
-                    let next = |lines: &usize| self.starts[at - 1] + lines;
-                    still[at] = still[at]
-                        .filter(|lines| delta == 0 && line.origin == next(lines))
-                        .map(|lines| lines + 1);
-                }
-                still
-            });
+            let still = still.get_or_init(|| self.unmoved(deltas));
             let at = document(line);
             let end = self.starts.get(at).copied();
             still[at]
@@ -1645,14 +1782,14 @@ impl<'a> Layout<'a> {
             // A tab counts only as the layout emits it, once the edits have run. The
             // edits do not hold trailing-spaces yet: where it runs, a whitespace-only line
             // outside the scalars it protects is blank.
-            if !virtual_line.body.contains('\t')
-                && !virtual_line.tail.contains('\t')
-                && !virtual_line
+            let tabbed = virtual_line.body.contains('\t')
+                || virtual_line.tail.contains('\t')
+                || virtual_line
                     .parts()
                     .into_iter()
                     .flatten()
-                    .any(|part| part.piece().chars().any(|ch| ch == '\t'))
-            {
+                    .any(|part| part.piece().chars().any(|ch| ch == '\t'));
+            if !tabbed || self.places(virtual_line) {
                 continue;
             }
             let line = virtual_line.origin;
@@ -1720,14 +1857,34 @@ pub(crate) struct Candidates {
     pub(crate) refused: Vec<Option<Cause>>,
     pub(crate) scalar_owners: Vec<(usize, usize)>,
     pub(crate) document_tails: Vec<std::ops::Range<usize>>,
+    pub(crate) inferred: Option<super::InferredWidth>,
+    /// Whether a token or a scalar leads each line.
+    led: Vec<bool>,
+    /// Each line straight after a block scalar, and the column its text is written at.
+    limits: Vec<super::BlockTail>,
+    /// Whether the run re-indents nothing.
+    pub(crate) held: bool,
 }
 
 pub(crate) struct Targets(Candidates);
 
 impl Candidates {
-    pub(crate) fn settle(mut self, layout: &Layout<'_>) -> (Targets, Vec<Refusal>) {
+    /// Drops every move, for a run that does not re-indent.
+    pub(crate) fn hold(&mut self) {
+        self.deltas.fill(0);
+        self.gaps.clear();
+        self.refused.clear();
+        self.held = true;
+        for limit in &mut self.limits {
+            limit.1 = 0;
+        }
+    }
+
+    pub(crate) fn settle(self, layout: &Layout<'_>) -> (Targets, Vec<Refusal>) {
         let refused = if self.refused.iter().any(Option::is_some) {
-            layout.freeze_candidates(&mut self)
+            layout
+                .result(String::new(), &self.refused, layout.input.line_count())
+                .refused
         } else {
             Vec::new()
         };
@@ -1767,6 +1924,7 @@ pub(crate) struct StreamTargets {
     diagnostics: Vec<super::Violation>,
     scalar_owners: Vec<(usize, usize)>,
     block_tails: Vec<super::BlockTail>,
+    inferred: Option<super::InferredWidth>,
 }
 
 impl StreamTargets {
@@ -1775,18 +1933,20 @@ impl StreamTargets {
         layout: &Layout<'_>,
         edits: &[crate::format::layout::PlanEdit],
     ) -> Candidates {
-        let deltas = layout.deltas(&self.shifts);
+        let deltas = layout.deltas(&self.shifts, &self.block_tails);
         Candidates {
-            refused: layout.refusals(
-                &self.gaps,
-                &self.diagnostics,
-                (&self.block_tails, &deltas),
-                edits,
-            ),
+            refused: layout.refusals(&self.gaps, &self.diagnostics, &deltas, edits),
+            limits: self.block_tails,
+            held: false,
             deltas,
             gaps: self.gaps,
             scalar_owners: self.scalar_owners,
             document_tails: document_tails(&self.shifts[..layout.lines.len()]),
+            led: self.shifts[..layout.lines.len()]
+                .iter()
+                .map(Option::is_some)
+                .collect(),
+            inferred: self.inferred,
         }
     }
 }
@@ -1993,42 +2153,6 @@ fn document_tails(shifts: &[Option<Shift>]) -> Vec<std::ops::Range<usize>> {
         tails.push(last..shifts.len());
     }
     tails
-}
-
-/// Each line's shift, settling the lines no token or scalar leads: a whole-line comment
-/// keeps its alignment with the token line after it, else the one before, else moves to
-/// the next token line's column; anything else moves with the line before it.
-fn settle(lines: &[VirtualLine<'_>], shifts: &[Option<Shift>]) -> Vec<isize> {
-    let token = |line: usize| match shifts[line] {
-        Some(Shift::Token { found, delta }) => Some((found, delta)),
-        _ => None,
-    };
-    let mut following = (0..lines.len())
-        .filter_map(|line| token(line).map(|target| (line, target)))
-        .peekable();
-    let mut deltas = Vec::with_capacity(lines.len());
-    let mut previous = None;
-    for (line, content) in lines.iter().enumerate() {
-        while following.next_if(|(index, _)| *index <= line).is_some() {}
-        let column = super::to_isize(
-            content.prefix + content.body.len() - content.body.trim_start().len(),
-        );
-        let delta = match shifts[line] {
-            Some(shift) => shift.delta(),
-            None if crate::rules::comments_indentation::is_comment(content) => {
-                match (following.peek().map(|(_, target)| *target), previous) {
-                    (Some((found, delta)), _) if found == column => delta,
-                    (_, Some((found, delta))) if found == column => delta,
-                    (Some((found, delta)), _) => found + delta - column,
-                    (None, previous) => previous.map_or(0, |(_, delta)| delta),
-                }
-            }
-            None => deltas.last().copied().unwrap_or(0),
-        };
-        deltas.push(delta.max(-column));
-        previous = token(line).or(previous);
-    }
-    deltas
 }
 
 pub(crate) struct LineGeometry<'a> {

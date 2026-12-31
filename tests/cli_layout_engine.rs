@@ -542,12 +542,23 @@ fn a_comment_before_an_added_document_end_keeps_its_column_in_one_pass() {
 
 #[test]
 fn a_comment_after_a_blank_only_block_scalar_stays_a_comment() {
-    for input in [
-        "a:\n -  b: |\n      \n    # c\n",
-        "a:\n -  b: |1\n      \n    # c\n",
+    for (input, expected) in [
+        (
+            "a:\n -  b: |\n      \n    # c\n",
+            "a:\n  - b: |\n      \n    # c\n",
+        ),
+        (
+            "a:\n -  b: |1\n      \n    # c\n",
+            "a:\n  - b: |1\n      \n    # c\n",
+        ),
+        (
+            "a:\n -  b: |1\n   \n    # c\n",
+            "a:\n  - b: |1\n\n    # c\n",
+        ),
     ] {
         let (output, statistics) = format_with_statistics(input, "[format]\n");
-        assert_eq!(output, input);
+        assert_eq!(output, expected);
+        crate::property::reference::check_strict_events(input, &output).unwrap();
         assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
     }
 }
@@ -777,14 +788,6 @@ fn a_comment_after_the_last_content_aligns_with_its_target_in_one_pass() {
 fn root_quotes_complete_a_verified_layout_plan() {
     let (output, statistics) = format_with_statistics("---\n\"foo\"\n", "[format]\n");
     assert_eq!(output, "---\nfoo\n");
-    assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
-}
-
-#[test]
-fn a_comment_reindentation_would_carry_into_a_block_scalar_freezes_its_document() {
-    let (output, statistics) =
-        format_with_statistics("a:\n -  b: |1\n   \n    # c\n", "[format]\n");
-    assert_eq!(output, "a:\n -  b: |1\n\n    # c\n");
     assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
 }
 
@@ -1213,7 +1216,7 @@ fn late_parse_error_keeps_original_bytes_and_error() {
 }
 
 #[test]
-fn a_large_input_freezes_the_document_a_comment_would_carry_into_a_block_scalar() {
+fn a_large_input_keeps_a_comment_out_of_the_block_scalar_it_follows() {
     let input = threshold_input(
         1_048_620,
         "map: {a:,b: null}\na:\n -  b: |1\n   \n    # c\n",
@@ -1223,7 +1226,7 @@ fn a_large_input_freezes_the_document_a_comment_would_carry_into_a_block_scalar(
         output
             == input
                 .replace("{a:,b:", "{a:, b:")
-                .replace("|1\n   \n", "|1\n\n")
+                .replace(" -  b: |1\n   \n", "  - b: |1\n\n")
     );
     assert_eq!(stats["fallback"], Value::Null, "{stats}");
 }
@@ -1372,13 +1375,14 @@ fn a_lint_fix_replans_its_output_until_it_settles() {
 fn a_check_reports_each_line_a_refused_document_leaves_wrongly_indented() {
     let (code, _, diagnostics, _) = common::cli::ryl_on(
         Some("[format]\nindent-sequences = false\n"),
-        "a:\n  - 1\nb:\n  -  d: |1\n    \n     # c\n",
+        // At column 0 the last key would read as a document marker.
+        " a:\n   - 1\n --- b:\n   - 2\n",
         &["format", "--check", "--output-format", "parsable"],
     );
     assert_eq!(code, 1, "{diagnostics}");
     for line in [2, 4] {
         let notice = format!(
-            ":{line}:3: [error] cannot re-indent this document safely (indentation)"
+            ":{line}:4: [error] cannot re-indent this document safely (indentation)"
         );
         assert!(diagnostics.contains(&notice), "{notice}: {diagnostics}");
     }
@@ -1395,42 +1399,6 @@ fn a_comment_after_an_empty_block_scalar_does_not_stop_a_reindent() {
         assert_eq!((code, formatted.as_str()), (0, expected), "{stderr}");
         assert!(!stderr.contains("not fixed"), "{stderr}");
     }
-}
-
-#[test]
-fn a_check_reports_the_document_a_comment_would_carry_into_a_block_scalar() {
-    let (code, _, diagnostics, _) = common::cli::ryl_on(
-        Some("[format]\n"),
-        "a:\n -  b: |1\n   \n    # c\n",
-        &["format", "--check", "--output-format", "parsable"],
-    );
-    assert_eq!(code, 1, "{diagnostics}");
-    assert!(
-        diagnostics.contains(
-            ":4:1: [error] cannot re-indent this document safely (indentation)"
-        ),
-        "{diagnostics}"
-    );
-}
-
-#[test]
-fn a_write_reports_that_comment_on_the_line_the_file_keeps() {
-    let (code, _, diagnostics, formatted) = common::cli::ryl_on(
-        Some("[format]\n"),
-        "k: 1\n...\n\n\n\n\na:\n -  b: |1\n   \n    # c\n",
-        &["format"],
-    );
-    assert_eq!(
-        (code, formatted.as_str()),
-        (0, "k: 1\n...\n\n\na:\n -  b: |1\n\n    # c\n"),
-        "{diagnostics}"
-    );
-    assert!(
-        diagnostics.contains(
-            "a.yaml:8:1 indentation not fixed: cannot re-indent this document safely"
-        ),
-        "{diagnostics}"
-    );
 }
 
 #[test]
@@ -1608,12 +1576,18 @@ fn explicit_indicator_folds_keep_more_indented_lines() {
 #[test]
 fn frozen_documents_fold_from_their_original_indentation() {
     let (output, statistics) = format_with_statistics(
-        "file:\n  path: \"/tmp/{{ item }}\"\nloop:\n -  café: |1\n   \n    # c\n",
+        &format!(
+            "café:\n  path: \"/tmp/{{{{ item }}}}\"\n{}",
+            common::REFUSED
+        ),
         "line-length = 12\nindent-width = 4\n[format]\nfold-long-lines = true\n",
     );
     assert_eq!(
         output,
-        "file:\n  path: /tmp/{{\n      item\n      }}\nloop:\n -  café: |1\n\n    # c\n"
+        format!(
+            "café:\n  path: /tmp/{{{{\n      item\n      }}}}\n{}",
+            common::REFUSED
+        )
     );
     assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
 }
@@ -1791,12 +1765,13 @@ fn lf_only_collection_conversion_plans_line_records() {
 }
 
 #[test]
-fn a_trimmed_comment_does_not_freeze_its_document_beside_a_refused_one() {
+fn a_comment_below_block_text_stays_left_of_it_when_both_move() {
     let config = "indent-width = 1\n";
-    let reindented = "a: |\n #g\n# x\n---\na: |\n  #g\n # x\n";
-    let (output, _) =
-        format_with_statistics("a: |\n  #g\n # x \n---\na: |\n  #g\n # x\n", config);
+    let input = "a: |\n  #g\n # x \n---\na: |\n  #g\n # x\n";
+    let reindented = "a: |\n #g\n# x\n---\na: |\n #g\n# x\n";
+    let (output, _) = format_with_statistics(input, config);
     assert_eq!(output, reindented);
+    crate::property::reference::check_strict_events(input, &output).unwrap();
     assert_eq!(format_with_statistics(&output, config).0, reindented);
 }
 
@@ -2130,4 +2105,21 @@ fn a_gap_kept_before_a_one_line_value_leaves_its_document_indented() {
         "[lint.rules]\nindentation = 'enable'\nhyphens = 'enable'\n",
         "x:\n  y: 1\nl:\n  -   a  # ryl disable-line rule:hyphens\nz:\n  - b:\n      c: 1\n",
     );
+}
+
+#[test]
+fn a_check_names_a_refused_file_at_the_start_of_an_indented_line() {
+    let (_, _, diagnostics, _) = common::cli::ryl_on(
+        Some("[format]\n"),
+        "x:\n  a: |+\n   \t\n \t# d\nz:  1\n",
+        &[
+            "format",
+            "--check",
+            "--no-cache",
+            "--output-format",
+            "parsable",
+        ],
+    );
+    let refused = ":2:1: [error] cannot format this file safely";
+    assert!(diagnostics.contains(refused), "{diagnostics}");
 }

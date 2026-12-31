@@ -225,6 +225,13 @@ pub(crate) struct Selected {
 }
 
 impl Selected {
+    pub(crate) fn breaks(&self) -> bool {
+        self.recipe
+            .parts
+            .iter()
+            .any(|part| matches!(part, Part::Break(_)))
+    }
+
     pub(crate) fn range(&self) -> std::ops::Range<BytePos> {
         BytePos::new(self.site.start)..BytePos::new(self.site.end)
     }

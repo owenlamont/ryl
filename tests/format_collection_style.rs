@@ -12,6 +12,7 @@ use ryl::format::{FORMAT_RULE_IDS, format_str, refusals};
 use tempfile::tempdir;
 
 use crate::common;
+use common::REFUSED;
 use common::cli::{run, ryl};
 
 const BOTH: &str = "[format]\nsequence-style = 'block'\nmapping-style = 'block'\n";
@@ -566,28 +567,29 @@ fn flow_conversion_waits_for_document_reindent() {
         (
             "sequence, flush",
             "[format]\nsequence-style = 'block'\nindent-sequences = false\n[lint.rules.indentation]\nindent-sequences = false\n",
-            "a: [a]\nb: >\n   x\n  #\n",
+            "a: [a]\n",
         ),
         (
             "sequence, indented",
             "[format]\nsequence-style = 'block'\nindent-sequences = true\n",
-            "a: [a]\nb: >\n   x\n  #\n",
+            "a: [a]\n",
         ),
         (
             "mapping, flush",
             "[format]\nmapping-style = 'block'\nindent-sequences = false\n",
-            "a: {b: c}\nd: >\n   x\n  #\n",
+            "a: {b: c}\n",
         ),
         (
             "mapping, indented",
             "[format]\nmapping-style = 'block'\nindent-sequences = true\n",
-            "a: {b: c}\nd: >\n   x\n  #\n",
+            "a: {b: c}\n",
         ),
     ];
-    for (name, toml, input) in cases {
+    for (name, toml, flow) in cases {
         let cfg = config(toml);
+        let input = &format!("{flow}{REFUSED}");
         assert_eq!(
-            format_str(input, &cfg, Path::new("case.yaml"), &[]),
+            &format_str(input, &cfg, Path::new("case.yaml"), &[]),
             input,
             "{name}"
         );
@@ -602,12 +604,11 @@ fn flow_conversion_waits_for_document_reindent() {
 
 #[test]
 fn block_to_flow_survives_unrelated_reindent_refusal() {
-    let input = "a:\n  - b\nbad: >\n   x\n  #\n";
-    let expected = "a: [b]\nbad: >\n   x\n  #\n";
+    let input = format!("a:\n  - b\n{REFUSED}");
     let toml = "[format]\nsequence-style = 'flow'\n";
     assert_eq!(
-        format_str(input, &config(toml), Path::new("case.yaml"), &[]),
-        expected
+        format_str(&input, &config(toml), Path::new("case.yaml"), &[]),
+        format!("a: [b]\n{REFUSED}")
     );
 
     let dir = tempdir().unwrap();
@@ -620,11 +621,11 @@ fn block_to_flow_survives_unrelated_reindent_refusal() {
 
 #[test]
 fn flow_conversion_waits_for_refused_dash_layout() {
-    let input = "items: [{a: b}]\nbad: >\n   x\n  #\n";
+    let input = &format!("items: [{{a: b}}]\n{REFUSED}");
     let cfg = config(
         "[format]\nsequence-style = 'block'\nmapping-style = 'block'\nindent-sequences = true\ndash-on-own-line = true\n",
     );
-    assert_eq!(format_str(input, &cfg, Path::new("case.yaml"), &[]), input);
+    assert_eq!(&format_str(input, &cfg, Path::new("case.yaml"), &[]), input);
     assert!(
         refusals(input, &cfg)
             .iter()
@@ -638,10 +639,10 @@ fn flow_conversion_waits_for_refused_dash_layout() {
 
 #[test]
 fn flow_conversions_in_same_refused_document_stay_flow() {
-    let input = "a: [a]\nm: {b: c}\nbad: >\n   x\n  #\n";
+    let input = &format!("a: [a]\nm: {{b: c}}\n{REFUSED}");
     let toml = "[format]\nsequence-style = 'block'\nmapping-style = 'block'\nindent-sequences = false\n";
     let cfg = config(toml);
-    assert_eq!(format_str(input, &cfg, Path::new("case.yaml"), &[]), input);
+    assert_eq!(&format_str(input, &cfg, Path::new("case.yaml"), &[]), input);
     let found = refusals(input, &cfg);
     assert!(found.iter().any(|problem| problem.rule == Some("brackets")
         && problem.message.contains("document cannot be re-indented")));
@@ -663,12 +664,13 @@ fn flow_conversion_handles_reindent_refusals() {
     let cfg = config(
         "indent-width = 2\n[format]\nsequence-style = 'block'\nindent-sequences = false\n",
     );
-    for (cause, suffix) in [
-        (Cause::Changed(5), "b: >\n   x\n  #\n"),
-        (Cause::Tab(5), "b:\n  c: d\n \t\n"),
+    for (cause, suffix, waits) in [
+        (Cause::Tab(4), REFUSED, true),
+        (Cause::Tab(5), "b:\n  c: d\n \t\n", false),
         (
             Cause::Disabled,
             "b: c  # yamllint disable-line rule:indentation\n",
+            true,
         ),
     ] {
         let candidate = format!("a:\n  - a\n{suffix}");
@@ -677,7 +679,7 @@ fn flow_conversion_handles_reindent_refusals() {
         let formatted = format_str(&input, &cfg, Path::new("case.yaml"), &[]);
         assert_eq!(
             formatted.contains("a: [a]"),
-            !matches!(cause, Cause::Tab(_)),
+            waits,
             "{cause:?}: {formatted:?}"
         );
     }
@@ -707,12 +709,10 @@ fn exact_repro_keeps_the_agreeing_indentation_config_clean() {
         .args(["format", "-c"])
         .arg(&config)
         .arg(&file));
-    assert_eq!(code, 0, "{stderr}");
-    assert!(
-        stderr.contains("brackets not fixed: cannot convert to block safely"),
-        "{stderr}"
-    );
-    assert_eq!(fs::read_to_string(&file).unwrap(), input);
+    assert_eq!((code, stderr.as_str()), (0, ""));
+    let output = fs::read_to_string(&file).unwrap();
+    assert_eq!(output, "a:\n- a\nb: >\n  x\n #\n");
+    crate::property::reference::check_strict_events(input, &output).unwrap();
     assert_eq!(check().0, 0);
 }
 

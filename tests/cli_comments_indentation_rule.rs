@@ -127,3 +127,16 @@ fn fix_leaves_hash_led_quoted_continuation_untouched() {
     assert_eq!(code, 0, "expected success: stdout={stdout} stderr={stderr}");
     assert_eq!(fs::read_to_string(&file).unwrap(), original);
 }
+
+#[test]
+fn fix_moves_a_comment_to_an_open_level_under_allow_any_open_indent() {
+    let (_, _, diagnostics, output) = common::cli::ryl_on(
+        Some("[lint.rules.comments-indentation]\nallow-any-open-indent = true\n"),
+        "a:\n    b:\n        c: 1\n    # open\n # stray\nd: 1\n",
+        &["check", "--fix", "--no-cache"],
+    );
+    assert_eq!(
+        output, "a:\n    b:\n        c: 1\n    # open\n    # stray\nd: 1\n",
+        "{diagnostics}"
+    );
+}
