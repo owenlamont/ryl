@@ -625,13 +625,10 @@ YAML 1.2.2's [folded content production](https://yaml.org/spec/1.2.2/#rule-l-fol
 (`l-folded-content(n,t) ::= (l-nb-diff-lines(n) b-chomped-last(t))?
 l-chomped-empty(n,t)`) separates content from chomped trailing empty lines.
 
-### Blank lines and trailing spaces inside scalars
+### Blank lines inside scalars
 
-ryl skips whitespace that yamllint reports but that belongs to a scalar's value:
-
-- `empty-lines` does not count blank lines inside block, quoted and plain scalars, or
-  those kept at the end of a `|+` or `>+` scalar.
-- `trailing-spaces` does not report whitespace after text in a block scalar.
+`empty-lines` does not count blank lines inside block, quoted and plain scalars, or
+those kept at the end of a `|+` or `>+` scalar. yamllint reports them.
 
 ### Unquoted templates
 
@@ -654,9 +651,9 @@ reports them as redundant.
 For `a: |+\n  \nb: 1\n`, the reference parser emits `=VAL | \n`: one
 space and a line break belong to the scalar. The same space survives with a
 bare `|`, folded `>`, or a nested `- |+` body. `ryl format` and
-`ryl check --fix` preserve it, and `trailing-spaces` does not report it;
-yamllint reports line 2 as trailing spaces. YAML 1.2.2's
-[auto-detected indentation](https://yaml.org/spec/1.2.2/#rule-s-indent-less-than)
+`ryl check --fix` preserve it, so `trailing-spaces` still reports line 2, as
+yamllint does. YAML 1.2.2's [auto-detected
+indentation](https://yaml.org/spec/1.2.2/#rule-s-indent-less-than)
 and [block scalar content](https://yaml.org/spec/1.2.2/#rule-c-l+literal)
 productions leave the spaces beyond the content indent in the value.
 For `a:\n  b: |-\n    \n\nc: x\n`, the reference parser reads
@@ -702,7 +699,7 @@ and `|1` by none. ryl and the reference parser agree; yamllint counts from 0:
 
 The rule covers `|2`, `>-2`, `|2+` and the root scalar of every document in a stream. A
 final line of spaces past the indentation is content too, so in `|2\n  x\n  ` ryl keeps
-the last line's spaces and `trailing-spaces` does not report them; yamllint does.
+the last line's spaces, and `trailing-spaces` still reports them, as yamllint does.
 
 ### Root block scalar starting with a tab
 

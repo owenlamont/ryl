@@ -561,18 +561,15 @@ fn fix_strips_trailing_spaces_but_preserves_block_scalar_content() {
         fixed, "key: value\nblock: |\n  line with trailing   \n  line two\n",
         "trailing space outside block scalar should be stripped, inside preserved: {fixed:?}"
     );
-    assert_eq!(
-        code, 0,
-        "block-scalar content is not trailing space: {stderr}"
-    );
+    assert_eq!(code, 1, "the block scalar's spaces stay reported: {stderr}");
     assert!(
-        !stderr.contains("trailing-spaces"),
-        "block-scalar content should not be flagged: {stderr}"
+        stderr.contains("3:21") && stderr.contains("trailing-spaces"),
+        "{stderr}"
     );
 }
 
 #[test]
-fn reference_block_scalar_spaces_are_not_trailing_spaces() {
+fn fix_keeps_spaces_the_reference_parser_reads_as_block_scalar_content() {
     let dir = tempdir().unwrap();
     let file = dir.path().join("input.yaml");
     fs::write(
@@ -597,7 +594,8 @@ fn reference_block_scalar_spaces_are_not_trailing_spaces() {
             .arg("check")
             .arg("--fix")
             .arg(&file));
-        assert_eq!(code, 0, "{input:?}: {stderr}");
+        assert_eq!(code, 1, "{input:?}: {stderr}");
+        assert!(stderr.contains("trailing-spaces"), "{input:?}: {stderr}");
         assert_eq!(fs::read_to_string(&file).unwrap(), input);
     }
 }

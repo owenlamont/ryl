@@ -2,8 +2,7 @@
 
 ## What this rule does
 
-Reports whitespace at the end of a line, except after text in a block scalar
-(`|` or `>`), where it is part of the value.
+Reports whitespace at the end of any line, including lines inside scalars.
 
 ## Why this matters
 
@@ -52,13 +51,12 @@ key: value
 ## Automatic fixing
 
 `ryl check --fix` strips trailing spaces and tabs from each line. The fix is
-**partial** by design: space-only lines inside literal/folded block scalars
-(`|`/`>`) are stripped only when their spaces are not part of the reference
-parser's value. A space-only line indented deeper than the scalar's text is part of
-the value, so it stays and its finding remains. Whitespace inside
-multi-line double-quoted scalars stays because removing it can change the
-value; its diagnostic remains. Multi-line single-quoted and plain scalars
-fold trailing whitespace away at parse time, so the fix can safely strip those.
+**partial** by design: whitespace that belongs to a block scalar's value stays,
+such as spaces after its text or a space-only line the reference parser reads as
+content, and so does whitespace inside multi-line double-quoted scalars, because
+removing it would change the value. Their findings remain. Multi-line single-quoted
+and plain scalars fold trailing whitespace away at parse time, so the fix can
+safely strip those.
 
 An indentation-only final line is stripped without adding a scalar line break.
 For example, `a: |+\r\n    ` becomes `a: |+\r\n`; both load as an empty string.
