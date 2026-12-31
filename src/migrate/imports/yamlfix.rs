@@ -73,7 +73,7 @@ pub(super) fn convert(values: Map<String, Value>) -> Result<Converted, String> {
         options.warn(
             "allow_duplicate_keys",
             &Value::Bool(true),
-            "yamlfix deletes the earlier duplicates; ryl keeps them, and its `key-duplicates` rule reports them",
+            "yamlfix keeps the first duplicate and deletes the rest; ryl keeps them, and its `key-duplicates` rule reports them",
         );
     }
     options.unmapped(

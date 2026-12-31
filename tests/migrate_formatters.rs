@@ -1385,7 +1385,7 @@ fn yamlfix_preservation_and_sequence_styles_use_bare_toml_fields() {
             "`quoted-strings` lint rule with `required = true`",
             "none_representation",
             "whitelines",
-            "allow_duplicate_keys = true: yamlfix deletes the earlier duplicates",
+            "allow_duplicate_keys = true: yamlfix keeps the first duplicate",
         ] {
             assert!(
                 result.warnings.iter().any(|warning| warning.contains(key)),
