@@ -397,7 +397,8 @@ skips `.jj`. Other hidden directories, such as `.github`, are still walked.
 - A directory walk in a Git repository honours `.gitignore`; yamllint does not. See
   [File ignores](../file-ignores.md).
 - ryl exits `2` for a file you name that matches no `[files]` glob, or no `yaml-files`
-  pattern in a YAML config. yamllint checks any file you name.
+  pattern in a YAML config. yamllint checks any file you name that its `ignore` does
+  not cover.
 - A `yaml-files` pattern such as `sub/*.yml` matches the file's path. yamllint compares
   the file name only, so there the pattern matches nothing.
 
