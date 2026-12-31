@@ -309,6 +309,8 @@ summarize user-visible changes from the tagged commits and published release rec
 - A rule set to `enable` in a YAML config keeps the level and options it gets from
   `extends`. `line-length: enable` over `extends: relaxed` went back to an error with
   default options, and `ryl --migrate-configs` wrote that to the TOML config.
+- `ryl format` settles in one run on a flow entry with no value whose comma is on a
+  line of its own, as in `[{a` above `,`. It needed two.
 
 ## v0.31.0
 

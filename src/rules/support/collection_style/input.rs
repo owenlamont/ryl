@@ -487,7 +487,13 @@ impl<'a> Initial<'a> {
             if line(self.sites[first].start) != previous {
                 return true;
             }
-            previous = line(self.sites[last].end);
+            // An empty value has no text, and its site moves with the comma after it.
+            let written = if self.sites[last].start == self.sites[last].end {
+                first
+            } else {
+                last
+            };
+            previous = line(self.sites[written].end);
         }
         line(site.end - 1) != previous
     }

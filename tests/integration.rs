@@ -175,6 +175,7 @@ mod format_expression;
 mod format_flow_expand;
 mod format_fold_golden;
 mod format_indentation;
+mod format_one_run;
 mod format_parse_reuse;
 mod format_profile;
 mod format_required_quotes;
