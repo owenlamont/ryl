@@ -4,6 +4,7 @@
 
 Controls whether YAML flow mappings (`{...}`) are allowed and how much
 whitespace they may contain.
+An unquoted `{{ … }}` template without a `:` is skipped.
 
 ## Why this matters
 

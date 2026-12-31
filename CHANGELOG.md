@@ -309,6 +309,8 @@ summarize user-visible changes from the tagged commits and published release rec
 - A rule set to `enable` in a YAML config keeps the level and options it gets from
   `extends`. `line-length: enable` over `extends: relaxed` went back to an error with
   default options, and `ryl --migrate-configs` wrote that to the TOML config.
+- `document-end` with `present: false` now also reports a `...` that ends no document,
+  such as the second of two in a row.
 
 ## v0.31.0
 

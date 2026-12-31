@@ -124,7 +124,7 @@ positional paths: `ryl --migrate-configs sub/` exits 2, so scope it with
 
 To convert existing yamllint comments without importing configuration, preview
 `ryl --migrate-directives --migrate-from yamllint`; add `--migrate-write` to apply.
-`# yamllint` aliases remain supported throughout 0.29.x.
+`# yamllint` aliases are deprecated but still accepted.
 See [source comment conversion](migrating-from-formatters.md#suppression-comments)
 for supported formatter markers and retained cases.
 
@@ -201,15 +201,14 @@ targets:
 - `YAMLLINT_CONFIG_FILE` honours only a yamllint YAML config; pointing it at a
   `.toml` errors (see
   [`YAMLLINT_CONFIG_FILE` rejects TOML](#yamllint_config_file-rejects-toml)).
-- The three built-in presets &mdash; `default`, `relaxed`, and `empty` &mdash;
-  match yamllint's behaviour. YAML configs can still use `extends:` to
-  reference them; TOML configs must inline the `default`/`relaxed` content (see
-  the example below). `empty` has no usable TOML form because ryl rejects a
-  config that enables no rules. The full preset content is in
-  [Configuration presets](../config-presets.md).
+- The `default` and `relaxed` presets match yamllint's. YAML configs can still use
+  `extends:` to reference them, or ryl's own `empty` preset; TOML configs must
+  inline the `default`/`relaxed` content (see the example below). `empty` has no
+  usable TOML form because ryl rejects a config that enables no rules. The full
+  preset content is in [Configuration presets](../config-presets.md).
 - Inline `# yamllint disable` / `disable-line` / `enable` comments are honoured
   with the same grammar and semantics, so existing in-file suppressions keep
-  working through 0.29.x. The CLI emits a deprecation notice for `# yamllint …`.
+  working. The CLI emits a deprecation notice for `# yamllint …`.
   The equivalent `# ryl …` spelling is preferred for new files, and can also
   share a comment with other text; see
   [Inline directives](../directives.md#alongside-other-comments).
@@ -392,6 +391,25 @@ yamllint walks into them and lints any YAML there. Naming one as an input
 **Why ryl differs:** a VCS directory holds the tool's own state, never project YAML,
 and walking a large `.git` costs time. ruff skips `.git`, `.hg` and `.svn`; ryl also
 skips `.jj`. Other hidden directories, such as `.github`, are still walked.
+
+### Which files are checked
+
+- A directory walk honours `.gitignore`; yamllint does not. See
+  [File ignores](../file-ignores.md).
+- ryl exits `2` for a file you name that matches no `[files]` glob, or no `yaml-files`
+  pattern in a YAML config. yamllint checks any file you name.
+- A `yaml-files` pattern such as `sub/*.yml` matches the file's path. yamllint compares
+  the file name only, so there the pattern matches nothing.
+
+### Settings a YAML config inherits
+
+A YAML config with `extends` also takes `yaml-files` and `locale` from the file it extends.
+yamllint takes only the rules and `ignore`.
+
+### Exit codes for errors
+
+ryl exits `1` for a file it cannot read and `2` for a usage or config error. yamllint exits
+`255` for an unreadable file or an invalid config.
 
 ### Bare carriage-return (`\r`) line breaks
 
@@ -606,6 +624,30 @@ same meaning.
 YAML 1.2.2's [folded content production](https://yaml.org/spec/1.2.2/#rule-l-folded-content)
 (`l-folded-content(n,t) ::= (l-nb-diff-lines(n) b-chomped-last(t))?
 l-chomped-empty(n,t)`) separates content from chomped trailing empty lines.
+
+### Blank lines and trailing spaces inside scalars
+
+ryl skips whitespace that yamllint reports but that belongs to a scalar's value:
+
+- `empty-lines` does not count blank lines inside block, quoted and plain scalars, or
+  those kept at the end of a `|+` or `>+` scalar.
+- `trailing-spaces` does not report whitespace after text in a block scalar.
+
+### Unquoted templates
+
+`braces` and `commas` skip an unquoted `{{ … }}` template without a `:`. yamllint reads it
+as two nested flow mappings and reports its spacing.
+
+### A comma at the start of a line
+
+`commas` counts spaces only, so it accepts a comma that starts a line. yamllint reports
+`too many spaces before comma` there.
+
+### Quotes around a lone indicator character
+
+With `required: only-when-needed`, `quoted-strings` accepts the quotes of a string that
+holds one of ``! & * | > ? @ % ` `` as a separate word, such as `'30 21 * * 0'`. yamllint
+reports them as redundant.
 
 ### Spaces in a blank-only block scalar
 

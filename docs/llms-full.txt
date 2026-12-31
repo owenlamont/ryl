@@ -977,7 +977,7 @@ positional paths: `ryl --migrate-configs sub/` exits 2, so scope it with
 
 To convert existing yamllint comments without importing configuration, preview
 `ryl --migrate-directives --migrate-from yamllint`; add `--migrate-write` to apply.
-`# yamllint` aliases remain supported throughout 0.29.x.
+`# yamllint` aliases are deprecated but still accepted.
 See [source comment conversion](https://ryl-docs.pages.dev/getting-started/migrating-from-formatters/#suppression-comments)
 for supported formatter markers and retained cases.
 
@@ -1054,15 +1054,14 @@ targets:
 - `YAMLLINT_CONFIG_FILE` honours only a yamllint YAML config; pointing it at a
   `.toml` errors (see
   [`YAMLLINT_CONFIG_FILE` rejects TOML](#yamllint_config_file-rejects-toml)).
-- The three built-in presets &mdash; `default`, `relaxed`, and `empty` &mdash;
-  match yamllint's behaviour. YAML configs can still use `extends:` to
-  reference them; TOML configs must inline the `default`/`relaxed` content (see
-  the example below). `empty` has no usable TOML form because ryl rejects a
-  config that enables no rules. The full preset content is in
-  [Configuration presets](https://ryl-docs.pages.dev/config-presets/).
+- The `default` and `relaxed` presets match yamllint's. YAML configs can still use
+  `extends:` to reference them, or ryl's own `empty` preset; TOML configs must
+  inline the `default`/`relaxed` content (see the example below). `empty` has no
+  usable TOML form because ryl rejects a config that enables no rules. The full
+  preset content is in [Configuration presets](https://ryl-docs.pages.dev/config-presets/).
 - Inline `# yamllint disable` / `disable-line` / `enable` comments are honoured
   with the same grammar and semantics, so existing in-file suppressions keep
-  working through 0.29.x. The CLI emits a deprecation notice for `# yamllint …`.
+  working. The CLI emits a deprecation notice for `# yamllint …`.
   The equivalent `# ryl …` spelling is preferred for new files, and can also
   share a comment with other text; see
   [Inline directives](https://ryl-docs.pages.dev/directives/#alongside-other-comments).
@@ -1245,6 +1244,25 @@ yamllint walks into them and lints any YAML there. Naming one as an input
 **Why ryl differs:** a VCS directory holds the tool's own state, never project YAML,
 and walking a large `.git` costs time. ruff skips `.git`, `.hg` and `.svn`; ryl also
 skips `.jj`. Other hidden directories, such as `.github`, are still walked.
+
+### Which files are checked
+
+- A directory walk honours `.gitignore`; yamllint does not. See
+  [File ignores](https://ryl-docs.pages.dev/file-ignores/).
+- ryl exits `2` for a file you name that matches no `[files]` glob, or no `yaml-files`
+  pattern in a YAML config. yamllint checks any file you name.
+- A `yaml-files` pattern such as `sub/*.yml` matches the file's path. yamllint compares
+  the file name only, so there the pattern matches nothing.
+
+### Settings a YAML config inherits
+
+A YAML config with `extends` also takes `yaml-files` and `locale` from the file it extends.
+yamllint takes only the rules and `ignore`.
+
+### Exit codes for errors
+
+ryl exits `1` for a file it cannot read and `2` for a usage or config error. yamllint exits
+`255` for an unreadable file or an invalid config.
 
 ### Bare carriage-return (`\r`) line breaks
 
@@ -1459,6 +1477,30 @@ same meaning.
 YAML 1.2.2's [folded content production](https://yaml.org/spec/1.2.2/#rule-l-folded-content)
 (`l-folded-content(n,t) ::= (l-nb-diff-lines(n) b-chomped-last(t))?
 l-chomped-empty(n,t)`) separates content from chomped trailing empty lines.
+
+### Blank lines and trailing spaces inside scalars
+
+ryl skips whitespace that yamllint reports but that belongs to a scalar's value:
+
+- `empty-lines` does not count blank lines inside block, quoted and plain scalars, or
+  those kept at the end of a `|+` or `>+` scalar.
+- `trailing-spaces` does not report whitespace after text in a block scalar.
+
+### Unquoted templates
+
+`braces` and `commas` skip an unquoted `{{ … }}` template without a `:`. yamllint reads it
+as two nested flow mappings and reports its spacing.
+
+### A comma at the start of a line
+
+`commas` counts spaces only, so it accepts a comma that starts a line. yamllint reports
+`too many spaces before comma` there.
+
+### Quotes around a lone indicator character
+
+With `required: only-when-needed`, `quoted-strings` accepts the quotes of a string that
+holds one of ``! & * | > ? @ % ` `` as a separate word, such as `'30 21 * * 0'`. yamllint
+reports them as redundant.
 
 ### Spaces in a blank-only block scalar
 
@@ -4799,7 +4841,7 @@ including a first-line `disable-file`, but only with the `ryl` spelling.
 
 ## yamllint compatibility
 
-The `# yamllint …` spelling remains accepted throughout 0.29.x, though only as a
+The `# yamllint …` spelling is deprecated but still accepted, though only as a
 whole comment (see above). The CLI warns once per run with the number of regular
 files or stdin inputs that use aliases; use `# ryl …` instead or convert comments
 with `--migrate-directives`.
@@ -4809,8 +4851,6 @@ hides the notice. The notice does not affect lint results or strict-mode exit co
 ```yaml
 key:   value  # yamllint disable-line rule:colons
 ```
-
-`# yamllint` aliases remain supported throughout 0.29.x.
 
 Preview and apply conversion (`--migrate-from yamllint` is optional):
 
@@ -7104,6 +7144,7 @@ Source: https://ryl-docs.pages.dev/rules/braces/
 
 Controls whether YAML flow mappings (`{...}`) are allowed and how much
 whitespace they may contain.
+An unquoted `{{ … }}` template without a `:` is skipped.
 
 ## Why this matters
 
@@ -7363,6 +7404,8 @@ Source: https://ryl-docs.pages.dev/rules/commas/
 
 Controls the number of spaces before and after commas (`,`) in flow
 mappings and flow sequences.
+A comma that starts a line and an unquoted `{{ … }}` template
+without a `:` are skipped.
 
 ## Why this matters
 
@@ -7818,7 +7861,8 @@ Source: https://ryl-docs.pages.dev/rules/empty-lines/
 ## What this rule does
 
 Controls the number of consecutive empty lines allowed in the body of the
-file, at the start of the file, and at the end of the file.
+file, at the start of the file, and at the end of the file. Blank lines that are
+part of a multi-line scalar's value are not counted.
 
 ## Why this matters
 
@@ -7884,12 +7928,11 @@ b: 2
 and `max-end` for the leading and trailing run). The fix is **partial**
 by design: blank lines that fall inside any multi-line scalar — literal
 or folded block scalars (`|`/`>`), multi-line single- or double-quoted
-scalars, or multi-line plain scalars — are left untouched, because
-those blank lines contribute to the parsed value. Trailing blank lines in clip
+scalars, or multi-line plain scalars — are left untouched and not reported,
+because those blank lines contribute to the parsed value. Trailing blank lines in clip
 (`|`/`>`) and strip (`|-`/`>-`) block scalars are trimmed because chomping
-discards them. Keep (`|+`/`>+`) tails remain content and are preserved.
-If such a tail exceeds `max`, the finding remains after both `ryl check --fix`
-and `ryl format`; removing it would change the scalar value.
+discards them. Keep (`|+`/`>+`) tails remain content, so they are preserved and not
+reported.
 
 The protected line set is computed via the YAML parser, so the fix
 bails (leaves the file untouched) when the input cannot be parsed.
@@ -9190,6 +9233,11 @@ In a flow collection, quotes on a string that starts with a `---` or `...` marke
 `['--- a', b]`, are never redundant: at the start of a line the bare text would end the
 document. `ryl check` accepts them, and `--fix` and `ryl format` keep them.
 
+## Lone indicator characters with `required = "only-when-needed"`
+
+Quotes are never redundant on a string that holds one of ``! & * | > ? @ % ` `` as a
+separate word, such as the schedule `'30 21 * * 0'`.
+
 ## YAML 1.1 values with `required = "only-when-needed"`
 
 Unless the document declares `%YAML 1.2` or
@@ -9585,7 +9633,8 @@ Source: https://ryl-docs.pages.dev/rules/trailing-spaces/
 
 ## What this rule does
 
-Reports whitespace at the end of any line.
+Reports whitespace at the end of a line, except after text in a block scalar
+(`|` or `>`), where it is part of the value.
 
 ## Why this matters
 
@@ -9636,8 +9685,8 @@ key: value
 `ryl check --fix` strips trailing spaces and tabs from each line. The fix is
 **partial** by design: space-only lines inside literal/folded block scalars
 (`|`/`>`) are stripped only when their spaces are not part of the reference
-parser's value. Value-bearing spaces, including trailing spaces on nonblank
-block scalar content lines, stay and are not reported. Whitespace inside
+parser's value. A space-only line indented deeper than the scalar's text is part of
+the value, so it stays and its finding remains. Whitespace inside
 multi-line double-quoted scalars stays because removing it can change the
 value; its diagnostic remains. Multi-line single-quoted and plain scalars
 fold trailing whitespace away at parse time, so the fix can safely strip those.
@@ -9657,8 +9706,6 @@ unfixable = ["trailing-spaces"]
 ```
 
 `ryl format` applies the same fix, and no option of this rule conflicts with it.
-Trailing spaces inside a block scalar can remain findings after either fixer
-because removing them would change the scalar value.
 Later keys, sequence items and comments outside a block scalar have their trailing
 whitespace stripped, including within the same indented collection.
 

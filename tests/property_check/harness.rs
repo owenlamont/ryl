@@ -205,6 +205,15 @@ pub fn empty_values_keys_config() -> &'static YamlLintConfig {
     &CONFIG
 }
 
+#[must_use]
+pub fn document_end_forbidden_config() -> &'static YamlLintConfig {
+    static CONFIG: LazyLock<YamlLintConfig> = LazyLock::new(|| {
+        YamlLintConfig::from_yaml_str("rules: {document-end: {present: false}}")
+            .expect("property-check forbidden document-end config must parse")
+    });
+    &CONFIG
+}
+
 // The trigger-all config pins `spaces: 2`; this one fuzzes step latching.
 const INDENTATION_CONSISTENT_YAML: &str = "rules:
   indentation:
@@ -271,6 +280,12 @@ pub fn collect_spans(content: &str, cfg: &YamlLintConfig) -> Vec<Span> {
         ryl::rules::comments_indentation
     );
     collect_standard!(spans, cfg, content, ryl::rules::document_end);
+    collect_standard!(
+        spans,
+        document_end_forbidden_config(),
+        content,
+        ryl::rules::document_end
+    );
     collect_standard!(spans, cfg, content, ryl::rules::document_start);
     collect_standard!(spans, cfg, content, ryl::rules::empty_lines);
     collect_standard!(spans, cfg, content, ryl::rules::empty_values);
