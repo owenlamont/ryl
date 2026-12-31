@@ -212,12 +212,17 @@ impl Wanted {
             Vec::new()
         };
         let mut planner = target::Planner::new(&retained, &open);
+        let directives = source.directives();
         let columns = retained
             .iter()
             .enumerate()
             .map(|(index, line)| {
+                let held = line.kind.comment() && directives.is_disabled(ID, index + 1);
+                if held {
+                    planner.hold(index);
+                }
                 let wanted = config
-                    .filter(|_| !(line.kind.comment() && pinned(index)))
+                    .filter(|_| !(held || line.kind.comment() && pinned(index)))
                     .and_then(|_| planner.line(index, false))
                     .unwrap_or(line.indent);
                 (line.kind == LineKind::Comment).then_some((line.indent, wanted))
@@ -259,19 +264,13 @@ pub(crate) fn place(
     let free: Vec<bool> = (0..count)
         .map(|index| layout.free_comment(candidates, index))
         .collect();
-    // A comment its rule is disabled for stays put, and the comments after it follow it
-    // there.
-    let held: Vec<bool> = (0..count)
-        .map(|index| {
-            let line = &layout.lines[index];
-            let indent = whole[index].map(|_| retained[line.origin].indent);
-            let (start, end) = moved_bytes(source, line, indent);
-            let held = free[index]
-                && !permission.allows(BytePos::new(start), BytePos::new(end));
-            candidates.deltas[index] *= isize::from(!held);
-            held
-        })
-        .collect();
+    let held = hold(
+        source,
+        layout,
+        candidates,
+        permission,
+        (&whole, &free, &retained),
+    );
     let column = |index: usize| layout.column(index, candidates.deltas[index]);
     let found: Vec<isize> =
         (0..count).map(|index| -column(index).delta_to(0)).collect();
@@ -319,6 +318,10 @@ pub(crate) fn place(
     let mut planner = target::Planner::new(&lines, &[]);
     let mut changed = false;
     for index in 0..count {
+        if held[index] {
+            planner.hold(index);
+            continue;
+        }
         // No comment follows one the format directives pin, as in `Wanted`.
         let pinned = !free[index] && lines[index].kind.comment();
         // A run that re-indents nothing leaves `check` the only say.
@@ -326,7 +329,7 @@ pub(crate) fn place(
             .then(|| planner.line(index, false))
             .flatten()
             .filter(|_| !candidates.held);
-        if !free[index] || held[index] {
+        if !free[index] {
             continue;
         }
         let target = aligned.map_or(own[index], |column| {
@@ -356,6 +359,27 @@ pub(crate) fn place(
         align_tails(&retained, layout, candidates, permission);
     }
     changed
+}
+
+/// Keeps each comment its rule is disabled for where it is, and says which those are.
+fn hold(
+    source: Analysis<'_>,
+    layout: &crate::rules::indentation::Layout<'_>,
+    candidates: &mut crate::rules::indentation::Candidates,
+    permission: crate::format::layout::Permission<'_>,
+    (whole, free, retained): (&[Option<isize>], &[bool], &[LineInfo]),
+) -> Vec<bool> {
+    (0..layout.lines.len())
+        .map(|index| {
+            let line = &layout.lines[index];
+            let indent = whole[index].map(|_| retained[line.origin].indent);
+            let (start, end) = moved_bytes(source, line, indent);
+            let held = free[index]
+                && !permission.allows(BytePos::new(start), BytePos::new(end));
+            candidates.deltas[index] *= isize::from(!held);
+            held
+        })
+        .collect()
 }
 
 /// The source bytes a move of the comment on `line` rewrites: its `indent` where the
@@ -405,11 +429,12 @@ fn align_tails(
             let line = first + offset;
             let column = layout.column(line, *candidate_delta);
             let anchor = column.source_anchor();
-            if let Some(delta) = planner.line(line, column) {
-                // The comments below a held one follow it, as `check` asks.
-                if !permission.allows(anchor, anchor) {
-                    break;
-                }
+            let moved = planner.line(line, column);
+            // `place` has put the comments below a held one where they belong.
+            if is_comment(&layout.lines[line]) && !permission.allows(anchor, anchor) {
+                break;
+            }
+            if let Some(delta) = moved {
                 *candidate_delta = delta;
             }
         }

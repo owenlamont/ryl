@@ -472,3 +472,42 @@ fn a_join_that_removes_the_tab_refusing_its_document_lets_the_rest_expand() {
         format!("e: [b]\nj: {{a: w}}\n{tab_outside_the_join}")
     );
 }
+
+#[test]
+fn comments_below_a_held_comment_take_the_next_content_column() {
+    let held = "# ryl disable rule:comments-indentation\n";
+    for (width, input, output) in [
+        (
+            3,
+            format!("{held}---\n k:\n    k: |\n     t\n    #\n# ryl enable\n k: x\n"),
+            format!("{held}---\nk:\n   k: |\n      t\n    #\n# ryl enable\nk: x\n"),
+        ),
+        (
+            2,
+            format!("k:\n   k: x\n     {held} # ryl enable\n # c\nj: w\n"),
+            format!("k:\n  k: x\n     {held}# ryl enable\n# c\nj: w\n"),
+        ),
+        // Emptying the tab line makes the held comment the block scalar's own.
+        (
+            2,
+            format!("k:\n   - |\n     t\n\t\n   {held}   # ryl enable\n"),
+            format!("k:\n  - |\n      t\n\n   {held}# ryl enable\n"),
+        ),
+        (
+            2,
+            format!("k:\n j: x\n{held} k: |\n #\n# ryl enable\n"),
+            format!("k:\n  j: x\n{held}  k: |\n #\n# ryl enable\n"),
+        ),
+        // The tab before `q` keeps this document's indentation as written.
+        (
+            2,
+            format!(
+                "k:\n   j: x\n{held}   k: |\n      \tq\n\t\n    #\n    # ryl enable\n"
+            ),
+            format!("k:\n   j: x\n{held}   k: |\n      \tq\n\n    #\n# ryl enable\n"),
+        ),
+    ] {
+        let config = format!("indent-width = {width}\n[format]\n");
+        assert_eq!(settled(&config, &input), output);
+    }
+}

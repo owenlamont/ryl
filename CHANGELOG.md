@@ -346,6 +346,10 @@ summarize user-visible changes from the tagged commits and published release rec
 - When `ryl format` repairs a file with several documents, a comment above `---` stays
   with the document it ends. A comment that `comments-indentation` is disabled for
   keeps its column below a block scalar.
+- `ryl format` places the comments below a comment that `comments-indentation` is
+  disabled for in one run: level with the next line of content, or at the left margin
+  where none follows. It could need two runs, and could leave them where `ryl check`
+  reports them.
 - Without `indent-width`, `ryl format` settles in one run when it rewrites the line
   that sets the file's width, such as the first broken line of a flow collection. It
   measured `line-length` with width 2 and indented with the file's width. A line that
