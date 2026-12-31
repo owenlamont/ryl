@@ -201,6 +201,7 @@ mod property_directives;
 mod property_fix_convergence;
 mod property_format;
 mod property_format_confluence;
+mod property_format_layout;
 mod property_format_suppression;
 mod property_key_ordering_fix;
 mod property_lsp;
