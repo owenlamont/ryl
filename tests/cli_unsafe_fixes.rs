@@ -348,6 +348,13 @@ fn a_fix_that_would_make_a_key_too_long_is_left_out() {
         let (code, output, fixed) =
             ryl_with(RULES, &input, &["check", "--fix", "--unsafe-fixes"]);
         assert_eq!(code, 1, "{output}");
+        assert_eq!(code, 1, "{output}");
         assert_eq!(fixed, expected);
+
+        let (_, output, _) = ryl_with(RULES, &input, &["check", "--unsafe-fixes"]);
+        assert_eq!(output.matches("unsafe fix: ").count(), 2, "{output}");
+        let (_, output, _) =
+            ryl_with(RULES, &input, &["check", "--format", "standard"]);
+        assert!(output.contains("2 unsafe fixes available"), "{output}");
     }
 }

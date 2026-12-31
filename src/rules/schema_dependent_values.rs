@@ -13,12 +13,12 @@ use regex::Regex;
 use ryl_yaml_parser::{Event, ScalarStyle};
 
 use crate::config::{TargetVersion, YamlLintConfig};
-use crate::rules::support::span_utils::BytePos;
+pub use crate::rules::support::yaml_version::Violation;
 use crate::rules::support::yaml_version::{
-    Readers, Respelling, event_version, resolves_to_nonstring_in_yaml_1_1,
+    Finding, Readers, Respelling, event_version, resolves_to_nonstring_in_yaml_1_1,
 };
 use crate::text_version::model::resolves_to_string_for;
-use crate::text_version::{Analysis, TextVersion, edits::respell};
+use crate::text_version::{Analysis, TextVersion};
 
 pub const ID: &str = "schema-dependent-values";
 
@@ -115,42 +115,27 @@ impl Config {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Violation {
-    pub line: usize,
-    pub column: usize,
-    pub message: String,
-    pub hidden_unsafe_fix: bool,
-}
-
 #[must_use]
 pub fn check(buffer: &str, cfg: &Config) -> Vec<Violation> {
     check_with_analysis(TextVersion::new(buffer).analysis(), cfg)
 }
 
 pub(crate) fn check_with_analysis(input: Analysis<'_>, cfg: &Config) -> Vec<Violation> {
-    walk(input, cfg).map(|(violation, _)| violation).collect()
+    cfg.respelling.report(input, walk(input, cfg))
 }
 
 pub(crate) fn fix_with_analysis(
     input: crate::text_version::Analysis<'_>,
     cfg: &Config,
 ) -> Option<String> {
-    respell(
-        input,
-        walk(input, cfg).filter_map(|(_, edit)| edit).collect(),
-    )
+    cfg.respelling.fix(input, walk(input, cfg), Vec::new())
 }
 
-fn walk<'a>(
-    input: Analysis<'a>,
-    cfg: &'a Config,
-) -> impl Iterator<Item = (Violation, Option<(BytePos, BytePos, String)>)> + 'a {
-    let respelling = cfg.respelling;
+fn walk(input: Analysis<'_>, cfg: &Config) -> Vec<Finding> {
     let mut readers = Readers::of(None, cfg.target);
     input
         .event_iter()
-        .filter_map(move |(event, span)| match event {
+        .filter_map(|(event, span)| match event {
             Event::DocumentStart(_, version) => {
                 readers = Readers::of(version.map(event_version), cfg.target);
                 None
@@ -161,23 +146,20 @@ fn walk<'a>(
                 let kind = Kind::classify(&value)
                     .filter(|kind| cfg.forbidden.contains(kind))?;
                 let (yaml12, yaml11) = kind.readings();
-                let edit = respelling.edit(input, span, &value);
-                let note = edit.as_ref().map_or_default(|(_, _, spelling)| {
-                    respelling.note(&value, spelling)
-                });
                 Some((
                     Violation {
                         line: span.start.line(),
                         column: span.start.col() + 1,
                         message: format!(
                             "plain \"{value}\" is {yaml12} in YAML 1.2 but {yaml11} in \
-                             YAML 1.1{note}"
+                             YAML 1.1"
                         ),
-                        hidden_unsafe_fix: edit.is_some() && respelling.hidden(),
+                        hidden_unsafe_fix: false,
                     },
-                    edit.filter(|_| respelling.enabled()),
+                    cfg.respelling.edit(input, span, &value),
                 ))
             }
             _ => None,
         })
+        .collect()
 }

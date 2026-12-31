@@ -13,8 +13,11 @@ use crate::config::TargetVersion;
 use crate::config::YamlLintConfig;
 use crate::rules::support::mapping_key_walker::Walker;
 use crate::rules::support::span_utils::{BytePos, marker_byte_offset};
-use crate::rules::support::yaml_version::{Readers, Respelling, event_version};
-use crate::text_version::{Analysis, edits::respell};
+pub use crate::rules::support::yaml_version::Violation;
+use crate::rules::support::yaml_version::{
+    Finding, Readers, Respelling, event_version,
+};
+use crate::text_version::{Analysis, edits::Edit};
 
 pub const ID: &str = "truthy";
 
@@ -99,14 +102,6 @@ impl Config {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Violation {
-    pub line: usize,
-    pub column: usize,
-    pub message: String,
-    pub hidden_unsafe_fix: bool,
-}
-
 struct TruthyState<'cfg> {
     config: &'cfg Config,
     walker: Walker<()>,
@@ -137,59 +132,52 @@ impl<'cfg> TruthyState<'cfg> {
         plain_untagged: bool,
         value: &str,
         span: Span,
-        diagnostics: &mut Vec<Violation>,
-        replacements: &mut Vec<Replacement>,
+        findings: &mut Vec<Finding>,
+        safe: &mut Vec<Edit>,
     ) {
         let context = self.walker.node();
         if plain_untagged
             && (!context.active() || self.config.check_keys)
             && self.is_bad_truthy(value)
         {
-            let mut message = format!(
+            let message = format!(
                 "truthy value should be one of {}",
                 self.config.allowed_display()
             );
-            let respelling = self.config.respelling;
-            let mut hidden_unsafe_fix = false;
-            if let Some(target) = self.config.fix_target(value) {
+            let unsafe_edit = if let Some(target) = self.config.fix_target(value) {
                 let start = marker_byte_offset(span.start);
                 let end = BytePos::new(start.get() + value.len());
-                replacements.push((start, end, target.to_owned()));
-            } else if let Some((start, end, spelling)) = (self.readers == Readers::Both)
-                .then(|| respelling.edit(input, span, value))
-                .flatten()
-                .and_then(|(start, end, spelling)| {
-                    let spelling = match self.config.fix_target(&spelling) {
-                        Some(target) => target.to_owned(),
-                        None if spelling.starts_with(['"', '\'']) => spelling,
-                        None => return None,
-                    };
-                    Some((start, end, spelling))
-                })
-            {
-                message.push_str(&respelling.note(value, &spelling));
-                hidden_unsafe_fix = respelling.hidden();
-                if respelling.enabled() {
-                    replacements.push((start, end, spelling));
-                }
-            }
-            diagnostics.push(Violation {
+                safe.push((start, end, target.to_owned()));
+                None
+            } else {
+                (self.readers == Readers::Both)
+                    .then(|| self.config.respelling.edit(input, span, value))
+                    .flatten()
+                    .and_then(|(start, end, spelling)| {
+                        let spelling = match self.config.fix_target(&spelling) {
+                            Some(target) => target.to_owned(),
+                            None if spelling.starts_with(['"', '\'']) => spelling,
+                            None => return None,
+                        };
+                        Some((start, end, spelling))
+                    })
+            };
+            let violation = Violation {
                 line: span.start.line(),
                 column: span.start.col() + 1,
                 message,
-                hidden_unsafe_fix,
-            });
+                hidden_unsafe_fix: false,
+            };
+            findings.push((violation, unsafe_edit));
         }
     }
 }
 
-type Replacement = (BytePos, BytePos, String);
-
 struct TruthyReceiver<'cfg, 'text> {
     input: Analysis<'text>,
     state: TruthyState<'cfg>,
-    diagnostics: Vec<Violation>,
-    replacements: Vec<Replacement>,
+    findings: Vec<Finding>,
+    safe: Vec<Edit>,
 }
 
 #[allow(clippy::missing_const_for_fn)]
@@ -198,8 +186,8 @@ impl<'cfg, 'text> TruthyReceiver<'cfg, 'text> {
         Self {
             input,
             state: TruthyState::new(cfg),
-            diagnostics: Vec::new(),
-            replacements: Vec::new(),
+            findings: Vec::new(),
+            safe: Vec::new(),
         }
     }
 }
@@ -222,8 +210,8 @@ impl SpannedEventReceiver<'_> for TruthyReceiver<'_, '_> {
                     tag.is_none() && style == ScalarStyle::Plain,
                     value.as_ref(),
                     span,
-                    &mut self.diagnostics,
-                    &mut self.replacements,
+                    &mut self.findings,
+                    &mut self.safe,
                 );
             }
             Event::Alias(_) => {
@@ -257,7 +245,7 @@ pub(crate) fn check_with_analysis(
     input: crate::text_version::Analysis<'_>,
     cfg: &Config,
 ) -> Vec<Violation> {
-    walk(input, cfg).diagnostics
+    cfg.respelling.report(input, walk(input, cfg).findings)
 }
 
 #[must_use]
@@ -272,5 +260,6 @@ pub(crate) fn fix_with_analysis(
     input: crate::text_version::Analysis<'_>,
     cfg: &Config,
 ) -> Option<String> {
-    respell(input, walk(input, cfg).replacements)
+    let TruthyReceiver { findings, safe, .. } = walk(input, cfg);
+    cfg.respelling.fix(input, findings, safe)
 }
