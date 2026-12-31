@@ -402,6 +402,9 @@ impl Plan {
         let inferred = targets.inferred;
         self.resumes = false;
         let mut more = Vec::new();
+        // The documents a join was chosen in, and those a refusal held a collection
+        // back in.
+        let (mut joined, mut held) = (Vec::new(), Vec::new());
         for index in pending {
             let site = &self.sites[index];
             planner.indent_by(
@@ -409,15 +412,13 @@ impl Plan {
                     .filter(|inferred| inferred.line <= line(site.start))
                     .map_or(usize::from(cfg.indent), |inferred| inferred.width),
             );
-            let document = source
-                .parsed()
-                .document_starts
-                .partition_point(|&line| line < site.line)
-                .saturating_sub(1);
+            let document = document_holding(source, site.line);
             let place = placement(&self.nodes, &initial, index, column);
             let restyled = if let Some(recipe) = planner.flowed(index, &place) {
+                joined.push(document);
                 Some((recipe, true))
             } else if targets.refused.get(document).is_some_and(Option::is_some) {
+                held.push(document);
                 None
             } else {
                 planner.placed(index, &place)
@@ -437,6 +438,10 @@ impl Plan {
                 }
             }
         }
+        // A join can take away what refused its document, so the layout of the joined
+        // lines decides for the collections held back there.
+        self.resumes |= !layout.is_converted()
+            && held.iter().any(|document| joined.contains(document));
         let changed = !more.is_empty();
         self.recipes.extend(more);
         self.recipes.sort_by_key(|(recipe, _)| recipe.range().start);
@@ -795,6 +800,14 @@ fn placement(
         (column(base), line),
         inline_marker,
     )
+}
+
+fn document_holding(source: Analysis<'_>, line: usize) -> usize {
+    source
+        .parsed()
+        .document_starts
+        .partition_point(|&start| start < line)
+        .saturating_sub(1)
 }
 
 fn skip_reindent_dependent<'a>(

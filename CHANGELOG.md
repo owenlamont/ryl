@@ -99,6 +99,10 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl format` no longer loses a list or mapping below a comment that ends in a space or
   tab. With `sequence-style = "flow"` or `mapping-style = "flow"`, it joined the
   collection onto the comment, which **changed the file's values**.
+- `ryl format` settles in one run where `mapping-style = "flow"` or
+  `sequence-style = "flow"` joins a collection holding a line that a tab indents, such
+  as `j:\n a:\n  \tw\n`, and the other style expands a flow collection in the same
+  document. It needed a second run for the expansion.
 - `ryl format` settles in one run on a `|` block scalar whose only lines are blank and
   end in a line of tabs. It needed two.
 - `ryl check --fix` and `ryl format` leave a file unchanged when it ends in a line of

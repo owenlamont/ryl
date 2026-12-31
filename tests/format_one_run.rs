@@ -455,3 +455,20 @@ fn a_colon_written_straight_before_its_collection_keeps_the_value() {
     assert_eq!(formatted(flow, "? a\n:x:\n   - 1\n"), "? a\n:x: [1]\n");
     assert_eq!(formatted(flow, "? a\n:- 1\n"), "? a\n: [1]\n");
 }
+
+#[test]
+fn a_join_that_removes_the_tab_refusing_its_document_lets_the_rest_expand() {
+    let config = "indent-width = 2\n[format]\nmapping-style = 'flow'\nsequence-style = 'block'\n";
+    assert_eq!(
+        formatted(config, "e: [b]\nj:\n a:\n  \tw\n"),
+        "e:\n  - b\nj: {a: w}\n"
+    );
+    let tab_outside_the_join = "s: |\n  \tx\n";
+    assert_eq!(
+        formatted(
+            config,
+            &format!("e: [b]\nj:\n a:\n  \tw\n{tab_outside_the_join}")
+        ),
+        format!("e: [b]\nj: {{a: w}}\n{tab_outside_the_join}")
+    );
+}
