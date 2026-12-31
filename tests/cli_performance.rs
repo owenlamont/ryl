@@ -43,6 +43,27 @@ fn gitlab_dense_duplicates_finish_within_bound() {
 }
 
 #[test]
+fn many_flow_mappings_opening_like_templates_are_checked_within_bound() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("flow.yaml");
+    fs::write(
+        &input,
+        format!("a: [{}{{b: c}}]\n", "{{a}, b}, ".repeat(300_000)),
+    )
+    .unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ryl"));
+    command
+        .args([
+            "check",
+            "--no-cache",
+            "-d",
+            "[lint.rules]\nbraces = 'enable'\ncommas = 'enable'",
+        ])
+        .arg(input);
+    assert_completes(command, 0);
+}
+
+#[test]
 fn indentation_long_unicode_flow_line_finishes_within_bound() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("flow.yaml");

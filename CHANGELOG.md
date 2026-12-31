@@ -224,6 +224,9 @@ summarize user-visible changes from the tagged commits and published release rec
   next token, which could be in the next document.
   ([#1027](https://github.com/owenlamont/ryl/issues/1027),
   [#1033](https://github.com/owenlamont/ryl/issues/1033))
+- `braces` and `commas` look for the end of an unquoted `{{ … }}` template at its own
+  `}}`, so flow mappings such as `{{a}, b}` are checked. Checking a long line of them takes
+  much less time, as does `empty-values` with many findings on one line.
 - `empty-values` no longer reports a block scalar without content, such as `a: |`, whose
   value is an empty string. The finding was on the line below it.
 - `key-ordering --fix` sorts entries around a value that ends in a bare `:`.

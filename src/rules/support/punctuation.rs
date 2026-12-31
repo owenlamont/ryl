@@ -196,20 +196,33 @@ pub(crate) fn line_and_column(
     )
 }
 
+/// The end of the `{{ … }}` template at `idx`, unless a `:` or a lone `}` before its own
+/// `}}` makes it a flow mapping.
 fn template_double_curly_end(chars: &[u8], idx: usize) -> Option<usize> {
-    if idx + 1 >= chars.len() || chars[idx] != b'{' || chars[idx + 1] != b'{' {
+    if !chars[idx..].starts_with(b"{{") {
         return None;
     }
+    let mut depth = 0usize;
+    let mut quote = None;
     let mut cursor = idx + 2;
-    while cursor + 1 < chars.len() {
-        if chars[cursor] == b'}' && chars[cursor + 1] == b'}' {
-            let inner_contains_mapping = chars[idx + 2..cursor].contains(&b':');
-            return (!inner_contains_mapping).then_some(cursor + 2);
+    while let Some(&byte) = chars.get(cursor) {
+        match (byte, quote) {
+            (b':', _) => return None,
+            (b'\\', Some(_)) => cursor += 1,
+            (_, Some(open)) => quote = (byte != open).then_some(open),
+            (b'"' | b'\'', None) if !chars[cursor - 1].is_ascii_alphanumeric() => {
+                quote = Some(byte);
+            }
+            (b'{', None) => depth += 1,
+            (b'}', None) if depth > 0 => depth -= 1,
+            (b'}', None) => {
+                return (chars.get(cursor + 1) == Some(&b'}')).then_some(cursor + 2);
+            }
+            _ => {}
         }
         cursor += 1;
     }
-    let inner_contains_mapping = chars[idx + 2..].contains(&b':');
-    (!inner_contains_mapping).then_some(chars.len())
+    None
 }
 
 #[derive(Debug, PartialEq, Eq)]
