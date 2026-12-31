@@ -39,3 +39,40 @@ fn a_no_break_space_starting_a_continuation_line_keeps_its_indent() {
         assert_eq!(formatted(BARE, input), output);
     }
 }
+
+#[test]
+fn flow_and_block_spellings_move_alike_above_a_directive_comment() {
+    for (input, output) in [
+        (
+            " - {a: 1,\n   b: 2 }\n # ryl format-disable\n",
+            "- {a: 1,\n   b: 2}\n # ryl format-disable\n",
+        ),
+        (
+            " - a: 1\n   b: 2\n # ryl format-disable\n",
+            "- a: 1\n  b: 2\n # ryl format-disable\n",
+        ),
+    ] {
+        assert_eq!(formatted(BARE, input), output);
+    }
+}
+
+#[test]
+fn a_directive_comment_stays_where_the_collection_above_it_is_restyled() {
+    let config =
+        "line-length = 12\n[format]\nmapping-style = 'flow'\nsequence-style = 'flow'\n";
+    assert_eq!(
+        formatted(config, " - {a: 1,\n   b: 2 }\n # ryl format-disable\n"),
+        "- a: 1\n  b: 2\n # ryl format-disable\n"
+    );
+}
+
+#[test]
+fn format_ignore_covers_the_comment_that_ends_its_node() {
+    assert_eq!(
+        formatted(
+            BARE,
+            "p: 0\n# ryl format-ignore\na:\n    b: 1\n      #B\nq:\n    r: 1\n"
+        ),
+        "p: 0\n# ryl format-ignore\na:\n    b: 1\n      #B\nq:\n  r: 1\n"
+    );
+}

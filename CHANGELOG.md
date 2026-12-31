@@ -314,6 +314,10 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl format` keeps the indent of a continuation line that starts with a no-break
   space or another Unicode space. It moved the line to the first column, and the
   output was invalid YAML.
+- `ryl format` moves a list item the same way whether its mapping is written `{a: 1}`
+  or as a block, when a `# ryl format-disable` comment follows at the list's column.
+  It moved only the block form. The comment keeps its column when the mapping is
+  converted.
 
 ## v0.31.0
 
