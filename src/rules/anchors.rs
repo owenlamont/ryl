@@ -126,7 +126,7 @@ pub(crate) fn check_with_analysis(input: Analysis<'_>, cfg: Config) -> Vec<Viola
 
     for (span, token_type) in input.tokens().iter(input.text()) {
         match token_type {
-            Kind::DocumentStart | Kind::DocumentEnd => {
+            Kind::DocumentStart | Kind::DocumentEnd | Kind::StreamEnd => {
                 finish_doc(&doc, cfg, &mut violations);
                 doc = DocState::new();
             }
@@ -188,7 +188,6 @@ pub(crate) fn check_with_analysis(input: Analysis<'_>, cfg: Config) -> Vec<Viola
             _ => {}
         }
     }
-    finish_doc(&doc, cfg, &mut violations);
     violations
 }
 

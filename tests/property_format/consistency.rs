@@ -93,7 +93,7 @@ pub fn refused(
     }) || unchanged_fragment(input, output, problem, before)
         || unchanged_quoted_scalar(input, output, problem, before)
         || unchanged_boundary(input, output, problem, before);
-    // Format repairs input the spec rejects, whose lint held only the syntax error.
+    // Format repairs input the spec rejects, whose lint stopped at the syntax error.
     let repaired = before
         .iter()
         .any(|old| old.message.starts_with("syntax error:"))
@@ -680,7 +680,8 @@ fn retained_plain_flow_refusal_requires_the_same_diagnostic_and_value() {
     assert!(!refused(input, changed, &problem, &[], &before));
     let rejected = "a:\n  b: [a?b,\n ]\n";
     let before = lint(rejected);
-    assert!(before[0].message.starts_with("syntax error:"), "{before:?}");
+    let syntax = before.last().unwrap();
+    assert!(syntax.message.starts_with("syntax error:"), "{before:?}");
     for (repaired, excused) in [("a:\n  b: [a?b]\n", true), ("a:\n  b: [a?c]\n", false)]
     {
         let problem = lint(repaired)

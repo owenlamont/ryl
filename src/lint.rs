@@ -12,6 +12,7 @@ use crate::rules::{
     schema, schema_dependent_values, sequence_ordering, tags, trailing_spaces, truthy,
     unicode_line_breaks, yaml_directive,
 };
+use crate::text_version::lexical::Kind;
 use crate::text_version::{Analysis, ParsedFacts, TextVersion};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -259,24 +260,15 @@ pub fn lint_str(
     cfg: &YamlLintConfig,
     base_dir: &Path,
 ) -> Vec<LintProblem> {
-    lint_unless_syntax_error(content, path, cfg, base_dir)
-        .unwrap_or_else(|(syntax, _)| vec![syntax])
-}
-
-/// [`lint_str`]'s diagnostics, or the syntax error that stops linting and whether a rewrite
-/// may repair it.
-fn lint_unless_syntax_error(
-    content: &str,
-    path: &Path,
-    cfg: &YamlLintConfig,
-    base_dir: &Path,
-) -> Result<Vec<LintProblem>, (LintProblem, bool)> {
     if crate::directives::disables_file(content) {
-        return Ok(Vec::new());
+        return Vec::new();
     }
 
     let snapshot = source(content, path, cfg, base_dir);
-    lint_with_analysis(snapshot.analysis(), path, cfg, base_dir, None)
+    let input = snapshot.analysis();
+    lint_with_analysis(input, path, cfg, base_dir, None).unwrap_or_else(
+        |(syntax, _)| with_findings_above(syntax, input, path, cfg, base_dir),
+    )
 }
 
 pub(crate) fn source<'a>(
@@ -342,6 +334,43 @@ pub(crate) fn lint_with_analysis(
         });
         return Err((syntax, repairable));
     }
+    Ok(rule_findings(input, path, cfg, base_dir, candidates))
+}
+
+/// The findings on the lines above `syntax`, then `syntax`. `schema` needs the whole
+/// document.
+fn with_findings_above(
+    syntax: LintProblem,
+    input: Analysis<'_>,
+    path: &Path,
+    cfg: &YamlLintConfig,
+    base_dir: &Path,
+) -> Vec<LintProblem> {
+    let mut problems = rule_findings(input, path, cfg, base_dir, None);
+    let end = scanned_lines(input, syntax.line);
+    problems.retain(|problem| problem.line < end && problem.rule != Some(schema::ID));
+    problems.push(syntax);
+    problems
+}
+
+/// The first line at or above `error` that a rule may misread: one the scanner had not
+/// passed when it failed, or the start of a scalar running into the error's line.
+fn scanned_lines(input: Analysis<'_>, error: usize) -> usize {
+    match input.tokens().iter(input.text()).last() {
+        Some((_, Kind::StreamEnd)) | None => error,
+        Some((last, _)) if last.end.line() >= error => last.start.line().min(error),
+        Some((last, _)) => last.end.line() + 1,
+    }
+}
+
+fn rule_findings(
+    input: Analysis<'_>,
+    path: &Path,
+    cfg: &YamlLintConfig,
+    base_dir: &Path,
+    candidates: Option<&mut Vec<&'static str>>,
+) -> Vec<LintProblem> {
+    let content = input.text();
     let mut diagnostics = Vec::new();
     collect_layout_diagnostics(&mut diagnostics, input, cfg, path, base_dir);
     collect_value_diagnostics(&mut diagnostics, input, cfg, path, base_dir);
@@ -365,7 +394,7 @@ pub(crate) fn lint_with_analysis(
     }
     diagnostics.sort_by_key(|problem| (problem.line, problem.column, problem.rule));
 
-    Ok(diagnostics)
+    diagnostics
 }
 
 fn strict_scan(content: &str) -> Result<(), ryl_yaml_parser::ScanError> {
@@ -457,7 +486,9 @@ pub(crate) fn lint_analysis_with_repair_help(
     let content = input.text();
     let mut problem = match lint_with_analysis(input, path, cfg, base_dir, candidates) {
         Ok(problems) => return problems,
-        Err((problem, false)) => return vec![problem],
+        Err((problem, false)) => {
+            return with_findings_above(problem, input, path, cfg, base_dir);
+        }
         Err((problem, true)) => problem,
     };
     let repairable = |rewrite| {
@@ -478,5 +509,5 @@ pub(crate) fn lint_analysis_with_repair_help(
         problem.message.push_str(commands);
         problem.message.push_str(" can repair it");
     }
-    vec![problem]
+    with_findings_above(problem, input, path, cfg, base_dir)
 }

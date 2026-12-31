@@ -362,15 +362,18 @@ fn diagnostics_carry_warning_severity_when_configured() {
 fn diagnostics_for_a_syntax_error_have_no_rule_code() {
     let cfg = yaml_cfg("[lint.rules]\ntrailing-spaces = \"enable\"\n");
     let diags = diagnostics(
-        "a: [b\n",
+        "x: 1 \na: [b\n",
         Path::new("/proj/x.yaml"),
         &cfg,
         Path::new("/proj"),
         SourceKind::Yaml,
         PositionEncoding::Utf16,
     );
-    assert_eq!(diags.len(), 1, "a syntax error replaces rule diagnostics");
-    assert!(diags[0].code.is_none(), "syntax errors carry no rule code");
+    let [above, syntax] = &diags[..] else {
+        panic!("expected a finding above the syntax error: {diags:?}");
+    };
+    assert!(above.code.is_some());
+    assert!(syntax.code.is_none(), "syntax errors carry no rule code");
 }
 
 #[test]
