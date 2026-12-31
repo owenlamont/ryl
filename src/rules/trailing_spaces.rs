@@ -20,7 +20,9 @@ use crate::text_version::{Analysis, TextVersion};
 pub const ID: &str = "trailing-spaces";
 pub const MESSAGE: &str = "trailing spaces";
 
-pub(crate) use crate::rules::quoted_strings::protection::{Protection, protection};
+pub(crate) use crate::rules::quoted_strings::protection::{
+    Barrier, Protection, protection,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Violation {
@@ -68,17 +70,17 @@ pub fn fix(buffer: &str) -> Option<String> {
         edits_protected(
             input,
             protection(input, &Restyled::default()).as_ref(),
-            |_| false,
+            |_, barrier| barrier.spaces < barrier.from,
         )
     })
 }
 
-/// `moves` says whether the comment on a line below a block scalar ends up left of the
-/// scalar's content.
+/// `clears` says whether the text below a block scalar ends up left of the scalar's
+/// content, so that emptying the tab-only line between them keeps both values.
 pub(crate) fn edits_protected(
     input: Analysis<'_>,
     protection: Option<&Protection>,
-    moves: impl Fn(usize) -> bool,
+    clears: impl Fn(usize, Barrier) -> bool,
 ) -> Vec<Edit> {
     let buffer = input.text();
     let Some(protection) = protection else {
@@ -91,7 +93,8 @@ pub(crate) fn edits_protected(
     for (idx, raw_line, ending) in input.lines() {
         let line_no = idx + 1;
         let stripped = if protection.line(line_no)
-            || (protection.absorbed_without(line_no)).is_some_and(|text| !moves(text))
+            || (protection.barrier(line_no))
+                .is_some_and(|barrier| !clears(line_no, barrier))
         {
             raw_line
         } else {

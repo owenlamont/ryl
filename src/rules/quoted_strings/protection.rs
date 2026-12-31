@@ -5,15 +5,24 @@ use crate::text_version::Analysis;
 use input::{Block, Blocks};
 use std::collections::{HashMap, HashSet};
 
+/// The text a block scalar takes in once the tab-only line between them is emptied, if
+/// that text is indented by `from` spaces or more.
+#[derive(Clone, Copy)]
+pub(crate) struct Barrier {
+    pub(crate) text: usize,
+    pub(crate) spaces: usize,
+    pub(crate) from: usize,
+}
+
 pub(crate) struct Protection {
     lines: HashSet<usize>,
-    /// Each tab-only line that ends a block scalar, by the line of the text it would absorb.
-    barriers: HashMap<usize, usize>,
+    /// Each tab-only line that ends a block scalar with text below it.
+    barriers: HashMap<usize, Barrier>,
     keep_blank_eof: bool,
 }
 
 impl Protection {
-    pub(crate) fn absorbed_without(&self, line: usize) -> Option<usize> {
+    pub(crate) fn barrier(&self, line: usize) -> Option<Barrier> {
         self.barriers.get(&line).copied()
     }
     pub(crate) fn line(&self, line: usize) -> bool {
@@ -79,10 +88,17 @@ pub(crate) fn protection(
                     next = blocks.next_text(line);
                 }
                 let (text, spaces) = next;
-                if block.header.chomping == Some('+') {
+                // Emptied, the separator between a scalar with no text and the text below
+                // it becomes one more of the scalar's lines.
+                if block.header.chomping == Some('+')
+                    || (indent == usize::MAX
+                        && block.header.chomping != Some('-')
+                        && spaces.is_some())
+                {
                     protected.insert(line);
-                } else if spaces.is_some_and(|spaces| spaces >= absorbed_from) {
-                    barriers.insert(line, text);
+                } else if let Some(spaces) = spaces {
+                    let from = absorbed_from;
+                    barriers.insert(line, Barrier { text, spaces, from });
                 }
             }
         }

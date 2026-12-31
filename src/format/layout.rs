@@ -1269,7 +1269,7 @@ impl<'a> DocumentPlan<'a> {
                 trailing_spaces::edits_protected(
                     self.input,
                     self.layout.protection(),
-                    realigns_comment(passes, self.guard.as_deref()),
+                    clears_scalar(self.input, &self.layout, &self.targets),
                 )
                 .into_iter()
                 .filter(|(start, end, _)| {
@@ -1314,7 +1314,7 @@ impl<'a> DocumentPlan<'a> {
             let mut next = trailing_spaces::edits_protected(
                 input,
                 layout.protection(),
-                realigns_comment(passes, self.guard.as_deref()),
+                clears_scalar(input, layout, &self.targets),
             );
             next.retain(|(start, end, _)| layout.keeps_source_edit(*start, *end));
             if let Some(guard) = &self.guard {
@@ -2024,15 +2024,39 @@ impl DocumentPlan<'_> {
     }
 }
 
-/// Whether `ryl format` may move the comment on a source line.
-fn realigns_comment(
-    passes: &Passes<'_>,
-    guard: Option<&Guard>,
-) -> impl Fn(usize) -> bool {
-    let moves = passes.preserve_events && passes.comments_indentation.is_some();
-    move |line| {
-        moves
-            && guard.is_none_or(|guard| guard.line(comments_indentation::ID, line - 1))
+/// Whether the text below the tab-only source line `tab` ends up left of the content of
+/// the block scalar that line ends: emptying the line then leaves the text outside.
+fn clears_scalar<'a>(
+    input: Analysis<'a>,
+    layout: &'a indentation::Layout<'a>,
+    targets: &'a indentation::Targets,
+) -> impl Fn(usize, trailing_spaces::Barrier) -> bool + 'a {
+    let starts = input.byte_line_starts();
+    let index = move |line: usize| layout.project_line(line - 1, starts[line - 1]);
+    let column = move |index: usize| {
+        targets
+            .deltas()
+            .get(index)
+            .map(|delta| layout.lines[index].prefix.cast_signed() + delta)
+    };
+    move |tab, barrier| {
+        let above = (0..index(tab))
+            .rev()
+            .find(|&at| !layout.lines[at].content().trim().is_empty());
+        above.is_some_and(|above| {
+            let line = &layout.lines[above];
+            let written = input.text()[starts[line.origin]..]
+                .bytes()
+                .take_while(|&byte| byte == b' ')
+                .count();
+            line.bridge.is_none()
+                && column(index(barrier.text)).zip(column(above)).is_some_and(
+                    |(text, above)| {
+                        text < barrier.from.cast_signed() + above
+                            - written.cast_signed()
+                    },
+                )
+        })
     }
 }
 

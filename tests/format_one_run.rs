@@ -95,3 +95,50 @@ fn a_repair_keeps_each_line_once_beside_a_disabled_region() {
         "- e0:\n# ryl format-disable\n# ryl format-enable\n- [a,\n   b]\n"
     );
 }
+
+#[test]
+fn a_blank_block_scalar_keeps_the_tab_line_that_ends_it() {
+    for (input, output) in [
+        ("a:\n  |\n \t\n# c\n", "a:\n  |\n \t\n# c\n"),
+        ("# c\n\n  \t|+\n", "   # c\n\n  \t|+\n"),
+        (
+            "- |\n\t\n \n# c\n---\nz:  1\n",
+            "- |\n\t\n\n# c\n---\nz: 1\n",
+        ),
+        (
+            "a: |\n \t\nb:  1\n---\nz:  1\n",
+            "a: |\n \t\nb: 1\n---\nz: 1\n",
+        ),
+        ("- |\n\t\n \t\n # c\n", "- |\n\t\n\n# c\n"),
+    ] {
+        assert_eq!(formatted(BARE, input), output);
+    }
+}
+
+#[test]
+fn a_strip_chomped_block_scalar_drops_its_blank_lines() {
+    assert_eq!(formatted(BARE, "-  k: |1-\n    \n \t\n"), "- k: |1-\n");
+}
+
+#[test]
+fn a_block_scalar_keeps_its_tab_line_above_a_directive_comment() {
+    assert_eq!(
+        formatted(
+            "indent-width = 1\n[format]\n",
+            " a: |\n  x\n\t\n # ryl format-disable\n"
+        ),
+        "a: |\n x\n\t\n # ryl format-disable\n"
+    );
+}
+
+#[test]
+fn a_tab_line_is_emptied_once_the_comment_below_it_moves_left() {
+    let config = "indent-width = 2\n[format]\nmapping-style = 'flow'\nsequence-style = 'block'\n";
+    assert_eq!(
+        formatted(
+            config,
+            "- b\n- [b\n ]\n- >\n t\n\t\n #\n#ryl format-disable\n..."
+        ),
+        "- b\n- - b\n- >\n    t\n\n#\n#ryl format-disable\n..."
+    );
+}
