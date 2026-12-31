@@ -103,6 +103,11 @@ pub struct Finding {
 }
 
 impl Finding {
+    /// Whether `recipe` puts text on other lines than it found it on.
+    fn moves(&self, recipe: &Selected) -> bool {
+        !self.to_flow || recipe.breaks()
+    }
+
     fn restyled(site: &input::Site, rule: &'static str, to_flow: bool) -> Self {
         Self {
             line: site.line,
@@ -532,6 +537,30 @@ impl Plan {
         true
     }
 
+    /// Drops each recipe that moves lines in a document `refuses` names, and whether
+    /// any went.
+    pub(crate) fn release(
+        &mut self,
+        input: Analysis<'_>,
+        refuses: impl Fn(usize) -> bool,
+    ) -> bool {
+        let source_starts = document_start_lines(input);
+        let source_lines = input.byte_line_starts();
+        let selected = self.recipes.len();
+        self.recipes.retain(|(recipe, finding)| {
+            let line = source_lines
+                .partition_point(|start| *start <= recipe.range().start.get());
+            let document = source_starts.partition_point(|start| *start <= line) - 1;
+            let finding = &mut self.findings[*finding];
+            let kept = !(finding.moves(recipe) && refuses(document));
+            if !kept {
+                finding.refused = Some(target::REINDENT_REFUSAL);
+            }
+            kept
+        });
+        self.recipes.len() != selected
+    }
+
     pub(crate) fn selections(&self) -> impl Iterator<Item = &Selected> {
         self.recipes.iter().map(|(recipe, _)| recipe)
     }
@@ -777,7 +806,7 @@ fn skip_reindent_dependent<'a>(
     let indent = indent.filter(|_| {
         plan.recipes
             .iter()
-            .any(|(_, finding)| !plan.findings[*finding].to_flow)
+            .any(|(recipe, finding)| plan.findings[*finding].moves(recipe))
     })?;
     let (feasibility, view) = indentation::CollectionFeasibility::observe(
         input,
@@ -785,21 +814,7 @@ fn skip_reindent_dependent<'a>(
         require_consistent_indent,
         plan,
     );
-    let source_starts = document_start_lines(input);
-    let source_lines = input.byte_line_starts();
-    let selected = plan.recipes.len();
-    plan.recipes.retain(|(recipe, finding)| {
-        let line =
-            source_lines.partition_point(|start| *start <= recipe.range().start.get());
-        let document = source_starts.partition_point(|start| *start <= line) - 1;
-        if !plan.findings[*finding].to_flow && feasibility.refuses(document) {
-            plan.findings[*finding].refused = Some(target::REINDENT_REFUSAL);
-            false
-        } else {
-            true
-        }
-    });
-    (plan.recipes.len() == selected).then_some(view)
+    (!plan.release(input, |document| feasibility.refuses(document))).then_some(view)
 }
 
 fn document_start_lines(input: Analysis<'_>) -> Vec<usize> {

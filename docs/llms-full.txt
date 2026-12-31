@@ -3471,8 +3471,8 @@ stays as written, and `ryl format` says why on stderr.
 So does a collection followed by a ytt `#@` directive on its line, since ytt binds the
 directive to the last node on the line, and moving it to the key's line rebinds it.
 If the document cannot be re-indented safely, flow collections in that document stay
-flow, with a refusal notice. Block-to-flow conversions and conversions in other
-documents can still proceed.
+flow, with a refusal notice. Block-to-flow conversions that fit on one line and
+conversions in other documents can still proceed.
 
 When a nested block scalar has only blank body lines before content dedents past its
 header, `ryl format` leaves the file unchanged and reports a refusal: the YAML
@@ -3597,7 +3597,9 @@ bracket on its own line stays, where `ryl format` otherwise removes it. Each nes
 collection is judged at
 its own line, and one that must spread spreads its parents too. A sequence entry keeps
 its `[` on the `-` line, re-indented as the `indentation` rule expects; one after a
-second `-` on the line, as in `- - [`, stays as written rather than spread. A comment
+second `-` on the line, as in `- - [`, stays as written rather than spread. So does
+one in a document that cannot be re-indented, or that spreading would indent
+differently from the rest of the file. A comment
 after a collection is left out of the width and rules out the move to the next line. A
 spread collection keeps its `[` and the comment on the key line, so the comment keeps
 its place among the data:

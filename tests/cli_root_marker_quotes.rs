@@ -238,21 +238,27 @@ fn markdown_regions_keep_root_marker_quotes() {
 
 #[test]
 fn a_root_that_would_become_a_marker_is_reported_and_stays_indented() {
-    for (config, input, expected) in [
-        ("[format]\n", " a\n --- b\n", " a\n --- b\n"),
-        (
-            "[format]\nmapping-style = 'block'\n",
-            "  {a: 1, --- b: 2}\n",
-            "  a: 1\n  --- b: 2\n",
-        ),
-    ] {
-        let (_, _, stderr, output) = ryl_on(Some(config), input, &["format"]);
-        assert_eq!(output, expected, "{input:?}");
-        assert!(
-            stderr.contains("cannot re-indent this document safely"),
-            "{input:?}: {stderr}"
-        );
-    }
+    let input = " a\n --- b\n";
+    let (_, _, stderr, output) = ryl_on(Some("[format]\n"), input, &["format"]);
+    assert_eq!(output, input);
+    assert!(
+        stderr.contains("cannot re-indent this document safely"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_flow_root_whose_block_form_could_not_be_dedented_stays_flow() {
+    let (_, _, stderr, output) = ryl_on(
+        Some("[format]\nmapping-style = 'block'\n"),
+        "  {a: 1, --- b: 2}\n",
+        &["format"],
+    );
+    assert_eq!(output, "{a: 1, --- b: 2}\n");
+    assert!(
+        stderr.contains("a plain key would become a document marker"),
+        "{stderr}"
+    );
 }
 
 #[test]

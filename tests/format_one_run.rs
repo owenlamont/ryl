@@ -387,6 +387,32 @@ fn a_tab_line_under_a_block_scalar_with_no_text_is_emptied_where_the_value_holds
 }
 
 #[test]
+fn a_document_another_one_pins_to_its_width_keeps_its_flow_collection_on_one_line() {
+    let config = "line-length = 24\n[format]\nmapping-expand = 'auto'\n";
+    let pinning = "k:\n k: x\nb: |\n  \tx\n---\n";
+    let input = format!("{pinning}k: {{a: [aaaaaaaaa, aaaaaaaaaa]}}\n");
+    assert_eq!(formatted(config, &input), input);
+    assert_eq!(
+        formatted(config, "k: {a: [aaaaaaaaa, aaaaaaaaaa]}\n"),
+        "k:\n  {\n    a: [aaaaaaaaa, aaaaaaaaaa],\n  }\n"
+    );
+}
+
+#[test]
+fn a_collection_converted_late_stays_flow_in_a_document_pinned_to_another_width() {
+    let config = "[format]\nsequence-style = 'block'\n";
+    let input = "k:\n k: x\nb: |\n  \tx\n---\na: [x, y]\n---\n- [a, b]\n";
+    let (_, _, notices, written) =
+        common::cli::ryl_on(Some(config), input, &["format", "--no-cache"]);
+    assert_eq!(written, input.replace("- [a, b]", "- - a\n  - b"));
+    assert!(
+        notices.contains(":6:4 brackets not fixed: cannot convert to block safely"),
+        "{notices}"
+    );
+    assert_eq!(formatted(config, input), written);
+}
+
+#[test]
 fn a_comment_stays_level_with_the_comment_above_that_no_pass_may_move() {
     assert_eq!(
         formatted(

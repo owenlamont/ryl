@@ -246,6 +246,18 @@ fn prepare_selected<'a>(
             });
             converted_targets(input, passes, frame, rows, presentation).and_then(
                 |LayoutTargets(plan)| {
+                    if plan.releases(collections) {
+                        drop(plan);
+                        return prepare_selected(
+                            input,
+                            passes,
+                            cache,
+                            config,
+                            collections,
+                            initially_selected,
+                            None,
+                        );
+                    }
                     let trailing = plan.settled_source_edits(passes);
                     let flow = flow_spellings(input, passes, cache, collections);
                     let resumed = collections.resumes;
@@ -318,6 +330,10 @@ fn finish_selected(
             // conversion has no `flow` mapping target for it to act on.
             converted_targets(input, passes, frame, rows, presentation).and_then(
                 |targets| {
+                    if targets.0.releases(collections) {
+                        drop(targets);
+                        return finish_selected(input, passes, cache, collections);
+                    }
                     finish_candidate(targets, passes, std::mem::take(collections))
                 },
             )
@@ -1177,6 +1193,15 @@ impl<'a> EmitPlan<'a> {
 }
 
 impl<'a> DocumentPlan<'a> {
+    /// Drops each recipe that moves lines in a document this layout refuses, and
+    /// whether any went.
+    fn releases(&self, collections: &mut collection_style::Plan) -> bool {
+        let refused = self.targets.refused();
+        collections.release(self.input, |document| {
+            refused.get(document).is_some_and(Option::is_some)
+        })
+    }
+
     fn assemble(
         input: Analysis<'a>,
         passes: &Passes<'_>,

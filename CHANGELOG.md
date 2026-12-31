@@ -338,6 +338,12 @@ summarize user-visible changes from the tagged commits and published release rec
   that sets the file's width, such as the first broken line of a flow collection. It
   measured `line-length` with width 2 and indented with the file's width. A line that
   `# ryl format-disable` holds no longer sets the width.
+- `ryl format` leaves a flow collection as written when spreading it, or converting it
+  to block, would give its document an indent that differs from the file's, where a
+  document that cannot be re-indented sets that width. A spread collection got its
+  closing bracket at the first column, which is invalid YAML, and a converted one left
+  its document reported as not re-indented. A flow mapping at the root whose block
+  form could not be moved to the first column now stays flow, with a notice.
 - `dash-on-own-line = false` joins a dash and its mapping with one space when a flow
   value in the mapping has a comma on a line of its own. It left extra spaces and
   needed a second run.
