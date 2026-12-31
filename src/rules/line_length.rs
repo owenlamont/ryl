@@ -10,10 +10,11 @@ pub use fold::Fold;
 
 use std::convert::TryFrom;
 
-use ryl_yaml_parser::{Event, Parser, Span, SpannedEventReceiver};
+use ryl_yaml_parser::{Scanner, StrInput, TokenType};
 
 use crate::config::YamlLintConfig;
 use crate::rules::support::line_syntax::split_lines_preserve_endings;
+use crate::rules::support::span_utils::marker_byte_offset;
 
 pub const ID: &str = "line-length";
 
@@ -136,78 +137,26 @@ fn allows_overflow(line: &str, cfg: &Config) -> bool {
 }
 
 fn check_inline_mapping(line: &str) -> bool {
-    let mut parser = Parser::new_from_str(line);
-    let mut detector = InlineMappingDetector::new(line);
-    let _ = parser.load(&mut detector, true);
-    detector.allowed()
+    // The scanner rejects text right after a quoted value, such as the comma in JSON.
+    let quoted = line.trim_end_matches(|ch: char| {
+        ch.is_ascii_punctuation() && !matches!(ch, '"' | '\'')
+    });
+    ends_in_unbroken_value(line) || ends_in_unbroken_value(quoted)
 }
 
-struct InlineMappingDetector<'a> {
-    line: &'a str,
-    mappings: Vec<MappingState>,
-    allowed: bool,
-}
-
-impl<'a> InlineMappingDetector<'a> {
-    const fn new(line: &'a str) -> Self {
-        Self {
-            line,
-            mappings: Vec::new(),
-            allowed: false,
+/// Whether the first scalar right after a `:` in a block mapping runs to the end of `line`
+/// without a space.
+fn ends_in_unbroken_value(line: &str) -> bool {
+    let mut after_colon = false;
+    for token in Scanner::new(StrInput::new(line))
+        .map_while(Result::ok)
+        .skip_while(|token| *token.token_type() != TokenType::BlockMappingStart)
+    {
+        if after_colon && matches!(token.token_type(), TokenType::Scalar(..)) {
+            let start = marker_byte_offset(token.span().start).get();
+            return !line[start..].contains(' ');
         }
+        after_colon = *token.token_type() == TokenType::Value;
     }
-
-    const fn allowed(&self) -> bool {
-        self.allowed
-    }
-
-    fn tail_from_column(&self, column: usize) -> &str {
-        self.line
-            .char_indices()
-            .nth(column)
-            .map_or("", |(idx, _)| &self.line[idx..])
-    }
-
-    fn handle_scalar_event(&mut self, span: Span) {
-        let state = self
-            .mappings
-            .last_mut()
-            .expect("scalar event handler requires active mapping");
-
-        if state.expect_key {
-            state.expect_key = false;
-            return;
-        }
-
-        state.expect_key = true;
-        let single_line = span.start.line() == 1 && span.end.line() == 1;
-        if single_line && !self.tail_from_column(span.start.col()).contains(' ') {
-            self.allowed = true;
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-struct MappingState {
-    expect_key: bool,
-}
-
-impl SpannedEventReceiver<'_> for InlineMappingDetector<'_> {
-    fn on_event(&mut self, event: Event<'_>, span: Span) {
-        if self.allowed {
-            return;
-        }
-
-        match event {
-            Event::MappingStart(_, _, _) => {
-                self.mappings.push(MappingState { expect_key: true });
-            }
-            Event::MappingEnd => {
-                self.mappings.pop();
-            }
-            Event::Scalar(_, _, _, _) if self.mappings.is_empty() => {}
-            Event::Scalar(_, _, _, _) => self.handle_scalar_event(span),
-            _ => {}
-        }
-    }
+    false
 }

@@ -225,6 +225,21 @@ pub fn indentation_consistent_config() -> &'static YamlLintConfig {
     &CONFIG
 }
 
+// The trigger-all config reports every long line; this one reads each as a mapping first.
+const LINE_LENGTH_INLINE_YAML: &str = "rules:
+  line-length:
+    max: 5
+    allow-non-breakable-inline-mappings: true
+";
+
+fn line_length_inline_config() -> &'static YamlLintConfig {
+    static CONFIG: LazyLock<YamlLintConfig> = LazyLock::new(|| {
+        YamlLintConfig::from_yaml_str(LINE_LENGTH_INLINE_YAML)
+            .expect("property-check inline line-length config must parse")
+    });
+    &CONFIG
+}
+
 macro_rules! collect_standard {
     ($spans:ident, $cfg:expr, $content:expr, $module:path) => {{
         use $module as rule;
@@ -310,6 +325,12 @@ pub fn collect_spans(content: &str, cfg: &YamlLintConfig) -> Vec<Span> {
         });
     }
     collect_standard!(spans, cfg, content, ryl::rules::line_length);
+    collect_standard!(
+        spans,
+        line_length_inline_config(),
+        content,
+        ryl::rules::line_length
+    );
     collect_standard!(spans, cfg, content, ryl::rules::octal_values);
     collect_standard!(spans, cfg, content, ryl::rules::quoted_strings);
     collect_standard!(spans, cfg, content, ryl::rules::schema_dependent_values);
