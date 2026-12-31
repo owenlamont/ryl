@@ -403,12 +403,6 @@ fn plain_scalar_equivalent(value: &str) -> bool {
     equivalent
 }
 
-fn contains_plain_indicator_token(value: &str) -> bool {
-    value.split_whitespace().any(|token| {
-        matches!(token, "!" | "&" | "*" | "|" | ">" | "?" | "@" | "%" | "`")
-    })
-}
-
 fn contains_non_printable(value: &str) -> bool {
     !value.chars().all(ryl_yaml_parser::input::is_printable)
 }

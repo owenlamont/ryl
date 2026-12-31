@@ -256,16 +256,8 @@ fn fix_keeps_quotes_for_plain_scalar_edge_cases() {
 
     let exe = env!("CARGO_BIN_EXE_ryl");
     let cases = [
-        ("cron", "cron: '30 21 * * 0'\n"),
-        ("wildcard-token", "value: 'foo * bar'\n"),
-        ("anchor-token", "value: 'foo & bar'\n"),
-        ("tag-token", "value: 'foo ! bar'\n"),
-        ("literal-token", "value: 'foo | bar'\n"),
-        ("folded-token", "value: 'foo > bar'\n"),
-        ("mapping-key-token", "value: 'foo ? bar'\n"),
-        ("reserved-at", "value: 'foo @ bar'\n"),
-        ("reserved-percent", "value: 'foo % bar'\n"),
-        ("reserved-backtick", "value: 'foo ` bar'\n"),
+        ("alias", "cron: '* * * * *'\n"),
+        ("anchor", "value: '& bar'\n"),
         ("comment", "value: 'foo # bar'\n"),
         ("mapping", "value: 'foo: bar'\n"),
         ("flow-sequence", "value: '[1, 2]'\n"),

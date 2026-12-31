@@ -643,12 +643,6 @@ as two nested flow mappings and reports its spacing.
 `commas` counts spaces only, so it accepts a comma that starts a line. yamllint reports
 `too many spaces before comma` there.
 
-### Quotes around a lone indicator character
-
-With `required: only-when-needed`, `quoted-strings` accepts the quotes of a string that
-holds one of ``! & * | > ? @ % ` `` as a separate word, such as `'30 21 * * 0'`. yamllint
-reports them as redundant.
-
 ### Spaces in a blank-only block scalar
 
 For `a: |+\n  \nb: 1\n`, the reference parser emits `=VAL | \n`: one

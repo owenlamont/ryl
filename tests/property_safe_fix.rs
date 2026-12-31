@@ -308,18 +308,21 @@ fn keep_scalar_eof_uses_reference_value_when_loader_disagrees() {
 }
 
 #[test]
-fn best_practice_retains_quotes_around_yaml_metachars() {
-    let input = "schedule: '30 21 * * 0'\n";
+fn best_practice_unquotes_a_schedule_only_where_it_reads_the_same() {
     let cfg = named_config("best-practice");
-    let before = parse_for_compare(input).expect("input parses");
-    let fixed = apply_safe_fixes(input, cfg, synthetic_path(), synthetic_base_dir());
-    let after = parse_for_compare(&fixed)
-        .expect("best-practice fix must keep cron-like input parseable");
-    assert_eq!(before, after, "parse must be preserved: {fixed:?}");
-    assert!(
-        fixed.contains("'30 21 * * 0'"),
-        "best-practice must retain quotes around scalars containing YAML metachars (issue #206): {fixed:?}"
-    );
+    for (input, expected) in [
+        ("schedule: '30 21 * * 0'\n", "schedule: 30 21 * * 0\n"),
+        ("schedule: '* * * * *'\n", "schedule: '* * * * *'\n"),
+    ] {
+        let fixed =
+            apply_safe_fixes(input, cfg, synthetic_path(), synthetic_base_dir());
+        assert!(fixed.contains(expected), "{fixed:?}");
+        assert_eq!(
+            parse_for_compare(input).expect("input parses"),
+            parse_for_compare(&fixed).expect("fix keeps the input parseable"),
+            "{fixed:?}"
+        );
+    }
 }
 
 #[test]

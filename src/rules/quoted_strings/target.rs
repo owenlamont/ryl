@@ -8,7 +8,7 @@ use ryl_yaml_parser::ScalarStyle;
 
 use super::{
     Config, QuoteRetention, QuoteStyle, QuoteType, RequiredMode, Spelling,
-    contains_non_printable, contains_plain_indicator_token, plain_scalar_equivalent,
+    contains_non_printable, plain_scalar_equivalent,
     value_needs_double_quotes_for_content,
 };
 
@@ -151,7 +151,6 @@ impl Candidate<'_> {
             || (self.placement.context.in_flow()
                 && (marker_needs_column(value)
                     || value.contains([',', '[', ']', '{', '}'])))
-            || contains_plain_indicator_token(value)
             || (double
                 && (value.contains('\t')
                     || contains_non_printable(value)

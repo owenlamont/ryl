@@ -727,26 +727,22 @@ fn fix_converts_unescaped_double_quotes_when_escaping_option_set() {
 }
 
 #[test]
-fn fix_only_when_needed_keeps_quotes_for_indicator_tokens() {
+fn fix_only_when_needed_unquotes_indicator_words() {
     let cfg = build_config(
         "rules:\n  document-start: disable\n  quoted-strings:\n    quote-type: single\n    required: only-when-needed\n",
     );
-    let cases = [
-        "cron: '30 21 * * 0'\n",
-        "value: 'foo * bar'\n",
-        "value: 'foo & bar'\n",
-        "value: 'foo ! bar'\n",
-        "value: 'foo | bar'\n",
-        "value: 'foo > bar'\n",
-        "value: 'foo ? bar'\n",
-        "value: 'foo @ bar'\n",
-        "value: 'foo % bar'\n",
-        "value: 'foo ` bar'\n",
-    ];
-
-    for yaml in cases {
-        let result = quoted_strings::fix(yaml, &cfg);
-        assert_eq!(result.as_deref(), None, "quotes should stay for {yaml:?}");
+    for (yaml, expected) in [
+        ("cron: '30 21 * * 0'\n", Some("cron: 30 21 * * 0\n")),
+        ("value: 'foo & bar'\n", Some("value: foo & bar\n")),
+        ("value: 'foo ` bar'\n", Some("value: foo ` bar\n")),
+        ("cron: '* * * * *'\n", None),
+        ("value: '& x'\n", None),
+    ] {
+        assert_eq!(
+            quoted_strings::fix(yaml, &cfg).as_deref(),
+            expected,
+            "{yaml:?}"
+        );
     }
 }
 
@@ -773,32 +769,6 @@ fn only_when_needed_reports_quotes_around_an_indicator_word_like_yamllint() {
             hits.iter().all(|hit| hit.message
                 == "string value is redundantly quoted with any quotes"),
             "{hits:?}"
-        );
-    }
-}
-
-#[test]
-fn only_when_needed_does_not_flag_indicator_token_content_as_redundant() {
-    let cfg = build_config(
-        "rules:\n  document-start: disable\n  quoted-strings:\n    required: only-when-needed\n",
-    );
-    let cases = [
-        "cron: '30 21 * * 0'\n",
-        "value: 'foo & bar'\n",
-        "value: 'foo ! bar'\n",
-        "value: 'foo | bar'\n",
-        "value: 'foo > bar'\n",
-        "value: 'foo ? bar'\n",
-        "value: 'foo @ bar'\n",
-        "value: 'foo % bar'\n",
-        "value: 'foo ` bar'\n",
-    ];
-
-    for yaml in cases {
-        let hits = quoted_strings::check(yaml, &cfg);
-        assert!(
-            hits.is_empty(),
-            "indicator token content should remain quoted: {yaml:?} => {hits:?}"
         );
     }
 }

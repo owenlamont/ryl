@@ -59,6 +59,10 @@ summarize user-visible changes from the tagged commits and published release rec
 - `check` and `check --fix` are faster with `key-ordering` `ignored-keys`, as are `check
   --fix` and `format` with the `quoted-strings` `extra-*` lists: each regex compiles once
   per config instead of once per file, and files share its match cache.
+- With `required: only-when-needed`, `quoted-strings` reports the quotes of a string such
+  as `'30 21 * * 0'`, which reads the same without them, as yamllint does, and `--fix`
+  removes them. Quotes stay where the text would read differently, as in `'* * * * *'`.
+  ([#1113](https://github.com/owenlamont/ryl/issues/1113))
 - Building ryl from source needs Rust 1.101 or newer, up from 1.100.1.
   ([#1021](https://github.com/owenlamont/ryl/issues/1021))
 - Release builds now remap Rust source paths instead of recording where they were built.

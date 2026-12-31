@@ -1495,12 +1495,6 @@ as two nested flow mappings and reports its spacing.
 `commas` counts spaces only, so it accepts a comma that starts a line. yamllint reports
 `too many spaces before comma` there.
 
-### Quotes around a lone indicator character
-
-With `required: only-when-needed`, `quoted-strings` accepts the quotes of a string that
-holds one of ``! & * | > ? @ % ` `` as a separate word, such as `'30 21 * * 0'`. yamllint
-reports them as redundant.
-
 ### Spaces in a blank-only block scalar
 
 For `a: |+\n  \nb: 1\n`, the reference parser emits `=VAL | \n`: one
@@ -9204,11 +9198,6 @@ Scalars inside implicit collection keys never gain quotes.
 In a flow collection, quotes on a string that starts with a `---` or `...` marker, as in
 `['--- a', b]`, are never redundant: at the start of a line the bare text would end the
 document. `ryl check` accepts them, and `--fix` and `ryl format` keep them.
-
-## Lone indicator characters with `required = "only-when-needed"`
-
-Quotes are never redundant on a string that holds one of ``! & * | > ? @ % ` `` as a
-separate word, such as the schedule `'30 21 * * 0'`.
 
 ## YAML 1.1 values with `required = "only-when-needed"`
 
