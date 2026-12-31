@@ -65,7 +65,7 @@ pub(super) fn convert(values: Map<String, Value>) -> Result<Converted, String> {
             options.warn(
                 key,
                 &Value::Bool(true),
-                "forcing quotes onto plain strings is not available",
+                "ryl's formatter quotes only where a value needs quotes; to quote plain strings too, enable the `quoted-strings` lint rule with `required = true`",
             );
         }
     }

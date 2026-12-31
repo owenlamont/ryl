@@ -2044,7 +2044,8 @@ ignore comments unchanged unless you opt into [comment conversion](#suppression-
 
 | Gap | Migration behavior |
 | :--- | :--- |
-| Forced quoting of plain strings | Retains existing quote presentation; warns when forcing was requested |
+| yamlfix quoting of plain strings | Leaves plain strings alone; warns, naming the `quoted-strings` rule option that quotes them |
+| dprint `forceDouble` and `forceSingle` | Uses the other quote where that avoids escaping; warns |
 | Other per-file overrides or shared configurations | Warns about unsupported overrides; follows local dprint inheritance, but never fetches remote configurations |
 | Source-specific flow wrapping, bracket padding, or trailing commas | Uses supported ryl layout settings; warns about differences |
 | yamlfmt YAML merge keys | Retains the source without importing formatter settings; expand merged settings manually and rerun |

@@ -1313,7 +1313,7 @@ fn explicit_dprint_globals_and_yaml_overrides_map_independently() {
     assert_eq!(format.mapping_expand, ExpandTarget::Auto);
     assert_eq!(format.prose_wrap, Some(ProseWrap::Always));
     for key in [
-        "quotes",
+        "uses the other quote where that avoids escaping",
         "bracketSpacing",
         "dashSpacing",
         "trailingComma",
@@ -1362,8 +1362,9 @@ fn yamlfix_preservation_and_sequence_styles_use_bare_toml_fields() {
         assert_eq!(format.sequence_style, expected);
         assert!(!format.indent_sequences);
         for key in [
-            "quote_basic_values",
-            "quote_keys_and_basic_values",
+            "quote_basic_values = true: ryl's formatter",
+            "quote_keys_and_basic_values = true: ryl's formatter",
+            "`quoted-strings` lint rule with `required = true`",
             "none_representation",
             "whitelines",
         ] {

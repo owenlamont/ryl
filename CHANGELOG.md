@@ -131,6 +131,9 @@ summarize user-visible changes from the tagged commits and published release rec
 - The `ryl format` warning about a `braces` or `brackets` conflict names the setting that
   clashes. With `forbid` set it could name `brace-spacing`, and with a flow style it could
   name `mapping-style` or `sequence-style` for a spacing clash.
+- `ryl --migrate-configs` says how to quote plain strings when it imports yamlfix's
+  `quote_basic_values`, and no longer says dprint's `forceSingle` and `forceDouble` quote
+  them.
 - JUnit and GitLab reports preserve literal backslashes in Unix filenames.
   ([#1089](https://github.com/owenlamont/ryl/issues/1089))
 - `ryl format` removes a last line of spaces with no line break after an explicit key that
