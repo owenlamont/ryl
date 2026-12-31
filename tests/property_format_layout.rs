@@ -84,6 +84,8 @@ fn comment() -> impl Strategy<Value = String> {
         "# ryl format-disable",
         "# ryl format-enable",
         "# yamllint disable-line",
+        "# ryl disable rule:comments-indentation",
+        "# ryl enable",
     ]);
     (lead, text).prop_map(|(lead, text)| format!("{lead}{text}"))
 }
@@ -93,7 +95,7 @@ fn comments(most: usize) -> impl Strategy<Value = Vec<String>> {
 }
 
 /// A block scalar under a header at `indent`: text, tab lines, and a comment near the
-/// text's indent that a tab-only line separates from it.
+/// text's indent, straight below the text or with a tab-only line between them.
 fn block_scalar(indent: usize) -> impl Strategy<Value = Vec<String>> {
     let text = select(vec!["t", "t\tu", "# not", "\tq"]);
     (
@@ -101,7 +103,11 @@ fn block_scalar(indent: usize) -> impl Strategy<Value = Vec<String>> {
         1usize..5,
         prop::collection::vec(text, 0..3),
         prop::option::of(select(vec!["", "\t", "@\t", "\t#"])),
-        prop::option::of((select(vec!["\t", " \t", "\t "]), 0usize..4, comment())),
+        prop::option::of((
+            prop::option::of(select(vec!["\t", " \t", "\t "])),
+            0usize..4,
+            comment(),
+        )),
     )
         .prop_map(move |(header, step, body, blank, tail)| {
             let pad = spaces(indent + step);
@@ -111,7 +117,7 @@ fn block_scalar(indent: usize) -> impl Strategy<Value = Vec<String>> {
             if let Some((tab, column, comment)) = tail {
                 let column = (indent + step + column).saturating_sub(2);
                 lines.push(format!("{pad}t"));
-                lines.push(tab.to_owned());
+                lines.extend(tab.map(str::to_owned));
                 lines.push(format!("{}{}", spaces(column), comment.trim_start()));
             }
             lines
@@ -121,7 +127,7 @@ fn block_scalar(indent: usize) -> impl Strategy<Value = Vec<String>> {
 /// A value broken over the lines below its key, behind a space YAML may not indent with.
 fn broken_value(indent: usize) -> impl Strategy<Value = Vec<String>> {
     (
-        1usize..5,
+        select(vec![0usize, 1, 1, 2, 3, 4]),
         select(vec!["", "", "\t", "\u{a0}", "\u{3000}"]),
         prop::option::of(select(vec!['{', '['])),
         comments(1),
@@ -129,7 +135,11 @@ fn broken_value(indent: usize) -> impl Strategy<Value = Vec<String>> {
         any::<bool>(),
     )
         .prop_map(move |(step, space, flow, above, between, second)| {
-            let pad = format!("{}{space}", spaces(indent + step));
+            let step = if flow.is_some() { step } else { step.max(1) };
+            let pad = format!(
+                "{}{space}",
+                spaces(if step == 0 { 0 } else { indent + step })
+            );
             match flow {
                 None => {
                     let mut lines = vec!["@".to_owned()];
@@ -145,7 +155,7 @@ fn broken_value(indent: usize) -> impl Strategy<Value = Vec<String>> {
                     lines.push(format!("{pad}a: 1,"));
                     lines.extend(between);
                     lines.push(format!("{pad}b: 2"));
-                    lines.push(format!("{}{close}", spaces(indent + step)));
+                    lines.push(format!("{pad}{close}"));
                     lines
                 }
             }
@@ -214,7 +224,11 @@ fn document() -> impl Strategy<Value = String> {
         prop::option::weighted(0.1, select(TAILS)),
         prop::option::weighted(
             0.06,
-            select(vec!["# ryl disable", "# yamllint disable rule:indentation"]),
+            select(vec![
+                "# ryl disable",
+                "# yamllint disable rule:indentation",
+                "# ryl disable rule:comments-indentation",
+            ]),
         ),
     )
         .prop_map(|(mut lines, tail, directive)| {
