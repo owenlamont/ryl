@@ -110,7 +110,10 @@ fn retained_implicit_mapping_after_compact_dashes_stays_valid() {
     let output = format_str(input, &cfg, Path::new("a.yaml"), &[]);
     check_values(input, &output).unwrap();
     assert_eq!(format_str(&output, &cfg, Path::new("a.yaml"), &[]), output);
-    assert!(output.ends_with("  - - plain\n"), "{output}");
+    assert_eq!(
+        output,
+        "v:\n  - - {\n      key: a?b,\n     }\n  - - plain\n"
+    );
 }
 
 #[test]

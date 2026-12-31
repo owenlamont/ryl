@@ -53,7 +53,6 @@ pub(super) struct Placement {
     /// The final column of the content of the line holding `before`.
     pub(super) line: usize,
     pub(super) lead: bool,
-    pub(super) nested_dash: bool,
     pub(super) inline_marker: bool,
 }
 
@@ -425,19 +424,14 @@ impl<'a> Initial<'a> {
         (base, line): (usize, usize),
         inline_marker: bool,
     ) -> Placement {
-        let text = self.source.text();
         let lead = before != self.properties_start(node) && column > line;
         Placement {
             before,
             column,
             base,
             line,
-            inline_marker,
-            // Re-indenting puts entries after `- - [` no deeper than the inner `-`.
-            nested_dash: lead
-                && text[..before].ends_with('-')
-                && self.line_content(before) + 1 != before,
             lead,
+            inline_marker,
         }
     }
 

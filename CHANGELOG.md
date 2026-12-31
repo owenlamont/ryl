@@ -245,6 +245,10 @@ summarize user-visible changes from the tagged commits and published release rec
   the value: `[? x]` holds a mapping with the key `x`, and `[x]` holds a string.
 - `ryl format` no longer adds an empty entry after a flow pair with no value, as in
   `[a: , b]`, when an expand or `block` style setting rewrites the sequence.
+- `ryl format` with `sequence-expand` or `mapping-expand` set to `auto` or `always`
+  spreads a collection after a second `-`, as in `- - [a, b]`, and one with a trailing
+  comment under the first key after a `-` or `?`, as in `- key: [a, b]  # note`. Both
+  stayed on one line.
 - `ryl format` lays out flow collections with empty keys or values, such as `[? ]` or
   `{a:,}`, in one run, and keeps a multi-line scalar indented when a collection near it
   is rewritten.

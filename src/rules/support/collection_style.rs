@@ -735,7 +735,8 @@ fn placement(
                 .max(line)
                 .min(initial.start_of(parent))
         }
-        _ => initial.line_content(before),
+        // The column of the `-` the collection follows.
+        _ => before - 1,
     };
     let line = column(initial.line_content(before));
     let final_column = column(before);

@@ -534,13 +534,11 @@ items: [
 
 A trailing comma does not keep a collection spread; with either key set, one before a
 bracket on its own line stays, where `ryl format` otherwise removes it. Each nested
-collection is judged at
-its own line, and one that must spread spreads its parents too. A sequence entry keeps
-its `[` on the `-` line, re-indented as the `indentation` rule expects; one after a
-second `-` on the line, as in `- - [`, stays as written rather than spread. A comment
-after a collection is left out of the width and rules out the move to the next line. A
-spread collection keeps its `[` and the comment on the key line, so the comment keeps
-its place among the data:
+collection is judged at its own line, and one that must spread spreads its parents too.
+A sequence entry keeps its `[` on the `-` line, re-indented as the `indentation` rule
+expects. A comment after a collection is left out of the width and rules out the move to
+the next line. A spread collection keeps its `[` and the comment on the key line, so the
+comment keeps its place among the data:
 
 ```yaml
 # input and output, sequence-expand = "auto"

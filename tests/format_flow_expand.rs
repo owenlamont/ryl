@@ -365,18 +365,12 @@ fn a_spread_collection_with_a_comment_after_its_bracket_keeps_its_lines() {
 }
 
 #[test]
-fn a_commented_value_formatting_joins_onto_a_dash_line_stays_on_one_line() {
+fn a_commented_value_joined_onto_a_dash_line_spreads_in_the_same_run() {
     formats(
         "-\n  k: [aaaa, bbbb]  # c\n",
         &format!("line-length = 12\n{AUTO}"),
-        "- k: [aaaa, bbbb]  # c\n",
+        "- k: [  # c\n    aaaa,\n    bbbb,\n   ]\n",
     );
-}
-
-#[test]
-fn a_commented_value_after_a_dash_stays_on_one_line() {
-    let input = "- k: [aaaa, bbbb]  # c\n";
-    formats(input, &format!("line-length = 12\n{AUTO}"), input);
 }
 
 #[test]
@@ -390,8 +384,10 @@ fn a_collection_in_a_key_value_entry_of_a_flow_sequence_is_respelled_too() {
 
 #[test]
 fn a_trailing_ytt_directive_keeps_its_collection_on_one_line() {
-    let input = "k: [aaaa, bbbb]  #@ overlay/match by=\"name\"\n";
-    formats(input, "[format]\nsequence-expand = 'always'\n", input);
+    for lead in ["", "- "] {
+        let input = format!("{lead}k: [aaaa, bbbb]  #@ overlay/match by=\"name\"\n");
+        formats(&input, "[format]\nsequence-expand = 'always'\n", &input);
+    }
 }
 
 #[test]
@@ -485,12 +481,24 @@ fn an_empty_collection_setting_joins_its_parent_to_the_key() {
 }
 
 #[test]
-fn an_entry_after_a_second_dash_stays_on_one_line() {
-    formats(
-        "'it''s':\r- - [a]\r",
-        "[format]\nsequence-expand = 'always'\n",
-        "it's:\n  - - [a]\n",
-    );
+fn a_collection_after_two_indicators_on_a_line_spreads_from_the_last() {
+    for (input, output) in [
+        ("x:\n- - [a]\n", "x:\n  - - [\n      a,\n     ]\n"),
+        ("- - - [a]  # c\n", "- - - [  # c\n      a,\n     ]\n"),
+        ("- k: [a]  # c\n", "- k: [  # c\n    a,\n   ]\n"),
+        (
+            "- - k: &a [a]  # c\n",
+            "- - k: &a [  # c\n      a,\n     ]\n",
+        ),
+        ("? k: [a]  # c\n", "? k: [  # c\n    a,\n   ]\n"),
+        ("- &a k: [a]  # c\n", "- &a k: [  # c\n    a,\n   ]\n"),
+        (
+            "- ? k: !!seq [a]  # c\n",
+            "- ? k: !!seq [  # c\n      a,\n     ]\n",
+        ),
+    ] {
+        formats(input, "[format]\nsequence-expand = 'always'\n", output);
+    }
 }
 
 #[test]
@@ -582,7 +590,7 @@ fn a_block_conversion_spreads_the_flow_collections_it_keeps() {
     formats(
         "l: [[{a: 1}]]\n",
         "[format]\nsequence-style = 'block'\nmapping-expand = 'always'\n",
-        "l: [[{a: 1}]]\n",
+        "l:\n  - - {\n      a: 1,\n     }\n",
     );
 }
 
