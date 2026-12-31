@@ -245,6 +245,8 @@ summarize user-visible changes from the tagged commits and published release rec
 - A comment after a tab, below an empty block scalar such as `a: |`, is no longer a syntax
   error when nothing but comments follows it in the document.
   ([#1088](https://github.com/owenlamont/ryl/issues/1088))
+- A rule's `ignore-from-file` in a YAML config replaces the rule's `ignore`, as in
+  yamllint, also when one of them comes from `extends`. ryl ignored the paths in both.
 - A rule set to `enable` in a YAML config keeps the level and options it gets from
   `extends`. `line-length: enable` over `extends: relaxed` went back to an error with
   default options, and `ryl --migrate-configs` wrote that to the TOML config.

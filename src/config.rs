@@ -163,6 +163,19 @@ impl RuleConfig {
         self.filter = rule_filter_from_node(&self.value);
     }
 
+    /// yamllint reads a rule's `ignore-from-file` instead of its `ignore`, even when
+    /// `extends` supplies only one of them.
+    fn prefer_ignore_from_file(&mut self) {
+        if let Some(options) = self.value.as_mapping_mut()
+            && options
+                .keys()
+                .any(|key| key.as_str() == Some("ignore-from-file"))
+        {
+            options.retain(|key, _| key.as_str() != Some("ignore"));
+            self.filter = rule_filter_from_node(&self.value);
+        }
+    }
+
     fn level(&self) -> Option<RuleLevel> {
         yaml_rule_level(&self.value)
     }

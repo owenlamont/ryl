@@ -97,6 +97,9 @@ fn parse_at_depth(
         extend_from_entry(&mut cfg, entry, envx, base_path, depth)?;
     }
     cfg.apply_normalized_config(parsed.normalized);
+    for rule in cfg.rules.values_mut() {
+        rule.prefer_ignore_from_file();
+    }
     Ok(cfg)
 }
 
