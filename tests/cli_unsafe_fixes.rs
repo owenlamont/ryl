@@ -51,6 +51,22 @@ fn ryl_with(config: &str, content: &str, args: &[&str]) -> (i32, String, String)
 }
 
 #[test]
+fn a_file_that_fix_skips_is_offered_no_unsafe_fix() {
+    let input = "# ryl disable rule:indentation\nx: yes\nflow: [a,\nb]\n";
+    let promoted = format!("[lint]\nextend-safe-fixes = [\"truthy\"]\n{RULES}");
+    for (config, args) in [
+        (RULES, &["check"][..]),
+        (RULES, &["check", "--fix", "--unsafe-fixes"]),
+        (&promoted, &["check", "--fix"]),
+    ] {
+        let (code, output, after) = ryl_with(config, input, args);
+        assert_eq!((code, after.as_str()), (1, input), "{output}");
+        assert!(output.contains("2:4"), "{output}");
+        assert!(!output.contains("unsafe fix"), "{output}");
+    }
+}
+
+#[test]
 fn the_nearest_config_sets_source_version_per_subtree() {
     let dir = tempdir().unwrap();
     fs::create_dir(dir.path().join("legacy")).unwrap();

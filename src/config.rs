@@ -912,4 +912,9 @@ impl YamlLintConfig {
         self.resolved.reset_rule_facts();
         self.unsafe_fix.unsafe_fixes = Some(enabled);
     }
+
+    pub(crate) fn disable_fixes(&mut self) {
+        self.resolved.reset_rule_facts();
+        self.fix.fixable.clear();
+    }
 }

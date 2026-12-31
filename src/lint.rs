@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::path::Path;
 
 use crate::config::{RuleLevel, SourceKind, YamlLintConfig};
@@ -266,7 +267,8 @@ pub fn lint_str(
     let snapshot = source(content, path, cfg, base_dir);
     let input = snapshot.analysis();
     lint_with_analysis(input, path, cfg, base_dir, None).unwrap_or_else(|syntax| {
-        with_findings_above(syntax, input, path, cfg, base_dir)
+        let [fix, _] = crate::fix::repairs(input, cfg, path, base_dir);
+        with_findings_above(syntax, input, path, cfg, base_dir, fix)
     })
 }
 
@@ -326,15 +328,20 @@ pub(crate) fn lint_with_analysis(
 }
 
 /// The findings on the lines above `syntax`, then `syntax`. `schema` needs the whole
-/// document.
+/// document, and only a file that `--fix` can repair (`fix`) is offered unsafe fixes.
 fn with_findings_above(
     syntax: LintProblem,
     input: Analysis<'_>,
     path: &Path,
     cfg: &YamlLintConfig,
     base_dir: &Path,
+    fix: bool,
 ) -> Vec<LintProblem> {
-    let mut problems = rule_findings(input, path, cfg, base_dir, None);
+    let mut cfg = Cow::Borrowed(cfg);
+    if !fix {
+        cfg.to_mut().disable_fixes();
+    }
+    let mut problems = rule_findings(input, path, &cfg, base_dir, None);
     let end = scanned_lines(input, syntax.line);
     problems.retain(|problem| problem.line < end && problem.rule != Some(schema::ID));
     problems.push(syntax);
@@ -504,5 +511,5 @@ pub(crate) fn lint_analysis_with_repair_help(
         problem.message.push_str(commands);
         problem.message.push_str(" can repair it");
     }
-    with_findings_above(problem, input, path, cfg, base_dir)
+    with_findings_above(problem, input, path, cfg, base_dir, fix)
 }
