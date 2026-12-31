@@ -259,17 +259,16 @@ pub fn lint_str(
     base_dir: &Path,
 ) -> Vec<LintProblem> {
     lint_unless_syntax_error(content, path, cfg, base_dir)
-        .unwrap_or_else(|(syntax, _)| vec![syntax])
+        .unwrap_or_else(|syntax| vec![syntax])
 }
 
-/// [`lint_str`]'s diagnostics, or the syntax error that stops linting and whether a rewrite
-/// may repair it.
+/// [`lint_str`]'s diagnostics, or the syntax error that stops linting.
 fn lint_unless_syntax_error(
     content: &str,
     path: &Path,
     cfg: &YamlLintConfig,
     base_dir: &Path,
-) -> Result<Vec<LintProblem>, (LintProblem, bool)> {
+) -> Result<Vec<LintProblem>, LintProblem> {
     if crate::directives::disables_file(content) {
         return Ok(Vec::new());
     }
@@ -324,23 +323,11 @@ pub(crate) fn lint_with_analysis(
     cfg: &YamlLintConfig,
     base_dir: &Path,
     candidates: Option<&mut Vec<&'static str>>,
-) -> Result<Vec<LintProblem>, (LintProblem, bool)> {
+) -> Result<Vec<LintProblem>, LintProblem> {
     let content = input.text();
     let facts = input.parsed();
     if let Some(syntax) = parse_error_from_result(content, facts.syntax_error()) {
-        let repairable = facts.syntax_error().is_some_and(|error| {
-            matches!(
-                error.kind(),
-                ryl_yaml_parser::ErrorKind::InvalidIndentation
-                    | ryl_yaml_parser::ErrorKind::InvalidQuotedScalarIndent
-                    | ryl_yaml_parser::ErrorKind::TabInIndentation
-                    | ryl_yaml_parser::ErrorKind::TabAfterBlockScalar
-                    | ryl_yaml_parser::ErrorKind::PlainScalarStartsWithIndicatorBeforeFlowIndicator {
-                        indicator: '?'
-                    }
-            )
-        });
-        return Err((syntax, repairable));
+        return Err(syntax);
     }
     let mut diagnostics = Vec::new();
     collect_layout_diagnostics(&mut diagnostics, input, cfg, path, base_dir);
@@ -473,8 +460,7 @@ pub(crate) fn lint_analysis_with_repair_help(
 ) -> Vec<LintProblem> {
     let mut problem = match lint_with_analysis(input, path, cfg, base_dir, candidates) {
         Ok(problems) => return problems,
-        Err((problem, false)) => return vec![problem],
-        Err((problem, true)) => problem,
+        Err(problem) => problem,
     };
     let [fix, format] = crate::fix::repairs(input, cfg, path, base_dir);
     let commands = [

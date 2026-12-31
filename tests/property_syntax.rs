@@ -1,6 +1,6 @@
 //! `ryl check` reports a syntax error exactly where the YAML 1.2 reference parser rejects
 //! the file, over block indicators, node properties and collections that share a line, and
-//! names a repair command only where running that command removes the error.
+//! names a repair command exactly where running that command removes the error.
 
 use std::path::Path;
 
@@ -112,7 +112,8 @@ fn arb_repair_part() -> impl Strategy<Value = String> {
     ]
 }
 
-/// The commands `check` names to repair `input`, each asserted to leave no syntax error.
+/// The commands `check` names to repair `input`, asserted to be
+/// exactly those that leave no syntax error.
 fn repair_hints(
     input: &str,
     config: &YamlLintConfig,
@@ -126,22 +127,27 @@ fn repair_hints(
             .collect::<String>()
     };
     let message = syntax_errors(input);
+    if message.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut named = Vec::new();
     for (rewrite, command) in [
         (Rewrite::Fix, "ryl check --fix"),
         (Rewrite::Format, "ryl format"),
     ] {
-        if message.contains(command) {
-            let output =
-                rewrite_str(input, config, path, base, SourceKind::Yaml, rewrite).0;
-            prop_assert_eq!(
-                output.as_deref().map(syntax_errors),
-                Some(String::new()),
-                "{} on {:?} gave {:?}",
-                command,
-                input,
-                output
-            );
+        let output =
+            rewrite_str(input, config, path, base, SourceKind::Yaml, rewrite).0;
+        let works = output.as_deref().map(syntax_errors) == Some(String::new());
+        prop_assert_eq!(
+            message.contains(command),
+            works,
+            "{} on {:?} gave {:?} after {:?}",
+            command,
+            input,
+            output,
+            message
+        );
+        if works {
             named.push(rewrite);
         }
     }
@@ -149,7 +155,7 @@ fn repair_hints(
 }
 
 #[test]
-fn a_repair_hint_holds_where_format_leaves_the_layout_alone() {
+fn a_repair_hint_names_the_commands_that_work_around_refusals() {
     let config = YamlLintConfig::from_toml_str(REPAIR_CONFIGS[0]).unwrap();
     let both = [Rewrite::Fix, Rewrite::Format];
     let refused = "a: |+\n\n  b\n  #c\n\t\nd: 1\n";
@@ -170,6 +176,7 @@ fn a_repair_hint_holds_where_format_leaves_the_layout_alone() {
     );
     for (input, named) in [
         (refused.to_owned(), &both[..]),
+        ("f: {a: 1,\n\tb: 2}\n".to_owned(), &both),
         (format!("---\nx: |\n  y\n\t\nz: 1\n---\n{refused}"), &both),
         (
             "# ryl format disable\na: |\n  b\n\t\n# ryl format enable\nc:   1\n"
@@ -203,7 +210,7 @@ proptest! {
     }
 
     #[test]
-    fn a_repair_hint_names_only_commands_that_work(
+    fn a_repair_hint_names_exactly_the_commands_that_work(
         parts in prop::collection::vec(arb_repair_part(), 1..=5),
         config in prop::sample::select(REPAIR_CONFIGS.to_vec()),
     ) {

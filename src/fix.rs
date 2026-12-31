@@ -134,7 +134,7 @@ impl Rewrite {
                         base_dir,
                         Some(&mut candidates),
                     )
-                    .map_err(|(problem, _)| vec![problem])
+                    .map_err(|problem| vec![problem])
                 });
                 let (output, latest) = fix_version(
                     input,

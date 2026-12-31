@@ -116,6 +116,9 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl check` repeats the warning about old `# yamllint` comments when it uses a cached
   result and the `schema` rule reads schema comments or looks schemas up. It printed the
   warning only on the first run.
+- `ryl check` names the command that repairs a syntax error wherever one can, such as a
+  tab that starts a line inside `{ }`. It named none there, though `ryl format` and
+  `ryl check --fix` repaired the file.
 - `ryl format --check` and `--diff` report what a write would refuse to change. They
   could fail over a tab that `ryl format` fixes, and pass an unevenly indented Markdown
   fence that it leaves unformatted. ([#1042](https://github.com/owenlamont/ryl/issues/1042))
