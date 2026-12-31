@@ -770,11 +770,12 @@ setting.
 the unsigned `0777`. YAML 1.1 reads `-0777` as -511 and YAML 1.2 reads it as
 -777, the same split the unsigned form has.
 
-### A value that is only a tag
+### A value that is only a tag or an anchor
 
-`empty-values` reports a value that is only a tag, such as `a: !remove`; yamllint
-accepts it. ryl can't tell a complete one, such as `!!python/name:foo.bar`, from a `!Ref`
-whose name is missing, and the second is what the rule is for.
+`empty-values` reports a value that is only a tag or an anchor, such as `a: !remove` or
+`a: &x`; yamllint accepts both. ryl can't tell a complete tag, such as
+`!!python/name:foo.bar`, from a `!Ref` whose name is missing, and the second is what the
+rule is for.
 `# ryl disable-line rule:empty-values` turns the finding off on that line.
 
 ### ytt directives

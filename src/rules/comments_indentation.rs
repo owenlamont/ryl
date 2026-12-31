@@ -7,7 +7,7 @@
 //! accepts a comment whose indent matches any still-open enclosing block level. The
 //! levels come from the parser's parsed block structure (`compute_open_indents`), not a
 //! line scan, so multiline scalars, URLs, and flow collections never create a false
-//! level; on a parse error the option degrades to the base next/reference rule.
+//! level.
 //!
 //! Sources: adrienverge/yamllint#141.
 use crate::rules::support::span_utils::BytePos;
