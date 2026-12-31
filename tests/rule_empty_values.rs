@@ -140,6 +140,21 @@ fn reports_tagged_empty_value_at_eof_in_bounds() {
     );
 }
 
+#[test]
+fn accepts_a_block_scalar_without_content() {
+    let cfg = resolve_config("rules:\n  empty-values: enable\n");
+    for yaml in [
+        "a: |\nb: 1\n",
+        "a: >-\n",
+        "a: |  # note\n\nb: 1\n",
+        "a: &x !!str |\nb: 1\n",
+        "- |\n- a\n",
+        "? a\n: |\nb: 1\n",
+    ] {
+        assert_eq!(empty_values::check(yaml, &cfg), [], "{yaml:?}");
+    }
+}
+
 const KEYS_ONLY: &str = "[lint.rules.empty-values]
 forbid-in-block-mappings = false
 forbid-in-flow-mappings = false
