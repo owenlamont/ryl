@@ -124,7 +124,7 @@ positional paths: `ryl --migrate-configs sub/` exits 2, so scope it with
 
 To convert existing yamllint comments without importing configuration, preview
 `ryl --migrate-directives --migrate-from yamllint`; add `--migrate-write` to apply.
-`# yamllint` aliases remain supported throughout 0.29.x.
+`# yamllint` aliases are deprecated but still accepted.
 See [source comment conversion](migrating-from-formatters.md#suppression-comments)
 for supported formatter markers and retained cases.
 
@@ -201,15 +201,14 @@ targets:
 - `YAMLLINT_CONFIG_FILE` honours only a yamllint YAML config; pointing it at a
   `.toml` errors (see
   [`YAMLLINT_CONFIG_FILE` rejects TOML](#yamllint_config_file-rejects-toml)).
-- The three built-in presets &mdash; `default`, `relaxed`, and `empty` &mdash;
-  match yamllint's behaviour. YAML configs can still use `extends:` to
-  reference them; TOML configs must inline the `default`/`relaxed` content (see
-  the example below). `empty` has no usable TOML form because ryl rejects a
-  config that enables no rules. The full preset content is in
-  [Configuration presets](../config-presets.md).
+- The `default` and `relaxed` presets match yamllint's. YAML configs can still use
+  `extends:` to reference them, or ryl's own `empty` preset; TOML configs must
+  inline the `default`/`relaxed` content (see the example below). `empty` has no
+  usable TOML form because ryl rejects a config that enables no rules. The full
+  preset content is in [Configuration presets](../config-presets.md).
 - Inline `# yamllint disable` / `disable-line` / `enable` comments are honoured
   with the same grammar and semantics, so existing in-file suppressions keep
-  working through 0.29.x. The CLI emits a deprecation notice for `# yamllint …`.
+  working. The CLI emits a deprecation notice for `# yamllint …`.
   The equivalent `# ryl …` spelling is preferred for new files, and can also
   share a comment with other text; see
   [Inline directives](../directives.md#alongside-other-comments).
