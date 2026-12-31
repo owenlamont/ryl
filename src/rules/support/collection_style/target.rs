@@ -1197,7 +1197,7 @@ impl<'a> Planner<'a> {
                     return Err("a key is empty");
                 }
                 let key_text = self.copy(key, pos)?;
-                if key_text.characters() > 1024 {
+                if key_text.characters() > crate::format::layout::MAX_KEY_CHARACTERS {
                     return Err("a key is longer than 1024 characters");
                 }
                 let gap = self.initial.key_gap(key);

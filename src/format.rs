@@ -8,8 +8,8 @@ use crate::config_schema::{
     LineEndingTarget, MarkerTarget, PropertyOrderTarget, ProseWrap, QuoteStyleTarget,
 };
 use crate::fix::{
-    NewlinePolicy, ParsedInput, PassTracking, Passes, ReindentCache, ReindentEvidence,
-    rewrite_parse_gate,
+    NewlinePolicy, ParsedInput, PassTracking, Passes, RefusedKey, ReindentCache,
+    ReindentEvidence, rewrite_parse_gate,
 };
 use crate::lint::{LintProblem, Severity, lint_str};
 use crate::rules::braces::Forbid;
@@ -539,6 +539,10 @@ fn unfixed(
             "cannot move this mapping below its `-`: a comment follows the `-`";
         notice(hyphens::ID, message, at)
     });
+    let overlong = evidence.filter(|evidence| evidence.refused_key == Some(RefusedKey::Length)).map(|_| {
+        let message = "cannot format this file safely: an implicit key would exceed 1024 characters";
+        notice(indentation::ID, message, (1, 1))
+    });
     let reindent = |(message, at)| notice(indentation::ID, message, at);
     let mut problems: Vec<LintProblem> = reindented
         .refused
@@ -557,9 +561,10 @@ fn unfixed(
             if sites.is_empty() { vec![site] } else { sites }
         })
         .chain(kept)
+        .chain(overlong)
         .collect();
     problems.extend(refused_spacing(input, cfg, &reindented.refused));
-    if cached.is_none_or(|evidence| evidence.quotes_refused) {
+    if cached.is_none_or(|evidence| evidence.refused_key == Some(RefusedKey::Quotes)) {
         problems.extend(quote_refusals(input, cfg));
     }
     problems.extend(refusals_with_analysis(

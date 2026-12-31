@@ -471,6 +471,53 @@ fn long_implicit_key_quote_refused() {
 }
 
 #[test]
+fn fix_and_format_keep_implicit_keys_within_the_length_limit() {
+    let spacing = "[lint.rules]\ncommas = 'enable'\n[lint.rules.brackets]\nmin-spaces-inside = 1\nmax-spaces-inside = 1\n";
+    let quotes = &format!("{REQUIRED}check-keys = true\n");
+    let both = &format!("{spacing}{quotes}");
+    let key = |open: &str, ch: &str, count, close: &str| {
+        format!("{open}{}{close}: 1\n", ch.repeat(count))
+    };
+    for (command, config, ch, last, (open, close), (fixed_open, fixed_close)) in [
+        ("check", quotes.as_str(), "a", 1022, ("", ""), ("'", "'")),
+        ("check", quotes, "é", 1022, ("", ""), ("'", "'")),
+        ("check", quotes, "a", 1016, ("[b,", "]"), ("['b','", "']")),
+        ("check", spacing, "é", 1017, ("[b,", "]"), ("[ b, ", " ]")),
+        ("check", both, "a", 1013, ("[b,", "]"), ("[ 'b', '", "' ]")),
+        ("format", spacing, "é", 1019, ("[b,", "]"), ("[b, ", "]")),
+    ] {
+        let args: &[&str] = if command == "check" {
+            &["check", "--fix"]
+        } else {
+            &["format"]
+        };
+        let input = key(open, ch, last, close);
+        let (code, _, stderr, output) = ryl_on(Some(config), &input, args);
+        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(output, key(fixed_open, ch, last, fixed_close));
+        let input = key(open, ch, last + 1, close);
+        let (code, _, stderr, output) = ryl_on(Some(config), &input, args);
+        assert_eq!(code, i32::from(command == "check"), "{stderr}");
+        assert_eq!(output, input);
+        assert!(!stderr.contains("syntax"), "{stderr}");
+    }
+}
+
+#[test]
+fn format_reports_a_key_that_spacing_would_make_too_long() {
+    let input = format!("[b,{}]: v\n", "a".repeat(1020));
+    for (args, expected) in [(&["format"][..], 0), (&["format", "--check"], 1)] {
+        let (code, _, stderr, output) = ryl_on(Some("[format]\n"), &input, args);
+        assert_eq!(code, expected, "{stderr}");
+        assert_eq!(output, input);
+        assert!(
+            stderr.contains("an implicit key would exceed 1024 characters"),
+            "{stderr}"
+        );
+    }
+}
+
+#[test]
 fn jinja_header_stays_skipped() {
     let input = "#!jinja|yaml\na: {{ value }}\n";
     let (code, _, _, output) = ryl_on(Some(REQUIRED), input, &["format", "--no-cache"]);

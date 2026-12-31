@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::config_schema::ExpandTarget;
-use crate::fix::{PassTracking, Passes};
+use crate::fix::{PassTracking, Passes, RefusedKey};
 use crate::rules::support::collection_style;
 use crate::rules::support::span_utils::BytePos;
 use crate::rules::{
@@ -29,6 +29,9 @@ pub(crate) use pieces::Replacement;
 pub(crate) use pieces::RetainedPart;
 use pieces::plan_edit;
 pub(crate) mod stats;
+
+/// YAML's limit on an implicit key.
+pub(crate) const MAX_KEY_CHARACTERS: usize = 1024;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Fallback {
@@ -457,6 +460,17 @@ fn format_document_refused<'a>(
         !quoted_strings::protection::may_turn_ambiguous(source.analysis());
     source.release_layout();
     let mut output = TextVersion::new(text);
+    if overlong_key(&output) {
+        remember(tracking, source, passes.indentation, Kept::default(), true);
+        if let Some(Some(evidence)) = tracking.reindented.as_deref_mut() {
+            evidence.refused_key = Some(RefusedKey::Length);
+        }
+        source.mark_strict_valid();
+        return Ok((
+            std::mem::replace(source, TextVersion::new(String::new())),
+            true,
+        ));
+    }
     stats::count(stats::Counter::Emit);
     output.mark_strict_valid();
     if !passes.preserve_events
@@ -472,6 +486,15 @@ fn format_document_refused<'a>(
     output.release_tokens();
     *source = TextVersion::new(String::new());
     Ok((output, true))
+}
+
+/// Whether an implicit key of `output` grew past YAML's limit, parsing only a text with a
+/// `:` that far into a line.
+fn overlong_key(output: &TextVersion<'_>) -> bool {
+    output.split('\n').any(|line| {
+        let far = line.as_bytes().get(MAX_KEY_CHARACTERS..);
+        far.is_some_and(|rest| rest.contains(&b':'))
+    }) && output.analysis().parsed().strict_error().is_some()
 }
 
 /// Each scalar's width as the quote pass spells it with every collection in block style,
@@ -601,9 +624,8 @@ fn remember(
             Some(inconsistent),
             (unambiguous, settled),
         ));
-        slot.as_mut()
-            .expect("evidence was just stored")
-            .quotes_refused = quotes_refused;
+        slot.as_mut().expect("evidence was just stored").refused_key =
+            quotes_refused.then_some(RefusedKey::Quotes);
     }
 }
 
