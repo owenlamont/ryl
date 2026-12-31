@@ -226,7 +226,7 @@ fn unmapped(
     for section in [&mut *files, &mut *global] {
         file_selection(section, &mut excludes)?;
     }
-    for key in ["experimentalScannerIgnores", "ignoreUnknown", "maxSize"] {
+    for key in ["experimentalScannerIgnores", "ignoreUnknown"] {
         files.take(key);
     }
     if values.get("root") == Some(&Value::Bool(false)) {

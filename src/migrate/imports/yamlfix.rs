@@ -69,7 +69,13 @@ pub(super) fn convert(values: Map<String, Value>) -> Result<Converted, String> {
             );
         }
     }
-    options.boolean("allow_duplicate_keys", false)?;
+    if options.boolean("allow_duplicate_keys", false)? {
+        options.warn(
+            "allow_duplicate_keys",
+            &Value::Bool(true),
+            "yamlfix deletes the earlier duplicates; ryl keeps them, and its `key-duplicates` rule reports them",
+        );
+    }
     options.unmapped(
         "config_path",
         "environment/CLI discovery overrides are not imported",

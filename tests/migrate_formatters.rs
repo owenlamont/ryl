@@ -821,6 +821,24 @@ fn effective_source_defaults_are_written_as_native_format_targets() {
 }
 
 #[test]
+fn the_line_ending_of_the_yamlfmt_formatter_replaces_the_root_one() {
+    for (root, formatter, expected) in [
+        ("lf", "crlf", LineEndingTarget::CrLf),
+        ("crlf", "lf", LineEndingTarget::Lf),
+        ("crlf", "null", LineEndingTarget::Native),
+    ] {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join(".yamlfmt");
+        let body =
+            format!("line_ending: {root}\nformatter: {{line_ending: {formatter}}}\n");
+        fs::write(&path, body).unwrap();
+        let result =
+            migrate_configs(&options(&path, Some(MigrationSource::Yamlfmt))).unwrap();
+        assert_eq!(converted(&result).format().targets().line_ending, expected);
+    }
+}
+
+#[test]
 fn explicit_prettier_options_and_overrides_are_reported_without_execution() {
     let dir = tempdir().unwrap();
     let source = dir.path().join(".prettierrc.json5");
@@ -1367,6 +1385,7 @@ fn yamlfix_preservation_and_sequence_styles_use_bare_toml_fields() {
             "`quoted-strings` lint rule with `required = true`",
             "none_representation",
             "whitelines",
+            "allow_duplicate_keys = true: yamlfix deletes the earlier duplicates",
         ] {
             assert!(
                 result.warnings.iter().any(|warning| warning.contains(key)),
@@ -1396,6 +1415,7 @@ fn ill_typed_source_options_fail_before_any_migration_write() {
                 "formatter: []",
                 "formatter: {indent: true}",
                 "line_ending: invalid",
+                "formatter: {line_ending: invalid}",
                 "formatter: {force_array_style: invalid}",
             ],
         ),
@@ -3392,6 +3412,7 @@ fn biome_settings_without_an_equivalent_are_each_reported() {
         "lineEnding = \"cr\": bare-CR output is not available; using LF",
         "Biome formatter option includes = [\"src/**\"]: only \"**\" followed by negated paths is imported",
         "Biome files option includes = [\"**\",\"!dist/\"]",
+        "Biome files option maxSize = 10: not imported",
         "unknownOption = 1: not imported",
         "overrides = [{",
         "settings outside YAML formatting are not imported: linter, yaml.linter",

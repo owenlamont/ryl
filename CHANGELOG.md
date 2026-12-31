@@ -92,6 +92,8 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Fixed
 
+- `ryl --migrate-configs` reads `line_ending` in yamlfmt's `formatter` table, which wins
+  over the top-level one. It only read the top-level one.
 - `ryl check --fix` with `new-lines` gives every line ending the configured style again,
   also where only a later line has another one. Since v0.29.0 it left such a file mixed
   unless another rule had something to fix.

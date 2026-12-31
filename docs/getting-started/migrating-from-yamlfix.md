@@ -66,7 +66,7 @@ comment-spacing = 1
 | `quote_basic_values`, `quote_keys_and_basic_values` (false) | see [forcing quotes](#forcing-quotes) |
 | `none_representation` (`""`) | none: ryl keeps each null as written |
 | `sequence_style` (`flow_style`) | `[format] sequence-style`; `[format] mapping-style` controls mappings. See [collection style](../formatter.md#collection-style) for refusal cases |
-| `allow_duplicate_keys` (false) | none: not a formatting concern; the `key-duplicates` lint rule reports them |
+| `allow_duplicate_keys` (false) | none: not a formatting concern; the `key-duplicates` lint rule reports them (`true` gives a warning) |
 | `config_path` | none: ryl discovers its own config, or `-c` takes a translated config file |
 
 ## Differences in behaviour
