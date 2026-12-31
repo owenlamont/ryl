@@ -119,7 +119,8 @@ does.
 
 - yamlfix rewrites `yes`, `on` and similar to `true`/`false`. Under YAML 1.2
   those are strings, so the rewrite changes values; ryl leaves them.
-- yamlfix escapes Jinja `{{ }}` templates. ryl refuses YAML it cannot parse.
+- yamlfix 1.19.1 rewrites a plain `{{ x }}` value as `{{★x★: null}: null}`. ryl keeps
+  the template, and skips a file whose templates make it invalid YAML.
 - yamlfix's `line_length` also joins lines the author broke. ryl's
   `fold-long-lines` only splits lines longer than `line-length`; `prose-wrap = "always"`
   joins and wraps them.

@@ -2252,7 +2252,8 @@ does.
 
 - yamlfix rewrites `yes`, `on` and similar to `true`/`false`. Under YAML 1.2
   those are strings, so the rewrite changes values; ryl leaves them.
-- yamlfix escapes Jinja `{{ }}` templates. ryl refuses YAML it cannot parse.
+- yamlfix 1.19.1 rewrites a plain `{{ x }}` value as `{{★x★: null}: null}`. ryl keeps
+  the template, and skips a file whose templates make it invalid YAML.
 - yamlfix's `line_length` also joins lines the author broke. ryl's
   `fold-long-lines` only splits lines longer than `line-length`; `prose-wrap = "always"`
   joins and wraps them.
@@ -2432,8 +2433,8 @@ value that fits alone on the line after its key and its `key: [` form for a coll
 followed by a comment. Two things differ. ryl keeps that comment on the `[` line, where
 Prettier puts it after the `]`, so the comment stays beside the data it followed. And the
 columns follow ryl's `indentation` rule: in a sequence entry (`- [`) and before a trailing
-comment, entries sit two past the start of the line rather than past the `[` or the key,
-and the `]` one past it.
+comment, ryl indents the entries two columns past the start of the line and the `]` one,
+where Prettier indents them four and two.
 
 ### Layout and markers
 
@@ -2542,8 +2543,9 @@ imported alone, as Biome applies it, with a warning.
 `[1, 2]`.
 
 With `sequence-expand = "auto"`, a comment after a wrapped flow sequence stays on the
-`[` line, where Biome moves it after the `]`. A wrapped sequence in a sequence entry
-(`- [`) indents its entries two columns past the dash, where Biome indents them four.
+`[` line, where Biome moves it after the `]`. In a sequence entry (`- [`) and before a
+trailing comment, ryl indents the entries two columns past the start of the line and the
+`]` one, where Biome indents them four and two.
 
 ### Block scalars in sequences
 

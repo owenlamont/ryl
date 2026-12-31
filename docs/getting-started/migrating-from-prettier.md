@@ -78,8 +78,8 @@ value that fits alone on the line after its key and its `key: [` form for a coll
 followed by a comment. Two things differ. ryl keeps that comment on the `[` line, where
 Prettier puts it after the `]`, so the comment stays beside the data it followed. And the
 columns follow ryl's `indentation` rule: in a sequence entry (`- [`) and before a trailing
-comment, entries sit two past the start of the line rather than past the `[` or the key,
-and the `]` one past it.
+comment, ryl indents the entries two columns past the start of the line and the `]` one,
+where Prettier indents them four and two.
 
 ### Layout and markers
 

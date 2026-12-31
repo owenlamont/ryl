@@ -103,3 +103,53 @@ fn cwd_relative_base_anchors_ignore_for_absolute_paths() {
         "a path outside the cwd matches on its file name alone"
     );
 }
+
+#[test]
+fn rule_ignore_from_file_takes_the_place_of_rule_ignore() {
+    let root = PathBuf::from("/workspace");
+    let ignored = |base: &str, child: &str| {
+        let env = FakeEnv::new()
+            .with_cwd(root.clone())
+            .with_file(root.join("parent.ignore"), "parent.yaml\n")
+            .with_file(root.join("child.ignore"), "child.yaml\n")
+            .with_file(root.join("base.yml"), format!("rules:\n  colons:\n{base}"))
+            .with_file(
+                root.join("child.yml"),
+                format!("extends: base.yml\nrules:\n  colons:\n{child}"),
+            );
+        let ctx = discover_config_with(
+            &[],
+            &Overrides {
+                config_file: Some(root.join("child.yml")),
+                config_data: None,
+            },
+            &env,
+        )
+        .expect("child config should parse");
+        ["parent.yaml", "child.yaml"].map(|file| {
+            ctx.config
+                .is_rule_ignored("colons", &root.join(file), &ctx.base_dir)
+        })
+    };
+    let ignore = |file: &str| format!("    ignore: ['{file}']\n");
+    let from_file = |file: &str| format!("    ignore-from-file: {file}\n");
+
+    assert_eq!(
+        ignored(&ignore("parent.yaml"), &from_file("child.ignore")),
+        [false, true],
+        "a child's ignore-from-file replaces the ignore it inherits"
+    );
+    assert_eq!(
+        ignored(&from_file("parent.ignore"), &ignore("child.yaml")),
+        [true, false],
+        "an inherited ignore-from-file outranks the child's ignore"
+    );
+    assert_eq!(
+        ignored(
+            "    level: error\n",
+            &(ignore("parent.yaml") + &from_file("child.ignore"))
+        ),
+        [false, true],
+        "ignore-from-file outranks ignore in the same rule"
+    );
+}
