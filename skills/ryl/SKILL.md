@@ -114,7 +114,8 @@ Project configuration cannot grant access. `--schema-store` or `RYL_SCHEMA_STORE
 looks up schemas by file name in ryl's built-in list and fetches them from other
 people's sites; it needs the `schema` rule on. Use it only when the user asks.
 `--offline` permits cached schemas only; formatting never loads schemas.
-Loading failures exit `2`; validation findings exit `1`.
+A configured schema that fails to load exits `2`; validation findings, and a looked-up
+schema that cannot be used, exit `1`.
 
 Opt into per-document `# yaml-language-server: $schema=...` or `# $schema: ...`
 headers with `[lint.rules.schema] directives = true`. Headers cannot enable the
