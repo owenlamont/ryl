@@ -342,6 +342,11 @@ ryl check -d 'lint.rules = { key-duplicates = "enable", truthy = "enable" }' .
 For a persistent ruleset, use `ryl init` (see [Configure for your
 project](#configure-for-your-project) below).
 
+A syntax error comes after the findings on the lines above it. The error's line and the
+lines below it are checked once it is fixed. Until then `schema` and `sequence-ordering`
+report nothing in the file, and a collection still open at the error, such as a mapping
+whose keys `key-duplicates` compares, can miss findings.
+
 ### Rule and file selection flags
 
 | Flag | Effect |
@@ -1388,6 +1393,13 @@ column 3, which the reference parser rejects.
 input only when the output parses strictly and preserves the input's relaxed events.
 Repairs print a notice; `format --check` exits 1. Otherwise the input stays unchanged
 with a syntax skip. See the [formatter guarantees](https://ryl-docs.pages.dev/formatter/#guarantees).
+
+### Lines below a syntax error
+
+ryl reports nothing on the line of a syntax error or below it, in that file or embedded
+block. yamllint keeps checking after the error, at least with the rules that read only
+the text, such as `line-length` and `trailing-spaces`, and leaves out the first finding
+at or past the error's line and column.
 
 ### Byte order marks
 

@@ -262,7 +262,7 @@ impl Respelling {
     }
 
     /// The edit respelling the single-line plain scalar `text` at `span` of `input`, or
-    /// `None` in a file with an undeclared alias, which no fix rewrites.
+    /// `None` in a file with an undeclared alias or a syntax error, which no fix rewrites.
     pub(crate) fn edit(
         self,
         input: Analysis<'_>,
@@ -272,6 +272,7 @@ impl Respelling {
         let start = marker_byte_offset(span.start);
         let end = BytePos::new(start.get() + text.len());
         (!input.parsed().has_undeclared_alias()
+            && input.parsed().error().is_none()
             && input.text().get(start.get()..end.get()) == Some(text))
         .then(|| self.respell(text))
         .flatten()
