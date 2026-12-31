@@ -1620,19 +1620,11 @@ impl<'a> Layout<'a> {
             still[at]
                 != Some(end.unwrap_or(self.input.line_count()) - self.starts[at - 1])
         };
-        let source = self.input.text().as_ptr() as usize;
-        // An empty tail is a literal outside the input.
-        let emitted = |text: &str| {
-            if text.is_empty() {
-                String::new()
-            } else {
-                edited(text, text.as_ptr() as usize - source, edits)
-            }
-        };
-        let emitted_line = |line: &VirtualLine<'_>| {
-            let mut text = emitted(line.body);
+        let source = self.input.text();
+        let emitted_line = |line: &VirtualLine<'a>| {
+            let mut text = edited(line.body, source, edits);
             for part in line.parts().into_iter().flatten() {
-                text.extend(part.piece().chars());
+                text.to_mut().extend(part.piece().chars());
             }
             text
         };
@@ -1642,7 +1634,7 @@ impl<'a> Layout<'a> {
                     Some(joined)
                         if virtual_line.body.is_empty() && joined.parts.is_none() =>
                     {
-                        emitted(&self.input.text()[joined.start..joined.end])
+                        edited(&source[joined.start..joined.end], source, edits)
                     }
                     _ => emitted_line(virtual_line),
                 };
@@ -1665,7 +1657,7 @@ impl<'a> Layout<'a> {
             }
             let line = virtual_line.origin;
             // A joined mapping's tab stays indentation, as on its own line.
-            let tail = Content::of(&emitted(virtual_line.tail));
+            let tail = Content::of(&edited(virtual_line.tail, source, edits));
             let content = Content::of(&emitted_line(virtual_line));
             if let Some(candidate) = content.tab_candidate(tail) {
                 let protection = refused
@@ -1953,29 +1945,35 @@ pub fn fix(buffer: &str, cfg: &Config) -> Option<String> {
     (text != buffer).then_some(text)
 }
 
-/// `content`, which starts at byte `start`, with the `edits` that touch it applied; an
+/// `content`, a slice of `source` or empty, with the `edits` that touch it applied; an
 /// edit that crosses the line's ends writes its whole replacement at that end.
-fn edited(
-    content: &str,
-    start: usize,
+fn edited<'a>(
+    content: &'a str,
+    source: &str,
     edits: &[crate::format::layout::PlanEdit],
-) -> String {
+) -> Cow<'a, str> {
+    if content.is_empty() {
+        return Cow::Borrowed(content);
+    }
+    let start = content.as_ptr() as usize - source.as_ptr() as usize;
     let end = start + content.len();
+    let first = edits.partition_point(|(_, to, _)| to.get() < start);
+    let touching = edits[first..]
+        .iter()
+        .take_while(|(from, ..)| from.get() <= end);
+    if touching.clone().next().is_none() {
+        return Cow::Borrowed(content);
+    }
     let mut text = String::new();
     let mut at = start;
-    for (from, to, replacement) in
-        &edits[edits.partition_point(|(_, to, _)| to.get() < start)..]
-    {
+    for (from, to, replacement) in touching {
         let (from, to) = (from.get(), to.get());
-        if from > end {
-            break;
-        }
         text.push_str(&content[at - start..from.max(at) - start]);
         text.extend(replacement.piece().chars());
         at = to.min(end);
     }
     text.push_str(&content[at - start..]);
-    text
+    Cow::Owned(text)
 }
 
 fn document_tails(shifts: &[Option<Shift>]) -> Vec<std::ops::Range<usize>> {

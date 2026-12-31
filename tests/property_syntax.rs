@@ -1,11 +1,13 @@
 //! `ryl check` reports a syntax error exactly where the YAML 1.2 reference parser rejects
-//! the file, over block indicators, node properties and collections that share a line.
+//! the file, over block indicators, node properties and collections that share a line, and
+//! names a repair command only where running that command removes the error.
 
 use std::path::Path;
 
 use proptest::prelude::*;
-use ryl::config::YamlLintConfig;
-use ryl::lint::lint_str;
+use ryl::config::{SourceKind, YamlLintConfig};
+use ryl::fix::{Rewrite, rewrite_str};
+use ryl::lint::{lint_str, lint_str_with_repair_help};
 
 use crate::property::reference;
 
@@ -61,6 +63,128 @@ fn arb_line() -> impl Strategy<Value = String> {
         })
 }
 
+const REPAIR_CONFIGS: [&str; 6] = [
+    "[lint.rules.anchors]\n",
+    "[lint.rules.anchors]\n[lint.rules.trailing-spaces]\n[lint.rules.indentation]\n",
+    "[lint]\nfixable = ['key-ordering']\n[lint.rules.key-ordering]\n",
+    "[lint.rules.indentation]\nindent-sequences = false\n[lint.rules.key-ordering]\n\
+     [format]\nmapping-style = 'flow'\nsequence-style = 'flow'\n",
+    "line-length = 12\n[lint.rules.anchors]\n[format]\nprose-wrap = 'always'\n\
+     mapping-style = 'block'\nsequence-style = 'block'\n",
+    "[lint.rules.comments-indentation]\n[lint.rules.quoted-strings]\n\
+     [format]\nindent-sequences = false\nmax-blank-lines = 0\n",
+];
+
+/// Text the repair handles, or that a layout may refuse around it.
+fn arb_repair_part() -> impl Strategy<Value = String> {
+    prop_oneof![
+        1 => arb_block_scalar(),
+        5 => prop::sample::select(vec![
+            "t: |\n  x\n\t\n",
+            "u: >-\n    x\n \t\n\n",
+            "f: [a,\nb]\n",
+            "f: {a: 1,\n\tb: 2}\n",
+            "f: [?,?,b]\n",
+            "q: 'a\n\tb'\n",
+            "\tk: 1\n",
+            "m:\n  \tn: 1\n",
+        ]).prop_map(str::to_owned),
+        2 => prop::sample::select(vec![
+            "r: |+\n\n  b\n  #c\n\t\n",
+            "r: |+\n\n  b\n  #c\n",
+            "s: |\n \n--- # d\n",
+            "l:\n  - |\n \n    a\n\t\n  - b\n",
+            "a: b c d e f g h\n",
+            "a:\n  - b\n   # c\n",
+        ]).prop_map(str::to_owned),
+        1 => prop::sample::select(vec![
+            "---\n",
+            "...\n",
+            "%YAML 1.1\n---\n",
+            "# ryl disable rule:indentation\n",
+            "# ryl enable rule:indentation\n",
+            "# ryl disable\n",
+            "# ryl enable\n",
+            "# ryl format disable\n",
+            "# ryl format enable\n",
+        ]).prop_map(str::to_owned),
+        1 => arb_line(),
+    ]
+}
+
+/// The commands `check` names to repair `input`, each asserted to leave no syntax error.
+fn repair_hints(
+    input: &str,
+    config: &YamlLintConfig,
+) -> Result<Vec<Rewrite>, TestCaseError> {
+    let (path, base) = (Path::new("case.yaml"), Path::new("."));
+    let syntax_errors = |text: &str| {
+        lint_str_with_repair_help(text, path, config, base)
+            .into_iter()
+            .filter(|problem| problem.rule.is_none())
+            .map(|problem| problem.message)
+            .collect::<String>()
+    };
+    let message = syntax_errors(input);
+    let mut named = Vec::new();
+    for (rewrite, command) in [
+        (Rewrite::Fix, "ryl check --fix"),
+        (Rewrite::Format, "ryl format"),
+    ] {
+        if message.contains(command) {
+            let output =
+                rewrite_str(input, config, path, base, SourceKind::Yaml, rewrite).0;
+            prop_assert_eq!(
+                output.as_deref().map(syntax_errors),
+                Some(String::new()),
+                "{} on {:?} gave {:?}",
+                command,
+                input,
+                output
+            );
+            named.push(rewrite);
+        }
+    }
+    Ok(named)
+}
+
+#[test]
+fn a_repair_hint_holds_where_format_leaves_the_layout_alone() {
+    let config = YamlLintConfig::from_toml_str(REPAIR_CONFIGS[0]).unwrap();
+    let both = [Rewrite::Fix, Rewrite::Format];
+    let refused = "a: |+\n\n  b\n  #c\n\t\nd: 1\n";
+    let notices = rewrite_str(
+        refused,
+        &config,
+        Path::new("case.yaml"),
+        Path::new("."),
+        SourceKind::Yaml,
+        Rewrite::Format,
+    )
+    .1;
+    assert!(
+        notices[0]
+            .message
+            .starts_with("cannot format this file safely"),
+        "{notices:?}"
+    );
+    for (input, named) in [
+        (refused.to_owned(), &both[..]),
+        (format!("---\nx: |\n  y\n\t\nz: 1\n---\n{refused}"), &both),
+        (
+            "# ryl format disable\na: |\n  b\n\t\n# ryl format enable\nc:   1\n"
+                .to_owned(),
+            &both,
+        ),
+        (
+            "# ryl disable rule:indentation\na: |\n  b\n\t\nc: 1\n".to_owned(),
+            &[],
+        ),
+    ] {
+        assert_eq!(repair_hints(&input, &config).unwrap(), named, "{input:?}");
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig {
         failure_persistence: crate::property::failure_persistence!("property_syntax"),
@@ -76,5 +200,14 @@ proptest! {
     ) {
         let input = lines.concat();
         prop_assert_eq!(accepts(&input), reference::accepts(&input), "{:?}", input);
+    }
+
+    #[test]
+    fn a_repair_hint_names_only_commands_that_work(
+        parts in prop::collection::vec(arb_repair_part(), 1..=5),
+        config in prop::sample::select(REPAIR_CONFIGS.to_vec()),
+    ) {
+        let config = YamlLintConfig::from_toml_str(config).unwrap();
+        repair_hints(&parts.concat(), &config)?;
     }
 }

@@ -124,9 +124,20 @@ pub(crate) fn ambiguous_blank_body_line_with_analysis(
             line.trim().is_empty()
                 || line.bytes().take_while(|ch| *ch == b' ').count() > indent
         });
-        let blank_body = input
+        let blanks = input
             .line_contents_from(header.line)
             .take_while(|line| line.trim().is_empty());
+        let (mut blank_end, mut spaced, mut tabbed) = (header.line, false, false);
+        for line in blanks {
+            blank_end += 1;
+            spaced |= !line.is_empty();
+            tabbed |= line.contains('\t');
+        }
+        let next = input.line_contents_from(blank_end).next();
+        let before_marker = next.is_some_and(|line| {
+            let text = line.trim_start();
+            text.starts_with("---") || text.starts_with("...")
+        });
         let header_text = input.line_content(header.line - 1);
         let end = header_text
             .char_indices()
@@ -137,29 +148,20 @@ pub(crate) fn ambiguous_blank_body_line_with_analysis(
             .find(':')
             .zip(prefix.rfind("- "))
             .is_some_and(|(colon, dash)| colon < dash)
-            && blank_body.clone().any(|line| !line.is_empty())
+            && spaced
         {
             return Some(header.line);
         }
-        if blank_body.clone().any(|line| !line.is_empty())
-            && input
-                .line_contents_from(header.line + blank_body.clone().count())
-                .find(|line| !line.trim().is_empty())
-                .is_some_and(|line| {
-                    let text = line.trim_start();
-                    text.starts_with("---") || text.starts_with("...")
-                })
-        {
+        if spaced && before_marker {
             return Some(header.line);
         }
-        let blank_end = header.line + blank_body.clone().count();
         if header.chomping != Some('+')
             && blank_end == input.line_count()
             && !header_text[end..]
                 .split(char::is_whitespace)
                 .next()
                 .is_some_and(|marks| marks.contains(|ch: char| ch.is_ascii_digit()))
-            && blank_body.clone().any(|line| line.contains('\t'))
+            && tabbed
             && (header.line + 1..=blank_end)
                 .any(|line| input.content_blank_lines().contains(&line))
         {
@@ -171,7 +173,7 @@ pub(crate) fn ambiguous_blank_body_line_with_analysis(
         {
             return Some(header.line);
         }
-        if indent == 0 {
+        if indent == 0 || !spaced {
             return None;
         }
         let movable_dash = prefix.split_whitespace().any(|token| token == "-")
@@ -180,28 +182,8 @@ pub(crate) fn ambiguous_blank_body_line_with_analysis(
                 .rev()
                 .find(|line| !line.trim().is_empty())
                 .is_some_and(|line| line.trim_end().ends_with('-'));
-        let mut following = input.line_contents_from(header.line).peekable();
-        if !following.peek().is_some_and(|line| line.trim().is_empty()) {
-            return None;
-        }
-        if !following
-            .clone()
-            .take_while(|line| line.trim().is_empty())
-            .any(|line| !line.is_empty())
-        {
-            return None;
-        }
-        following
-            .find(|line| !line.trim().is_empty())
-            .filter(|line| {
-                let text = line.trim_start();
-                !text.starts_with("---")
-                    && !text.starts_with("...")
-                    && (line.bytes().take_while(|ch| *ch == b' ').count() < indent
-                        || (movable_dash
-                            && line.bytes().take_while(|ch| *ch == b' ').count()
-                                == indent))
-            })
+        next.map(|line| line.bytes().take_while(|ch| *ch == b' ').count())
+            .filter(|&column| column < indent || (movable_dash && column == indent))
             .map(|_| header.line)
     })
 }

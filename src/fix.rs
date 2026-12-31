@@ -32,7 +32,7 @@ pub use markdown::fix_markdown_str;
 pub(crate) use markdown::{region_prefix, reindent};
 pub(crate) use pipeline::{
     NewlinePolicy, PassTracking, Passes, ReindentCache, ReindentEvidence, ambiguous,
-    repair, rewrite,
+    repair, repairs, rewrite,
 };
 pub use pipeline::{apply_safe_fixes, apply_safe_fixes_filtered, safe_fix_start};
 
@@ -127,13 +127,14 @@ impl Rewrite {
                 );
                 let mut candidates = Vec::new();
                 let before = parsed.diagnostics.as_ref().map(|_| {
-                    lint::lint_analysis_with_repair_help(
+                    lint::lint_with_analysis(
                         source.analysis(),
                         path,
                         cfg,
                         base_dir,
                         Some(&mut candidates),
                     )
+                    .map_err(|(problem, _)| vec![problem])
                 });
                 let (output, latest) = fix_version(
                     input,
@@ -143,8 +144,10 @@ impl Rewrite {
                     before.as_ref().map(|_| candidates),
                 );
                 let after = before.as_ref().map(|before| {
-                    if *output == *input {
-                        return before.clone();
+                    if *output == *input
+                        && let Ok(problems) = before
+                    {
+                        return problems.clone();
                     }
                     if crate::directives::disables_file(&output) {
                         return Vec::new();
@@ -159,7 +162,9 @@ impl Rewrite {
                         )
                     })
                 });
-                parsed.diagnostics = before.zip(after);
+                parsed.diagnostics = before
+                    .map(|before| before.unwrap_or_else(|syntax| syntax))
+                    .zip(after);
                 parsed.output = Some(output);
             }
             Self::Format => cache.format_with_facts(input, cfg, path, skip, parsed),

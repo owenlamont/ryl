@@ -2,7 +2,6 @@ use std::path::Path;
 
 use crate::config::{RuleLevel, SourceKind, YamlLintConfig};
 use crate::decoder;
-use crate::fix::{Rewrite, rewrite_str};
 use crate::rules::support::yaml_version;
 use crate::rules::{
     anchors, block_scalar_chomping, braces, brackets, colons, commas, comments,
@@ -472,19 +471,12 @@ pub(crate) fn lint_analysis_with_repair_help(
     base_dir: &Path,
     candidates: Option<&mut Vec<&'static str>>,
 ) -> Vec<LintProblem> {
-    let content = input.text();
     let mut problem = match lint_with_analysis(input, path, cfg, base_dir, candidates) {
         Ok(problems) => return problems,
         Err((problem, false)) => return vec![problem],
         Err((problem, true)) => problem,
     };
-    let repairable = |rewrite| {
-        rewrite_str(content, cfg, path, base_dir, SourceKind::Yaml, rewrite)
-            .0
-            .is_some_and(|fixed| strict_parse_error(&fixed).is_none())
-    };
-    let fix = repairable(Rewrite::Fix);
-    let format = repairable(Rewrite::Format);
+    let [fix, format] = crate::fix::repairs(input, cfg, path, base_dir);
     let commands = [
         "",
         "ryl format",

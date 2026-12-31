@@ -1853,7 +1853,7 @@ fn tight_joined_quotes_keep_the_folded_plain_width() {
 fn a_repair_parses_its_output_again() {
     let (output, statistics) = format_with_statistics("[?,]\n", "[format]\n");
     assert_eq!(output, "[? ]\n");
-    assert_eq!(statistics["analyses"], 4, "{statistics}");
+    assert_eq!(statistics["analyses"], 3, "{statistics}");
 }
 
 #[test]

@@ -21,7 +21,7 @@ use crate::rules::{
     schema_dependent_values, sequence_ordering, trailing_spaces, truthy,
     yaml_directive,
 };
-use crate::text_version::lexical::{self, Kind};
+use crate::text_version::lexical::Kind;
 use crate::text_version::{Analysis, TextVersion};
 
 #[must_use]
@@ -122,6 +122,20 @@ pub fn safe_fix_start(
     }
     repair(source.analysis(), &Passes::lint(cfg, path, base_dir, &[]))
         .map(TextVersion::into_text)
+}
+
+/// Whether `--fix` and `ryl format` can each repair `input`'s indentation.
+pub(crate) fn repairs(
+    input: Analysis<'_>,
+    cfg: &YamlLintConfig,
+    path: &Path,
+    base_dir: &Path,
+) -> [bool; 2] {
+    [
+        Passes::lint(cfg, path, base_dir, &[]),
+        Passes::format(cfg, input.text(), &[]),
+    ]
+    .map(|passes| repair(input, &passes).is_some())
 }
 
 /// `input` (whose analysis is `source`) rewritten by `passes`.
@@ -499,7 +513,6 @@ pub(crate) fn repair(
 ) -> Option<TextVersion<'static>> {
     let target = passes.repair_indentation.filter(|_| input.parsed().valid)?;
     let (spaced, last_key) = repair_spacing(input, passes.directive_scope)?;
-    let spaced = (spaced != input.text()).then(|| TextVersion::observed(spaced));
     let source = spaced.as_ref().map_or(input, TextVersion::analysis);
     // A key after another strict error stays unrepaired.
     let rejected = source.parsed().strict_error().map(|error| {
@@ -514,10 +527,13 @@ pub(crate) fn repair(
             .parsed()
             .strict_error()
             .is_some_and(|error| *error.kind() == ErrorKind::TabAfterBlockScalar);
-    let repaired = if only_tails {
-        source.text().to_owned()
-    } else {
-        Directives::scoped_per_line(source, &passes.per_line, passes.directive_scope)
+    let reindented = (!only_tails)
+        .then(|| {
+            Directives::scoped_per_line(
+                source,
+                &passes.per_line,
+                passes.directive_scope,
+            )
             .reconcile(
                 indentation::ID,
                 source.text(),
@@ -525,11 +541,9 @@ pub(crate) fn repair(
                     .0
                     .text,
             )
-    };
-    if repaired == input.text() {
-        return None;
-    }
-    let mut version = TextVersion::observed(repaired);
+        })
+        .filter(|text| text != source.text());
+    let mut version = reindented.map(TextVersion::observed).or(spaced)?;
     let output = version.analysis();
     let valid = output.parsed().valid
         && lint::parse_error_from_result(output.text(), output.parsed().strict_error())
@@ -547,13 +561,18 @@ pub(crate) fn repair(
 fn repair_spacing(
     input: Analysis<'_>,
     scope: crate::directives::Scope,
-) -> Option<(String, Option<usize>)> {
+) -> Option<(Option<TextVersion<'static>>, Option<usize>)> {
     let directives = Directives::scoped(input, scope);
-    let source = drop_indentation_tabs(input, &directives);
+    let untabbed = match drop_indentation_tabs(input, &directives) {
+        Cow::Borrowed(_) => None,
+        Cow::Owned(text) => Some(TextVersion::observed(text)),
+    };
+    let current = untabbed.as_ref().map_or(input, TextVersion::analysis);
+    let source = current.text();
     let mut text = String::new();
     let mut copied = 0;
     let mut last_key = None;
-    for (span, kind) in lexical::scan(&source).iter(&source) {
+    for (span, kind) in current.tokens().iter(source) {
         let end = marker_byte_offset(span.end).get();
         if kind != Kind::Key
             || span.is_empty()
@@ -569,8 +588,11 @@ fn repair_spacing(
         text.push(' ');
         copied = end;
     }
+    if last_key.is_none() {
+        return Some((untabbed, None));
+    }
     text.push_str(&source[copied..]);
-    Some((text, last_key))
+    Some((Some(TextVersion::observed(text)), last_key))
 }
 
 /// `input` with a space for each tab before a line's first node, which keeps every column,

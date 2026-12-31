@@ -55,7 +55,7 @@ const CONFLICT_PROBE: &str = "# lead\nkey: value  # note\n'a: b': 'c'\nplain: 'x
     flow: {a: 1, b: [1, 2]}\nempty: {}\nnone: []\nblock: |\n  text\nlist:\n- item\npairs:\n- k: v\n";
 
 impl Passes<'static> {
-    fn format(cfg: &YamlLintConfig, content: &str, skip: &[&str]) -> Self {
+    pub(crate) fn format(cfg: &YamlLintConfig, content: &str, skip: &[&str]) -> Self {
         let table = cfg.format().targets();
         let on = |rule| !skip.contains(&rule);
         let line_ending = line_ending(cfg, content);
