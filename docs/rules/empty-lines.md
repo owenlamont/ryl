@@ -3,7 +3,8 @@
 ## What this rule does
 
 Controls the number of consecutive empty lines allowed in the body of the
-file, at the start of the file, and at the end of the file.
+file, at the start of the file, and at the end of the file. Blank lines that are
+part of a multi-line scalar's value are not counted.
 
 ## Why this matters
 
@@ -69,12 +70,11 @@ b: 2
 and `max-end` for the leading and trailing run). The fix is **partial**
 by design: blank lines that fall inside any multi-line scalar — literal
 or folded block scalars (`|`/`>`), multi-line single- or double-quoted
-scalars, or multi-line plain scalars — are left untouched, because
-those blank lines contribute to the parsed value. Trailing blank lines in clip
+scalars, or multi-line plain scalars — are left untouched and not reported,
+because those blank lines contribute to the parsed value. Trailing blank lines in clip
 (`|`/`>`) and strip (`|-`/`>-`) block scalars are trimmed because chomping
-discards them. Keep (`|+`/`>+`) tails remain content and are preserved.
-If such a tail exceeds `max`, the finding remains after both `ryl check --fix`
-and `ryl format`; removing it would change the scalar value.
+discards them. Keep (`|+`/`>+`) tails remain content, so they are preserved and not
+reported.
 
 The protected line set is computed via the YAML parser, so the fix
 bails (leaves the file untouched) when the input cannot be parsed.

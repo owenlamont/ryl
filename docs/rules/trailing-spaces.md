@@ -2,7 +2,8 @@
 
 ## What this rule does
 
-Reports whitespace at the end of any line.
+Reports whitespace at the end of a line, except after text in a block scalar
+(`|` or `>`), where it is part of the value.
 
 ## Why this matters
 
@@ -53,8 +54,8 @@ key: value
 `ryl check --fix` strips trailing spaces and tabs from each line. The fix is
 **partial** by design: space-only lines inside literal/folded block scalars
 (`|`/`>`) are stripped only when their spaces are not part of the reference
-parser's value. Value-bearing spaces, including trailing spaces on nonblank
-block scalar content lines, stay and are not reported. Whitespace inside
+parser's value. A space-only line indented deeper than the scalar's text is part of
+the value, so it stays and its finding remains. Whitespace inside
 multi-line double-quoted scalars stays because removing it can change the
 value; its diagnostic remains. Multi-line single-quoted and plain scalars
 fold trailing whitespace away at parse time, so the fix can safely strip those.
@@ -74,8 +75,6 @@ unfixable = ["trailing-spaces"]
 ```
 
 `ryl format` applies the same fix, and no option of this rule conflicts with it.
-Trailing spaces inside a block scalar can remain findings after either fixer
-because removing them would change the scalar value.
 Later keys, sequence items and comments outside a block scalar have their trailing
 whitespace stripped, including within the same indented collection.
 
