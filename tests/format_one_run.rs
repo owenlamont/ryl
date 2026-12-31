@@ -346,3 +346,32 @@ fn a_format_directive_in_an_under_indented_flow_collection_skips_the_file() {
     assert_eq!(written, input);
     assert!(notices.contains(":4:1 skipped by ryl format"), "{notices}");
 }
+
+#[test]
+fn a_comment_no_pass_may_move_keeps_the_block_scalar_text_to_its_right() {
+    let config = "indent-width = 1\n[format]\n";
+    for input in [
+        "a: |\n  x\n # ryl disable rule:comments-indentation\n",
+        "a:\n - |\n     x\n    # ryl disable rule:comments-indentation\n",
+        "# ryl disable rule:comments-indentation\na: |\n   x\n  # c\n",
+    ] {
+        assert_eq!(formatted(config, input), input);
+    }
+    let (_, _, notices, _) = common::cli::ryl_on(
+        Some(config),
+        "a: |\n  x\n # ryl disable rule:comments-indentation\n",
+        &["format", "--no-cache"],
+    );
+    assert!(notices.contains(":3:1 indentation not fixed"), "{notices}");
+}
+
+#[test]
+fn a_comment_stays_level_with_the_comment_above_that_no_pass_may_move() {
+    assert_eq!(
+        formatted(
+            "indent-width = 2\n[format]\n",
+            "k:\n k: x\n# ryl disable rule:comments-indentation\n# ryl enable\n",
+        ),
+        "k:\n  k: x\n# ryl disable rule:comments-indentation\n# ryl enable\n"
+    );
+}

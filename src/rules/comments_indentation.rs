@@ -253,15 +253,28 @@ pub(crate) fn place(
     let normalises =
         reindents || layout.comments.as_ref().is_some_and(|wanted| wanted.moves);
     let count = layout.lines.len();
-    let column = |index: usize| layout.column(index, candidates.deltas[index]);
-    let found: Vec<isize> =
-        (0..count).map(|index| -column(index).delta_to(0)).collect();
-    let free: Vec<bool> = (0..count)
-        .map(|index| layout.free_comment(candidates, index))
-        .collect();
     let whole: Vec<Option<isize>> = (0..count)
         .map(|index| layout.comment_column(index))
         .collect();
+    let free: Vec<bool> = (0..count)
+        .map(|index| layout.free_comment(candidates, index))
+        .collect();
+    // A comment its rule is disabled for stays put, and the comments after it follow it
+    // there.
+    let held: Vec<bool> = (0..count)
+        .map(|index| {
+            let line = &layout.lines[index];
+            let indent = whole[index].map(|_| retained[line.origin].indent);
+            let (start, end) = moved_bytes(source, line, indent);
+            let held = free[index]
+                && !permission.allows(BytePos::new(start), BytePos::new(end));
+            candidates.deltas[index] *= isize::from(!held);
+            held
+        })
+        .collect();
+    let column = |index: usize| layout.column(index, candidates.deltas[index]);
+    let found: Vec<isize> =
+        (0..count).map(|index| -column(index).delta_to(0)).collect();
     let mut settled = vec![false; count];
     let mut own = found.clone();
     let lines: Vec<_> = (0..count)
@@ -313,14 +326,7 @@ pub(crate) fn place(
             .then(|| planner.line(index, false))
             .flatten()
             .filter(|_| !candidates.held);
-        if !free[index] {
-            continue;
-        }
-        let line = &layout.lines[index];
-        let indent = whole[index].map(|_| retained[line.origin].indent);
-        let (start, end) = moved_bytes(source, line, indent);
-        if !permission.allows(BytePos::new(start), BytePos::new(end)) {
-            candidates.deltas[index] = 0;
+        if !free[index] || held[index] {
             continue;
         }
         let target = aligned.map_or(own[index], |column| {

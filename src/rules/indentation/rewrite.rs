@@ -804,9 +804,13 @@ impl<'a> Layout<'a> {
             },
         );
         let deltas = self.deltas(&analyzer.shifts, &analyzer.block_tails);
-        let refused =
-            self.refusals(&analyzer.gaps, &analyzer.diagnostics, &deltas, edits);
         let limits = analyzer.block_tails.clone();
+        let refused = self.refusals(
+            &analyzer.gaps,
+            &analyzer.diagnostics,
+            (&deltas, &limits),
+            edits,
+        );
         Candidates {
             deltas,
             gaps: analyzer.gaps,
@@ -1711,7 +1715,6 @@ impl<'a> Layout<'a> {
             .unwrap_or_else(|| project(byte, column))
     }
 
-    /// Each document's first [`Cause`].
     /// Per document, the count of its lines where none moves, repeats or is skipped.
     fn unmoved(&self, deltas: &[isize]) -> Vec<Option<usize>> {
         let mut still = vec![Some(0); self.starts.len() + 1];
@@ -1726,11 +1729,12 @@ impl<'a> Layout<'a> {
         still
     }
 
+    /// Each document's first [`Cause`].
     fn refusals(
         &self,
         gaps: &[Gap],
         diagnostics: &[super::Violation],
-        deltas: &[isize],
+        (deltas, tails): (&[isize], &[super::BlockTail]),
         edits: &[crate::format::layout::PlanEdit],
     ) -> Vec<Option<Cause>> {
         if self.starts.is_empty() {
@@ -1740,6 +1744,23 @@ impl<'a> Layout<'a> {
         let mut refused = Refusals::new(&self.starts, directives);
         for line in 0..self.input.line_count() {
             refused.line(line);
+        }
+        // A comment no pass may move ends its block scalar only while it stays left of
+        // the text.
+        for &(line, body, content) in tails {
+            let Some(comment) = self.lines.get(line) else {
+                break;
+            };
+            let held = directives.is_disabled(
+                crate::rules::comments_indentation::ID,
+                comment.origin + 1,
+            );
+            let moved = if held { 0 } else { deltas[line] };
+            if crate::rules::comments_indentation::is_comment(comment)
+                && super::to_isize(comment.prefix) + moved >= content + body
+            {
+                refused.unfollowable(comment.origin);
+            }
         }
         for &gap in gaps {
             refused.gap(gap, self.lines[gap.line()].origin);
@@ -1935,7 +1956,12 @@ impl StreamTargets {
     ) -> Candidates {
         let deltas = layout.deltas(&self.shifts, &self.block_tails);
         Candidates {
-            refused: layout.refusals(&self.gaps, &self.diagnostics, &deltas, edits),
+            refused: layout.refusals(
+                &self.gaps,
+                &self.diagnostics,
+                (&deltas, &self.block_tails),
+                edits,
+            ),
             limits: self.block_tails,
             held: false,
             deltas,
