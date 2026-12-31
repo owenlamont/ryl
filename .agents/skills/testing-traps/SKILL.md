@@ -13,9 +13,9 @@ description: >-
 ## Workspace test data
 
 Run `git submodule update --init` before `cargo test --workspace --tests`.
-The parser crate's separate `yaml-test-suite` harness fails when its pinned data
-is missing, even after every integration test passes. Formatter properties also
-require the `tests/yaml-reference-parser` submodule and Node.
+The parser crate's separate `yaml-test-suite` harness and ryl's `yaml_test_suite` test
+fail when the pinned data is missing. Formatter properties also require the
+`tests/yaml-reference-parser` submodule and Node.
 
 ## Config-discovery isolation
 

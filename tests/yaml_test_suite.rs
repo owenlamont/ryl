@@ -1,285 +1,108 @@
-use std::{fs, path::Path, process::Command};
+//! Formats and checks every active case of the parser crate's pinned yaml-test-suite.
 
-use ryl_yaml_parser::{Event, Parser, ScalarStyle};
+use std::{fs, path::Path};
 
-use crate::property::reference::check_values;
+use ryl::config::{SourceKind, YamlLintConfig};
+use ryl::fix::{Rewrite, rewrite_str};
+use ryl_yaml_parser::Parser;
 
-const CONFIG: &str =
-    "[format]\nquote-style = 'preserve'\n[lint.rules.document-start]\n";
+use crate::common::yaml_suite::{self, Case};
 
-const SUITE_COMMIT: &str = "6ad3d2c62885d82fc349026c136ef560838fdf3d";
-
-/// Repairs of inputs that relaxed parsing also rejects, each with its value respelled.
-const EXPECTED_REPAIRS: [(&str, &str, &str); 2] = [
-    ("DK95/01", "foo: \"bar\n baz\"\n", "foo: bar baz\n"),
-    ("QB6E", "---\nquoted: \"a\n b\n c\"\n", "quoted: a b c\n"),
+/// Repairs of inputs that relaxed parsing also rejects.
+const EXPECTED_REPAIRS: [(&str, &str); 2] = [
+    ("DK95-01", "foo: \"bar\n baz\"\n"),
+    ("QB6E", "---\nquoted: \"a\n b\n c\"\n"),
 ];
 
-fn is_expected_repair(id: &str, output: &str) -> bool {
-    EXPECTED_REPAIRS.iter().any(|&(case, repair, value)| {
-        case == id && repair == output && check_values(value, output) == Ok(())
-    })
-}
-
-fn normalize(expected: &str) -> Vec<String> {
-    let mut anchors = Vec::new();
-    expected
-        .lines()
-        .map(|line| {
-            let mut line = line.to_owned();
-            line = match line.as_str() {
-                "+DOC ---" => "+DOC".to_owned(),
-                "-DOC ..." => "-DOC".to_owned(),
-                value if value.starts_with("+SEQ []") => {
-                    value.replacen("+SEQ []", "+SEQ", 1)
-                }
-                value if value.starts_with("+MAP {}") => {
-                    value.replacen("+MAP {}", "+MAP", 1)
-                }
-                _ => line,
-            };
-
-            if let Some(start) = line.find('&')
-                && (line.starts_with("+MAP &")
-                    || line.starts_with("+SEQ &")
-                    || line.starts_with("=VAL &"))
-            {
-                let end = line[start..].find(' ').map_or(line.len(), |n| start + n);
-                anchors.push(line[start + 1..end].to_owned());
-                line.replace_range(start..end, &format!("&{}", anchors.len()));
-            }
-            if let Some(name) = line.strip_prefix("=ALI *") {
-                let index = anchors.iter().rposition(|anchor| anchor == name).unwrap();
-                line = format!("=ALI *{}", index + 1);
-            }
-            if line.starts_with("=VAL ") && !line.contains('<') && line.ends_with(" :")
-            {
-                line.push('~');
-            }
-            line
+/// The events of `text`, less the collection styles and `---` that formatting may change.
+fn events(text: &str, strict: bool) -> Result<Vec<String>, String> {
+    let options = ryl_yaml_parser::options! { strict_indentation: strict };
+    Parser::new_from_str_with_options(text, options)
+        .filter_map(|item| {
+            item.map(|(event, _)| yaml_suite::event_line(&event).map(restyle))
+                .map_err(|error| error.to_string())
+                .transpose()
         })
         .collect()
 }
 
-fn events(input: &str, strict: bool) -> Result<Vec<String>, String> {
-    Parser::new_from_str_with_options(
-        input,
-        ryl_yaml_parser::options! { strict_indentation: strict },
-    )
-    .filter_map(|item| {
-        let (event, _) = match item {
-            Ok(event) => event,
-            Err(error) => return Some(Err(error.to_string())),
-        };
-        let anchor = event
-            .anchor_id()
-            .filter(|id| *id > 0)
-            .map_or_else(String::new, |id| format!(" &{id}"));
-        let tag = event.tag().map_or_else(String::new, |tag| {
-            format!(" <{}{}>", tag.handle(), tag.suffix())
-        });
-        let line = match event {
-            Event::StreamStart => "+STR".to_owned(),
-            Event::StreamEnd => "-STR".to_owned(),
-            Event::DocumentStart(..) => "+DOC".to_owned(),
-            Event::DocumentEnd => "-DOC".to_owned(),
-            Event::MappingStart(..) => format!("+MAP{anchor}{tag}"),
-            Event::MappingEnd => "-MAP".to_owned(),
-            Event::SequenceStart(..) => format!("+SEQ{anchor}{tag}"),
-            Event::SequenceEnd => "-SEQ".to_owned(),
-            Event::Alias(id) => format!("=ALI *{id}"),
-            Event::Scalar(text, style, ..) => {
-                let style = match style {
-                    ScalarStyle::Plain => ':',
-                    ScalarStyle::SingleQuoted => '\'',
-                    ScalarStyle::DoubleQuoted => '"',
-                    ScalarStyle::Literal => '|',
-                    ScalarStyle::Folded => '>',
-                };
-                let text = text
-                    .replace('\\', "\\\\")
-                    .replace('\n', "\\n")
-                    .replace('\r', "\\r")
-                    .replace('\t', "\\t")
-                    .replace('\x08', "\\b");
-                format!("=VAL{anchor}{tag} {style}{text}")
-            }
-            _ => return None,
-        };
-        Some(Ok(line))
-    })
-    .collect()
+fn restyle(line: String) -> String {
+    for (styled, plain) in [
+        ("+SEQ []", "+SEQ"),
+        ("+MAP {}", "+MAP"),
+        ("+DOC ---", "+DOC"),
+    ] {
+        if let Some(rest) = line.strip_prefix(styled) {
+            return format!("{plain}{rest}");
+        }
+    }
+    line
 }
 
-fn cli(config: &Path, args: &[&str], file: &Path) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_ryl"))
-        .args(args)
-        .arg("-c")
-        .arg(config)
-        .arg(file)
-        .env_remove("GITHUB_ACTIONS")
-        .output()
-        .unwrap()
+fn verify(case: &Case, cfg: &YamlLintConfig) -> Result<(), String> {
+    let place = Path::new("case.yaml");
+    let format = |text: &str| {
+        let kind = SourceKind::Yaml;
+        rewrite_str(text, cfg, place, Path::new(""), kind, Rewrite::Format)
+    };
+    let (rewritten, notices) = format(&case.yaml);
+    let output = rewritten.as_deref().unwrap_or(&case.yaml);
+    let ensure = |holds, reason: &str| {
+        if holds {
+            Ok(())
+        } else {
+            Err(format!("{}: {reason}: {notices:?}\n{output}", case.name))
+        }
+    };
+    if case.invalid {
+        let problems = ryl::lint::lint_str(&case.yaml, place, cfg, Path::new(""));
+        let syntax = problems
+            .iter()
+            .any(|problem| problem.message.contains("syntax"));
+        ensure(syntax, "check finds no syntax error")?;
+        ensure(!notices.is_empty(), "format gives no notice")?;
+        if rewritten.is_none() {
+            return Ok(());
+        }
+        let kept = events(&case.yaml, false).map_or_else(
+            |_| EXPECTED_REPAIRS.contains(&(&case.name, output)),
+            |before| events(output, true) == Ok(before),
+        );
+        ensure(kept, "the repair changes events")?;
+    } else {
+        let expected: Vec<_> = yaml_suite::expected_events(&case.events)
+            .into_iter()
+            .map(restyle)
+            .collect();
+        ensure(
+            events(output, true) == Ok(expected),
+            "formatting changes events",
+        )?;
+    }
+    ensure(events(output, true).is_ok(), "the output is invalid")?;
+    ensure(
+        format(output).0.is_none(),
+        "a second run changes the output",
+    )
 }
 
 #[test]
-#[ignore = "requires a separately fetched, pinned yaml-test-suite data checkout"]
-fn yaml_test_suite_gate() {
-    let suite = std::env::var_os("YAML_TEST_SUITE").expect("set YAML_TEST_SUITE");
-    let suite = Path::new(&suite);
-    let revision = Command::new("git")
-        .arg("-C")
-        .arg(suite)
-        .args(["rev-parse", "HEAD"])
-        .output()
-        .unwrap();
-    assert!(revision.status.success());
-    assert_eq!(
-        String::from_utf8(revision.stdout).unwrap().trim(),
-        SUITE_COMMIT
-    );
-    let clean = Command::new("git")
-        .arg("-C")
-        .arg(suite)
-        .args(["status", "--porcelain"])
-        .output()
-        .unwrap();
-    assert!(
-        clean.status.success() && clean.stdout.is_empty(),
-        "suite must be clean"
-    );
-    let temp = tempfile::tempdir().unwrap();
-    let config = temp.path().join("gate.toml");
-    fs::write(&config, CONFIG).unwrap();
-    let cfg = ryl::config::YamlLintConfig::from_toml_str(CONFIG).unwrap();
-    let file = temp.path().join("case.yaml");
-    let mut cases = Vec::new();
-    for entry in fs::read_dir(suite).unwrap() {
-        let path = entry.unwrap().path();
-        let name = path.file_name().unwrap().to_string_lossy();
-        if name.len() != 4
-            || !name
-                .bytes()
-                .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit())
-        {
-            continue;
-        }
-        if path.join("in.yaml").is_file() {
-            cases.push(path);
-        } else if path.is_dir() {
-            cases.extend(
-                fs::read_dir(path)
-                    .unwrap()
-                    .map(|entry| entry.unwrap().path())
-                    .filter(|path| path.join("in.yaml").is_file()),
-            );
-        }
+fn formatting_keeps_the_events_of_every_case() {
+    let parser = Path::new(env!("CARGO_MANIFEST_DIR")).join("crates/ryl-yaml-parser");
+    // The packaged ryl crate omits the parser's test sources.
+    if !parser.is_dir() {
+        return;
     }
-    cases.sort();
-    assert_eq!(cases.len(), 402, "pinned suite inventory");
-    let (mut passed, mut failed, mut bails) = (0, 0, 0);
-    for case in cases {
-        let id = case.strip_prefix(suite).unwrap().to_string_lossy();
-        let input = fs::read_to_string(case.join("in.yaml")).unwrap();
-        fs::write(&file, &input).unwrap();
-        let checked = cli(&config, &["check"], &file);
-        let formatted = cli(&config, &["format"], &file);
-        let output = fs::read_to_string(&file).unwrap();
-        let stderr = String::from_utf8_lossy(&formatted.stderr);
-        let failure = if case.join("error").exists() {
-            let repaired = output != input
-                && stderr.contains("input was YAML the spec rejects")
-                && events(&output, true).is_ok_and(|after| {
-                    events(&input, false).map_or_else(
-                        |_| is_expected_repair(&id, &output),
-                        |before| before == after,
-                    )
-                });
-            if !formatted.status.success()
-                || (!repaired
-                    && (output != input || !stderr.contains("skipped by ryl format")))
-            {
-                Some("format did not refuse invalid YAML".to_owned())
-            } else if checked.status.code() != Some(1)
-                || !(String::from_utf8_lossy(&checked.stdout).contains("syntax")
-                    || String::from_utf8_lossy(&checked.stderr).contains("syntax"))
-            {
-                Some("check did not report a syntax error".to_owned())
-            } else if repaired {
-                let again = cli(&config, &["format"], &file);
-                if again.status.success()
-                    && fs::read_to_string(&file).unwrap() == output
-                {
-                    println!("REPAIRED {id}: strictly valid output keeps the value");
-                    None
-                } else {
-                    Some("repaired output is not idempotent".to_owned())
-                }
-            } else {
-                None
-            }
-        } else {
-            let target = ryl::rules::indentation::Config::new(
-                ryl::rules::indentation::SpacesSetting::Fixed(usize::from(
-                    ryl::format::indent_width(&cfg),
-                )),
-                ryl::rules::indentation::IndentSequencesSetting::True,
-                false,
-            );
-            let refused = ryl::rules::indentation::reindent(&input, &target).refused;
-            let other_refusals = ryl::format::refusals(&input, &cfg);
-            let expected =
-                normalize(&fs::read_to_string(case.join("test.event")).unwrap());
-            match (events(&input, true), events(&output, true)) {
-                (Err(error), _) => Some(format!("parser rejects valid input: {error}")),
-                (_, Err(error)) => {
-                    Some(format!("formatted output is invalid: {error}"))
-                }
-                (Ok(before), Ok(after)) if before != expected || after != expected => {
-                    let (phase, actual) = if before != expected {
-                        ("input", before)
-                    } else {
-                        ("output", after)
-                    };
-                    let index = actual
-                        .iter()
-                        .zip(&expected)
-                        .position(|(a, e)| a != e)
-                        .unwrap_or(actual.len().min(expected.len()));
-                    Some(format!(
-                        "{phase} events differ at {index}: expected {:?}, got {:?}",
-                        expected.get(index),
-                        actual.get(index)
-                    ))
-                }
-                _ if !formatted.status.success() => {
-                    Some("format command failed".to_owned())
-                }
-                _ => {
-                    let again = cli(&config, &["format"], &file);
-                    if !again.status.success()
-                        || fs::read_to_string(&file).unwrap() != output
-                    {
-                        Some("format is not idempotent".to_owned())
-                    } else if !refused.is_empty() || !other_refusals.is_empty() {
-                        bails += 1;
-                        println!(
-                            "BAIL {id}: reindent={refused:?}; collections={other_refusals:?}"
-                        );
-                        continue;
-                    } else {
-                        None
-                    }
-                }
-            }
-        };
-        if let Some(reason) = failure {
-            failed += 1;
-            println!("FAIL {id}: {}", reason.replace('\n', " "));
-        } else {
-            passed += 1;
-        }
-    }
-    println!("RESULT passed={passed} failed={failed} bail-outs={bails}");
-    assert_eq!(failed, 0, "yaml-test-suite gate failures");
+    let cfg =
+        YamlLintConfig::from_toml_str("[format]\nquote-style = 'preserve'\n").unwrap();
+    let cases: Vec<_> = fs::read_dir(parser.join("tests/yaml-test-suite/src"))
+        .expect("the yaml-test-suite submodule is checked out")
+        .flat_map(|entry| yaml_suite::load(&entry.unwrap().path()).unwrap())
+        .collect();
+    assert_eq!(cases.len(), 402);
+    let failures: Vec<_> = cases
+        .iter()
+        .filter_map(|case| verify(case, &cfg).err())
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
