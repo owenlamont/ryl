@@ -300,6 +300,18 @@ impl<'a> Planner<'a> {
         )
     }
 
+    /// The last node with text in `members`, a sequence entry or a key and its value: an
+    /// empty value sits at the next token, which may be on a later line.
+    fn last_written(&self, members: &[usize]) -> usize {
+        match *members {
+            [key, value] if self.initial.empty(value) => key,
+            [_, value] => value,
+            _ => self
+                .implicit_pair(members[0])
+                .map_or(members[0], |(key, value)| self.last_written(&[key, value])),
+        }
+    }
+
     /// Whether flow collection `index` is written with its entries on separate lines.
     fn spread(&self, index: usize) -> bool {
         let node = &self.nodes[index];
@@ -308,7 +320,7 @@ impl<'a> Planner<'a> {
             index,
             node.children()
                 .chunks(step)
-                .map(|members| (members[0], members[members.len() - 1])),
+                .map(|members| (members[0], self.last_written(members))),
         )
     }
 

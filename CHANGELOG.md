@@ -249,6 +249,8 @@ summarize user-visible changes from the tagged commits and published release rec
   spreads a collection after a second `-`, as in `- - [a, b]`, and one with a trailing
   comment under the first key after a `-` or `?`, as in `- key: [a, b]  # note`. Both
   stayed on one line.
+- `ryl format` with `mapping-style = "flow"` settles in one run when a nested flow mapping
+  that is too wide ends in a key with no value, a comma and a line break. It needed two.
 - `ryl format` lays out flow collections with empty keys or values, such as `[? ]` or
   `{a:,}`, in one run, and keeps a multi-line scalar indented when a collection near it
   is rewritten.

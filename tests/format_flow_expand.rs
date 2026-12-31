@@ -392,6 +392,25 @@ fn a_collection_spread_under_a_first_key_leaves_later_lines_at_width_two() {
 }
 
 #[test]
+fn an_overflowing_flow_mapping_ending_in_a_bare_key_keeps_its_line_break() {
+    for (input, output) in [
+        ("{p: {aa: 1, bb,\n  }}\n", "{p: {aa: 1, bb\n}}\n"),
+        ("{p: {aa: 1, bb\n  }}\n", "{p: {aa: 1, bb\n}}\n"),
+        ("- [{aa: 1, bb,\n  }]\n", "- [{aa: 1, bb\n }]\n"),
+        ("{p: {aa: 1, ? ,\n  }}\n", "{p: {aa: 1, ? ,\n}}\n"),
+        ("{p: {aa: 1, bb # c\n  }}\n", "{p: {aa: 1, bb  # c\n}}\n"),
+        ("{p: {aa: !t ,\n  }}\n", "{p: {aa: !t\n}}\n"),
+        ("x: {p: [aa, ? bb,\n  ]}\n", "x: {p: [aa, ? bb\n ]}\n"),
+    ] {
+        formats(
+            input,
+            "line-length = 8\n[format]\nmapping-style = 'flow'\nsequence-style = 'flow'\n",
+            output,
+        );
+    }
+}
+
+#[test]
 fn a_collection_in_a_key_value_entry_of_a_flow_sequence_is_respelled_too() {
     formats(
         "k: [a: [x, y]]\n",
