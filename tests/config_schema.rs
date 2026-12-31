@@ -265,6 +265,7 @@ fn printed_schemastore_toml_schema() -> Value {
     let root = env!("CARGO_MANIFEST_DIR");
     let out = Command::new("uv")
         .arg("run")
+        .arg("--quiet")
         .arg("scripts/print_ryl_schemastore_schema.py")
         .current_dir(root)
         .output()
