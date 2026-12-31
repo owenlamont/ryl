@@ -12,11 +12,9 @@ use ryl_yaml_parser::{Event, ScalarStyle, Span, SpannedEventReceiver};
 use crate::config::TargetVersion;
 use crate::config::YamlLintConfig;
 use crate::rules::support::mapping_key_walker::Walker;
-use crate::rules::support::span_utils::{
-    BytePos, apply_replacements, marker_byte_offset,
-};
+use crate::rules::support::span_utils::{BytePos, marker_byte_offset};
 use crate::rules::support::yaml_version::{Readers, Respelling, event_version};
-use crate::text_version::Analysis;
+use crate::text_version::{Analysis, edits::respell};
 
 pub const ID: &str = "truthy";
 
@@ -274,7 +272,5 @@ pub(crate) fn fix_with_analysis(
     input: crate::text_version::Analysis<'_>,
     cfg: &Config,
 ) -> Option<String> {
-    let buffer = input.text();
-    let replacements = walk(input, cfg).replacements;
-    (!replacements.is_empty()).then(|| apply_replacements(buffer, replacements))
+    respell(input, walk(input, cfg).replacements)
 }

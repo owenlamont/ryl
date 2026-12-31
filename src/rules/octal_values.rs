@@ -8,9 +8,9 @@
 use ryl_yaml_parser::{Event, ScalarStyle};
 
 use crate::config::{TargetVersion, YamlLintConfig};
-use crate::rules::support::span_utils::{BytePos, apply_replacements};
+use crate::rules::support::span_utils::BytePos;
 use crate::rules::support::yaml_version::{Readers, Respelling, event_version};
-use crate::text_version::{Analysis, TextVersion};
+use crate::text_version::{Analysis, TextVersion, edits::respell};
 
 pub const ID: &str = "octal-values";
 
@@ -65,9 +65,7 @@ pub(crate) fn fix_with_analysis(
     input: crate::text_version::Analysis<'_>,
     cfg: &Config,
 ) -> Option<String> {
-    let buffer = input.text();
-    let replacements = walk(input, cfg).1;
-    (!replacements.is_empty()).then(|| apply_replacements(buffer, replacements))
+    respell(input, walk(input, cfg).1)
 }
 
 type Replacement = (BytePos, BytePos, String);

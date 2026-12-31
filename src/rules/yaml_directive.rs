@@ -27,6 +27,7 @@ use ryl_yaml_parser::{Event, ScalarStyle, Tag};
 
 use crate::config::{TargetVersion, YamlLintConfig};
 use crate::directives::{Directives, PerLineRuleApply};
+use crate::format::layout::{MAX_KEY_CHARACTERS, overlong_key_edits};
 use crate::rules::support::line_syntax::{buffer_newline, first_line_break};
 use crate::rules::support::span_utils::{BytePos, marker_byte_offset};
 use crate::rules::support::yaml_version::{
@@ -331,6 +332,24 @@ fn migrations(input: Analysis<'_>, cfg: Config) -> Vec<DocumentMigration> {
             }
             Event::DocumentEnd => migrations.extend(document.take()),
             _ => {}
+        }
+    }
+    let refused = overlong_key_edits(
+        input,
+        migrations.iter().flat_map(|document| &document.respellings),
+    );
+    for document in &mut migrations {
+        if document
+            .respellings
+            .iter()
+            .any(|(start, _, _)| refused.contains(start))
+        {
+            document.blocker.get_or_insert_with(|| {
+                format!(
+                    "a respelled key would exceed {MAX_KEY_CHARACTERS} characters; \
+                     shorten the key or use an explicit `?` key"
+                )
+            });
         }
     }
     migrations

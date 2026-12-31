@@ -13,12 +13,12 @@ use regex::Regex;
 use ryl_yaml_parser::{Event, ScalarStyle};
 
 use crate::config::{TargetVersion, YamlLintConfig};
-use crate::rules::support::span_utils::{BytePos, apply_replacements};
+use crate::rules::support::span_utils::BytePos;
 use crate::rules::support::yaml_version::{
     Readers, Respelling, event_version, resolves_to_nonstring_in_yaml_1_1,
 };
 use crate::text_version::model::resolves_to_string_for;
-use crate::text_version::{Analysis, TextVersion};
+use crate::text_version::{Analysis, TextVersion, edits::respell};
 
 pub const ID: &str = "schema-dependent-values";
 
@@ -136,9 +136,10 @@ pub(crate) fn fix_with_analysis(
     input: crate::text_version::Analysis<'_>,
     cfg: &Config,
 ) -> Option<String> {
-    let buffer = input.text();
-    let replacements: Vec<_> = walk(input, cfg).filter_map(|(_, edit)| edit).collect();
-    (!replacements.is_empty()).then(|| apply_replacements(buffer, replacements))
+    respell(
+        input,
+        walk(input, cfg).filter_map(|(_, edit)| edit).collect(),
+    )
 }
 
 fn walk<'a>(

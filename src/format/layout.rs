@@ -24,7 +24,7 @@ pub(crate) use guard::Permission;
 mod pieces;
 pub(crate) mod projection;
 mod properties;
-pub(crate) use key_length::MAX_KEY_CHARACTERS;
+pub(crate) use key_length::{MAX_KEY_CHARACTERS, overlong_key_edits};
 pub(crate) use pieces::Piece;
 pub(crate) use pieces::PlanEdit;
 pub(crate) use pieces::Replacement;
