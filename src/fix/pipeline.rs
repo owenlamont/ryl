@@ -455,15 +455,7 @@ pub(crate) struct ReindentEvidence {
     pub(crate) unambiguous: bool,
     /// Whether the plan left every collection in its configured style.
     pub(crate) settled: bool,
-    pub(crate) refused_key: Option<RefusedKey>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RefusedKey {
-    /// A key stays without its quotes.
-    Quotes,
-    /// The whole text stays as it was, since a key would outgrow YAML's limit.
-    Length,
+    pub(crate) quotes_refused: bool,
 }
 
 impl ReindentEvidence {
@@ -483,7 +475,7 @@ impl ReindentEvidence {
             inconsistent,
             unambiguous,
             settled,
-            refused_key: None,
+            quotes_refused: false,
         }
     }
 
@@ -504,7 +496,7 @@ impl ReindentEvidence {
     pub(crate) fn is_quiet(&self) -> bool {
         self.unambiguous
             && self.settled
-            && self.refused_key.is_none()
+            && !self.quotes_refused
             && self.kept_dash_lines.is_empty()
             && self.refused.iter().all(|refusal| !refusal.cause.reported())
     }

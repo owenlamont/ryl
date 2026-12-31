@@ -98,6 +98,8 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl check --fix` and `ryl format` no longer lengthen a key past YAML's limit of 1,024
   characters, which made the file invalid. `--fix` could with `quoted-strings` and
   `check-keys = true`, and both could by adding spaces inside a key such as `[a,b]`.
+  Where added spaces would, the file stays as it was and a notice gives the key's line
+  and column.
 - `ryl format` no longer loses a list or mapping below a comment that ends in a space or
   tab. With `sequence-style = "flow"` or `mapping-style = "flow"`, it joined the
   collection onto the comment, which **changed the file's values**.

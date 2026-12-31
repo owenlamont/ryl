@@ -31,8 +31,8 @@ pub use files::{FixStats, Notice, rewrite_files};
 pub use markdown::fix_markdown_str;
 pub(crate) use markdown::{region_prefix, reindent};
 pub(crate) use pipeline::{
-    NewlinePolicy, PassTracking, Passes, RefusedKey, ReindentCache, ReindentEvidence,
-    ambiguous, repair, repairs, rewrite,
+    NewlinePolicy, PassTracking, Passes, ReindentCache, ReindentEvidence, ambiguous,
+    repair, repairs, rewrite,
 };
 pub use pipeline::{apply_safe_fixes, apply_safe_fixes_filtered, safe_fix_start};
 
@@ -358,6 +358,25 @@ fn rewrite_checked(
     }
 }
 
+/// Why `verb` left `input` alone, where it would take a key past YAML's length limit.
+pub(crate) fn overlong_key_notice(
+    input: Analysis<'_>,
+    verb: &str,
+    rule: Option<&'static str>,
+) -> Option<LintProblem> {
+    input.overlong_key().map(|(line, column)| LintProblem {
+        line,
+        column,
+        level: lint::Severity::Error,
+        message: format!(
+            "cannot {verb} this file safely: this implicit key would exceed {} characters",
+            crate::format::layout::MAX_KEY_CHARACTERS
+        ),
+        rule,
+        hidden_unsafe_fix: false,
+    })
+}
+
 /// Each ambiguous scalar or unsorted mapping `--fix` leaves in `input`.
 fn unfixed_with_analysis(
     input: Analysis<'_>,
@@ -365,6 +384,9 @@ fn unfixed_with_analysis(
     path: &Path,
     base_dir: &Path,
 ) -> Vec<LintProblem> {
+    if let Some(notice) = overlong_key_notice(input, "fix", None) {
+        return vec![notice];
+    }
     let mut notices = Vec::new();
     if let Some(line) =
         crate::rules::block_scalar_chomping::ambiguous_blank_body_line_with_analysis(

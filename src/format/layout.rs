@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::config_schema::ExpandTarget;
-use crate::fix::{PassTracking, Passes, RefusedKey};
+use crate::fix::{PassTracking, Passes};
 use crate::rules::support::collection_style;
 use crate::rules::support::span_utils::BytePos;
 use crate::rules::{
@@ -16,6 +16,7 @@ pub(crate) mod facts;
 mod folding;
 pub(crate) mod frame;
 mod guard;
+mod key_length;
 pub(crate) mod line_endings;
 use folding::FoldBreak;
 use guard::Guard;
@@ -23,15 +24,13 @@ pub(crate) use guard::Permission;
 mod pieces;
 pub(crate) mod projection;
 mod properties;
+pub(crate) use key_length::MAX_KEY_CHARACTERS;
 pub(crate) use pieces::Piece;
 pub(crate) use pieces::PlanEdit;
 pub(crate) use pieces::Replacement;
 pub(crate) use pieces::RetainedPart;
 use pieces::plan_edit;
 pub(crate) mod stats;
-
-/// YAML's limit on an implicit key.
-pub(crate) const MAX_KEY_CHARACTERS: usize = 1024;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Fallback {
@@ -41,6 +40,8 @@ pub(crate) enum Fallback {
     Verification,
     DryEdits,
     Ambiguous,
+    /// The key at this byte would outgrow YAML's limit.
+    OverlongKey(usize),
 }
 
 struct LayoutTargets<'a>(DocumentPlan<'a>);
@@ -440,8 +441,14 @@ fn format_document_refused<'a>(
     tracking: &mut PassTracking<'_>,
 ) -> Result<(TextVersion<'a>, bool), Fallback> {
     let mut quotes = HashMap::new();
-    let (prepared, kept) =
-        prepare_candidate(source.analysis(), passes, tracking, &mut quotes)?;
+    let prepared = prepare_candidate(source.analysis(), passes, tracking, &mut quotes);
+    let (prepared, kept) = match prepared {
+        Err(Fallback::OverlongKey(start)) => {
+            source.refuse_overlong_key(start);
+            (None, Kept::default())
+        }
+        prepared => prepared?,
+    };
     let Some(text) = prepared else {
         remember(tracking, source, passes.indentation, kept, false);
         source.release_tokens();
@@ -460,17 +467,6 @@ fn format_document_refused<'a>(
         !quoted_strings::protection::may_turn_ambiguous(source.analysis());
     source.release_layout();
     let mut output = TextVersion::new(text);
-    if overlong_key(&output) {
-        remember(tracking, source, passes.indentation, Kept::default(), true);
-        if let Some(Some(evidence)) = tracking.reindented.as_deref_mut() {
-            evidence.refused_key = Some(RefusedKey::Length);
-        }
-        source.mark_strict_valid();
-        return Ok((
-            std::mem::replace(source, TextVersion::new(String::new())),
-            true,
-        ));
-    }
     stats::count(stats::Counter::Emit);
     output.mark_strict_valid();
     if !passes.preserve_events
@@ -486,15 +482,6 @@ fn format_document_refused<'a>(
     output.release_tokens();
     *source = TextVersion::new(String::new());
     Ok((output, true))
-}
-
-/// Whether an implicit key of `output` grew past YAML's limit, parsing only a text with a
-/// `:` that far into a line.
-fn overlong_key(output: &TextVersion<'_>) -> bool {
-    output.split('\n').any(|line| {
-        let far = line.as_bytes().get(MAX_KEY_CHARACTERS..);
-        far.is_some_and(|rest| rest.contains(&b':'))
-    }) && output.analysis().parsed().strict_error().is_some()
 }
 
 /// Each scalar's width as the quote pass spells it with every collection in block style,
@@ -624,8 +611,9 @@ fn remember(
             Some(inconsistent),
             (unambiguous, settled),
         ));
-        slot.as_mut().expect("evidence was just stored").refused_key =
-            quotes_refused.then_some(RefusedKey::Quotes);
+        slot.as_mut()
+            .expect("evidence was just stored")
+            .quotes_refused = quotes_refused;
     }
 }
 
@@ -1676,6 +1664,21 @@ impl DocumentPlan<'_> {
         let len = self.input.text().len();
         // Indentation often grows the text a little, which would double an exact buffer.
         let mut output = String::with_capacity(len + len / 16);
+        self.visit(|piece| piece.append(&mut output))?;
+        self.overlong_key()?
+            .map_or(Ok(output), |start| Err(Fallback::OverlongKey(start)))
+    }
+
+    /// The start of the first implicit key that this plan takes past YAML's limit.
+    fn overlong_key(&self) -> Result<Option<usize>, Fallback> {
+        let mut widths = key_length::Widths::new(self.input, &self.edits);
+        if !widths.is_empty() {
+            self.visit(|piece| widths.write(piece))?;
+        }
+        Ok(widths.overlong())
+    }
+
+    fn visit<'s>(&'s self, mut write: impl FnMut(Piece<'s>)) -> Result<(), Fallback> {
         let fold_newline = self.endings.folding();
         let mut boundary = 0;
         let emitted =
@@ -1686,13 +1689,13 @@ impl DocumentPlan<'_> {
                 .try_for_each(|(index, line)| {
                     let line_start = self.input.byte_line_starts()[line.origin];
                     if line.bom {
-                        output.push('\u{feff}');
+                        write(Piece::Text("\u{feff}"));
                     }
                     while self.boundaries.get(boundary).is_some_and(|edit| {
                         edit.0.get() <= line_start + usize::from(line.bom) * 3
                     }) {
                         let (_, _, text) = &self.boundaries[boundary];
-                        output.push_str(text);
+                        write(Piece::Text(text));
                         boundary += 1;
                     }
                     if self.removed(line_start) {
@@ -1701,10 +1704,7 @@ impl DocumentPlan<'_> {
                     let prefix = line
                         .prefix
                         .saturating_add_signed(self.targets.deltas()[index]);
-                    output.extend(std::iter::repeat_n(
-                        ' ',
-                        prefix * usize::from(!line.is_empty()),
-                    ));
+                    write(Piece::Spaces(prefix * usize::from(!line.is_empty())));
                     let first = self.folds.partition_point(|site| site.line < index);
                     let last = self.folds.partition_point(|site| site.line <= index);
                     let mut fold = first;
@@ -1716,24 +1716,23 @@ impl DocumentPlan<'_> {
                         {
                             let site = &self.folds[fold];
                             let at = site.byte - position;
-                            text.slice(from..at).append(&mut output);
-                            output.push_str(fold_newline);
-                            output.extend(std::iter::repeat_n(' ', site.indent));
+                            write(text.slice(from..at));
+                            write(Piece::Text(fold_newline));
+                            write(Piece::Spaces(site.indent));
                             from = at + 1;
                             fold += 1;
                         }
-                        text.slice(from..text.len()).append(&mut output);
+                        write(text.slice(from..text.len()));
                         position += text.len();
                     })
                     .map(|()| {
-                        output.push_str(line.ending);
+                        write(Piece::Text(line.ending));
                     })
                 });
         emitted.map(|()| {
             for (_, _, text) in &self.boundaries[boundary..] {
-                output.push_str(text);
+                write(Piece::Text(text));
             }
-            output
         })
     }
 }

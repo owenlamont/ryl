@@ -81,6 +81,20 @@ fn tabbed_scalar_documents_keep_their_original_indentation() {
 }
 
 #[test]
+fn keys_near_the_length_limit_need_no_second_parse() {
+    let key = "a".repeat(1019);
+    for (input, refused) in [
+        (format!("{{c: [1,2],[b,{key}]: 1}}\n"), false),
+        (format!("{{c: [1,2],[b,{key}a]: 1}}\n"), true),
+    ] {
+        let (output, statistics) = format_with_statistics(&input, "[format]\n");
+        assert_eq!(output == input, refused);
+        assert_eq!(statistics["analyses"], 1, "{statistics}");
+        assert_eq!(statistics["lexical_scans"], 0, "{statistics}");
+    }
+}
+
+#[test]
 fn inconsistent_sibling_documents_keep_their_width_without_a_rollback() {
     let (output, statistics) = format_with_statistics(
         "first :\n    body: |\n      \tinside\n    list: [ a,b ] #note\n---\nsecond :\n    mapping:\n        key: 'café'\n",

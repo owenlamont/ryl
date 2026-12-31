@@ -86,6 +86,13 @@ impl<'a> Piece<'a> {
         }
     }
 
+    pub(super) fn char_count(self) -> usize {
+        match self {
+            Self::Text(text) => text.chars().count(),
+            Self::Spaces(count) => count,
+        }
+    }
+
     pub(crate) fn chars(self) -> impl Iterator<Item = char> + 'a {
         let (spaces, text) = match self {
             Self::Text(text) => (0, text),

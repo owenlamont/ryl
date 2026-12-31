@@ -2,8 +2,8 @@ use std::path::Path;
 
 use crate::config::YamlLintConfig;
 use crate::fix::{
-    ParsedInput, Rewrite, rewrite_parse_gate, rewrite_parse_notice, rewritten,
-    suppressed_rules, unfixed_with_analysis,
+    ParsedInput, Rewrite, overlong_key_notice, rewrite_parse_gate,
+    rewrite_parse_notice, rewritten, suppressed_rules, unfixed_with_analysis,
 };
 use crate::format::{FormatCache, positions};
 use crate::lint::{self, LintProblem};
@@ -234,6 +234,15 @@ fn rewrite_regions<'a>(
                 mode,
                 cache,
             );
+            notices.splice(0..0, found);
+        } else if let Ok(ParsedInput {
+            output: Some(output),
+            ..
+        }) = &parsed
+            && let Some(notice) = overlong_key_notice(output.analysis(), "fix", None)
+        {
+            // A `--fix` preview lints each region again, which cannot see this refusal.
+            let found = crate::markdown_embed::in_host(markdown, region, vec![notice]);
             notices.splice(0..0, found);
         }
         let (Some((replacement, updated, line_delta)), Ok(parsed)) = (written, &parsed)
