@@ -104,6 +104,10 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl check --fix` and `ryl format` leave a file unchanged when it ends in a line of
   only tabs below a blank block scalar with extra spaces, such as `- |-\n  \n\t\n`. They
   dropped the spaces, which **changed the scalar's value**.
+- `ryl check --fix` keeps lines of only tabs that end a file below a `|` block scalar
+  with no text, such as `a: |\n\t\n\t\n`, unless `empty-lines` removes them. `ryl format`
+  keeps them where a `# ryl disable rule:empty-lines` comment covers them. Emptying them
+  added a line break, which **changed the scalar's value**.
 - `ryl check --fix` and `ryl format` keep a line of only tabs that ends a block scalar
   when an indented comment follows. Removing the tab turned the comment into text, which
   **changed the scalar's value**.

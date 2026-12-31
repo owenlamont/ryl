@@ -6,17 +6,18 @@ use input::{Block, Blocks};
 use std::collections::{HashMap, HashSet};
 
 /// The text a block scalar takes in once the tab-only line between them is emptied, if
-/// that text is indented by `from` spaces or more.
+/// that text is indented by `from` spaces or more. With no text below, the emptied line
+/// itself joins the scalar.
 #[derive(Clone, Copy)]
 pub(crate) struct Barrier {
     pub(crate) text: usize,
-    pub(crate) spaces: usize,
+    pub(crate) spaces: Option<usize>,
     pub(crate) from: usize,
 }
 
 pub(crate) struct Protection {
     lines: HashSet<usize>,
-    /// Each tab-only line that ends a block scalar with text below it.
+    /// Each tab-only line that ends a block scalar and cannot always be emptied.
     barriers: HashMap<usize, Barrier>,
     keep_blank_eof: bool,
 }
@@ -103,9 +104,27 @@ pub(crate) fn protection(
                         && !dropped)
                 {
                     protected.insert(line);
-                } else if let Some(spaces) = spaces {
+                } else if spaces.is_some() {
                     let from = absorbed_from;
                     barriers.insert(line, Barrier { text, spaces, from });
+                } else if block.header.chomping.is_none()
+                    && !block.folded()
+                    && blocks.blank_through(
+                        block.header.line,
+                        line,
+                        block
+                            .indicator()
+                            .map_or(absorbed_from, |by| block.compact_indent() + by),
+                    )
+                {
+                    // Clipping keeps one break once a scalar with no text has two
+                    // lines, and each tab-only line emptied here becomes one of them.
+                    let from = absorbed_from;
+                    barriers.extend(
+                        blocks
+                            .tab_lines_from(line)
+                            .map(|line| (line, Barrier { text, spaces, from })),
+                    );
                 }
             }
         }
@@ -131,6 +150,12 @@ pub(crate) fn content_blank_lines(source: Analysis<'_>) -> HashSet<usize> {
         } else {
             continue;
         };
+        eprintln!(
+            "BLOCK header {} end {} indent {indent} count {}",
+            block.header.line,
+            block.end_line(),
+            blocks.count()
+        );
         for line in block.header.line + 1..=block.end_line() {
             if blocks
                 .line(line)

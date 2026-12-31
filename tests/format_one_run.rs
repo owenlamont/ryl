@@ -387,6 +387,27 @@ fn a_tab_line_under_a_block_scalar_with_no_text_is_emptied_where_the_value_holds
 }
 
 #[test]
+fn tab_lines_that_end_the_file_stay_where_emptying_them_adds_a_break_to_the_value() {
+    let config = "[lint.rules]\ntrailing-spaces = 'enable'\n";
+    for (input, fixed) in [
+        ("a: |\n\t\n\t\n", "a: |\n\t\n\t\n"),
+        ("a: |\n\n\t\n", "a: |\n\n\t\n"),
+        ("a: |\n\t\n", "a: |\n\n"),
+        ("a: |\n\n\n\t\n", "a: |\n\n\n\n"),
+        ("a: >\n\t\n\t\n", "a: >\n\n\n"),
+    ] {
+        let written =
+            common::cli::ryl_on(Some(config), input, &["check", "--fix", "--no-cache"])
+                .3;
+        assert_eq!(written, fixed);
+        reference::check_strict_events(input, &written).unwrap();
+    }
+    assert_eq!(formatted(BARE, "a: |\n\t\n\t\n"), "a: |\n");
+    let held = "# ryl disable rule:empty-lines\na: |\n\t\n\t\n";
+    assert_eq!(formatted(BARE, held), held);
+}
+
+#[test]
 fn a_document_another_one_pins_to_its_width_keeps_its_flow_collection_on_one_line() {
     let config = "line-length = 24\n[format]\nmapping-expand = 'auto'\n";
     let pinning = "k:\n k: x\nb: |\n  \tx\n---\n";

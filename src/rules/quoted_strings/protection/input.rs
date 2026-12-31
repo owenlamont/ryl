@@ -55,6 +55,30 @@ impl<'a> Blocks<'a> {
                 (at, Some(text.len() - text.trim_start_matches(' ').len()))
             })
     }
+    /// Whether emptying the lines from `tab` on would take a block scalar whose header
+    /// is on line `header`, and which has at most one line, to two or more. Its text
+    /// starts `from` spaces in.
+    pub(super) fn blank_through(&self, header: usize, tab: usize, from: usize) -> bool {
+        let spaces = |line: &str| line.len() - line.trim_start_matches(' ').len();
+        tab - header <= 2
+            && self.count() - header >= 2
+            && (header + 1..=tab)
+                .zip(self.source.line_contents_from(header))
+                .all(|(line, text)| {
+                    if line == tab {
+                        spaces(text) < from
+                    } else {
+                        spaces(text) == text.len()
+                    }
+                })
+    }
+    pub(super) fn tab_lines_from(
+        &self,
+        line: usize,
+    ) -> impl Iterator<Item = usize> + '_ {
+        (line..=self.count())
+            .filter(|&line| self.line(line).is_some_and(|line| line.blank_tabs()))
+    }
     pub(super) fn line(&self, line: usize) -> Option<Line<'a>> {
         self.source.get_line(line - 1).map(|text| Line { text })
     }

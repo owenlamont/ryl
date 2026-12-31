@@ -1260,7 +1260,12 @@ impl<'a> DocumentPlan<'a> {
                 trailing_spaces::edits_protected(
                     self.input,
                     self.layout.protection(),
-                    clears_scalar(self.input, &self.layout, &self.targets),
+                    clears_scalar(
+                        self.input,
+                        &self.layout,
+                        &self.targets,
+                        drops_end(passes, self.guard.as_deref()),
+                    ),
                 )
                 .into_iter()
                 .filter(|(start, end, _)| {
@@ -1305,7 +1310,12 @@ impl<'a> DocumentPlan<'a> {
             let mut next = trailing_spaces::edits_protected(
                 input,
                 layout.protection(),
-                clears_scalar(input, layout, &self.targets),
+                clears_scalar(
+                    input,
+                    layout,
+                    &self.targets,
+                    drops_end(passes, self.guard.as_deref()),
+                ),
             );
             next.retain(|(start, end, _)| layout.keeps_source_edit(*start, *end));
             if let Some(guard) = &self.guard {
@@ -2015,12 +2025,25 @@ impl DocumentPlan<'_> {
     }
 }
 
+/// What lets `empty-lines` leave a file at most one blank line to end on.
+fn drops_end<'a>(
+    passes: &Passes<'_>,
+    guard: Option<&'a Guard>,
+) -> Option<Permission<'a>> {
+    passes
+        .empty_lines
+        .filter(|cfg| cfg.max_end() <= 1)
+        .map(|_| Guard::permission(guard, empty_lines::ID))
+}
+
 /// Whether the text below the tab-only source line `tab` ends up left of the content of
-/// the block scalar that line ends: emptying the line then leaves the text outside.
+/// the block scalar that line ends: emptying the line then leaves the text outside. With
+/// no text below, whether `empty-lines` drops the emptied lines that end the file.
 fn clears_scalar<'a>(
     input: Analysis<'a>,
     layout: &'a indentation::Layout<'a>,
     targets: &'a indentation::Targets,
+    drops_end: Option<Permission<'a>>,
 ) -> impl Fn(usize, trailing_spaces::Barrier) -> bool + 'a {
     let starts = input.byte_line_starts();
     let index = move |line: usize| layout.project_line(line - 1, starts[line - 1]);
@@ -2034,6 +2057,11 @@ fn clears_scalar<'a>(
         let above = (0..index(tab))
             .rev()
             .find(|&at| !layout.lines[at].content().trim().is_empty());
+        if barrier.spaces.is_none() {
+            let end = BytePos::new(input.text().len());
+            return drops_end
+                .is_some_and(|drops| drops.allows(BytePos::new(starts[tab - 1]), end));
+        }
         above.is_some_and(|above| {
             let line = &layout.lines[above];
             let written = input.text()[starts[line.origin]..]
