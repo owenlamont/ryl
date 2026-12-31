@@ -402,9 +402,8 @@ impl Plan {
         let inferred = targets.inferred;
         self.resumes = false;
         let mut more = Vec::new();
-        // The documents a join was chosen in, and those a refusal held a collection
-        // back in.
-        let (mut joined, mut held) = (Vec::new(), Vec::new());
+        // The causes of the refusals that held a collection back.
+        let mut held = Vec::new();
         for index in pending {
             let site = &self.sites[index];
             planner.indent_by(
@@ -415,10 +414,10 @@ impl Plan {
             let document = document_holding(source, site.line);
             let place = placement(&self.nodes, &initial, index, column);
             let restyled = if let Some(recipe) = planner.flowed(index, &place) {
-                joined.push(document);
                 Some((recipe, true))
-            } else if targets.refused.get(document).is_some_and(Option::is_some) {
-                held.push(document);
+            } else if let Some(cause) = targets.refused.get(document).copied().flatten()
+            {
+                held.push(cause);
                 None
             } else {
                 planner.placed(index, &place)
@@ -438,10 +437,12 @@ impl Plan {
                 }
             }
         }
-        // A join can take away what refused its document, so the layout of the joined
-        // lines decides for the collections held back there.
-        self.resumes |= !layout.is_converted()
-            && held.iter().any(|document| joined.contains(document));
+        // A join that replaces the line a refusal turns on takes the refusal away, so
+        // the layout of the joined lines decides for the collections it held back.
+        self.resumes |= held.iter().filter_map(|cause| cause.line()).any(|line| {
+            let at = BytePos::new(source.byte_line_starts()[line - 1]);
+            more.iter().any(|(recipe, _)| recipe.range().contains(&at))
+        });
         let changed = !more.is_empty();
         self.recipes.extend(more);
         self.recipes.sort_by_key(|(recipe, _)| recipe.range().start);

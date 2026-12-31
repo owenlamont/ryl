@@ -471,6 +471,12 @@ fn a_join_that_removes_the_tab_refusing_its_document_lets_the_rest_expand() {
         ),
         format!("e: [b]\nj: {{a: w}}\n{tab_outside_the_join}")
     );
+    let inferred_width = "[format]\nmapping-style = 'flow'\nsequence-style = 'block'\n";
+    assert_eq!(
+        formatted(inferred_width, "i:\n a: z\ne: [[]]\nj:\n a:\n  \tw\n"),
+        "i: {a: z}\ne:\n  - []\nj: {a: w}\n",
+        "the join that sets the width comes before the one that removes the tab"
+    );
 }
 
 #[test]
