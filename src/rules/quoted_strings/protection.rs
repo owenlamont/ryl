@@ -83,17 +83,24 @@ pub(crate) fn protection(
                 {
                     keep_blank_eof = true;
                 }
-            } else if blocks.line(line).is_some_and(|text| text.blank_tabs()) {
+            } else if let Some(tabs) = blocks.line(line).filter(input::Line::blank_tabs)
+            {
                 if next.0 <= line {
                     next = blocks.next_text(line);
                 }
                 let (text, spaces) = next;
                 // Emptied, the separator between a scalar with no text and the text below
-                // it becomes one more of the scalar's lines.
+                // it becomes one more of the scalar's lines, unless the scalar is folded
+                // or the line is its only one.
+                let dropped = tabs.tab_led()
+                    && block.keyed()
+                    && (block.folded()
+                        || (line == block.header.line + 1 && text == line + 1));
                 if block.header.chomping == Some('+')
                     || (indent == usize::MAX
                         && block.header.chomping != Some('-')
-                        && spaces.is_some())
+                        && spaces.is_some()
+                        && !dropped)
                 {
                     protected.insert(line);
                 } else if let Some(spaces) = spaces {

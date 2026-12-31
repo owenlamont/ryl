@@ -81,6 +81,9 @@ impl Line<'_> {
     pub(super) fn blank_tabs(&self) -> bool {
         self.text.contains('\t') && self.text.trim_matches([' ', '\t']).is_empty()
     }
+    pub(super) fn tab_led(&self) -> bool {
+        self.text.starts_with('\t')
+    }
     pub(super) fn empty(&self) -> bool {
         self.text.is_empty()
     }
@@ -113,6 +116,14 @@ impl Block<'_> {
             .take_while(|ch| !ch.is_whitespace() && *ch != '#')
             .find_map(|ch| ch.to_digit(10))
             .map(|digit| digit as usize)
+    }
+    /// Whether the header follows its key or dash, whose column bounds the text.
+    pub(super) fn keyed(&self) -> bool {
+        self.source
+            .line_content(self.header.line - 1)
+            .chars()
+            .take(self.header.column - 1)
+            .any(|ch| ch != ' ')
     }
     pub(super) fn followed(&self) -> bool {
         self.header.span.end.byte_offset().is_some_and(|offset| {

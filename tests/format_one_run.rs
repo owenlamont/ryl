@@ -366,6 +366,27 @@ fn a_comment_no_pass_may_move_keeps_the_block_scalar_text_to_its_right() {
 }
 
 #[test]
+fn a_tab_line_under_a_block_scalar_with_no_text_is_emptied_where_the_value_holds() {
+    let config = "[lint.rules]\ntrailing-spaces = 'enable'\n";
+    for (input, fixed) in [
+        ("a: |\n\t\n# note\n", "a: |\n\n# note\n"),
+        ("a: |1\n\t\n#\n", "a: |1\n\n#\n"),
+        ("a: >\n\t\n\t\n# note\n", "a: >\n\n\n# note\n"),
+        // A second blank line would be one more line break in the value.
+        ("a: |\n\t\n\n# note\n", "a: |\n\t\n\n# note\n"),
+        // Under a header on its own line the comment would be text.
+        ("a:\n  |\n\t\n  # note\n", "a:\n  |\n\t\n  # note\n"),
+    ] {
+        let written =
+            common::cli::ryl_on(Some(config), input, &["check", "--fix", "--no-cache"])
+                .3;
+        assert_eq!(written, fixed);
+        reference::check_strict_events(input, &written).unwrap();
+        assert_eq!(formatted(BARE, input), fixed);
+    }
+}
+
+#[test]
 fn a_comment_stays_level_with_the_comment_above_that_no_pass_may_move() {
     assert_eq!(
         formatted(

@@ -320,8 +320,9 @@ summarize user-visible changes from the tagged commits and published release rec
   converted.
 - `ryl format` writes the lines of a `# ryl format-disable` region once when it
   repairs a tab further down and joins a dash above the region. It wrote them twice.
-- `ryl format` keeps a line of only tabs that ends a block scalar with no text when a
-  comment or key follows. It emptied the line. Where a comment below a block scalar
+- `ryl format` keeps a line of only tabs under a block scalar with no text where
+  emptying it would add a line break to the value, as when a second blank line or an
+  indented comment follows. It emptied the line. Where a comment below a block scalar
   moves left of the text, the tab line above it is emptied in the same run, not the
   next.
 - `ryl format` places a whole-line comment in one run in a file with several
