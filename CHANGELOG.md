@@ -269,6 +269,9 @@ summarize user-visible changes from the tagged commits and published release rec
   that can be broken, such as `a: [b, c, d]`, `{a: 1, b: 2, c: 3}` or a key of several
   words with nothing after its `:`. It now exempts a line of JSON such as
   `"url": "https://example.com/a/long/path",`.
+- `line-length` with `allow-non-breakable-inline-mappings` exempts a line whose unbreakable
+  value is in a collection that a later line closes, such as
+  `a: [{url: https://example.com/a/long/path`, as yamllint does.
 - `ryl check` rejects a tab that indents a block mapping or sequence, as in `-\tk: v`, and
   a tab-only line inside a plain scalar. `ryl format` and `--fix` repair both.
   ([#1069](https://github.com/owenlamont/ryl/issues/1069))
