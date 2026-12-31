@@ -1,9 +1,12 @@
 use crate::text_version::Analysis;
 #[cfg(feature = "lsp")]
 use crate::text_version::TextVersion;
+#[cfg(feature = "lsp")]
 use std::collections::HashSet;
 
-use ryl_yaml_parser::{ScalarStyle, Span};
+use ryl_yaml_parser::ScalarStyle;
+#[cfg(feature = "lsp")]
+use ryl_yaml_parser::Span;
 
 /// Whether a line-1 comment, given as its text after the first `#`, is one another
 /// tool reads verbatim: a `#!` shebang or a cloud-init `#cloud-config` header.
@@ -83,25 +86,17 @@ pub(crate) fn first_line_break(buffer: &str) -> Option<(usize, &'static str)> {
 /// EOF; only an EOF end line can contain scalar content and needs protection. Its
 /// span starts at the first non-blank body line, or is empty on the next token for a
 /// blank-only body, so the blank lines above it are added back up to the header.
-/// `None` (unparsable buffer) means bail, not fix on a partial view.
+/// `None` for an unparsable buffer, whose scalar lines are unknown.
 #[cfg(feature = "lsp")]
 pub(crate) fn protected_scalar_lines<F>(
     buffer: &str,
-    filter: F,
-) -> Option<HashSet<usize>>
-where
-    F: FnMut(ScalarStyle, Span) -> bool,
-{
-    protected_scalar_lines_with_analysis(TextVersion::new(buffer).analysis(), filter)
-}
-
-pub(crate) fn protected_scalar_lines_with_analysis<F>(
-    input: Analysis<'_>,
     mut filter: F,
 ) -> Option<HashSet<usize>>
 where
     F: FnMut(ScalarStyle, Span) -> bool,
 {
+    let text = TextVersion::new(buffer);
+    let input = text.analysis();
     let facts = input.parsed();
     if !facts.valid {
         return None;

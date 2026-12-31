@@ -267,7 +267,7 @@ fn apply_safe_fixes_runs_comments_indentation_and_commas() {
 #[test]
 fn whitespace_fixers_bail_on_unparsable_input() {
     // The pipeline parse-gate normally keeps these fixers from seeing unparsable
-    // input; called directly they must still bail, because `protected_scalar_lines`
+    // input; called directly they must still bail, because their scalar protection
     // cannot resolve scalar spans without a successful parse.
     let unparsable = "items: [1 ,2]\n # wrong\n  next: value\n";
     let empty_lines_cfg = ryl::rules::empty_lines::Config::resolve(&config(

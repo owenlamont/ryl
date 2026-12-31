@@ -396,15 +396,6 @@ fn reference_block_scalar_matrix_keeps_each_value() {
             case.event,
             representation(&case.input)
         );
-        if case.expected.contains(' ') {
-            assert!(
-                ryl::rules::trailing_spaces::check(&case.input).is_empty(),
-                "{}: {:?}: {}",
-                case.family,
-                case.input,
-                case.event
-            );
-        }
         let formatted =
             ryl::format::format_str(&case.input, &format_cfg, synthetic_path(), &[]);
         assert!(
@@ -3146,7 +3137,7 @@ fn g11_content_whitespace_exempts_only_whitespace_repairs_inside_content() {
 }
 
 #[test]
-fn g11_does_not_report_value_bearing_spaces_after_formatting_header_and_comment() {
+fn g11_exempts_value_bearing_spaces_after_formatting_header_and_comment() {
     let input = "a: |2  \r\n    \r\n # after \t";
     let cfg = YamlLintConfig::from_toml_str(&consistency::agreeing_lint(
         "[format]\nline-ending = 'cr-lf'\n",
@@ -3163,9 +3154,16 @@ fn g11_does_not_report_value_bearing_spaces_after_formatting_header_and_comment(
     let output = formatted.unwrap_or_else(|| input.to_owned());
     assert_eq!(output, "a: |2\r\n    \r\n # after\r\n");
     let problems = lint_str(&output, synthetic_path(), &cfg, synthetic_base_dir());
-    assert!(!problems.iter().any(|problem| {
-        problem.rule == Some("trailing-spaces") && problem.line == 2
-    }));
+    let kept = problems
+        .iter()
+        .find(|problem| problem.rule == Some("trailing-spaces") && problem.line == 2)
+        .expect("the scalar's spaces stay reported");
+    assert!(consistency::content_whitespace(
+        &output,
+        kept.rule,
+        kept.line,
+        kept.column
+    ));
 }
 
 #[test]

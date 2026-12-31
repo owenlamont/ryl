@@ -252,6 +252,10 @@ summarize user-visible changes from the tagged commits and published release rec
   default options, and `ryl --migrate-configs` wrote that to the TOML config.
 - `document-end` with `present: false` now also reports a `...` that ends no document,
   such as the second of two in a row.
+- `trailing-spaces` reports trailing whitespace inside block scalars, as yamllint does.
+  `--fix` and `ryl format` still keep whitespace that is part of a value, so its
+  finding remains.
+  ([#1111](https://github.com/owenlamont/ryl/issues/1111))
 
 ## v0.31.0
 
