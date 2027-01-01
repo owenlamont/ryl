@@ -466,24 +466,34 @@ fn value_representation(content: &str, assume_yaml_1_1: bool) -> Option<Vec<Node
     record(content, assume_yaml_1_1, false, values).map(|recorder| recorder.nodes)
 }
 
-/// The column of the block collection holding the scalar whose header follows `prefix`:
-/// past each `-`, `?` or `:` that a compact node follows on the header line.
-fn block_parent_column(prefix: &str) -> usize {
-    let mut column = prefix.len() - prefix.trim_start_matches(' ').len();
-    let mut rest = &prefix[column..];
-    while let Some(tail) = rest.strip_prefix(['-', '?', ':']) {
-        let node = tail.trim_start_matches(' ');
-        if node.len() == tail.len()
-            || node
-                .split_whitespace()
-                .all(|word| word.starts_with(['!', '&']))
-        {
-            break;
+/// The column of the block collection holding the last block scalar, `None` for a root.
+fn block_parent_column(content: &str) -> Option<usize> {
+    let lines = yaml_lines(content);
+    let mut open: Vec<(usize, bool)> = Vec::new();
+    let mut parent = None;
+    for (event, span) in Parser::new_from_str(content).map_while(Result::ok) {
+        let column = span.start.col();
+        match event {
+            Event::MappingStart(..) => open.push((column, true)),
+            Event::SequenceStart(..) => {
+                // The event of a sequence level with its key starts past the first dash.
+                let before = lines[span.start.line() - 1].chars().take(column);
+                let past_dash = before.filter(|ch| !matches!(ch, ' ' | '\t')).last();
+                open.push(match open.last() {
+                    Some(&(key, true)) if past_dash == Some('-') => (key, false),
+                    _ => (column, false),
+                });
+            }
+            Event::MappingEnd | Event::SequenceEnd => {
+                open.pop();
+            }
+            Event::Scalar(_, ScalarStyle::Literal | ScalarStyle::Folded, ..) => {
+                parent = open.last().map(|&(column, _)| column);
+            }
+            _ => {}
         }
-        column += 1 + tail.len() - node.len();
-        rest = node;
     }
-    column
+    parent
 }
 
 pub(crate) fn reference_terminal_block_value(
@@ -514,76 +524,20 @@ pub(crate) fn reference_terminal_block_value(
     };
     let header = BLOCK_HEADER.captures(header_line.trim_end_matches(['\r', '\n']))?;
     let indicator = &header[1];
+    let blank = body
+        .iter()
+        .all(|line| line.trim_matches([' ', '\r', '\n']).is_empty());
+    let parent = block_parent_column(content);
     let indent = if let Some(explicit) = indicator.bytes().find(u8::is_ascii_digit) {
-        let marker = header.get(1)?;
-        let prefix = &header_line[..marker.start()];
-        let leading = prefix.bytes().take_while(|byte| *byte == b' ').count();
-        let mut parent = leading;
-        let mut rest = &prefix[leading..];
-        let mut depth = 0usize;
-        let root = Parser::new_from_str(content).map_while(Result::ok).any(
-            |(event, event_span)| {
-                match event {
-                    Event::MappingStart(..) | Event::SequenceStart(..) => depth += 1,
-                    Event::MappingEnd | Event::SequenceEnd => depth -= 1,
-                    Event::Scalar(
-                        _,
-                        ScalarStyle::Literal | ScalarStyle::Folded,
-                        ..,
-                    ) => {
-                        return depth == 0
-                            && event_span.start.index() == span.start.index()
-                            && event_span.end.index() == span.end.index();
-                    }
-                    _ => {}
-                }
-                false
-            },
-        );
-        if root {
+        let explicit = usize::from(explicit - b'0');
+        match parent {
             // A root scalar's indentation parameter starts at -1.
-            parent += usize::from(explicit - b'0') - 1;
-        } else {
-            while let Some(tail) = rest.strip_prefix('-') {
-                let blanks = tail.bytes().take_while(|byte| *byte == b' ').count();
-                if blanks == 0 {
-                    break;
-                }
-                rest = &tail[blanks..];
-                if !rest.trim().is_empty() {
-                    parent += blanks + 1;
-                }
-            }
-            parent += usize::from(explicit - b'0');
+            None => explicit - 1,
+            Some(parent) if blank => parent + explicit,
+            Some(parent) => span.indent.unwrap_or(parent + explicit),
         }
-        if root {
-            parent
-        } else if body
-            .iter()
-            .all(|line| line.trim_matches([' ', '\r', '\n']).is_empty())
-            && let Some(colon) = prefix.find(':')
-            && prefix[..colon].trim().is_empty()
-            && prefix[colon + 1..].starts_with(' ')
-            && prefix[colon + 1..].contains(':')
-        {
-            block_parent_column(prefix) + usize::from(explicit - b'0')
-        } else if body
-            .iter()
-            .all(|line| line.trim_matches([' ', '\r', '\n']).is_empty())
-            && let Some(dash) = prefix.rfind("- ")
-            && prefix.rfind(':') < Some(dash)
-        {
-            dash + usize::from(explicit - b'0')
-        } else {
-            span.indent.unwrap_or(parent)
-        }
-    } else if followed
-        && body
-            .iter()
-            .all(|line| line.trim_matches([' ', '\r', '\n']).is_empty())
-    {
-        let marker = header.get(1)?;
-        block_parent_column(&header_line[..marker.start()]) + 1
+    } else if followed && blank {
+        parent.map_or(0, |column| column + 1)
     } else {
         body.iter()
             .find(|line| !line.trim_matches([' ', '\r', '\n']).is_empty())
@@ -605,10 +559,7 @@ pub(crate) fn reference_terminal_block_value(
             )
         })
         .collect();
-    let mut value = if body
-        .iter()
-        .all(|line| line.trim_matches([' ', '\r', '\n']).is_empty())
-    {
+    let mut value = if blank {
         let mut tail = String::new();
         for &(text, has_break) in &chunks {
             tail.push_str(text);

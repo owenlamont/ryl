@@ -124,6 +124,27 @@ fn a_blank_block_scalar_keeps_the_tab_line_that_ends_it() {
 }
 
 #[test]
+fn the_spaces_of_a_blank_block_scalar_count_from_its_collection() {
+    for (input, output) in [
+        ("k:\n |\n  \nz:   1\n", "k:\n  |\n  \nz: 1\n"),
+        ("-\n   |\n  \n-   z\n", "-\n  |\n  \n- z\n"),
+        (" :\n#\n  |\n   \n :\n#\n", ":\n  #\n  |\n  \n:\n#\n"),
+        ("k:\n- |-\n  \nz:   1\n", "k:\n  - |-\n    \nz: 1\n"),
+    ] {
+        assert_eq!(formatted(BARE, input), output);
+    }
+}
+
+#[test]
+fn a_tab_line_below_a_block_scalar_on_its_own_line_stays_outside() {
+    assert_eq!(formatted(BARE, " |-\n \t\n\t\n...\n"), "|-\n  \t\n\n...\n");
+    assert_eq!(
+        formatted("[format]\ndocument-end = 'add'\n", "k:\n |\n\t\n \n"),
+        "k:\n  |\n\t\n\n...\n"
+    );
+}
+
+#[test]
 fn a_strip_chomped_block_scalar_drops_its_blank_lines() {
     assert_eq!(formatted(BARE, "-  k: |1-\n    \n \t\n"), "- k: |1-\n");
 }

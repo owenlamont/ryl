@@ -903,6 +903,13 @@ impl<'a> Layout<'a> {
             let column = -self.column(line, 0).delta_to(0);
             let comment = shifts[line].is_none()
                 && crate::rules::comments_indentation::is_comment(&self.lines[line]);
+            // Indented as far as a block scalar's text, the line would join it.
+            let room = tails.next_if(|tail| tail.0 == line).map_or(
+                isize::MAX,
+                |&(_, body, content)| {
+                    content + body - 1 - super::to_isize(self.lines[line].prefix)
+                },
+            );
             let delta = if pinned(line) {
                 carried = shifts[line].map_or(carried, Shift::delta);
                 0
@@ -917,7 +924,11 @@ impl<'a> Layout<'a> {
                 0
             } else if !comment {
                 carried = shifts[line].map_or(carried, Shift::delta);
-                carried
+                if shifts[line].is_none() && self.lines[line].is_blank() {
+                    carried.min(room)
+                } else {
+                    carried
+                }
             } else {
                 let own = self.comment_column(line).unwrap_or(column);
                 let next = following
@@ -934,14 +945,6 @@ impl<'a> Layout<'a> {
                     (None, Some((_, delta))) => own + delta,
                     (None, None) => own,
                 };
-                // Indented as far as a block scalar's text, the comment would join it.
-                while tails.next_if(|tail| tail.0 < line).is_some() {}
-                let spaces = super::to_isize(self.lines[line].prefix);
-                let room = tails
-                    .next_if(|tail| tail.0 == line)
-                    .map_or(isize::MAX, |&(_, body, content)| {
-                        content + body - 1 - spaces
-                    });
                 (target.max(0) - column).min(room).max(-column)
             };
             deltas.push(delta);

@@ -350,6 +350,14 @@ fn blank_scalar_body_moves_with_its_compact_collection() {
 }
 
 #[test]
+fn a_blank_root_block_scalar_the_reference_parser_rejects_keeps_its_spaces() {
+    for input in [" |\n   \n---\n#\n", "|\n \n# c\n"] {
+        assert!(!reference::accepts(input), "{input:?}");
+        check_pass(named_pass("format/default"), input).unwrap();
+    }
+}
+
+#[test]
 fn reference_parser_crash_names_the_input_and_keeps_the_parser_alive() {
     let overflowing = format!("{}b{}\n", "[".repeat(1000), "]".repeat(1000));
     let crash =
@@ -1177,7 +1185,9 @@ proptest! {
     fn blank_led_scalars_preserve_values_across_formatting(
         input in properties::arb_blank_led_block_scalar(),
     ) {
-        check_pass(named_pass("format/default"), &input).map_err(TestCaseError::fail)?;
+        for pass in ["format/default", "fix/yamllint-default"] {
+            check_pass(named_pass(pass), &input).map_err(TestCaseError::fail)?;
+        }
     }
 
     #[test]

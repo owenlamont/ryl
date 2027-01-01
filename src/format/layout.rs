@@ -2103,23 +2103,10 @@ fn clears_scalar<'a>(
         if !barrier.gap.is_none_or(deleted) {
             return false;
         }
-        let above = (0..index(tab))
-            .rev()
-            .find(|&at| !layout.lines[at].is_blank());
-        above.is_some_and(|above| {
-            let line = &layout.lines[above];
-            let written = input.text()[starts[line.origin]..]
-                .bytes()
-                .take_while(|&byte| byte == b' ')
-                .count();
-            line.bridge.is_none()
-                && column(index(barrier.text)).zip(column(above)).is_some_and(
-                    |(text, above)| {
-                        text < barrier.from.cast_signed() + above
-                            - written.cast_signed()
-                    },
-                )
-        })
+        layout
+            .limit(targets.candidates(), index(tab))
+            .zip(column(index(barrier.text)))
+            .is_some_and(|(limit, text)| text < limit)
     }
 }
 

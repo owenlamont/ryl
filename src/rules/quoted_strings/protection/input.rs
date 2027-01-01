@@ -62,12 +62,9 @@ impl<'a> Blocks<'a> {
         &self,
         block: &Block<'_>,
         tab: usize,
-        absorbed_from: usize,
+        from: usize,
     ) -> bool {
         let header = block.header.line;
-        let from = block
-            .indicator()
-            .map_or(absorbed_from, |by| block.compact_indent() + by);
         let spaces = |line: &str| line.len() - line.trim_start_matches(' ').len();
         block.header.chomping.is_none()
             && !block.folded()
@@ -88,7 +85,7 @@ impl<'a> Blocks<'a> {
         block: &Block<'_>,
         end: usize,
     ) -> bool {
-        let indent = block.compact_indent() + block.indicator().unwrap_or(1);
+        let indent = block.text_column();
         (block.header.line + 1..end)
             .any(|line| self.line(line).is_some_and(|text| text.bytes() > indent))
     }
@@ -147,13 +144,7 @@ impl Block<'_> {
     }
     /// Whether this is a document's root node with an indentation indicator.
     pub(super) fn explicit_root(&self) -> bool {
-        self.indicator().is_some()
-            && self
-                .source
-                .parsed()
-                .root_scalars
-                .get(&self.header.span.start.index())
-                == Some(&self.header.span.end.index())
+        self.indicator().is_some() && self.parent().is_none()
     }
     pub(super) fn indicator(&self) -> Option<usize> {
         self.source
@@ -185,33 +176,15 @@ impl Block<'_> {
             .take(self.end_line() - 1 - self.header.line)
             .all(|line| line.bytes().all(|ch| ch == b' '))
     }
-    pub(super) fn compact_indent(&self) -> usize {
-        let line = self.source.line_content(self.header.line - 1);
-        let mut rest = line.trim_start_matches(' ');
-        let mut parent = line.len() - rest.len();
-        while let Some(after) = rest
-            .strip_prefix(['-', '?', ':'])
-            .filter(|after| after.starts_with(' '))
-        {
-            parent = line.len() - rest.len();
-            rest = after.trim_start_matches(' ');
-        }
-        let mut key = rest;
-        // An anchor or tag may contain `:`, so skip node properties before looking for one.
-        while let Some(after) = key.strip_prefix(['&', '!']) {
-            key = after
-                .trim_start_matches(|c| !matches!(c, ' ' | '\t'))
-                .trim_start_matches([' ', '\t']);
-        }
-        if key
-            .split(['|', '>'])
-            .next()
-            .is_some_and(|key| key.contains(": ") || key.contains(":\t"))
-        {
-            line.len() - rest.len()
-        } else {
-            parent
-        }
+    /// The column the text starts at, or the least it can be without an indentation
+    /// indicator: past the collection holding this scalar, which a root has none of.
+    pub(super) fn text_column(&self) -> usize {
+        let least = self.parent().map_or(0, |column| column + 1);
+        least + self.indicator().unwrap_or(1) - 1
+    }
+    fn parent(&self) -> Option<usize> {
+        let parents = &self.source.parsed().block_scalar_parents;
+        parents.get(&self.header.span.start.index()).copied()
     }
     pub(super) fn literal(&self) -> bool {
         self.source

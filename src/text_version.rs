@@ -14,6 +14,7 @@ mod spans;
 use events::StoredEvent;
 
 use crate::rules::block_scalar_chomping::{self, Header};
+use crate::rules::support::span_utils::marker_byte_offset;
 
 /// A rewrite that would be unsafe, at a byte of the text a rewrite leaves.
 #[derive(Debug, Clone, Copy)]
@@ -407,7 +408,9 @@ impl<'text> Analysis<'text> {
 #[derive(Default)]
 pub(crate) struct ParsedFacts {
     scalars: Vec<(ScalarStyle, u32)>,
-    pub(crate) root_scalars: HashMap<usize, usize>,
+    /// The column of the collection holding each block scalar but a root, by the
+    /// character where the scalar starts.
+    pub(crate) block_scalar_parents: HashMap<usize, usize>,
     pub(crate) document_starts: Vec<usize>,
     pub(crate) has_flow_collections: bool,
     /// Whether the events run to the end of the text, undeclared aliases included.
@@ -420,6 +423,27 @@ pub(crate) struct ParsedFacts {
     tables: events::Tables,
 }
 
+struct Parent {
+    column: usize,
+    mapping: bool,
+}
+
+impl Parent {
+    fn new(text: &str, event: &Event<'_>, span: &Span, outer: Option<&Self>) -> Self {
+        let before = &text[..marker_byte_offset(span.start).get()];
+        let mapping = matches!(event, Event::MappingStart(..));
+        // An indentless sequence's event starts after its first dash.
+        let column = outer
+            .filter(|outer| {
+                !mapping
+                    && outer.mapping
+                    && before.trim_end_matches([' ', '\t']).ends_with('-')
+            })
+            .map_or(span.start.col(), |outer| outer.column);
+        Self { column, mapping }
+    }
+}
+
 impl ParsedFacts {
     pub(crate) fn has_block_scalars(&self) -> bool {
         self.scalars.iter().any(|(style, _)| {
@@ -428,7 +452,6 @@ impl ParsedFacts {
     }
 
     pub(crate) fn scalar_contains(&self, at: usize) -> bool {
-        use crate::rules::support::span_utils::marker_byte_offset;
         let after = self.scalars.partition_point(|&(_, event)| {
             marker_byte_offset(self.spans.get(self.events[event as usize].1).start)
                 .get()
@@ -451,7 +474,13 @@ impl ParsedFacts {
         self.scalars.shrink_to_fit();
     }
 
-    fn record(&mut self, event: &Event<'_>, span: &Span, depth: &mut usize) {
+    fn record(
+        &mut self,
+        text: &str,
+        event: &Event<'_>,
+        span: &Span,
+        parents: &mut Vec<Parent>,
+    ) {
         match event {
             Event::DocumentStart(explicit, _) => {
                 // A document without `---` runs from the `...` before it, as its first
@@ -469,22 +498,24 @@ impl ParsedFacts {
                 self.document_starts.push(opened);
             }
             Event::MappingStart(style, ..) | Event::SequenceStart(style, ..) => {
-                *depth += 1;
+                parents.push(Parent::new(text, event, span, parents.last()));
                 self.has_flow_collections |=
                     *style == ryl_yaml_parser::StructureStyle::Flow;
             }
-            Event::MappingEnd | Event::SequenceEnd => *depth -= 1,
+            Event::MappingEnd | Event::SequenceEnd => {
+                parents.pop();
+            }
             Event::Scalar(_, style, ..) => {
                 self.scalars.push((
                     *style,
                     u32::try_from(self.events.len())
                         .expect("scalar event index fits u32"),
                 ));
-                if *depth == 0
+                if let Some(parent) = parents.last()
                     && matches!(style, ScalarStyle::Literal | ScalarStyle::Folded)
                 {
-                    self.root_scalars
-                        .insert(span.start.index(), span.end.index());
+                    self.block_scalar_parents
+                        .insert(span.start.index(), parent.column);
                 }
             }
             Event::Alias(0) if self.undeclared_alias.is_none() => {
@@ -502,8 +533,14 @@ impl ParsedFacts {
         Self::parse_unrecorded(text, event_capacity)
     }
 
-    fn push(&mut self, text: &str, event: Event<'_>, span: &Span, depth: &mut usize) {
-        self.record(&event, span, depth);
+    fn push(
+        &mut self,
+        text: &str,
+        event: Event<'_>,
+        span: &Span,
+        parents: &mut Vec<Parent>,
+    ) {
+        self.record(text, &event, span, parents);
         self.events.push((
             StoredEvent::new(text, event, &mut self.tables),
             self.spans.store(span),
@@ -574,7 +611,7 @@ impl ParsedFacts {
             events: Vec::with_capacity(event_capacity),
             ..Self::default()
         };
-        let mut depth = 0;
+        let mut parents = Vec::new();
         let mut parser = Parser::with_options_and_observer(
             ryl_yaml_parser::StrInput::new(text),
             lexical::document_options(),
@@ -588,7 +625,7 @@ impl ParsedFacts {
                     break;
                 }
             };
-            facts.push(text, event, &span, &mut depth);
+            facts.push(text, event, &span, &mut parents);
         }
         facts.strict_indentation_error = parser.strict_indentation_error().cloned();
         facts.valid = facts.error.is_none();

@@ -77,7 +77,7 @@ pub(crate) fn protection(
         protected.remove(&block.header.line);
         let indent = scanner_indent(&block);
         let absorbed_from = if indent == usize::MAX {
-            block.compact_indent() + 1
+            block.text_column()
         } else {
             indent
         };
@@ -170,7 +170,7 @@ pub(crate) fn content_blank_lines(source: Analysis<'_>) -> HashSet<usize> {
         let indent = if block.explicit_root() {
             scanner_indent(&block)
         } else if blank_only {
-            block.compact_indent() + block.indicator().unwrap_or(1)
+            block.text_column()
         } else {
             continue;
         };

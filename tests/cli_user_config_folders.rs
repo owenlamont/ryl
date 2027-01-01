@@ -37,7 +37,8 @@ fn flagged(dir: &Path, inputs: &[&str]) -> Vec<String> {
         .map(|line| {
             assert!(line.contains("(colons)"), "{text}");
             let file = line.split(".yaml").next().unwrap();
-            file.trim_start_matches("./").replace('\\', "/")
+            let file = file.replace('\\', "/");
+            file.trim_start_matches("./").to_owned()
         })
         .collect();
     files.sort();
@@ -88,13 +89,13 @@ fn a_glob_leading_out_of_the_folder_depends_on_the_folder() {
 #[test]
 fn an_absolute_glob_selects_the_same_files_from_every_folder() {
     let dir = project("", &FILES);
-    let root = dir.path().canonicalize().unwrap().join("home/p/sub/*");
+    let root = dir.path().canonicalize().unwrap().display().to_string();
+    let root = root.trim_start_matches(r"\\?\").replace('\\', "/");
     fs::write(
         dir.path().join("home/user/ryl/ryl.toml"),
         format!(
             "[lint.rules]\ncolons = 'enable'\n\
-             [lint.per-file-ignores]\n'{}' = ['colons']\n",
-            root.display()
+             [lint.per-file-ignores]\n'{root}/home/p/sub/*' = ['colons']\n"
         ),
     )
     .unwrap();
