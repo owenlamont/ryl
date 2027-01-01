@@ -29,7 +29,9 @@ fn arb_plain_value() -> impl Strategy<Value = String> {
             "?a:b",
             ":foo",
             ":?foo",
-            "a:?b"
+            "a:?b",
+            "a#",
+            "é#"
         ])
         .prop_map(str::to_owned),
     ]
