@@ -7,14 +7,16 @@ use crate::rules::{
     comments,
     line_length::{self, fold::Foldables},
 };
-use crate::text_version::TextVersion;
+use crate::text_version::{Refusal, TextVersion};
 
-/// Joins the lines prose reflow may refold, or returns `false` where that would change
-/// what `source` represents.
-pub(super) fn join(source: &mut TextVersion<'_>, directives: &Directives) -> bool {
+/// Joins the lines prose reflow may refold, or returns why that is unsafe.
+pub(super) fn join(
+    source: &mut TextVersion<'_>,
+    directives: &Directives,
+) -> Option<Refusal> {
     let input = source.analysis();
     if crate::fix::ambiguous(input) {
-        return true;
+        return None;
     }
     let mut scalars = Foldables::default();
     for (span, kind) in input.tokens().iter(input.text()) {
@@ -86,7 +88,7 @@ pub(super) fn join(source: &mut TextVersion<'_>, directives: &Directives) -> boo
         }
     }
     if edits.is_empty() {
-        return true;
+        return None;
     }
     let mut candidate = TextVersion::new(apply_replacements(input.text(), edits));
     let output = candidate.analysis();
@@ -94,11 +96,15 @@ pub(super) fn join(source: &mut TextVersion<'_>, directives: &Directives) -> boo
         || output.parsed().strict_error().is_some()
         || !crate::fix::format_events_match_with_analysis(input, output)
     {
-        return false;
+        debug_assert!(
+            crate::fix::non_ascii_marker(output.text()).is_some(),
+            "joining lines changed a value"
+        );
+        return Some(crate::fix::marker_refusal(input));
     }
     candidate.mark_strict_valid();
     *source = candidate;
-    true
+    None
 }
 
 fn trimmed_end(text: &str, double: bool) -> usize {

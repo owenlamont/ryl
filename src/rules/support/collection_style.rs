@@ -654,7 +654,7 @@ fn select(
     if !may_restyle(input, cfg) {
         return Plan::default();
     }
-    if crate::fix::non_ascii_marker(buffer) {
+    if crate::fix::non_ascii_marker(buffer).is_some() {
         return Plan::default();
     }
     let directives = input.directives();

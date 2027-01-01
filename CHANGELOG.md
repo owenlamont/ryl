@@ -179,6 +179,10 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl check` names the command that repairs a syntax error wherever one can, such as a
   tab that starts a line inside `{ }`. It named none there, though `ryl format` and
   `ryl check --fix` repaired the file.
+- `ryl format` and `ryl check --fix` say why they leave a whole file unchanged when a
+  directive covers only part of a multi-line string's quotes, a Unicode space follows a
+  `---` or `...` marker, or a final line break would change a block scalar. They said
+  nothing, and `ryl format --check` passed such a file. It now exits 1.
 - `ryl format --check` and `--diff` report what a write would refuse to change. They
   could fail over a tab that `ryl format` fixes, and pass an unevenly indented Markdown
   fence that it leaves unformatted. ([#1042](https://github.com/owenlamont/ryl/issues/1042))

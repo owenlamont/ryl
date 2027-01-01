@@ -8,6 +8,11 @@ fn format_with_statistics(input: &str, config: &str) -> (String, Value) {
     format_with_workers(input, config, 2)
 }
 
+const PARTLY_COVERED_QUOTES: &str =
+    "a directive covers only part of this string's quotes";
+const NON_ASCII_MARKER: &str =
+    "parsers disagree on a document marker before a Unicode space";
+
 #[test]
 fn converted_rows_keep_comment_blocked_dash_coordinates() {
     let input = "first: [a, b, c]\nrecords:\n  - key: value # keep\n";
@@ -352,7 +357,7 @@ fn partially_suppressed_multiline_quotes_preserve_rollback() {
         "other : x\né: 'first\n  last' # ryl disable-line rule:quoted-strings\n";
     let (output, stats) = format_with_statistics(input, "[format]\n");
     assert_eq!(output, input);
-    assert_eq!(stats["fallback"], "Verification", "{stats}");
+    assert_eq!(stats["fallback"], PARTLY_COVERED_QUOTES, "{stats}");
     assert_eq!(stats["rollback"], 1, "{stats}");
 }
 
@@ -1354,7 +1359,7 @@ fn non_ascii_marker_rolls_back_the_collection_rewrite() {
     let (output, statistics) =
         format_with_statistics(input, "[format]\nsequence-style = 'block'\n");
     assert_eq!(output, input);
-    assert_eq!(statistics["fallback"], "Verification", "{statistics}");
+    assert_eq!(statistics["fallback"], NON_ASCII_MARKER, "{statistics}");
 }
 
 #[test]
@@ -1363,7 +1368,7 @@ fn non_ascii_marker_falls_back_while_folding_without_quote_edits() {
     let (output, statistics) =
         format_with_statistics(input, "[format]\nfold-long-lines = true\n");
     assert_eq!(output, input);
-    assert_eq!(statistics["fallback"], "Verification", "{statistics}");
+    assert_eq!(statistics["fallback"], NON_ASCII_MARKER, "{statistics}");
 }
 
 #[test]
@@ -1380,7 +1385,7 @@ fn only_non_ascii_whitespace_after_a_line_leading_marker_refuses_the_rewrite() {
         let input = format!("{lead}---{after}x\n---\nkey:  value\n");
         let (output, statistics) = format_with_statistics(&input, "[format]\n");
         let fallback = if refused {
-            "Verification".into()
+            NON_ASCII_MARKER.into()
         } else {
             Value::Null
         };
@@ -1455,7 +1460,7 @@ fn non_ascii_marker_rolls_back_the_quoted_rewrite() {
         "[format]\nsequence-style = 'block'\nfold-long-lines = true\n",
     );
     assert_eq!(output, input);
-    assert_eq!(statistics["fallback"], "Verification", "{statistics}");
+    assert_eq!(statistics["fallback"], NON_ASCII_MARKER, "{statistics}");
 }
 
 #[test]
@@ -1636,7 +1641,10 @@ fn folded_partially_suppressed_quotes_roll_back() {
         "line-length = 20\n[format]\nfold-long-lines = true\n",
     );
     assert_eq!(output, input);
-    assert_eq!(statistics["fallback"], "Verification", "{statistics}");
+    assert_eq!(
+        statistics["fallback"], PARTLY_COVERED_QUOTES,
+        "{statistics}"
+    );
 }
 
 #[test]
@@ -1644,7 +1652,10 @@ fn bom_partially_suppressed_quotes_roll_back() {
     let input = "\u{feff}a: 'one\n  two'  # ryl disable-line rule:quoted-strings\ncafé: \"x\"\n";
     let (output, statistics) = format_with_statistics(input, "[format]\n");
     assert_eq!(output, input);
-    assert_eq!(statistics["fallback"], "Verification", "{statistics}");
+    assert_eq!(
+        statistics["fallback"], PARTLY_COVERED_QUOTES,
+        "{statistics}"
+    );
 }
 
 #[test]

@@ -24,7 +24,7 @@ pub fn format_events_match(original: &str, formatted: &str) -> bool {
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
         trailing_spaces::fix(&text).unwrap_or(text)
     };
-    !non_ascii_marker(formatted)
+    non_ascii_marker(formatted).is_none()
         && repair_events_match(&normalize(original), &normalize(formatted))
 }
 
@@ -32,12 +32,13 @@ pub(crate) fn format_events_match_with_analysis(
     original: Analysis<'_>,
     formatted: Analysis<'_>,
 ) -> bool {
-    !non_ascii_marker(formatted.text()) && representation_matches(original, formatted)
+    non_ascii_marker(formatted.text()).is_none()
+        && representation_matches(original, formatted)
 }
 
-/// Whether non-ASCII whitespace follows a document marker, which the reference parser's
+/// The first non-ASCII whitespace after a document marker, which the reference parser's
 /// marker lookahead accepts.
-pub(crate) fn non_ascii_marker(formatted: &str) -> bool {
+pub(crate) fn non_ascii_marker(formatted: &str) -> Option<usize> {
     const BLOCK: usize = 256;
     let bytes = formatted.as_bytes();
     let follows_marker = |at: usize| {
@@ -53,11 +54,19 @@ pub(crate) fn non_ascii_marker(formatted: &str) -> bool {
         .chunks(BLOCK)
         .enumerate()
         .filter(|(_, block)| !block.is_ascii())
-        .any(|(index, block)| {
+        .find_map(|(index, block)| {
             (index * BLOCK..)
                 .zip(block)
-                .any(|(at, byte)| !byte.is_ascii() && follows_marker(at))
+                .find(|&(at, byte)| !byte.is_ascii() && follows_marker(at))
         })
+        .map(|(at, _)| at)
+}
+
+pub(crate) fn marker_refusal(input: Analysis<'_>) -> crate::text_version::Refusal {
+    input.refusal_at(
+        non_ascii_marker(input.text()).unwrap_or(0),
+        "parsers disagree on a document marker before a Unicode space",
+    )
 }
 
 pub(super) fn representation_matches(

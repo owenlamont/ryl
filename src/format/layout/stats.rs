@@ -17,7 +17,7 @@ struct Counts {
     token_normalizations: usize,
     sites_retained: usize,
     projected_coordinate_queries: usize,
-    fallback: Option<String>,
+    fallback: Option<&'static str>,
     seconds: f64,
 }
 
@@ -112,10 +112,10 @@ impl Recording {
         })
     }
 
-    pub(crate) fn fallback(reason: super::Fallback) {
+    pub(crate) fn fallback(refusal: crate::text_version::Refusal) {
         COUNTS.with_borrow_mut(|counts| {
             if let Some(counts) = counts {
-                counts.fallback = Some(format!("{reason:?}"));
+                counts.fallback = Some(refusal.reason);
             }
         });
     }

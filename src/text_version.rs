@@ -15,10 +15,18 @@ use events::StoredEvent;
 
 use crate::rules::block_scalar_chomping::{self, Header};
 
+/// A rewrite that would be unsafe, at a 1-based position.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Refusal {
+    pub(crate) line: usize,
+    pub(crate) column: usize,
+    pub(crate) reason: &'static str,
+}
+
 pub struct TextVersion<'text> {
     text: Cow<'text, str>,
     strict_valid: bool,
-    overlong_key: Option<(usize, usize)>,
+    refusal: Option<Refusal>,
     event_capacity: usize,
     epoch: Rc<()>,
     parsed: OnceCell<ParsedFacts>,
@@ -76,7 +84,7 @@ impl<'text> TextVersion<'text> {
         Self {
             text: text.into(),
             strict_valid: false,
-            overlong_key: None,
+            refusal: None,
             event_capacity: 0,
             epoch: Rc::new(()),
             parsed: OnceCell::new(),
@@ -117,14 +125,15 @@ impl<'text> TextVersion<'text> {
         self.strict_valid = true;
     }
 
-    /// Records the key that a rewrite of this text would take past YAML's length limit.
-    pub(crate) fn refuse_overlong_key(&mut self, start: usize) {
-        let analysis = self.analysis();
-        let line = analysis
-            .byte_line_starts()
-            .partition_point(|&from| from <= start);
-        let from = analysis.byte_line_starts()[line - 1];
-        self.overlong_key = Some((line, analysis.character_count(from..start) + 1));
+    /// `text` as a rewrite leaves it after `refusal`.
+    pub(crate) fn refused(text: &'text str, refusal: Refusal) -> Self {
+        let mut version = Self::new(text);
+        version.refuse(refusal);
+        version
+    }
+
+    pub(crate) fn refuse(&mut self, refusal: Refusal) {
+        self.refusal = Some(refusal);
     }
 
     pub(crate) fn release_tokens(&mut self) {
@@ -163,9 +172,21 @@ impl<'text> Analysis<'text> {
         Rc::clone(&self.source.epoch)
     }
 
-    /// The 1-based position given to [`TextVersion::refuse_overlong_key`].
-    pub(crate) fn overlong_key(self) -> Option<(usize, usize)> {
-        self.source.overlong_key
+    /// Why a rewrite of this text leaves it alone, for the reason at byte `start`.
+    pub(crate) fn refusal_at(self, start: usize, reason: &'static str) -> Refusal {
+        let line = self
+            .byte_line_starts()
+            .partition_point(|&from| from <= start);
+        let from = self.byte_line_starts()[line - 1];
+        Refusal {
+            line,
+            column: self.character_count(from..start) + 1,
+            reason,
+        }
+    }
+
+    pub(crate) fn refusal(self) -> Option<Refusal> {
+        self.source.refusal
     }
 
     pub(crate) fn strict_valid(self) -> bool {

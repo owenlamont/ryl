@@ -130,3 +130,26 @@ fn format_output_passes_its_own_lint() {
         }
     }
 }
+
+#[test]
+fn a_comma_after_a_lone_question_mark_goes_in_a_file_with_a_template() {
+    for gaps in ["? ,", "? , ", "?  ,  ", "?\t,\t", "?   ,   "] {
+        for (open, close) in [("[", "]"), ("[[", "]]"), ("[a, ", "]"), ("{k: [", "]}")]
+        {
+            for expand in ["never", "always"] {
+                let config = format!(
+                    "{SPACING}[format]\nsequence-expand = '{expand}'\nmapping-expand = '{expand}'\n"
+                );
+                let rewritten = |template: &str| {
+                    let input = format!("t: {template}\nb: {open}{gaps}{close}\n");
+                    let (code, _, stderr, output) =
+                        ryl_on(Some(&config), &input, &["format", "--no-cache"]);
+                    assert_eq!((code, stderr.as_str()), (0, ""), "{input:?}");
+                    output
+                };
+                let plain = rewritten("'y'").replace("'y'", "'{{'");
+                assert_eq!(rewritten("'{{'"), plain, "{open}{gaps}{close}");
+            }
+        }
+    }
+}

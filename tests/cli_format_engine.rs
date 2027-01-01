@@ -175,6 +175,7 @@ fn prose_declines_unverifiable_marker_interactions_without_partial_formatting() 
             format!("[format]\nprose-wrap = '{mode}'\nquote-style = 'preserve'\n");
         let (code, _, stderr, output) = format_file(Some(&config), input, &[]);
         assert_eq!(code, 0, "{stderr}");
+        assert!(stderr.contains("1:4 indentation not fixed: "), "{stderr}");
         assert_eq!(output, input);
         let (_, _, _, again) = format_file(Some(&config), &output, &[]);
         assert_eq!(again, output);
