@@ -485,11 +485,7 @@ fn handle_close(
     stack: &mut Vec<CollectionState>,
     violations: &mut Vec<Violation>,
 ) {
-    let Some(state) = stack.pop() else {
-        return;
-    };
-
-    if state.is_empty {
+    if stack.pop().is_none_or(|state| state.is_empty) {
         return;
     }
 
