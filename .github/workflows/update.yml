@@ -83,7 +83,7 @@ jobs:
 
       - name: Generate token
         if: steps.check_diff.outputs.changed == 'true'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
         id: generate-token
         with:
           client-id: ${{ secrets.AUTH_APP_CLIENT_ID }}
@@ -96,7 +96,7 @@ jobs:
 
       - name: Create PR with updated deps and linters
         if: steps.check_diff.outputs.changed == 'true'
-        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03
+        uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77
         with:
           token: ${{ steps.generate-token.outputs.token }}
           commit-message: 'chore: refresh dependencies and linters'
