@@ -47,6 +47,7 @@ impl Resolved {
             needs_remote_preparation: self.needs_remote_preparation,
             schema_store: self.schema_store,
             looked_up: self.looked_up.take(),
+            lookups: Arc::clone(&self.lookups),
             ..Self::default()
         };
     }

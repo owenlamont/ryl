@@ -17,7 +17,7 @@ fn rewrite_one_file(path: &Path, cfg: YamlLintConfig, base_dir: &Path) -> FixSta
             path.to_path_buf(),
             Arc::new(ResolvedConfig {
                 base_dir: base_dir.to_path_buf(),
-                config: cfg,
+                config: cfg.into(),
                 found: true,
             }),
             SourceKind::Yaml,
@@ -229,7 +229,8 @@ fn apply_safe_fixes_to_files_updates_each_entry() {
         base_dir: dir.path().to_path_buf(),
         config: config(
             "rules:\n  comments: enable\n  new-line-at-end-of-file: enable\n",
-        ),
+        )
+        .into(),
         found: true,
     });
     let files = vec![

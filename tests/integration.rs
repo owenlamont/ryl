@@ -89,6 +89,7 @@ mod cli_trailing_spaces_rule;
 mod cli_truthy_rule;
 mod cli_unicode_line_breaks_rule;
 mod cli_unsafe_fixes;
+mod cli_user_config_folders;
 mod cli_write_failures;
 mod cli_yaml_directive_rule;
 mod cli_yaml_files_negation;
