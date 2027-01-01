@@ -701,3 +701,28 @@ fn comments_below_a_held_comment_take_the_next_content_column() {
         assert_eq!(settled(&config, &input), output);
     }
 }
+
+#[test]
+fn a_dash_in_a_document_a_tab_refuses_keeps_its_mapping_on_the_line() {
+    let refused = "- b: word\n     \tx\n";
+    for (style, input, output) in [
+        ("", "-   b: word\n     \tx\n", refused.to_owned()),
+        (
+            "mapping-style = 'block'\n",
+            "-   {a: {b: 1}}\n-   b: word\n     \tx\n---\n-   {a: 1}\n",
+            format!("- {{a: {{b: 1}}}}\n{refused}---\n-\n  a: 1\n"),
+        ),
+    ] {
+        let config = format!("[format]\ndash-on-own-line = true\n{style}");
+        assert_eq!(formatted(&config, input), output);
+    }
+}
+
+#[test]
+fn an_indented_document_with_a_broken_quoted_scalar_is_skipped() {
+    let input = " a: \"x\\\ny: b\"\n";
+    let (_, _, notices, written) =
+        common::cli::ryl_on(Some(BARE), input, &["format", "--no-cache"]);
+    assert_eq!(written, input);
+    assert!(notices.contains("syntax error"), "{notices}");
+}

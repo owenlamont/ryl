@@ -82,18 +82,14 @@ fn scan(input: Analysis<'_>, cfg: Config) -> Scan {
 
 #[must_use]
 pub fn fix(buffer: &str, cfg: &Config) -> Option<String> {
-    crate::text_version::edits::fix(buffer, |input| edits(input, *cfg, true))
+    crate::text_version::edits::fix(buffer, |input| edits(input, *cfg))
 }
 
-pub(crate) fn edits(
-    input: Analysis<'_>,
-    cfg: Config,
-    retains_bare_cr: bool,
-) -> Vec<Edit> {
+pub(crate) fn edits(input: Analysis<'_>, cfg: Config) -> Vec<Edit> {
     let buffer = input.text();
     let result = scan(input, cfg);
     let final_blank = if result.unended_at_stream_end {
-        final_blank(input, retains_bare_cr)
+        final_blank(input)
     } else {
         FinalBlank::Keep
     };

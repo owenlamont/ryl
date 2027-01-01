@@ -19,7 +19,6 @@ pub(crate) struct Barrier {
 
 pub(crate) struct Protection {
     lines: HashSet<usize>,
-    bare_cr: HashSet<usize>,
     /// Each tab-only line that ends a block scalar and cannot always be emptied.
     barriers: HashMap<usize, Barrier>,
     keep_blank_eof: bool,
@@ -31,9 +30,6 @@ impl Protection {
     }
     pub(crate) fn line(&self, line: usize) -> bool {
         self.lines.contains(&line)
-    }
-    pub(crate) fn keeps_bare_cr(&self, line: usize) -> bool {
-        self.bare_cr.contains(&line)
     }
     pub(crate) const fn keep_blank_eof(&self) -> bool {
         self.keep_blank_eof
@@ -76,16 +72,9 @@ pub(crate) fn protection(
     }
     let mut protected = protected_scalar_lines(&blocks, restyled);
     let mut barriers = HashMap::new();
-    let mut bare_cr = HashSet::new();
-    let has_cr = source.text().contains('\r');
     let mut keep_blank_eof = false;
-    let mut next = (0, None);
     for block in blocks.blocks() {
         protected.remove(&block.header.line);
-        if has_cr && block.indicator().is_some() {
-            // The reference parser can reject consecutive bare CRs after an explicit block header.
-            bare_cr.extend(blocks.blank_cr_lines(&block));
-        }
         let indent = scanner_indent(&block);
         let absorbed_from = if indent == usize::MAX {
             block.compact_indent() + 1
@@ -107,10 +96,7 @@ pub(crate) fn protection(
                 && let Some(tabs) = blocks.line(line).filter(input::Line::blank_tabs)
                 && block.next_token()
             {
-                if next.0 <= line {
-                    next = blocks.next_text(line);
-                }
-                let (text, spaces) = next;
+                let (text, spaces) = blocks.next_text(line);
                 // Emptied, the separator between a scalar with no text and the text below
                 // it becomes one more of the scalar's lines, unless the scalar is folded
                 // or the line is its only one.
@@ -169,7 +155,6 @@ pub(crate) fn protection(
     }
     Some(Protection {
         lines: protected,
-        bare_cr,
         barriers,
         keep_blank_eof,
     })
@@ -208,7 +193,7 @@ pub(crate) enum FinalBlank {
     Refuse,
 }
 
-pub(crate) fn final_blank(source: Analysis<'_>, retains_bare_cr: bool) -> FinalBlank {
+pub(crate) fn final_blank(source: Analysis<'_>) -> FinalBlank {
     let blocks = Blocks::new(source);
     let line = blocks
         .line(blocks.count())
@@ -216,15 +201,6 @@ pub(crate) fn final_blank(source: Analysis<'_>, retains_bare_cr: bool) -> FinalB
     blocks
         .blocks()
         .find_map(|block| {
-            if retains_bare_cr
-                && block.indicator().is_some()
-                && !block.explicit_root()
-                && blocks
-                    .blank_cr_lines(&block)
-                    .any(|line| line == blocks.count())
-            {
-                return Some(FinalBlank::Keep);
-            }
             if block.header.line < blocks.count()
                 && block.end_line() >= blocks.count()
                 && line.spaces()

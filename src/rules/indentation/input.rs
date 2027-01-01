@@ -146,10 +146,6 @@ pub(super) struct ScalarShape<'a> {
 }
 
 impl ScalarShape<'_> {
-    pub(super) fn ends_before_tab(&self) -> bool {
-        self.buffer[self.range.end..].starts_with('\t')
-    }
-
     pub(super) fn indentation_indicator(&self) -> Option<isize> {
         self.buffer[self.range.start + 1..]
             .bytes()

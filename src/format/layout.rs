@@ -1255,7 +1255,6 @@ impl<'a> DocumentPlan<'a> {
                 trailing_spaces::edits_protected(
                     self.input,
                     self.layout.protection(),
-                    self.endings.line("\r") == "\r",
                     clears_scalar(
                         self.input,
                         &self.layout,
@@ -1307,7 +1306,6 @@ impl<'a> DocumentPlan<'a> {
             let mut next = trailing_spaces::edits_protected(
                 input,
                 layout.protection(),
-                self.endings.line("\r") == "\r",
                 clears_scalar(
                     input,
                     layout,
@@ -1369,9 +1367,9 @@ impl<'a> DocumentPlan<'a> {
             ),
             (
                 document_end::ID,
-                passes.document_end.map_or_else(Vec::new, |cfg| {
-                    document_end::edits(input, cfg, self.endings.line("\r") == "\r")
-                }),
+                passes
+                    .document_end
+                    .map_or_else(Vec::new, |cfg| document_end::edits(input, cfg)),
             ),
         ] {
             if let Some(guard) = &self.guard {

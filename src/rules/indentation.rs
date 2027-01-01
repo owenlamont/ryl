@@ -1217,12 +1217,6 @@ impl<'a> Analyzer<'a> {
                 Shift::Carried(delta)
             };
             self.shifts[carried].fill(Some(shift));
-            if block
-                && last == token.end_line
-                && initial.scalar(token).ends_before_tab()
-            {
-                self.shifts[last] = Some(Shift::Carried(delta));
-            }
         }
         if block
             && self.initial.projected_len() == last + 2

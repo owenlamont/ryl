@@ -83,41 +83,6 @@ impl<'a> Blocks<'a> {
                     }
                 })
     }
-    pub(super) fn blank_cr_lines(
-        &self,
-        block: &Block<'_>,
-    ) -> impl Iterator<Item = usize> + '_ {
-        let first = block.header.line;
-        let last = block.end_line();
-        let separator = block
-            .header
-            .span
-            .end
-            .byte_offset()
-            .is_some_and(|at| self.source.text()[at..].starts_with(['#', '\t']));
-        let final_line = self.count();
-        let final_bare_cr = self
-            .source
-            .lines_from(final_line.saturating_sub(2))
-            .next()
-            .is_some_and(|(_, _, ending)| ending == "\r");
-        self.source
-            .lines_from(first)
-            .map(|(index, text, ending)| (index + 1, text, ending))
-            .take_while(move |&(line, text, _)| {
-                separator
-                    && (line <= last
-                        || text.trim().is_empty()
-                        || text.trim_start().starts_with('#'))
-            })
-            .filter_map(move |(line, text, ending)| {
-                ((ending == "\r"
-                    || (line == final_line && ending.is_empty() && final_bare_cr))
-                    && !text.is_empty()
-                    && text.trim_matches([' ', '\t']).is_empty())
-                .then_some(line)
-            })
-    }
     pub(super) fn has_extra_spaces_before(
         &self,
         block: &Block<'_>,

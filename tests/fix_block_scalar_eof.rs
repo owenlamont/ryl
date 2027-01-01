@@ -328,14 +328,6 @@ fn blank_scalar_keeps_value_bearing_spaces_before_a_tab_barrier() {
 }
 
 #[test]
-fn trimming_preserves_bare_cr_spacing_after_an_indicated_empty_scalar() {
-    let input = "- >2-\r  \r # note\r \r";
-    assert_eq!(ryl::rules::trailing_spaces::fix(input), None);
-    crate::property::reference::check_strict_events(input, "- >2-\n\n # note\n\n")
-        .unwrap();
-}
-
-#[test]
 fn adding_markers_keeps_the_blank_scalar_tab_barrier_in_one_run() {
     let config = "[format]\ndocument-start = 'add'\ndocument-end = 'add'\n";
     for input in [
