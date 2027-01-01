@@ -367,6 +367,12 @@ pub(crate) fn explicit_key(input: Analysis<'_>, end: usize) -> bool {
         && !input.parsed().scalar_contains(end - 1)
 }
 
+/// Whether `gap` is the one space YAML requires after a `?` that has no key.
+pub(crate) fn required_after_question(input: Analysis<'_>, gap: Range<usize>) -> bool {
+    let site = input::ExplicitKey::observe(input, gap.start, gap.end);
+    site.single_space && site.key
+}
+
 pub(crate) fn separate_keys(
     input: Analysis<'_>,
     edits: Vec<SpaceEdit>,

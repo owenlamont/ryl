@@ -8,6 +8,7 @@ use crate::text_version::edits::Edit;
 use crate::config::YamlLintConfig;
 use crate::rules::support::punctuation::{AfterResult, Columns, compute_spaces_after};
 use crate::rules::support::span_utils::{BytePos, apply_replacements};
+use crate::rules::support::token_spacing;
 use crate::text_version::{Analysis, TextVersion};
 
 pub const ID: &str = "commas";
@@ -102,8 +103,8 @@ pub fn check(buffer: &str, cfg: &Config) -> Vec<Violation> {
 pub(crate) fn check_with_analysis(input: Analysis<'_>, cfg: &Config) -> Vec<Violation> {
     let columns = Columns::new(input.text().as_bytes(), input.byte_line_starts());
     let mut violations = Vec::new();
-    scan_commas(input, |bytes, i| {
-        evaluate_comma(cfg, &mut violations, bytes, i, &columns);
+    scan_commas(input, |_, i| {
+        evaluate_comma(cfg, &mut violations, input, i, &columns);
     });
     violations
 }
@@ -120,7 +121,7 @@ pub(crate) fn edits(input: Analysis<'_>, cfg: &Config) -> Vec<Edit> {
         collect_comma_fixes(cfg, bytes, i, &mut replacements);
     });
 
-    replacements
+    token_spacing::separate_keys(input, replacements)
         .into_iter()
         .map(|(from, to, spaces)| (from, to, " ".repeat(spaces)))
         .collect()
@@ -145,16 +146,19 @@ fn scan_commas(input: Analysis<'_>, mut visit: impl FnMut(&[u8], usize)) {
 fn evaluate_comma(
     cfg: &Config,
     violations: &mut Vec<Violation>,
-    bytes: &[u8],
+    input: Analysis<'_>,
     comma_idx: usize,
     columns: &Columns<'_>,
 ) {
-    if let BeforeResult::SameLine { spaces, .. } =
+    let bytes = input.text().as_bytes();
+    if let BeforeResult::SameLine { spaces, start_idx } =
         compute_spaces_before(bytes, comma_idx)
         && cfg.max_spaces_before >= 0
     {
         let spaces_i64 = i64::try_from(spaces).unwrap_or(i64::MAX);
-        if spaces_i64 > cfg.max_spaces_before {
+        if spaces_i64 > cfg.max_spaces_before
+            && !token_spacing::required_after_question(input, start_idx..comma_idx)
+        {
             let (line, column) = columns.at(comma_idx);
             let highlight_column = column.saturating_sub(1).max(1);
             violations.push(Violation {

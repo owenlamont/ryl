@@ -25,7 +25,7 @@ max-spaces-after = 1
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `max-spaces-before` | `0` | Maximum spaces before the comma. Use `-1` to disable. |
+| `max-spaces-before` | `0` | Maximum spaces before the comma. Use `-1` to disable. The one space YAML requires after a `?` with no key, as in `[? , a]`, is always allowed. |
 | `min-spaces-after` | `1` | Minimum spaces after the comma. |
 | `max-spaces-after` | `1` | Maximum spaces after the comma. Use `-1` to disable. |
 

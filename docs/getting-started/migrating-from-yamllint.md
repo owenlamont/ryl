@@ -676,6 +676,12 @@ as two nested flow mappings and reports its spacing.
 `commas` accepts a comma that starts a line, where yamllint reports
 `too many spaces before comma`. Both check the spaces after the comma.
 
+### The space after a `?` with no key
+
+`brackets`, `braces` and `commas` accept one space after a `?` that has no key, as in
+`[? ]`, `{? }` and `[? , a]`. yamllint reports `too many spaces`, but YAML requires a
+space there and `[?]` is invalid. Both report wider gaps.
+
 ### Quotes inside a list or mapping used as a key
 
 With `quoted-strings: {check-keys: false}`, yamllint still checks strings inside a list

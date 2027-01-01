@@ -288,6 +288,10 @@ summarize user-visible changes from the tagged commits and published release rec
   stayed on one line.
 - `ryl format` removes the space before a closing bracket after text that ends in a space
   and a `?`: `[ready ? ]` becomes `[ready ?]`.
+- `brackets`, `braces` and `commas` no longer report the one space YAML requires after a
+  `?` with no key, as in `[? ]`, `{? }` and `[? , a]`, which `ryl format` writes.
+- `ryl format` and `ryl check --fix` keep that space in a file that also contains `{{`.
+  They turned `['{{ x }}', ? ]` into `['{{ x }}', ?]`, which is invalid YAML.
 - When `ryl format` converts one collection to block or flow style, it no longer
   misplaces a value continued under another list entry, or leaves that entry's dash on
   its own line. ([#1062](https://github.com/owenlamont/ryl/issues/1062))
