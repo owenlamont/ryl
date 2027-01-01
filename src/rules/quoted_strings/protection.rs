@@ -150,12 +150,6 @@ pub(crate) fn content_blank_lines(source: Analysis<'_>) -> HashSet<usize> {
         } else {
             continue;
         };
-        eprintln!(
-            "BLOCK header {} end {} indent {indent} count {}",
-            block.header.line,
-            block.end_line(),
-            blocks.count()
-        );
         for line in block.header.line + 1..=block.end_line() {
             if blocks
                 .line(line)
