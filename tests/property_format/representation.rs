@@ -287,7 +287,10 @@ impl<'input> SpannedEventReceiver<'input> for Recorder {
         ) {
             if node != Node::DocumentEnd {
                 // An implicit empty scalar borrows the following token's position.
-                if block && self.implicit_empty_line == Some(line) {
+                if block
+                    && !matches!(node, Node::Scalar { .. })
+                    && self.implicit_empty_line == Some(line)
+                {
                     self.starts.pop();
                 }
                 self.starts.push((line, self.counted, block));

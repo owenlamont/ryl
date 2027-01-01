@@ -350,6 +350,13 @@ fn blank_scalar_body_moves_with_its_compact_collection() {
 }
 
 #[test]
+fn a_comment_on_a_block_scalar_without_text_keeps_its_place_at_the_end_of_file() {
+    for input in [": | # c\n", ": | # c\n   \n", "? a\n: | # c\n"] {
+        check_pass(named_pass("fix/yamllint-default"), input).unwrap();
+    }
+}
+
+#[test]
 fn a_blank_root_block_scalar_the_reference_parser_rejects_keeps_its_spaces() {
     for input in [" |\n   \n---\n#\n", "|\n \n# c\n"] {
         assert!(!reference::accepts(input), "{input:?}");
