@@ -271,7 +271,7 @@ fn a_template_ends_at_its_own_closing_braces() {
         let columns: Vec<_> = hits.iter().map(|hit| hit.column).collect();
         assert_eq!(columns, [template.len() + 2], "{template}");
     }
-    for mapping in ["{{ a }, b,c}", "{{a}, b,c}", "{{a:}, b,c}"] {
+    for mapping in ["{{ a }, b,c}", "{{a}, b,c}", "{{a:}, b,c}", "{{ 'a:b',c }}"] {
         let hits = commas::check(&format!("- {mapping}\n- {{{{ x }}}}\n"), &defaults());
         assert_eq!(hits.len(), 1, "{mapping}: {hits:?}");
     }
