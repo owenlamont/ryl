@@ -168,7 +168,7 @@ impl Tokens {
     /// Byte ranges and kinds; comment text is left empty.
     pub(crate) fn bytes(
         &self,
-    ) -> impl Iterator<Item = (usize, usize, Kind<'static>)> + '_ {
+    ) -> impl Iterator<Item = (usize, usize, Kind<'static>)> + Clone + '_ {
         self.records.iter().map(
             |&Record {
                  start, end, code, ..
