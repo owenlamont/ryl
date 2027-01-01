@@ -623,12 +623,12 @@ fn drop_indentation_tabs<'a>(
                 content_line = span.start.line();
             }
         }
-        if matches!(
-            event,
-            Event::Scalar(_, ScalarStyle::Literal | ScalarStyle::Folded, ..)
-        ) && source[end..].starts_with('\t')
+        if let Event::Scalar(value, ScalarStyle::Literal | ScalarStyle::Folded, ..) =
+            &event
+            && source[end..].starts_with('\t')
         {
-            let (tail, resume) = untabbed_tail(input, span);
+            let blank = value.trim_matches([' ', '\n']).is_empty();
+            let (tail, resume) = untabbed_tail(input, span, blank);
             text.push_str(
                 &source[copied..input.byte_line_starts()[span.end.line() - 1]],
             );
@@ -668,13 +668,17 @@ fn drop_indentation_tabs<'a>(
 
 /// The blank and comment lines below a block scalar that a tab ended, and where the text
 /// after them starts. Comments move left to that text's column, so that the scalar cannot
-/// absorb them, and a keep scalar, which would gain the blank lines, loses them.
-fn untabbed_tail(input: Analysis<'_>, scalar: Span) -> (String, usize) {
+/// absorb them, and a keep scalar or a `blank` one, which could gain the blank lines,
+/// loses them.
+fn untabbed_tail(input: Analysis<'_>, scalar: Span, blank: bool) -> (String, usize) {
     let blanks = [' ', '\t'];
     let headers = input.headers();
-    let mut keep = headers
-        .binary_search_by_key(&scalar.start.index(), |header| header.span.start.index())
-        .is_ok_and(|at| headers[at].chomping == Some('+'));
+    let mut drops = blank
+        || headers
+            .binary_search_by_key(&scalar.start.index(), |header| {
+                header.span.start.index()
+            })
+            .is_ok_and(|at| headers[at].chomping == Some('+'));
     let first = scalar.end.line() - 1;
     let next = input
         .lines_from(first)
@@ -692,11 +696,11 @@ fn untabbed_tail(input: Analysis<'_>, scalar: Span) -> (String, usize) {
         if text.starts_with('#') {
             tail.push_str(&" ".repeat(column(line).min(limit)));
             tail.push_str(text);
-            keep = false;
+            drops = false;
         } else if !text.is_empty() {
             break;
         }
-        if !keep {
+        if !drops {
             tail.push_str(ending);
         }
         at += line.len() + ending.len();

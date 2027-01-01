@@ -935,16 +935,20 @@ impl<'a> Layout<'a> {
                     .peek()
                     .filter(|(index, _)| self.document(*index) == document)
                     .map(|(_, target)| *target);
+                let below = next.map(|(found, delta)| found + delta);
                 let target = match (next, previous) {
                     (Some((found, delta)), _) | (_, Some((found, delta)))
                         if found == own =>
                     {
                         own + delta
                     }
-                    (Some((found, delta)), _) => found + delta,
                     (None, Some((_, delta))) => own + delta,
-                    (None, None) => own,
+                    _ => below.unwrap_or(own),
                 };
+                // Kept out of the scalar's text, the comment no longer follows its header.
+                let target = below
+                    .filter(|_| target.max(0) - column > room)
+                    .unwrap_or(target);
                 (target.max(0) - column).min(room).max(-column)
             };
             deltas.push(delta);

@@ -349,7 +349,7 @@ fn a_tab_after_a_block_scalar_is_repaired() {
         ("a: >-\n  x\n\n \t\n\t\nb: 1\n", "a: >-\n  x\n\n\n\nb: 1\n"),
         ("a: |+\n  x\n\t\n\nb: 1\n", "a: |+\n  x\nb: 1\n"),
         ("a: |\n  x\n\t# c\nb: 1\n", "a: |\n  x\n# c\nb: 1\n"),
-        ("a: |\n\n\t\nb: 1\n", "a: |\n\n\nb: 1\n"),
+        ("a: |\n\n\t\nb: 1\n", "a: |\n\nb: 1\n"),
         ("a: |\n  x\n\t\n  # c\nb: 1\n", "a: |\n  x\n\n# c\nb: 1\n"),
         (
             "- a: |\n    x\n\t\n    # c\n\n    # d\n  b: 1\n",

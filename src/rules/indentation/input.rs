@@ -154,6 +154,16 @@ impl ScalarShape<'_> {
             .map(|digit| isize::from(digit - b'0'))
     }
 
+    pub(super) fn clipped_literal(&self) -> bool {
+        self.buffer[self.range.start..]
+            .strip_prefix('|')
+            .is_some_and(|rest| {
+                !rest
+                    .trim_start_matches(|ch: char| ch.is_ascii_digit())
+                    .starts_with(['+', '-'])
+            })
+    }
+
     pub(super) fn trailing_breaks(&self) -> usize {
         let from = self.buffer[..self.range.start]
             .char_indices()

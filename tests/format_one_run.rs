@@ -140,6 +140,30 @@ fn the_spaces_of_a_blank_block_scalar_count_from_its_collection() {
 }
 
 #[test]
+fn a_comment_below_blank_block_scalar_text_stays_left_of_its_collection() {
+    for (input, output) in [
+        ("-\n >+2\n   \n# c\n", "-\n  >+2\n   \n# c\n"),
+        (
+            "- a:\n    |-2\n     \n  # c\n",
+            "- a:\n    |-2\n     \n  # c\n",
+        ),
+    ] {
+        reference::check_strict_events(input, output).unwrap();
+        assert_eq!(formatted(BARE, input), output);
+    }
+}
+
+#[test]
+fn a_comment_kept_out_of_block_scalar_text_follows_the_next_entry() {
+    for (input, output) in [
+        ("-\n |2\n # c\n- b\n", "-\n  |2\n# c\n- b\n"),
+        ("-\n |2\n   x\n # c\n- b\n", "-\n  |2\n   x\n# c\n- b\n"),
+    ] {
+        assert_eq!(formatted(BARE, input), output);
+    }
+}
+
+#[test]
 fn a_tab_line_below_a_block_scalar_on_its_own_line_stays_outside() {
     assert_eq!(formatted(BARE, " |-\n \t\n\t\n...\n"), "|-\n  \t\n\n...\n");
     assert_eq!(
@@ -345,6 +369,16 @@ fn a_repaired_comment_stays_left_of_the_block_scalar_text_above_it() {
             ": [a\n] \n: |\n   c\n  #\n---\n-",
             ": [a\n ]\n: |\n  c\n #\n---\n-\n",
         ),
+    ] {
+        assert_eq!(repaired(BARE, input), output);
+    }
+}
+
+#[test]
+fn a_repaired_tab_line_adds_no_break_to_a_block_scalar_without_text() {
+    for (input, output) in [
+        ("- a: |\n \t\n\n- z\n", "- a: |\n- z\n"),
+        ("- a: |\n\n \t\n# c\n- z\n", "- a: |\n\n# c\n- z\n"),
     ] {
         assert_eq!(repaired(BARE, input), output);
     }

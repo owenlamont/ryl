@@ -148,6 +148,30 @@ fn root_explicit_indent_keeps_content_spaces_or_refuses_the_marker() {
 }
 
 #[test]
+fn a_marker_waits_for_every_space_in_a_chomped_root_with_an_indicator() {
+    let cfg = document_end::Config::new(true);
+    for (input, fixed) in [
+        ("|+2\n  \n\n", None),
+        ("|+2\n \n\n", Some("|+2\n\n\n...\n")),
+        ("|2\n  \n\n", Some("|2\n  \n\n...\n")),
+        ("|+2\n a\n  ", Some("|+2\n a\n  \n...\n")),
+    ] {
+        assert_eq!(document_end::fix(input, &cfg).as_deref(), fixed);
+    }
+}
+
+#[test]
+fn the_last_line_of_a_clipped_literal_without_text_keeps_its_break() {
+    for (input, fixed) in [
+        ("- |2\n\n  ", "- |2\n\n\n"),
+        ("- |\n  \n  ", "- |\n\n\n"),
+        ("- >2\n\n  ", "- >2\n\n"),
+    ] {
+        assert_eq!(trailing_spaces::fix(input).as_deref(), Some(fixed));
+    }
+}
+
+#[test]
 fn cli_keeps_root_explicit_indent_scalar_values() {
     for (header, check_suffix, format_suffix) in
         [("|2", "\n...\n", "\n...\n"), (">+2", "", "\n")]

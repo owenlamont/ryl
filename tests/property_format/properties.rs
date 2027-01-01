@@ -510,7 +510,9 @@ pub fn arb_blank_led_block_scalar() -> impl Strategy<Value = String> {
             " :\n#\n  ",
             " ",
         ]),
-        prop::sample::select(vec!["|", ">", "|-", "|+", ">+", "|2", "|1+"]),
+        prop::sample::select(vec![
+            "|", ">", "|-", "|+", ">+", "|2", "|1+", "|+2", ">+2", "|-2",
+        ]),
         prop::collection::vec(
             prop::sample::select(vec!["", "", " ", "  ", "    ", "\t", " \t"]),
             0..=4,
@@ -518,8 +520,11 @@ pub fn arb_blank_led_block_scalar() -> impl Strategy<Value = String> {
         prop::sample::select(vec![
             "",
             "# c\n",
+            " # c\n",
             "  # c\n",
             "      # c\n",
+            " # c\n- z\n",
+            "  ",
             "      text\n",
             "...\n",
             "---\n#\n",

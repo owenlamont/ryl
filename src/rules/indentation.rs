@@ -615,7 +615,7 @@ struct Analyzer<'a> {
 }
 
 /// The line after a block scalar whose body ends before it, with the body's shift and
-/// its content column, or the least it can be for an empty body.
+/// its content column, or the least it can be for a blank body.
 pub(crate) type BlockTail = (usize, isize, isize);
 
 #[derive(Debug, Clone, Copy)]
@@ -1205,7 +1205,15 @@ impl<'a> Analyzer<'a> {
                 .map_or(-1, |parent| self.initial.block_column(parent.origin));
             let content = match (indicator, self.body_indents(token).next()) {
                 (None, Some((_, indent))) => to_isize(indent),
-                (indicator, _) => parent + indicator.unwrap_or(1),
+                (Some(indicator), text)
+                    if text.is_some()
+                        || self.initial.scalar(token).clipped_literal() =>
+                {
+                    parent + indicator
+                }
+                // The reference parser rejects a comment right of the collection below
+                // blank text in any other style, whatever the indicator.
+                _ => parent + 1,
             };
             self.block_tails.push((token.end_line, delta, content));
         }

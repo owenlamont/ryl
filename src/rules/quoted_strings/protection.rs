@@ -86,7 +86,12 @@ pub(crate) fn protection(
                 text.bytes() <= indent && text.spaces() && !blocks.content_blank(line)
             }) {
                 protected.remove(&line);
-                if block.header.chomping == Some('+')
+                // Clipping keeps one break of a literal with no text but two lines.
+                let clips = block.literal()
+                    && block.header.chomping.is_none()
+                    && block.preceding_spaces()
+                    && line == block.header.line + 2;
+                if (block.header.chomping == Some('+') || clips)
                     && line == blocks.count()
                     && !blocks.ends_in_break()
                 {
@@ -204,12 +209,18 @@ pub(crate) fn final_blank(source: Analysis<'_>) -> FinalBlank {
             if block.header.line < blocks.count()
                 && block.end_line() >= blocks.count()
                 && line.spaces()
-                && block.indicator().is_none()
                 && block.preceding_spaces()
-                && blocks.has_extra_spaces_before(&block, blocks.count() + 1)
             {
-                // A marker makes the reference parser treat extra spaces as content.
-                return Some(FinalBlank::TrimFrom(block.header.line + 1));
+                let text = blocks.has_extra_spaces_before(&block, blocks.count() + 1);
+                let chomped = block.explicit_root() && block.header.chomping.is_some();
+                // A marker makes the reference parser treat extra spaces as content, and
+                // reject any in a chomped root with an indicator.
+                if text && chomped {
+                    return Some(FinalBlank::Refuse);
+                }
+                if chomped || text && block.indicator().is_none() {
+                    return Some(FinalBlank::TrimFrom(block.header.line + 1));
+                }
             }
             if block.header.line >= blocks.count()
                 || block
@@ -223,8 +234,6 @@ pub(crate) fn final_blank(source: Analysis<'_>) -> FinalBlank {
             }
             Some(if line.bytes() <= scanner_indent(&block) {
                 FinalBlank::TrimFrom(blocks.count())
-            } else if block.explicit_root() && block.header.chomping.is_some() {
-                FinalBlank::Refuse
             } else {
                 FinalBlank::Keep
             })

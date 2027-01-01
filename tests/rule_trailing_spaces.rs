@@ -183,9 +183,14 @@ fn fix_strips_unterminated_block_scalar_indentation() {
             for body in ["", "  x\n", "\n"] {
                 let body = body.replace('\n', newline);
                 let input = format!("a: {header}{newline}{body}  ");
+                let clips = body == newline && ["|", "|2"].contains(&header);
                 let expected = format!(
                     "a: {header}{newline}{body}{}",
-                    if header.contains('+') { newline } else { "" }
+                    if header.contains('+') || clips {
+                        newline
+                    } else {
+                        ""
+                    }
                 );
                 assert_eq!(trailing_spaces::fix(&input), Some(expected.clone()));
                 assert!(trailing_spaces::fix(&expected).is_none());
