@@ -409,6 +409,21 @@ fn tab_lines_that_end_the_file_stay_where_emptying_them_adds_a_break_to_the_valu
 }
 
 #[test]
+fn tab_lines_below_an_empty_block_scalar_go_where_the_blank_lines_around_them_do() {
+    let deleting = "[format]\nmax-blank-lines = 0\n";
+    for input in ["a: |\n\t\n\t\n# c\n", "a: |\n\n\t\n\t\n# c\n"] {
+        assert_eq!(formatted(deleting, input), "a: |\n# c\n");
+    }
+    // Two emptied lines that stay would give the scalar a line break.
+    assert_eq!(formatted(BARE, "a: |\n\t\n\t\n# c\n"), "a: |\n\t\n\n# c\n");
+    let held = "# ryl disable rule:empty-lines\na: |\n\t\n\t\n# c\n";
+    assert_eq!(
+        formatted(deleting, held),
+        "# ryl disable rule:empty-lines\na: |\n\t\n\n# c\n"
+    );
+}
+
+#[test]
 fn a_document_another_one_pins_to_its_width_keeps_its_flow_collection_on_one_line() {
     let config = "line-length = 24\n[format]\nmapping-expand = 'auto'\n";
     let pinning = "k:\n k: x\nb: |\n  \tx\n---\n";
