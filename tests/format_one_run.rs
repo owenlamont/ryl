@@ -506,6 +506,21 @@ fn a_collection_that_cannot_spread_at_the_kept_width_is_left_without_a_loop() {
 }
 
 #[test]
+fn an_indented_root_flow_mapping_with_a_marker_key_turns_block_with_its_quotes() {
+    let config = "[format]\nmapping-style = 'block'\n";
+    for (input, output) in [
+        (" {\"--- b\": 1}\n", "'--- b': 1\n"),
+        (
+            "k: 1\n---\n   {a: 1,\n    '... b': 2}\n",
+            "k: 1\n---\na: 1\n'... b': 2\n",
+        ),
+        (" {a: {\"--- b\": 1}}\n", "a:\n  --- b: 1\n"),
+    ] {
+        assert_eq!(formatted(config, input), output);
+    }
+}
+
+#[test]
 fn comments_below_a_held_comment_take_the_next_content_column() {
     let held = "# ryl disable rule:comments-indentation\n";
     for (width, input, output) in [

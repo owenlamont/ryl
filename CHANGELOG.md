@@ -385,6 +385,9 @@ summarize user-visible changes from the tagged commits and published release rec
   `comments-indentation` is disabled for it or `# ryl format-disable` covers it, in one
   run: level with the next line of content, or at the left margin where none follows.
   It could need two runs, and could leave them where `ryl check` reports them.
+- `ryl format` turns an indented flow mapping at the root into block style in one run
+  when a quoted key such as `"--- b"` would read as a document marker at the left
+  margin: the key keeps its quotes. The first run left the mapping in flow style.
 - Without `indent-width`, `ryl format` settles in one run when it rewrites the line
   that sets the file's width, such as the first broken line of a flow collection. It
   measured `line-length` with width 2 and indented with the file's width. A line that

@@ -270,21 +270,35 @@ impl Plan {
                     .map(|(index, _)| (index, form))
                     .collect(),
             ),
-            root_keys: self
-                .nodes
-                .iter()
-                .zip(&self.sites)
-                .filter(|(node, _)| {
-                    matches!(form, Form::Block)
-                        && node.position().is_multiple_of(2)
-                        && node.parent().is_some_and(|parent| {
-                            self.nodes[parent].kind() == Kind::Mapping
-                                && self.nodes[parent].parent().is_none()
-                        })
+            root_keys: (0..self.nodes.len())
+                .filter(|&index| {
+                    matches!(form, Form::Block) && self.root_mapping(index).is_some()
                 })
-                .map(|(_, site)| site.start)
+                .map(|index| self.sites[index].start)
                 .collect(),
         })
+    }
+
+    /// The root mapping that the node at `index` is a key of.
+    fn root_mapping(&self, index: usize) -> Option<usize> {
+        let node = &self.nodes[index];
+        node.parent().filter(|&parent| {
+            node.position().is_multiple_of(2)
+                && self.nodes[parent].kind() == Kind::Mapping
+                && self.nodes[parent].parent().is_none()
+        })
+    }
+
+    /// The root mapping that has a key starting at `start`, and that mapping's column.
+    pub(crate) fn root_mapping_of_key_at(
+        &self,
+        start: usize,
+    ) -> Option<(usize, usize)> {
+        let first = self.sites.partition_point(|site| site.start < start);
+        (first..self.sites.len())
+            .take_while(|&index| self.sites[index].start == start)
+            .find_map(|index| self.root_mapping(index))
+            .map(|root| (root, self.sites[root].column))
     }
     pub(crate) fn has_candidates(&self) -> bool {
         !self.recipes.is_empty() || !self.pending.is_empty()
