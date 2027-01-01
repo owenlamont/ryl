@@ -44,9 +44,9 @@ pub use discovery::{
     is_inline_toml, user_config_migration_paths,
 };
 pub(crate) use discovery::{
-    PerFileConfig, RYL_USER_GLOBAL_CONFIG_CANDIDATES, find_project_toml_config,
-    is_toml_path, load_fallback, load_project_config, load_shared_fallback,
-    locate_per_file,
+    PerFileConfig, RYL_USER_GLOBAL_CONFIG_CANDIDATES, config_base_dir,
+    find_project_toml_config, is_toml_path, load_fallback, load_project_config,
+    load_shared_fallback, locate_per_file,
 };
 pub use env::{Env, FormatEnv, LocalSchemasEnv, SystemEnv};
 pub(crate) use paths::{ANY_FOLDER, CASE_INSENSITIVE_PATHS, PathGlob, validate_glob};

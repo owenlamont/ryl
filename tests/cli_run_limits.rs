@@ -82,22 +82,13 @@ fn a_config_reached_by_several_spellings_of_its_folder_counts_once() {
 
 #[cfg(unix)]
 #[test]
-fn a_linked_folder_counts_once_and_a_linked_config_for_each_folder() {
-    use std::os::unix::fs::symlink;
-
+fn a_linked_config_counts_for_each_folder() {
     let dir = project(5, "", "");
     fs::write(dir.path().join("shared.toml"), regexes(100)).unwrap();
     for index in 0..5 {
-        let config = dir.path().join(index.to_string()).join(".ryl.toml");
-        symlink("../shared.toml", config).unwrap();
-        symlink("0", dir.path().join(format!("link{index}"))).unwrap();
+        let link = dir.path().join(index.to_string()).join(".ryl.toml");
+        std::os::unix::fs::symlink("../shared.toml", link).unwrap();
     }
-    let links = (0..5).map(|index| format!("link{index}/a.yaml"));
-    let (code, _, stderr) = run(ryl(dir.path())
-        .current_dir(dir.path())
-        .args(["check", "--no-cache"])
-        .args(links));
-    assert_eq!(code, 0, "{stderr}");
     assert_refused(dir.path(), ".ryl.toml", "500 regexes; the limit is 400");
 }
 
@@ -112,6 +103,25 @@ fn a_linked_config_folder_counts_for_each_folder_holding_it() {
         std::os::unix::fs::symlink("../shared", link).unwrap();
     }
     assert_refused(dir.path(), "ryl.toml", "500 regexes; the limit is 400");
+}
+
+#[test]
+fn both_configs_of_a_folder_count() {
+    let dir = project(5, ".ryl.toml", RULES);
+    for index in 0..5 {
+        let folder = dir.path().join(index.to_string()).join(".config");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("ryl.toml"), regexes(100)).unwrap();
+        fs::write(folder.join("b.yaml"), "a: b\n").unwrap();
+    }
+    let inputs = ["a.yaml", ".config/b.yaml"]
+        .map(|file| (0..5).map(move |index| format!("{index}/{file}")));
+    let (code, _, stderr) = run(ryl(dir.path())
+        .current_dir(dir.path())
+        .args(["check", "--no-cache"])
+        .args(inputs.into_iter().flatten()));
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("500 regexes; the limit is 400"), "{stderr}");
 }
 
 #[test]

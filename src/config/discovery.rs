@@ -372,7 +372,7 @@ pub(crate) fn load_shared_fallback(
 /// *filenames* (not "any TOML in `.config/`") so an arbitrarily-named or explicitly
 /// pointed-at config inside `.config/` keeps its parent-directory base. An empty
 /// grandparent (a relative `.config/<file>` in the cwd) resolves to the cwd.
-fn config_base_dir(envx: &dyn Env, p: &Path) -> PathBuf {
+pub(crate) fn config_base_dir(envx: &dyn Env, p: &Path) -> PathBuf {
     let base = p
         .parent()
         .map_or_else(|| envx.current_dir(), Path::to_path_buf);

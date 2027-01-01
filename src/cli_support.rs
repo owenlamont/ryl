@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use crate::config::{
     ANY_FOLDER, ConfigContext, Env, FormatEnv, LocalSchemasEnv, PerFileConfig,
-    SourceKind, SystemEnv, Usage, YamlLintConfig, load_fallback, load_project_config,
-    load_shared_fallback, locate_per_file,
+    SourceKind, SystemEnv, Usage, YamlLintConfig, config_base_dir, load_fallback,
+    load_project_config, load_shared_fallback, locate_per_file,
 };
 use crate::rules::schema::Lookups;
 
@@ -268,27 +268,27 @@ pub fn resolve_ctx(
             cfg_path,
             mut notices,
         } => {
-            if let Some(entry) = cache.by_config.get(&cfg_path) {
-                (Arc::clone(entry), notices)
+            // The same file below another spelling of the same folder selects the same
+            // files, so only links to it load it again.
+            let identity = std::fs::canonicalize(&cfg_path).unwrap_or(cfg_path.clone());
+            let key = (identity.clone(), lexical_abspath(&cfg_path));
+            if let Some(entry) = cache.by_config.get(&key) {
+                let entry = ResolvedConfig {
+                    base_dir: config_base_dir(envx, &cfg_path),
+                    config: Arc::clone(&entry.config),
+                    found: entry.found,
+                };
+                (Arc::new(entry), notices)
             } else {
                 let mut ctx = load_project_config(&cfg_path, envx)?;
-                // Each spelling keeps its own base dir, but one file warns once.
-                let identity =
-                    std::fs::canonicalize(&cfg_path).unwrap_or(cfg_path.clone());
                 if !cache.warned.insert(identity) {
                     ctx.notices.clear();
                 }
                 let entry = resolved(ctx, flags, &cache.lookups, &mut notices)?;
-                // A link to a project folder spells its config another way, but a linked
-                // config is loaded, and counts, for each folder holding the link.
-                let folder = std::fs::canonicalize(entry.base_dir.join("."))
-                    .unwrap_or(entry.base_dir.clone());
-                if cache.counted.insert(folder) {
-                    cache.usage.add(&entry.config).map_err(|excess| {
-                        format!("invalid config: {}: {excess}", cfg_path.display())
-                    })?;
-                }
-                cache.by_config.insert(cfg_path, Arc::clone(&entry));
+                cache.usage.add(&entry.config).map_err(|excess| {
+                    format!("invalid config: {}: {excess}", cfg_path.display())
+                })?;
+                cache.by_config.insert(key, Arc::clone(&entry));
                 (entry, notices)
             }
         }
@@ -331,14 +331,13 @@ pub fn resolve_ctx(
 #[derive(Default)]
 pub struct ConfigCache {
     by_dir: HashMap<PathBuf, Arc<ResolvedConfig>>,
-    by_config: HashMap<PathBuf, Arc<ResolvedConfig>>,
+    by_config: HashMap<(PathBuf, PathBuf), Arc<ResolvedConfig>>,
     warned: HashSet<PathBuf>,
     lookups: Lookups,
     /// The fallback config once loaded, `None` inside where each folder needs its own.
     fallback: OnceCell<Option<Arc<ResolvedConfig>>>,
-    /// What the project configs hold, each folder in `counted` once.
+    /// What the project configs hold.
     usage: Usage,
-    counted: HashSet<PathBuf>,
 }
 
 /// CLI overrides applied to every resolved config.
