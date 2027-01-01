@@ -21,7 +21,7 @@ mod shape;
 pub(crate) use rewrite::reindent_scoped;
 pub(crate) use rewrite::reindent_with_analysis;
 pub(crate) use rewrite::{Candidates, Layout, Targets};
-pub use rewrite::{Cause, Refusal, Reindented, fix, reindent};
+pub use rewrite::{Cause, KeptDash, Refusal, Reindented, fix, reindent};
 pub(crate) use rewrite::{CollectionFeasibility, CollectionGeometry, LineGeometry};
 
 pub const ID: &str = "indentation";
@@ -621,9 +621,13 @@ pub(crate) type BlockTail = (usize, isize, isize);
 #[derive(Debug, Clone, Copy)]
 enum Shift {
     /// A line led by a token found at `found`.
-    Token { found: isize, delta: isize },
-    /// A line inside a multi-line scalar.
+    Token {
+        found: isize,
+        delta: isize,
+    },
+    /// A continuation of a multi-line scalar.
     Carried(isize),
+    BlockBody(isize),
     /// A document marker's line, which no comment aligns with, since the markers pass
     /// adds and removes them after comments settle.
     Marker(isize),
@@ -632,9 +636,10 @@ enum Shift {
 impl Shift {
     const fn delta(self) -> isize {
         match self {
-            Self::Token { delta, .. } | Self::Carried(delta) | Self::Marker(delta) => {
-                delta
-            }
+            Self::Token { delta, .. }
+            | Self::Carried(delta)
+            | Self::BlockBody(delta)
+            | Self::Marker(delta) => delta,
         }
     }
 }
@@ -1206,7 +1211,18 @@ impl<'a> Analyzer<'a> {
         }
         let carried = token.line + 1..=last;
         if !carried.is_empty() {
-            self.shifts[carried].fill(Some(Shift::Carried(delta)));
+            let shift = if block {
+                Shift::BlockBody(delta)
+            } else {
+                Shift::Carried(delta)
+            };
+            self.shifts[carried].fill(Some(shift));
+            if block
+                && last == token.end_line
+                && initial.scalar(token).ends_before_tab()
+            {
+                self.shifts[last] = Some(Shift::Carried(delta));
+            }
         }
         if block
             && self.initial.projected_len() == last + 2

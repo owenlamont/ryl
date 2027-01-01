@@ -156,7 +156,7 @@ fn a_preview_does_not_refuse_a_tab_that_a_write_replaces() {
 
 #[test]
 fn a_preview_places_a_refusal_on_the_line_its_input_holds() {
-    let refused = "b: |\n  \tx\n# ryl format-ignore\nc:\n z\n";
+    let refused = "b: word\n  \tx\n# ryl format-ignore\nc:\n z\n";
     for (changed, written, previewed) in [
         ("a: 'x\n  y'\n", "3:3", "4:3"),
         ("a: 'x\n  y'\n\n\n\n\n", "5:3", "8:3"),
@@ -184,35 +184,35 @@ fn a_preview_places_a_refusal_past_what_a_write_removes_or_moves() {
         ("[format]\n", "a:\n    -\t\n      \tx\n", "3:7", TAB),
         (
             "[format]\n",
-            "|\n\t\n    \n\t\n---\na:\n  b:\n     c: 1\n",
-            "2:1",
+            "b: word\n  \tx\na:\n    y: 1\n---\nnext: 1\n",
+            "2:3",
             TAB,
         ),
-        ("[format]\n", "|\nx\n\t", "3:1", TAB),
+        ("[format]\n", "k:\n    p: word\n      \tx", "3:7", TAB),
         ("[format]\n", "-\r  \tx\r", "2:3", TAB),
         (
             "[format]\ndash-on-own-line = true\ndocument-start = 'remove'\n",
-            "---\n- k: v  # c\n",
-            "2:1",
-            "a comment follows the `-`",
+            "---\n# ryl disable-line rule:colons\n- k: v  # c\n",
+            "3:1",
+            "the directive above it would cover only the dash",
         ),
         (
             "[format]\ndash-on-own-line = true\ndocument-start = 'add'\n",
-            "- '-a': v  # c\n",
-            "1:1",
-            "a comment follows the `-`",
+            "# ryl disable-line rule:colons\n- '-a': v  # c\n",
+            "2:1",
+            "the directive above it would cover only the dash",
         ),
         (
             expanded,
-            "f: {a: 1, b: 2}\n---\nb: |\n  \tx\na:\n -\tx\n",
+            "f: {a: 1, b: 2}\n---\nb: word\n  \tx\na:\n -\tx\n",
             "4:3",
             TAB,
         ),
         (
             own_line,
-            "k:\n  - z: 1 # t\n",
-            "2:3",
-            "a comment follows the `-`",
+            "k:\n  # ryl disable-line rule:colons\n  - z: 1 # t\n",
+            "3:3",
+            "the directive above it would cover only the dash",
         ),
     ] {
         let args = ["format", "--check", "--no-cache", "-d", config];
@@ -265,7 +265,7 @@ fn a_sibling_held_to_a_tab_documents_width_is_reported_line_by_line() {
 fn a_dash_reshape_refuses_only_the_tab_document_it_is_in() {
     let config = "[format]\ndash-on-own-line = true\n";
     let sequence = "a:\n  - b: 1\n    c: 2\n";
-    let tab = "sql: |\n  \tid\n";
+    let tab = "sql: select\n  \tid\n";
     let (code, _, stderr, _) = ryl_on(
         Some(config),
         &format!("{sequence}{tab}"),
@@ -339,22 +339,22 @@ fn every_refusal_kind_fails_previews_but_not_the_write() {
     let quoted_key = format!("{}: 1\n", "a".repeat(1023));
     for (config, input, rule, reason) in [
         ("[format]\n", REFUSED, "indentation", REINDENT),
-        ("[format]\n", "|\n\n\ttext\n", "indentation", REINDENT),
+        ("[format]\n", " --- x\n", "indentation", REINDENT),
         (
             "[format]\n",
-            "-   b: |\n     \tx\n",
+            "-   b: word\n     \tx\n    c: 2\n",
             "hyphens",
             "too many spaces after hyphen",
         ),
         (
             "[format]\ndash-on-own-line = true\n",
-            "- k: v  # note\n  j: x\n",
+            "# ryl disable-line rule:colons\n- k: v  # note\n  j: x\n",
             "hyphens",
             "cannot move this mapping below",
         ),
         (
             "[format]\nsequence-style = 'block'\n",
-            "a: [1, 2]\nsql: |\n  \tid\n",
+            "a: [1, 2]\nsql: select\n  \tid\n",
             "brackets",
             "cannot convert to block safely",
         ),
@@ -584,6 +584,27 @@ fn markdown_notices_count_lines_in_the_unchanged_host() {
 }
 
 #[test]
+fn markdown_yaml_moves_tabbed_block_scalar_content() {
+    let dir = tempdir().unwrap();
+    fs::write(
+        dir.path().join(".ryl.toml"),
+        "[format]\n[files]\nmarkdown = ['*.md']\n",
+    )
+    .unwrap();
+    let file = dir.path().join("doc.md");
+    let input = "Text\n\n  ```yaml\n  a:\n      run: |\n        \tone\n  ```\n";
+    let expected = "Text\n\n  ```yaml\n  a:\n    run: |\n      \tone\n  ```\n";
+    fs::write(&file, input).unwrap();
+    let (code, _, stderr) = run(ryl(dir.path()).arg("format").arg(&file));
+    assert_eq!((code, stderr.as_str()), (0, ""));
+    assert_eq!(fs::read_to_string(&file).unwrap(), expected);
+    let (code, _, stderr) = run(ryl(dir.path())
+        .args(["format", "--check", "--no-cache"])
+        .arg(&file));
+    assert_eq!(code, 0, "{stderr}");
+}
+
+#[test]
 fn a_dash_join_never_crosses_an_indentation_disable() {
     let disabled = "-\n  k: v  # ryl disable-line rule:indentation";
     for (input, expected) in [
@@ -623,7 +644,7 @@ fn each_refused_document_is_named_in_line_order() {
 }
 
 #[test]
-fn a_comment_keeping_a_mapping_beside_its_dash_is_named() {
+fn a_directive_above_a_mapping_keeps_it_beside_its_dash() {
     let dir = tempdir().unwrap();
     fs::write(
         dir.path().join(".ryl.toml"),
@@ -631,17 +652,16 @@ fn a_comment_keeping_a_mapping_beside_its_dash_is_named() {
     )
     .unwrap();
     let file = dir.path().join("a.yaml");
-    fs::write(&file, "---\nseq:\n  - k: v  # note\n    j: x\n").unwrap();
+    let input =
+        "---\nseq:\n  # ryl disable-line rule:colons\n  - k: v  # note\n    j: x\n";
+    fs::write(&file, input).unwrap();
     let (code, _, stderr) = run(ryl(dir.path()).arg("format").arg(&file));
     assert_eq!(code, 0, "{stderr}");
     assert!(
-        stderr.contains("a.yaml:3:3 hyphens not fixed: cannot move this mapping below"),
+        stderr.contains("a.yaml:4:3 hyphens not fixed: cannot move this mapping below"),
         "{stderr}"
     );
-    assert_eq!(
-        fs::read_to_string(&file).unwrap(),
-        "---\nseq:\n  - k: v  # note\n    j: x\n"
-    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), input);
 }
 
 #[test]
@@ -724,7 +744,7 @@ fn verbatim_tag_hash_is_not_a_comment_inside_flow_collections() {
 
 #[test]
 fn a_refused_document_names_the_colon_gap_it_keeps() {
-    let input = "b: |\n  \tx\n? a\n:    b: 1\n     c: 2\n";
+    let input = "b: word\n  \tx\n? a\n:    b: 1\n     c: 2\n";
     let (code, _, diagnostics, output) = ryl_on(
         Some("[format]\n"),
         input,
@@ -736,4 +756,31 @@ fn a_refused_document_names_the_colon_gap_it_keeps() {
         "{diagnostics}"
     );
     assert_eq!(output, input);
+}
+
+#[test]
+fn a_dash_split_blocked_by_inline_indentation_reports_why() {
+    let config = "[format]\ndash-on-own-line = true\n";
+    let expected = "k:\n  - a: 1  # ryl disable-line rule:indentation\nz: 1\n";
+    for gap in [" ", "  "] {
+        let input =
+            format!("k:\n  -{gap}a: 1 # ryl disable-line rule:indentation\nz:   1\n");
+        let (code, _, stderr, output) =
+            ryl_on(Some(config), &input, &["format", "--no-cache"]);
+        assert_eq!((code, output.as_str()), (0, expected), "{stderr}");
+        assert!(
+            stderr.contains(":2:3 hyphens not fixed")
+                && stderr.contains(
+                    "an indentation directive keeps the mapping on this line"
+                ),
+            "{stderr}"
+        );
+        let (code, _, stderr, _) =
+            ryl_on(Some(config), &output, &["format", "--check", "--no-cache"]);
+        assert_eq!(code, 1, "{stderr}");
+        assert!(
+            stderr.contains("an indentation directive keeps the mapping on this line"),
+            "{stderr}"
+        );
+    }
 }

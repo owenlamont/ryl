@@ -131,7 +131,7 @@ impl Recorder {
         };
         on_line()
             .find(|(.., block)| !block)
-            .or_else(|| on_line().next())
+            .or_else(|| on_line().next_back())
             .or_else(|| self.starts.last())
             .map(|&(_, before, _)| before)
             .expect("the trailed node is among the starts")

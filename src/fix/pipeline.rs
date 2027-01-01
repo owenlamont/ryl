@@ -94,7 +94,6 @@ pub(super) fn fix_version<'a>(
         &mut PassTracking {
             reindented: None,
             strict_input: None,
-            unprobed: false,
             candidates: Some(&mut candidates),
         },
     );
@@ -159,25 +158,21 @@ pub(crate) fn rewrite<'a>(
             .as_mut()
             .map_or_else(Vec::new, |check| check(current.analysis()));
         let epoch = current.analysis().epoch();
-        tracking.unprobed = true;
-        let (mut output, ambiguous) =
-            if passes.layout_needed(current.analysis(), &candidates) {
-                match crate::format::layout::format(&mut current, passes, tracking) {
-                    Ok(output) => (output, false),
-                    Err(Fallback::Unsafe(refusal)) => {
-                        crate::format::layout::stats::Recording::fallback(refusal);
-                        return TextVersion::refused(input, refusal);
-                    }
-                    Err(reason) => {
-                        let ambiguous = matches!(reason, Fallback::Ambiguous);
-                        debug_assert!(ambiguous, "{reason:?} dropped a plan");
-                        (current, true)
-                    }
+        let mut output = if passes.layout_needed(current.analysis(), &candidates) {
+            match crate::format::layout::format(&mut current, passes, tracking) {
+                Ok(output) => output,
+                Err(Fallback::Unsafe(refusal)) => {
+                    crate::format::layout::stats::Recording::fallback(refusal);
+                    return TextVersion::refused(input, refusal);
                 }
-            } else {
-                let ambiguous = ambiguous(current.analysis());
-                (current, ambiguous)
-            };
+                Err(reason) => {
+                    debug_assert!(false, "{reason:?} dropped a plan");
+                    current
+                }
+            }
+        } else {
+            current
+        };
         let applicable = |input: Analysis<'_>, rule| {
             !std::rc::Rc::ptr_eq(&epoch, &input.epoch())
                 || passes.preserve_events
@@ -185,11 +180,7 @@ pub(crate) fn rewrite<'a>(
         };
         let mut changed = false;
         for (rule, enabled, fix) in passes.scalar_fixes() {
-            if enabled
-                && (!ambiguous
-                    || [key_ordering::ID, sequence_ordering::ID].contains(&rule))
-                && applicable(output.analysis(), rule)
-            {
+            if enabled && applicable(output.analysis(), rule) {
                 changed |=
                     fix_rule(&mut output, rule, passes, |input| fix(input, passes));
             }
@@ -220,11 +211,6 @@ fn fix_start<'a>(
     } else {
         repair(source.analysis(), passes)
     }
-}
-
-pub(crate) fn ambiguous(input: Analysis<'_>) -> bool {
-    crate::rules::block_scalar_chomping::ambiguous_blank_body_line_with_analysis(input)
-        .is_some()
 }
 
 fn fix_rule(
@@ -453,11 +439,9 @@ pub(crate) struct ReindentEvidence {
     epoch: std::rc::Rc<()>,
     config: indentation::Config,
     pub(crate) refused: Vec<indentation::Refusal>,
-    pub(crate) kept_dash_lines: Vec<(usize, usize)>,
+    pub(crate) kept_dash_lines: Vec<indentation::KeptDash>,
     /// The 1-based line and column of each consistent-width violation, when known.
     pub(crate) inconsistent: Option<Vec<(usize, usize)>>,
-    /// Whether the plan showed the text holds no ambiguous block scalar.
-    pub(crate) unambiguous: bool,
     /// Whether the plan left every collection in its configured style.
     pub(crate) settled: bool,
     pub(crate) quotes_refused: bool,
@@ -468,9 +452,9 @@ impl ReindentEvidence {
         input: Analysis<'_>,
         config: indentation::Config,
         refused: Vec<indentation::Refusal>,
-        kept_dash_lines: Vec<(usize, usize)>,
+        kept_dash_lines: Vec<indentation::KeptDash>,
         inconsistent: Option<Vec<(usize, usize)>>,
-        (unambiguous, settled): (bool, bool),
+        settled: bool,
     ) -> Self {
         Self {
             epoch: input.epoch(),
@@ -478,7 +462,6 @@ impl ReindentEvidence {
             refused,
             kept_dash_lines,
             inconsistent,
-            unambiguous,
             settled,
             quotes_refused: false,
         }
@@ -496,11 +479,9 @@ impl ReindentEvidence {
         std::rc::Rc::ptr_eq(&self.epoch, &input.epoch())
     }
 
-    /// Whether the plan refused nothing, kept no dash, and left no ambiguous scalar or
-    /// unconverted collection.
+    /// Whether all configured layout changes settled without a refusal.
     pub(crate) fn is_quiet(&self) -> bool {
-        self.unambiguous
-            && self.settled
+        self.settled
             && !self.quotes_refused
             && self.kept_dash_lines.is_empty()
             && self.refused.iter().all(|refusal| !refusal.cause.reported())
@@ -512,7 +493,6 @@ type CandidateCheck<'a> = &'a mut dyn FnMut(Analysis<'_>) -> Vec<&'static str>;
 pub(crate) struct PassTracking<'a> {
     pub reindented: Option<&'a mut ReindentCache>,
     pub strict_input: Option<bool>,
-    pub unprobed: bool,
     pub candidates: Option<CandidateCheck<'a>>,
 }
 

@@ -1131,12 +1131,12 @@ fn split_mapping_reconsideration_merges_its_selected_gap() {
 
 #[test]
 fn converted_sibling_maps_a_kept_dash_after_an_accepted_split() {
-    let input = "first: [a,b]\nrecords:\n  - key: value\n  - kept: value # keep\n";
+    let input = "first: [a,b]\nrecords:\n  - key: value\n  # ryl disable-line rule:colons\n  - kept: value # keep\n";
     let cfg = config("[format]\nsequence-style='block'\ndash-on-own-line=true\n");
     let output = format_str(input, &cfg, Path::new("case.yaml"), &[]);
     assert_eq!(
         output,
-        "first:\n  - a\n  - b\nrecords:\n  -\n    key: value\n  - kept: value  # keep\n"
+        "first:\n  - a\n  - b\nrecords:\n  -\n    key: value\n  # ryl disable-line rule:colons\n  - kept: value  # keep\n"
     );
     crate::property::reference::check_strict_events(input, &output).unwrap();
     assert_eq!(

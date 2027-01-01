@@ -261,3 +261,122 @@ fn blank_lines_before_a_block_scalars_content_stay() {
         ryl::yaml_dom::YamlOwned::load_from_str(&fixed).unwrap()
     );
 }
+
+#[test]
+fn blank_scalar_keeps_value_bearing_spaces_before_a_tab_barrier() {
+    for newline in ["\n", "\r\n", "\r"] {
+        for (input, expected) in [
+            ("- |\n  \n\t\n   \n", "- |\n  \n\t\n"),
+            ("k: |\n   \n\t\n  \n", "k: |\n   \n\t\n"),
+            ("- |-\n     \n\t\n \n", "- |-\n     \n\t\n"),
+            ("k: >-\n     \n\t\n \n", "k: >-\n     \n\t\n"),
+        ] {
+            let input = input.replace('\n', newline);
+            let config = if newline == "\r\n" {
+                "[format]\nline-ending = 'cr-lf'\n"
+            } else {
+                "[format]\n"
+            };
+            let expected =
+                expected.replace('\n', if newline == "\r\n" { "\r\n" } else { "\n" });
+            let (code, _, stderr, output) = crate::common::cli::ryl_on(
+                Some(config),
+                &input,
+                &["format", "--no-cache"],
+            );
+            assert_eq!((code, output.as_str()), (0, expected.as_str()), "{stderr}");
+            crate::property::reference::check_strict_events(&input, &output).unwrap();
+
+            let rules = [
+                "trailing-spaces",
+                "new-line-at-end-of-file",
+                "document-end",
+                "empty-lines",
+                "block-scalar-chomping",
+            ];
+            let config = |rules: &[&str]| {
+                format!(
+                    "[lint.rules]\n{}",
+                    rules
+                        .iter()
+                        .map(|rule| format!("{rule} = 'enable'\n"))
+                        .collect::<String>()
+                )
+            };
+            for enabled in rules
+                .iter()
+                .map(std::slice::from_ref)
+                .chain([rules.as_slice()])
+            {
+                let config = config(enabled);
+                let (_, _, _, fixed) = crate::common::cli::ryl_on(
+                    Some(&config),
+                    &input,
+                    &["check", "--fix", "--no-cache"],
+                );
+                crate::property::reference::check_strict_events(&input, &fixed)
+                    .unwrap_or_else(|error| panic!("{enabled:?}: {error}"));
+                let (_, _, _, again) = crate::common::cli::ryl_on(
+                    Some(&config),
+                    &fixed,
+                    &["check", "--fix", "--no-cache"],
+                );
+                assert_eq!(again, fixed, "{enabled:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn trimming_preserves_bare_cr_spacing_after_an_indicated_empty_scalar() {
+    let input = "- >2-\r  \r # note\r \r";
+    assert_eq!(ryl::rules::trailing_spaces::fix(input), None);
+    crate::property::reference::check_strict_events(input, "- >2-\n\n # note\n\n")
+        .unwrap();
+}
+
+#[test]
+fn adding_markers_keeps_the_blank_scalar_tab_barrier_in_one_run() {
+    let config = "[format]\ndocument-start = 'add'\ndocument-end = 'add'\n";
+    for input in [
+        "- |\n\t\n   \n      \n",
+        "a:\n k: |-\n   \n   \n\t\n",
+        "- |2\n \n \t\n \t",
+    ] {
+        let args = ["format", "--no-cache"];
+        let (_, _, _, output) = crate::common::cli::ryl_on(Some(config), input, &args);
+        assert!(output.starts_with("---\n") && output.ends_with("...\n"));
+        assert!(output.contains("\t\n"), "{output:?}");
+        crate::property::reference::check_strict_events(input, &output).unwrap();
+        let (_, _, _, again) = crate::common::cli::ryl_on(Some(config), &output, &args);
+        assert_eq!(again, output);
+    }
+}
+
+#[test]
+fn document_end_removes_the_indent_of_all_implicit_blank_body_lines() {
+    let config = "[lint.rules]\ndocument-end = 'enable'\n";
+    for (input, expected) in [
+        ("- |\n   \n      \n  ", "- |\n\n\n\n...\n"),
+        ("k: >+\n \n      \n   ", "k: >+\n\n\n\n...\n"),
+    ] {
+        let (_, _, _, output) = crate::common::cli::ryl_on(
+            Some(config),
+            input,
+            &["check", "--fix", "--no-cache"],
+        );
+        assert_eq!(output, expected);
+        crate::property::reference::check_strict_events(input, &output).unwrap();
+    }
+}
+
+#[test]
+fn a_document_end_marker_waits_if_a_required_trim_is_ignored() {
+    let input = "first: 1\n---\nk: |-\n      \n \n";
+    let config = "[lint.rules]\ndocument-end = 'enable'\n\
+                  [[lint.per-line-ignores]]\nregex = '^ {6}$'\nrules = ['document-end']\n";
+    let (_, _, _, output) =
+        ryl_on(Some(config), input, &["check", "--fix", "--no-cache"]);
+    assert_eq!(output, "first: 1\n...\n---\nk: |-\n      \n \n");
+    crate::property::reference::check_strict_events(input, &output).unwrap();
+}

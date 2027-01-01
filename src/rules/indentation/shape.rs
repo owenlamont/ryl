@@ -2,7 +2,7 @@ use super::input::MappingSite;
 use super::{Kind, SpacesSetting, Token};
 use crate::directives::Directives;
 use crate::format::layout::VirtualLine;
-use crate::rules::{comments::RetainedComments, empty_lines, hyphens, trailing_spaces};
+use crate::rules::{empty_lines, hyphens, trailing_spaces};
 
 pub(super) struct Candidate {
     recipe: Recipe,
@@ -83,6 +83,16 @@ impl<'a> TightJoins<'a> {
                         .any(|id| self.permissions.is_disabled(id, line.origin + 1))
             })
             .then_some(between.len())
+    }
+
+    fn split_barrier(&self, line: usize, split: bool) -> Option<&'static str> {
+        if self.permissions.targets_from_above(line) {
+            Some("the directive above it would cover only the dash")
+        } else if split && self.permissions.is_rule_disabled(super::ID, line) {
+            Some("an indentation directive keeps the mapping on this line")
+        } else {
+            None
+        }
     }
 
     fn allowed(&self, line: usize) -> bool {
@@ -191,10 +201,9 @@ pub(super) fn from_tokens(
 
 pub(super) fn settle(
     candidates: Vec<Candidate>,
-    comments: &RetainedComments,
     joins: &TightJoins<'_>,
     starts: &[usize],
-) -> (Vec<Recipe>, Vec<(usize, usize)>) {
+) -> (Vec<Recipe>, Vec<super::rewrite::KeptDash>) {
     let document = |line| starts.partition_point(|&at| at <= line);
     let refused: Vec<_> = candidates
         .iter()
@@ -206,14 +215,13 @@ pub(super) fn settle(
         .into_iter()
         .filter_map(|candidate| {
             let recipe = candidate.recipe;
-            let commented = comments.line(recipe.line);
-            if recipe.split.is_some()
-                && (commented || joins.permissions.targets_line(recipe.line + 1))
-            {
-                if commented
-                    && !joins.permissions.is_disabled(hyphens::ID, recipe.line + 1)
-                {
-                    kept.push((recipe.line + 1, recipe.dash + 1));
+            let line = recipe.line + 1;
+            let split = recipe.split.is_some();
+            if split && joins.permissions.is_disabled(hyphens::ID, line) {
+                None
+            } else if let Some(reason) = joins.split_barrier(line, split) {
+                if split {
+                    kept.push((line, recipe.dash + 1, reason));
                 }
                 None
             } else if candidate.tight && refused.contains(&document(recipe.line)) {

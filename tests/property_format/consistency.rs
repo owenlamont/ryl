@@ -106,10 +106,7 @@ pub fn refused(
     }
     if unchanged_problem
         && notices.iter().any(|notice| {
-            notice.message
-                == "cannot format this file safely: block scalar value may change"
-                || (notice.rule.is_none()
-                    && notice.message.starts_with("syntax error:"))
+            notice.rule.is_none() && notice.message.starts_with("syntax error:")
         })
     {
         return true;
@@ -132,7 +129,7 @@ pub fn refused(
                         && problem.message == ryl::rules::brackets::FORBID_MESSAGE,
                     Some("braces") => notice.message.starts_with("cannot convert to block safely:")
                         && problem.message == ryl::rules::braces::FORBID_MESSAGE,
-                    Some("hyphens") => notice.message == "cannot move this mapping below its `-`: a comment follows the `-`"
+                    Some("hyphens") => notice.message.starts_with("cannot move this mapping below its `-`:")
                         && problem.message == ryl::rules::hyphens::MESSAGE_DASH_ON_OWN_LINE,
                     Some("indentation") => notice.message == "cannot re-indent this document safely"
                         && problem.message.starts_with("wrong indentation:"),
@@ -513,8 +510,9 @@ fn diagnostic_point(text: &str, line: usize, column: usize) -> Option<usize> {
 
 fn refusal_column(output: &str, notice: &ryl::lint::LintProblem) -> Option<usize> {
     if notice.rule != Some("hyphens")
-        || notice.message
-            != "cannot move this mapping below its `-`: a comment follows the `-`"
+        || !notice
+            .message
+            .starts_with("cannot move this mapping below its `-`:")
     {
         return Some(notice.column);
     }
@@ -1059,6 +1057,13 @@ pub fn content_whitespace(
     ) {
         return false;
     }
+    let lines = yaml_lines(output);
+    let Some(raw) = line.checked_sub(1).and_then(|index| lines.get(index)) else {
+        return false;
+    };
+    let content = raw.trim_end_matches(['\r', '\n']);
+    let tab_barrier =
+        content.contains('\t') && content.trim_matches([' ', '\t']).is_empty();
     let tokens = scalar_tokens(output);
     let Some((index, (_, style))) =
         tokens.into_iter().enumerate().find(|(_, (span, style))| {
@@ -1070,17 +1075,13 @@ pub fn content_whitespace(
             };
             line >= first
                 && (line < span.end.line()
-                    || (line == span.end.line() && span.end.col() > 0))
+                    || (line == span.end.line()
+                        && (span.end.col() > 0 || (block && tab_barrier))))
                 && (block || line > span.start.line())
         })
     else {
         return false;
     };
-    let lines = yaml_lines(output);
-    let Some(raw) = line.checked_sub(1).and_then(|index| lines.get(index)) else {
-        return false;
-    };
-    let content = raw.trim_end_matches(['\r', '\n']);
     let mut repaired = output.to_owned();
     if rule == Some("document-end") {
         if output.ends_with(['\r', '\n'])

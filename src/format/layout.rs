@@ -39,10 +39,8 @@ pub(crate) enum Fallback {
     Refusal,
     Verification,
     DryEdits,
-    Ambiguous,
     /// The key at this byte would outgrow YAML's limit.
     OverlongKey(usize),
-    /// The one reason besides `Ambiguous` that a valid input can give for no rewrite.
     Unsafe(crate::text_version::Refusal),
 }
 
@@ -107,20 +105,11 @@ pub(crate) fn format<'a>(
         .unwrap_or(Err(Fallback::Refusal))
 }
 
-/// Refuses the rewrite pass's input once, before its first plan, when it is ambiguous.
-fn probe(tracking: &mut PassTracking<'_>, input: Analysis<'_>) -> Result<(), Fallback> {
-    if std::mem::take(&mut tracking.unprobed) && crate::fix::ambiguous(input) {
-        Err(Fallback::Ambiguous)
-    } else {
-        Ok(())
-    }
-}
-
 /// What [`crate::format::unfixed`] reports, on the plan's output lines: each kept dash,
 /// each refused document, each consistent-width violation, whether collections settled,
 /// and whether quotes were refused.
 type Kept = (
-    Vec<(usize, usize)>,
+    Vec<indentation::KeptDash>,
     Vec<indentation::Refusal>,
     Vec<(usize, usize)>,
     bool,
@@ -131,7 +120,6 @@ type Kept = (
 fn prepare_candidate(
     input: Analysis<'_>,
     passes: &Passes<'_>,
-    tracking: &mut PassTracking<'_>,
     quotes: &mut HashMap<String, bool>,
 ) -> Result<(Option<String>, Kept), Fallback> {
     let mut settled = true;
@@ -146,7 +134,6 @@ fn prepare_candidate(
             return prepare_converted(
                 input,
                 passes,
-                tracking,
                 quotes,
                 cfg,
                 &mut collections,
@@ -161,7 +148,6 @@ fn prepare_candidate(
         Ok((Some(String::new()), Kept::default()))
     } else {
         let EmitPlan(plan) = EmitPlan::new(input, passes, quotes)?;
-        probe(tracking, plan.input)?;
         let consistent = plan.dirty
             || !passes.indentation.is_some_and(|cfg| {
                 cfg.requires_consistency()
@@ -184,13 +170,11 @@ fn prepare_candidate(
 fn prepare_converted<'a>(
     input: Analysis<'a>,
     passes: &Passes<'_>,
-    tracking: &mut PassTracking<'_>,
     cache: &mut HashMap<String, bool>,
     config: collection_style::Config,
     collections: &mut collection_style::Plan,
     observed: Option<ConvertedLines<'a>>,
 ) -> Result<(Option<String>, Kept), Fallback> {
-    probe(tracking, input)?;
     if !collections.is_empty() {
         stats::count(stats::Counter::Plan);
         return prepare_selected(
@@ -455,7 +439,7 @@ fn format_document_refused<'a>(
     tracking: &mut PassTracking<'_>,
 ) -> Result<(TextVersion<'a>, bool), Fallback> {
     let mut quotes = HashMap::new();
-    let prepared = prepare_candidate(source.analysis(), passes, tracking, &mut quotes);
+    let prepared = prepare_candidate(source.analysis(), passes, &mut quotes);
     let (prepared, kept) = match prepared {
         Err(Fallback::OverlongKey(start)) => {
             let refusal = source
@@ -467,7 +451,7 @@ fn format_document_refused<'a>(
         prepared => prepared?,
     };
     let Some(text) = prepared else {
-        remember(tracking, source, passes.indentation, kept, false);
+        remember(tracking, source, passes.indentation, kept);
         source.release_tokens();
         source.mark_strict_valid();
         return Ok((
@@ -482,8 +466,6 @@ fn format_document_refused<'a>(
             source.analysis(),
         )));
     }
-    let unambiguous =
-        !quoted_strings::protection::may_turn_ambiguous(source.analysis());
     source.release_layout();
     let mut output = TextVersion::new(text);
     stats::count(stats::Counter::Emit);
@@ -497,7 +479,7 @@ fn format_document_refused<'a>(
             .then_some((output, false))
             .ok_or(Fallback::DryEdits);
     }
-    remember(tracking, &output, passes.indentation, kept, unambiguous);
+    remember(tracking, &output, passes.indentation, kept);
     output.release_tokens();
     *source = TextVersion::new(String::new());
     Ok((output, true))
@@ -615,8 +597,7 @@ fn trailing_commas(passes: &Passes<'_>) -> Option<bool> {
 }
 
 /// Whether `text` is a stream of LF-only blank lines that the resolved passes empty, so its
-/// candidate needs no line records; with no block scalar it cannot be ambiguous, so it skips
-/// the probe.
+/// candidate needs no line records.
 fn blank_stream(text: &str, passes: &Passes<'_>) -> bool {
     passes.collection_style.is_none()
         && passes.per_line.is_empty()
@@ -630,7 +611,6 @@ fn remember(
     text: &TextVersion<'_>,
     target: Option<indentation::Config>,
     (kept_dash_lines, refused, inconsistent, settled, quotes_refused): Kept,
-    unambiguous: bool,
 ) {
     if let (Some(slot), Some(target)) = (tracking.reindented.as_deref_mut(), target) {
         *slot = Some(crate::fix::ReindentEvidence::new(
@@ -639,7 +619,7 @@ fn remember(
             refused,
             kept_dash_lines,
             Some(inconsistent),
-            (unambiguous, settled),
+            settled,
         ));
         slot.as_mut()
             .expect("evidence was just stored")
@@ -1288,11 +1268,13 @@ impl<'a> DocumentPlan<'a> {
                 trailing_spaces::edits_protected(
                     self.input,
                     self.layout.protection(),
+                    self.endings.line("\r") == "\r",
                     clears_scalar(
                         self.input,
                         &self.layout,
                         &self.targets,
                         blank_limits(passes, self.guard.as_deref()),
+                        passes.document_end.is_some_and(|cfg| cfg.requires_marker()),
                     ),
                 )
                 .into_iter()
@@ -1338,11 +1320,13 @@ impl<'a> DocumentPlan<'a> {
             let mut next = trailing_spaces::edits_protected(
                 input,
                 layout.protection(),
+                self.endings.line("\r") == "\r",
                 clears_scalar(
                     input,
                     layout,
                     &self.targets,
                     blank_limits(passes, self.guard.as_deref()),
+                    passes.document_end.is_some_and(|cfg| cfg.requires_marker()),
                 ),
             );
             next.retain(|(start, end, _)| layout.keeps_source_edit(*start, *end));
@@ -1398,13 +1382,24 @@ impl<'a> DocumentPlan<'a> {
             ),
             (
                 document_end::ID,
-                passes
-                    .document_end
-                    .map_or_else(Vec::new, |cfg| document_end::edits(input, cfg)),
+                passes.document_end.map_or_else(Vec::new, |cfg| {
+                    document_end::edits(input, cfg, self.endings.line("\r") == "\r")
+                }),
             ),
         ] {
             if let Some(guard) = &self.guard {
-                next.retain(|(start, end, _)| guard.allows(rule, *start, *end));
+                let eof = BytePos::new(input.text().len());
+                let tail_edit =
+                    |start: BytePos, end: BytePos| start != end || start == eof;
+                let blocked_tail = rule == document_end::ID
+                    && next.iter().any(|(start, end, _)| start != end)
+                    && next.iter().any(|&(start, end, _)| {
+                        tail_edit(start, end) && !guard.allows(rule, start, end)
+                    });
+                next.retain(|&(start, end, _)| {
+                    !(blocked_tail && tail_edit(start, end))
+                        && guard.allows(rule, start, end)
+                });
             }
             self.dirty |= !next.is_empty();
             for mut edit in next {
@@ -1633,7 +1628,7 @@ impl DocumentPlan<'_> {
             self.layout
                 .kept_dash_targets(&self.targets, &self.edits, &self.styles)
                 .into_iter()
-                .map(place)
+                .map(|(line, column, reason)| (lines[line - 1] + 1, column, reason))
                 .collect(),
             refusals,
             self.inconsistent
@@ -1880,7 +1875,7 @@ impl DocumentPlan<'_> {
                 .kept_dash_targets(&self.targets, &self.edits, &self.styles)
         }
         .into_iter()
-        .map(|(line, _)| line)
+        .map(|(line, _, _)| line)
         .collect();
         self.layout
             .converted_foldables()
@@ -1894,7 +1889,7 @@ impl DocumentPlan<'_> {
                     .byte_line_starts()
                     .partition_point(|&start| start <= scalar.content.start)
                     - 1;
-                // Folding would move the comment that keeps this line's dash in place.
+                // A disable-line above the retained dash must keep covering the mapping.
                 let projected = self.layout.project_line(line, scalar.content.start);
                 if kept_dash_lines.contains(&(projected + 1)) {
                     return Ok(());
@@ -2087,6 +2082,7 @@ fn clears_scalar<'a>(
     layout: &'a indentation::Layout<'a>,
     targets: &'a indentation::Targets,
     blank: Option<(empty_lines::Config, Permission<'a>)>,
+    adds_end: bool,
 ) -> impl Fn(usize, trailing_spaces::Barrier) -> bool + 'a {
     let starts = input.byte_line_starts();
     let index = move |line: usize| layout.project_line(line - 1, starts[line - 1]);
@@ -2101,12 +2097,14 @@ fn clears_scalar<'a>(
         if barrier.spaces.is_none() {
             let end = BytePos::new(input.text().len());
             // Every tab line that ends the file asks, and the answer only turns true.
-            return blank.is_some_and(|(cfg, drops)| {
-                let from = droppable_from.get_or_init(|| {
-                    starts.partition_point(|&at| !drops.allows(BytePos::new(at), end))
+            return !adds_end
+                && blank.is_some_and(|(cfg, drops)| {
+                    let from = droppable_from.get_or_init(|| {
+                        starts
+                            .partition_point(|&at| !drops.allows(BytePos::new(at), end))
+                    });
+                    cfg.max_end() <= 1 && *from < tab
                 });
-                cfg.max_end() <= 1 && *from < tab
-            });
         }
         let deleted = |first: usize| {
             let gap =

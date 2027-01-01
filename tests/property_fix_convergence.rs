@@ -251,25 +251,10 @@ fn drop_contradicted_commas(
 fn probe_pass(
     state: &str,
     rules: &[RuleFix<'_>],
-    cfg: &YamlLintConfig,
     cfg_name: &str,
 ) -> Result<String, TestCaseError> {
     if parse_for_compare(state).is_none() {
         return Ok(state.to_string());
-    }
-    if ryl::format::refusals(state, cfg).iter().any(|notice| {
-        notice.message
-            == "cannot format this file safely: block scalar value may change"
-    }) {
-        return rules
-            .iter()
-            .find(|(rule, _)| *rule == key_ordering::ID)
-            .map_or_else(
-                || Ok(state.to_string()),
-                |(rule, fix)| {
-                    fix_rule_to_fixed_point(rule, fix.as_ref(), state, cfg_name)
-                },
-            );
     }
     rules
         .iter()
@@ -305,7 +290,7 @@ fn assert_converges(
     let mut seen = vec![start];
     for pass in 0..FIX_PIPELINE_MAX_PASSES {
         let state = &seen[pass];
-        let next = probe_pass(state, &rules, cfg, cfg_name)?;
+        let next = probe_pass(state, &rules, cfg_name)?;
         if &next == state {
             prop_assert_eq!(
                 &fixed,
@@ -353,11 +338,11 @@ fn assert_converges(
 
 #[test]
 fn declined_version_migration_keeps_comparison_in_the_declared_schema() {
-    let input = "%YAML 1.1\r---\rg: false\rdwfgj4_:\r  b :  |2+   \r    \r    rgz99u \r\r    #epc9063 \r\r\r\r  # after \t\r  b: {  ':é世': no,'FALSE': '.\"1é?',x86mqf: '>é*',\"'a'&*\": [  ]  }\t\t \t#  @overlay/match missing_ok=True\r";
+    let input = "# ryl disable rule:yaml-directive\r%YAML 1.1\r---\rg: false\rdwfgj4_:\r  b :  |2+   \r    \r    rgz99u \r\r    #epc9063 \r\r\r\r  # after \t\r  b: {  ':é世': no,'FALSE': '.\"1é?',x86mqf: '>é*',\"'a'&*\": [  ]  }\t\t \t#  @overlay/match missing_ok=True\r";
     let cfg = named_config("target-1.2-toml");
     let fixed = apply_safe_fixes(input, cfg, synthetic_path(), synthetic_base_dir());
     assert_ne!(fixed, input);
-    assert!(fixed.starts_with("%YAML 1.1\r"));
+    assert!(fixed.lines().any(|line| line == "%YAML 1.1"), "{fixed:?}");
     assert_converges(input, cfg, "target-1.2-toml").unwrap();
 }
 
@@ -458,7 +443,7 @@ fn unterminated_keep_scalar_beside_a_migrated_value_keeps_its_eof_value() {
 }
 
 #[test]
-fn ambiguous_scalar_still_allows_verified_key_ordering() {
+fn a_blank_scalar_keeps_its_value_beside_verified_key_ordering() {
     let cfg = named_config("yamllint-default");
     let input = "gt: [1]\r\ng_0: 1\r\nz:\r\n  - !!str |1\r\n \r\n\r\n...\r\na: 1\r\n";
     let fixed = apply_safe_fixes(input, cfg, synthetic_path(), synthetic_base_dir());

@@ -174,21 +174,6 @@ fn a_repair_hint_names_the_commands_that_work_around_refusals() {
     let config = YamlLintConfig::from_toml_str(REPAIR_CONFIGS[0]).unwrap();
     let both = [Rewrite::Fix, Rewrite::Format];
     let refused = "a: |+\n\n  b\n  #c\n\t\nd: 1\n";
-    let notices = rewrite_str(
-        refused,
-        &config,
-        Path::new("case.yaml"),
-        Path::new("."),
-        SourceKind::Yaml,
-        Rewrite::Format,
-    )
-    .1;
-    assert!(
-        notices[0]
-            .message
-            .starts_with("cannot format this file safely"),
-        "{notices:?}"
-    );
     for (input, named) in [
         (refused.to_owned(), &both[..]),
         ("f: {a: 1,\n\tb: 2}\n".to_owned(), &both),

@@ -15,9 +15,6 @@ pub(super) fn join(
     directives: &Directives,
 ) -> Option<Refusal> {
     let input = source.analysis();
-    if crate::fix::ambiguous(input) {
-        return None;
-    }
     let mut scalars = Foldables::default();
     for (span, kind) in input.tokens().iter(input.text()) {
         scalars.push(span, &kind);

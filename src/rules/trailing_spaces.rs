@@ -51,6 +51,7 @@ pub fn fix(buffer: &str) -> Option<String> {
         edits_protected(
             input,
             protection(input, &Restyled::default()).as_ref(),
+            true,
             |_, barrier| {
                 barrier.gap.is_none()
                     && barrier.spaces.is_some_and(|spaces| spaces < barrier.from)
@@ -64,6 +65,7 @@ pub fn fix(buffer: &str) -> Option<String> {
 pub(crate) fn edits_protected(
     input: Analysis<'_>,
     protection: Option<&Protection>,
+    retains_bare_cr: bool,
     clears: impl Fn(usize, Barrier) -> bool,
 ) -> Vec<Edit> {
     let buffer = input.text();
@@ -77,6 +79,7 @@ pub(crate) fn edits_protected(
     for (idx, raw_line, ending) in input.lines() {
         let line_no = idx + 1;
         let stripped = if protection.line(line_no)
+            || (retains_bare_cr && protection.keeps_bare_cr(line_no))
             || (protection.barrier(line_no))
                 .is_some_and(|barrier| !clears(line_no, barrier))
         {

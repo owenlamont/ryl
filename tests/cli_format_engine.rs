@@ -396,18 +396,17 @@ fn reference_block_scalar_spaces_survive_formatting() {
 }
 
 #[test]
-fn refused_scalar_keeps_the_whole_file() {
+fn a_keep_scalar_heading_does_not_block_formatting_later_documents() {
     for input in [
         "---\n|+\n  x\n\n  #foo\n...\n---\na:  1\n",
         "---\n|+\n  x\n\n  #foo\n...\n%TAG !e! tag:example.com,2020:\n---\nc:  !e!foo hi  \n",
     ] {
         let (code, _, stderr, formatted) = format_file(Some("[format]"), input, &[]);
         assert_eq!(code, 0, "{stderr}");
-        assert_eq!(formatted, input);
-        assert!(
-            stderr.contains("cannot format this file safely"),
-            "{stderr}"
-        );
+        assert_ne!(formatted, input);
+        assert!(formatted.contains("|+\n  x\n\n  #foo\n"));
+        crate::property::reference::check_strict_events(input, &formatted).unwrap();
+        assert!(stderr.is_empty(), "{stderr}");
     }
 }
 

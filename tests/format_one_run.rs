@@ -102,7 +102,7 @@ fn a_repair_keeps_each_line_once_beside_a_disabled_region() {
 #[test]
 fn a_blank_block_scalar_keeps_the_tab_line_that_ends_it() {
     for (input, output) in [
-        ("a:\n  |\n \t\n# c\n", "a:\n  |\n \t\n# c\n"),
+        ("a:\n  |\n \t\n# c\n", "a:\n  |\n    \t\n# c\n"),
         ("# c\n\n  \t|+\n", "   # c\n\n  \t|+\n"),
         (
             "- |\n\t\n \n# c\n---\nz:  1\n",
@@ -110,11 +110,12 @@ fn a_blank_block_scalar_keeps_the_tab_line_that_ends_it() {
         ),
         (
             "a: |\n \t\nb:  1\n---\nz:  1\n",
-            "a: |\n \t\nb: 1\n---\nz: 1\n",
+            "a: |\n  \t\nb: 1\n---\nz: 1\n",
         ),
         ("- |\n\t\n \t\n # c\n", "- |\n\t\n\n# c\n"),
     ] {
         assert_eq!(formatted(BARE, input), output);
+        crate::property::reference::check_events(input, output).unwrap();
     }
 }
 
@@ -547,7 +548,7 @@ fn tab_lines_below_an_empty_block_scalar_go_where_the_blank_lines_around_them_do
 #[test]
 fn a_document_another_one_pins_to_its_width_keeps_its_flow_collection_on_one_line() {
     let config = "line-length = 24\n[format]\nmapping-expand = 'auto'\n";
-    let pinning = "k:\n k: x\nb: |\n  \tx\n---\n";
+    let pinning = "k:\n k: x\nb: word\n  \tx\n---\n";
     let input = format!("{pinning}k: {{a: [aaaaaaaaa, aaaaaaaaaa]}}\n");
     assert_eq!(formatted(config, &input), input);
     assert_eq!(
@@ -559,7 +560,7 @@ fn a_document_another_one_pins_to_its_width_keeps_its_flow_collection_on_one_lin
 #[test]
 fn a_collection_converted_late_stays_flow_in_a_document_pinned_to_another_width() {
     let config = "[format]\nsequence-style = 'block'\n";
-    let input = "k:\n k: x\nb: |\n  \tx\n---\na: [x, y]\n---\n- [a, b]\n";
+    let input = "k:\n k: x\nb: word\n  \tx\n---\na: [x, y]\n---\n- [a, b]\n";
     let (_, _, notices, written) =
         common::cli::ryl_on(Some(config), input, &["format", "--no-cache"]);
     assert_eq!(written, input.replace("- [a, b]", "- - a\n  - b"));
@@ -600,7 +601,7 @@ fn a_join_that_removes_the_tab_refusing_its_document_lets_the_rest_expand() {
         formatted(config, "e: [b]\nj:\n a:\n  \tw\n"),
         "e:\n  - b\nj: {a: w}\n"
     );
-    let tab_outside_the_join = "s: |\n  \tx\n";
+    let tab_outside_the_join = "s: word\n  \tx\n";
     assert_eq!(
         formatted(
             config,
@@ -685,9 +686,11 @@ fn comments_below_a_held_comment_take_the_next_content_column() {
         (
             2,
             format!(
-                "k:\n   j: x\n{held}   k: |\n      \tq\n\t\n    #\n    # ryl enable\n"
+                "k:\n   j: x\n{held}   k: word\n      \tq\n\t\n    #\n    # ryl enable\n"
             ),
-            format!("k:\n   j: x\n{held}   k: |\n      \tq\n\n    #\n# ryl enable\n"),
+            format!(
+                "k:\n   j: x\n{held}   k: word\n      \tq\n\n    #\n# ryl enable\n"
+            ),
         ),
     ] {
         let config = format!("indent-width = {width}\n[format]\n");

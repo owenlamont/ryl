@@ -19,6 +19,7 @@ pub(crate) struct Barrier {
 
 pub(crate) struct Protection {
     lines: HashSet<usize>,
+    bare_cr: HashSet<usize>,
     /// Each tab-only line that ends a block scalar and cannot always be emptied.
     barriers: HashMap<usize, Barrier>,
     keep_blank_eof: bool,
@@ -30,6 +31,9 @@ impl Protection {
     }
     pub(crate) fn line(&self, line: usize) -> bool {
         self.lines.contains(&line)
+    }
+    pub(crate) fn keeps_bare_cr(&self, line: usize) -> bool {
+        self.bare_cr.contains(&line)
     }
     pub(crate) const fn keep_blank_eof(&self) -> bool {
         self.keep_blank_eof
@@ -48,6 +52,20 @@ fn scanner_indent(block: &Block<'_>) -> usize {
     })
 }
 
+fn protected_scalar_lines(blocks: &Blocks<'_>, restyled: &Restyled) -> HashSet<usize> {
+    blocks
+        .scalars()
+        .zip(blocks.scalar_ranges())
+        .filter(|(scalar, _)| {
+            scalar.block
+                || (scalar.escaped
+                    && scalar.multiline
+                    && !restyled.contains(scalar.start))
+        })
+        .flat_map(|(_, &(start, last))| start..=last)
+        .collect()
+}
+
 pub(crate) fn protection(
     source: Analysis<'_>,
     restyled: &Restyled,
@@ -56,19 +74,18 @@ pub(crate) fn protection(
     if !blocks.valid() {
         return None;
     }
-    let mut protected = HashSet::new();
-    for (scalar, &(start, last)) in blocks.scalars().zip(blocks.scalar_ranges()) {
-        if scalar.block
-            || (scalar.escaped && scalar.multiline && !restyled.contains(scalar.start))
-        {
-            protected.extend(start..=last);
-        }
-    }
+    let mut protected = protected_scalar_lines(&blocks, restyled);
     let mut barriers = HashMap::new();
+    let mut bare_cr = HashSet::new();
+    let has_cr = source.text().contains('\r');
     let mut keep_blank_eof = false;
     let mut next = (0, None);
     for block in blocks.blocks() {
         protected.remove(&block.header.line);
+        if has_cr && block.indicator().is_some() {
+            // The reference parser can reject consecutive bare CRs after an explicit block header.
+            bare_cr.extend(blocks.blank_cr_lines(&block));
+        }
         let indent = scanner_indent(&block);
         let absorbed_from = if indent == usize::MAX {
             block.compact_indent() + 1
@@ -86,7 +103,9 @@ pub(crate) fn protection(
                 {
                     keep_blank_eof = true;
                 }
-            } else if let Some(tabs) = blocks.line(line).filter(input::Line::blank_tabs)
+            } else if line == block.end_line()
+                && let Some(tabs) = blocks.line(line).filter(input::Line::blank_tabs)
+                && block.next_token()
             {
                 if next.0 <= line {
                     next = blocks.next_text(line);
@@ -99,7 +118,20 @@ pub(crate) fn protection(
                 let absorbs = indent == usize::MAX
                     && block.header.chomping != Some('-')
                     && spaces.is_some();
-                if block.header.chomping == Some('+') || (absorbs && !dropped) {
+                let marker =
+                    blocks.line(text).is_some_and(|line| line.document_marker());
+                let separates_blank_content = (spaces.is_none() || marker)
+                    && block.indicator().is_none()
+                    && block.preceding_spaces()
+                    && blocks.has_extra_spaces_before(&block, line);
+                let protects_clip =
+                    blocks.clip_depends_on_tab(&block, line, absorbed_from);
+                if marker && protects_clip {
+                    protected.extend(blocks.tab_lines(line..=text - 1));
+                } else if block.header.chomping == Some('+')
+                    || (absorbs && !dropped)
+                    || separates_blank_content
+                {
                     protected.insert(line);
                 } else if spaces.is_some() {
                     let from = absorbed_from;
@@ -117,16 +149,7 @@ pub(crate) fn protection(
                             gap,
                         },
                     );
-                } else if block.header.chomping.is_none()
-                    && !block.folded()
-                    && blocks.blank_through(
-                        block.header.line,
-                        line,
-                        block
-                            .indicator()
-                            .map_or(absorbed_from, |by| block.compact_indent() + by),
-                    )
-                {
+                } else if protects_clip {
                     // Clipping keeps one break once a scalar with no text has two
                     // lines, and each tab-only line emptied here becomes one of them.
                     let ends = Barrier {
@@ -135,14 +158,18 @@ pub(crate) fn protection(
                         from: absorbed_from,
                         gap: None,
                     };
-                    barriers
-                        .extend(blocks.tab_lines_from(line).map(|line| (line, ends)));
+                    barriers.extend(
+                        blocks
+                            .tab_lines(line..=blocks.count())
+                            .map(|line| (line, ends)),
+                    );
                 }
             }
         }
     }
     Some(Protection {
         lines: protected,
+        bare_cr,
         barriers,
         keep_blank_eof,
     })
@@ -177,11 +204,11 @@ pub(crate) fn content_blank_lines(source: Analysis<'_>) -> HashSet<usize> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FinalBlank {
     Keep,
-    Trim,
+    TrimFrom(usize),
     Refuse,
 }
 
-pub(crate) fn final_blank(source: Analysis<'_>) -> FinalBlank {
+pub(crate) fn final_blank(source: Analysis<'_>, retains_bare_cr: bool) -> FinalBlank {
     let blocks = Blocks::new(source);
     let line = blocks
         .line(blocks.count())
@@ -189,6 +216,25 @@ pub(crate) fn final_blank(source: Analysis<'_>) -> FinalBlank {
     blocks
         .blocks()
         .find_map(|block| {
+            if retains_bare_cr
+                && block.indicator().is_some()
+                && !block.explicit_root()
+                && blocks
+                    .blank_cr_lines(&block)
+                    .any(|line| line == blocks.count())
+            {
+                return Some(FinalBlank::Keep);
+            }
+            if block.header.line < blocks.count()
+                && block.end_line() >= blocks.count()
+                && line.spaces()
+                && block.indicator().is_none()
+                && block.preceding_spaces()
+                && blocks.has_extra_spaces_before(&block, blocks.count() + 1)
+            {
+                // A marker makes the reference parser treat extra spaces as content.
+                return Some(FinalBlank::TrimFrom(block.header.line + 1));
+            }
             if block.header.line >= blocks.count()
                 || block
                     .end_line()
@@ -200,7 +246,7 @@ pub(crate) fn final_blank(source: Analysis<'_>) -> FinalBlank {
                 return None;
             }
             Some(if line.bytes() <= scanner_indent(&block) {
-                FinalBlank::Trim
+                FinalBlank::TrimFrom(blocks.count())
             } else if block.explicit_root() && block.header.chomping.is_some() {
                 FinalBlank::Refuse
             } else {
@@ -262,12 +308,6 @@ pub(crate) fn preserved_lines_so_far(
         }
     }
     Preserved(protected)
-}
-
-pub(crate) fn may_turn_ambiguous(source: Analysis<'_>) -> bool {
-    Blocks::new(source).blocks().any(|block| {
-        block.header.chomping == Some('+') || block.leading_blank_has_whitespace()
-    })
 }
 
 pub(crate) fn drops_final_break(source: Analysis<'_>) -> bool {

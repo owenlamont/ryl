@@ -997,10 +997,20 @@ dash-on-own-line=true
 }
 
 #[test]
-fn prose_reflow_respects_existing_scalar_safety_refusals() {
+fn prose_reflow_preserves_blank_block_content_in_the_same_document() {
     let input = "a:\n  b: |-\n    \n\nc: 'alpha beta\n  gamma delta'\n";
     for mode in ["always", "never"] {
         let settings = format!("[format]\nprose-wrap = '{mode}'\n");
-        formats(input, &settings, input);
+        let output = ryl::format::format_str(
+            input,
+            &YamlLintConfig::from_toml_str(&settings).unwrap(),
+            std::path::Path::new("input.yaml"),
+            &[],
+        );
+        crate::property::reference::check_strict_events(input, &output).unwrap();
+        assert!(output.starts_with("a:\n  b: |-\n    \n\n"));
+        if mode == "always" {
+            assert!(output.ends_with("c: alpha beta gamma delta\n"));
+        }
     }
 }

@@ -479,7 +479,16 @@ pub fn arb_whitespace_block_scalar() -> impl Strategy<Value = String> {
                 .collect();
             format!("{lead}{header}\n{blanks}{tab}").replace('\n', ending)
         });
-    prop_oneof![3 => ordinary, 1 => movable_blank, 1 => tab_ended_blank]
+    let tabbed_body = (
+        prop::sample::select(vec!["|", ">", "|-", ">-", "|+", ">+", "|2", ">2-"]),
+        prop::sample::select(vec!["text", "\ttext", "\t"]),
+        prop::sample::select(vec!["\n", "\r\n"]),
+    )
+        .prop_map(|(header, first, ending)| {
+            format!("a:\n    script: {header}\n      {first}\n\n      \t\n      \tmore\n    next: 1\n")
+                .replace('\n', ending)
+        });
+    prop_oneof![3 => ordinary, 1 => movable_blank, 1 => tab_ended_blank, 1 => tabbed_body]
 }
 
 /// A nested block scalar that opens with empty and whitespace-only lines.
@@ -669,7 +678,20 @@ pub fn arb_displaced_comment() -> impl Strategy<Value = String> {
                 .collect();
             format!("{lead}{open}\n{body}{last} {close}\n")
         });
-    prop_oneof![block, flow]
+    let dash_mapping = (
+        prop::sample::select(vec!["- ", "- - "]),
+        prop::sample::select(vec!["", "&x ", "!!str ", "&x !!str "]),
+        prop::sample::select(vec!["1", "[a, b]", "{a: b}"]),
+        prop::sample::select(vec!["# note", "#note"]),
+    )
+        .prop_map(|(dash, property, value, comment)| {
+            format!(
+                "{dash}{property}key: {value} {comment}\n{}# next key\n{}next: 2\n",
+                " ".repeat(dash.len()),
+                " ".repeat(dash.len())
+            )
+        });
+    prop_oneof![block, flow, dash_mapping]
 }
 
 pub fn arb_document_start_removal() -> impl Strategy<Value = String> {

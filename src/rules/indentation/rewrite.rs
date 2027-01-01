@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 use std::cell::OnceCell;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::ops::RangeInclusive;
 
 use super::{
@@ -15,14 +15,15 @@ use crate::rules::hyphens;
 use crate::rules::support::line_syntax::starts_with_document_marker;
 use crate::text_version::{Analysis, TextVersion};
 
+pub type KeptDash = (usize, usize, &'static str);
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reindented {
     pub text: String,
     /// Each document left as it was.
     pub refused: Vec<Refusal>,
-    /// The 1-based line and column of each `-` whose mapping stays on its line because a
-    /// comment follows, though `cfg` asks for it on the next.
-    pub kept_dash_lines: Vec<(usize, usize)>,
+    /// The 1-based line and column of each split blocked by a directive above its dash.
+    pub kept_dash_lines: Vec<KeptDash>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,7 +99,7 @@ pub(crate) struct Layout<'a> {
     baseline: Option<Vec<VirtualLine<'a>>>,
     converted_shapes: Vec<shape::Recipe>,
     shape_rows: Option<shape::Rows>,
-    pub(crate) kept_dash_lines: Vec<(usize, usize)>,
+    pub(crate) kept_dash_lines: Vec<KeptDash>,
     /// The spacing edits the dash shapes dropped or inserted, which a refused document
     /// reverts.
     pub(crate) reshaped: Vec<crate::rules::support::token_spacing::SpaceEdit>,
@@ -403,25 +404,10 @@ impl<'a> Layout<'a> {
                 }
                 candidates.push(candidate);
             }
-            let mut comments = crate::rules::comments::RetainedComments::default();
-            for (event, span) in input.event_iter() {
-                if matches!(event, ryl_yaml_parser::Event::Comment(..)) {
-                    let position = frame.source_position(
-                        input,
-                        crate::rules::support::span_utils::marker_byte_offset(
-                            span.start,
-                        )
-                        .get(),
-                        false,
-                    );
-                    comments.record_line(position.line);
-                }
-            }
             let directives =
                 Directives::parse_format_projected(input, frame, &layout.lines);
             let (recipes, kept) = shape::settle(
                 candidates,
-                &comments,
                 &shape::TightJoins::new(cfg, &directives),
                 &layout.starts,
             );
@@ -811,7 +797,9 @@ impl<'a> Layout<'a> {
         let refused = self.refusals(
             &analyzer.gaps,
             &analyzer.diagnostics,
-            (&deltas, &limits),
+            &deltas,
+            &limits,
+            &analyzer.shifts,
             edits,
         );
         Candidates {
@@ -1126,12 +1114,12 @@ impl<'a> Layout<'a> {
         targets: &Targets,
         edits: &[crate::format::layout::PlanEdit],
         styles: &crate::rules::quoted_strings::Styles,
-    ) -> Vec<(usize, usize)> {
+    ) -> Vec<KeptDash> {
         if self.converted.is_some() {
             return self
                 .kept_dash_lines
                 .iter()
-                .map(|&(line, column)| {
+                .map(|&(line, column, reason)| {
                     let position = crate::format::layout::frame::Position {
                         line: line - 1,
                         column: column - 1,
@@ -1145,21 +1133,24 @@ impl<'a> Layout<'a> {
                         position.line + 1,
                         self.target_column(&targets.0, position.line, position.column)
                             + 1,
+                        reason,
                     )
                 })
                 .collect();
         }
         let starts = self.input.byte_line_starts();
-        let dashes: HashSet<usize> = self
+        let dashes: HashMap<usize, &'static str> = self
             .kept_dash_lines
             .iter()
-            .map(|&(line, column)| starts[line - 1] + column - 1)
+            .map(|&(line, column, reason)| (starts[line - 1] + column - 1, reason))
             .collect();
         self.targeted(&targets.0, edits, styles)
-            .filter(|token| {
-                token.kind == Kind::BlockEntry && dashes.contains(&token.start)
+            .filter(|token| token.kind == Kind::BlockEntry)
+            .filter_map(|token| {
+                dashes
+                    .get(&token.start)
+                    .map(|&reason| (token.line + 1, token.column + 1, reason))
             })
-            .map(|token| (token.line + 1, token.column + 1))
             .collect()
     }
 
@@ -1757,7 +1748,9 @@ impl<'a> Layout<'a> {
         &self,
         gaps: &[Gap],
         diagnostics: &[super::Violation],
-        (deltas, tails): (&[isize], &[super::BlockTail]),
+        deltas: &[isize],
+        tails: &[super::BlockTail],
+        shifts: &[Option<Shift>],
         edits: &[crate::format::layout::PlanEdit],
     ) -> Vec<Option<Cause>> {
         if self.starts.is_empty() {
@@ -1812,7 +1805,8 @@ impl<'a> Layout<'a> {
             }
             text
         };
-        for (virtual_line, &delta) in self.lines.iter().zip(deltas) {
+        for ((virtual_line, &delta), shift) in self.lines.iter().zip(deltas).zip(shifts)
+        {
             if delta < 0 && super::to_isize(virtual_line.prefix) + delta <= 0 {
                 let text = match &virtual_line.bridge {
                     Some(joined)
@@ -1829,6 +1823,9 @@ impl<'a> Layout<'a> {
             // A tab counts only as the layout emits it, once the edits have run. The
             // edits do not hold trailing-spaces yet: where it runs, a whitespace-only line
             // outside the scalars it protects is blank.
+            if matches!(shift, Some(Shift::BlockBody(_))) {
+                continue;
+            }
             let tabbed = virtual_line.body.contains('\t')
                 || virtual_line.tail.contains('\t')
                 || virtual_line
@@ -1983,7 +1980,9 @@ impl StreamTargets {
             refused: layout.refusals(
                 &self.gaps,
                 &self.diagnostics,
-                (&deltas, &self.block_tails),
+                &deltas,
+                &self.block_tails,
+                &self.shifts,
                 edits,
             ),
             limits: self.block_tails,
@@ -2002,25 +2001,18 @@ impl StreamTargets {
 
 /// `buffer` with each block mapping in a block sequence joined onto its `-` line, or
 /// broken onto the next, as `dash_on_own_line` asks, keeping every token's column; and the
-/// line of `lines` each output line starts on. A dash line carrying a node property or a
-/// comment, or one where `hyphens` is disabled, is left as it is.
+/// line of `lines` each output line starts on.
 fn reshape<'a>(
     input: Analysis<'a>,
     source_starts: &[usize],
     lines: &mut Vec<VirtualLine<'a>>,
     cfg: &Config,
     directives: &Directives,
-) -> Vec<(usize, usize)> {
+) -> Vec<KeptDash> {
     let Some(own_line) = cfg.dash_on_own_line else {
         return Vec::new();
     };
     let joins = shape::TightJoins::new(cfg, directives);
-    let mut comments = crate::rules::comments::RetainedComments::default();
-    for (span, kind) in input.tokens().iter(input.text()) {
-        if matches!(kind, crate::text_version::lexical::Kind::Comment { .. }) {
-            comments.record(span);
-        }
-    }
     let mut candidates = Vec::new();
     let mut tokens = super::normalized_tokens(input, source_starts).peekable();
     while let Some(entry) = tokens.next() {
@@ -2031,12 +2023,8 @@ fn reshape<'a>(
             &entry, start, lines, own_line, &joins, false,
         ));
     }
-    let (recipes, kept) = shape::settle(
-        candidates,
-        &comments,
-        &joins,
-        &input.parsed().document_starts,
-    );
+    let (recipes, kept) =
+        shape::settle(candidates, &joins, &input.parsed().document_starts);
     if !recipes.is_empty() {
         apply_shapes(input.text(), lines, recipes);
     }
@@ -2099,14 +2087,12 @@ fn reshape_events<'a>(
     lines: &mut Vec<VirtualLine<'a>>,
     own_line: bool,
     joins: &shape::TightJoins<'_>,
-) -> Vec<(usize, usize)> {
+) -> Vec<KeptDash> {
     use ryl_yaml_parser::{Event, StructureStyle};
     let mut in_sequence = Vec::new();
     let mut candidates = Vec::new();
-    let mut comments = crate::rules::comments::RetainedComments::default();
     for (event, span) in input.event_iter() {
         match event {
-            Event::Comment(..) => comments.record(span),
             Event::MappingStart(style, anchor, tag) => {
                 if in_sequence.last() == Some(&true)
                     && anchor == 0
@@ -2135,12 +2121,8 @@ fn reshape_events<'a>(
             _ => {}
         }
     }
-    let (recipes, kept) = shape::settle(
-        candidates,
-        &comments,
-        joins,
-        &input.parsed().document_starts,
-    );
+    let (recipes, kept) =
+        shape::settle(candidates, joins, &input.parsed().document_starts);
     if !recipes.is_empty() {
         apply_shapes(input.text(), lines, recipes);
     }

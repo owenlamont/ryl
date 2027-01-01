@@ -114,6 +114,12 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ### Fixed
 
+- `ryl format` re-indents literal and folded block scalars with tabs in their content,
+  preserving the tabs and the scalar value.
+- With `dash-on-own-line = true`, `ryl format` moves a compact mapping's inline comment
+  below its dash alongside the first key.
+- A block scalar that holds only blank lines, or a `|+` or `>+` one with blank lines and
+  `#` text, no longer stops `ryl format` and `ryl check --fix` from changing the file.
 - `ryl --migrate-configs` reads `line_ending` in yamlfmt's `formatter` table, which wins
   over the top-level one. It only read the top-level one.
 - `ryl --migrate-configs` warns that it leaves out Biome's `files.maxSize` and yamlfix's

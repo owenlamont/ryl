@@ -33,8 +33,8 @@ pub use files::{FixStats, Notice, rewrite_files};
 pub use markdown::fix_markdown_str;
 pub(crate) use markdown::{region_prefix, reindent};
 pub(crate) use pipeline::{
-    NewlinePolicy, PassTracking, Passes, ReindentCache, ReindentEvidence, ambiguous,
-    fix_repairs, format_repairs, repair, rewrite,
+    NewlinePolicy, PassTracking, Passes, ReindentCache, ReindentEvidence, fix_repairs,
+    format_repairs, repair, rewrite,
 };
 pub use pipeline::{apply_safe_fixes, apply_safe_fixes_filtered, safe_fix_start};
 
@@ -376,7 +376,7 @@ pub(crate) fn refusal_notice(
     })
 }
 
-/// Each ambiguous scalar or unsorted mapping `--fix` leaves in `input`.
+/// Each unsorted mapping `--fix` leaves in `input`.
 fn unfixed_with_analysis(
     input: Analysis<'_>,
     cfg: &YamlLintConfig,
@@ -387,21 +387,6 @@ fn unfixed_with_analysis(
         return vec![notice];
     }
     let mut notices = Vec::new();
-    if let Some(line) =
-        crate::rules::block_scalar_chomping::ambiguous_blank_body_line_with_analysis(
-            input,
-        )
-    {
-        notices.push(LintProblem {
-            line,
-            column: 1,
-            level: lint::Severity::Error,
-            message: "cannot fix this file safely: block scalar value may change"
-                .to_string(),
-            rule: None,
-            hidden_unsafe_fix: false,
-        });
-    }
     if rule_enabled(key_ordering::ID, cfg, path, base_dir) {
         let rule = key_ordering::Config::resolve(cfg, path);
         if key_ordering::check_with_analysis(input, &rule).is_empty() {

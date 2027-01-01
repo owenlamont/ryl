@@ -211,38 +211,15 @@ pub fn refusals(content: &str, cfg: &YamlLintConfig) -> Vec<LintProblem> {
 }
 
 fn refusals_at(content: &str, cfg: &YamlLintConfig, indent: u8) -> Vec<LintProblem> {
-    refusals_with_analysis(
-        TextVersion::new(content).analysis(),
-        cfg,
-        indent,
-        (true, true),
-    )
+    refusals_with_analysis(TextVersion::new(content).analysis(), cfg, indent, true)
 }
 
 fn refusals_with_analysis(
     input: Analysis<'_>,
     cfg: &YamlLintConfig,
     indent: u8,
-    (ambiguous, unsettled): (bool, bool),
+    unsettled: bool,
 ) -> Vec<LintProblem> {
-    if let Some(line) = ambiguous
-        .then(|| {
-            crate::rules::block_scalar_chomping::ambiguous_blank_body_line_with_analysis(
-                input,
-            )
-        })
-        .flatten()
-    {
-        return vec![LintProblem {
-            line,
-            column: 1,
-            level: Severity::Error,
-            message: "cannot format this file safely: block scalar value may change"
-                .to_string(),
-            rule: Some(indentation::ID),
-            hidden_unsafe_fix: false,
-        }];
-    }
     if !unsettled {
         return Vec::new();
     }
@@ -277,7 +254,6 @@ pub fn format_str(
             candidates: None,
             reindented: None,
             strict_input: Some(parsed.strict_error.is_none()),
-            unprobed: false,
         },
         &mut parsed,
     )
@@ -456,7 +432,6 @@ impl<'a> FormatCache<'a> {
                 candidates: None,
                 reindented: Some(&mut self.reindented),
                 strict_input,
-                unprobed: false,
             },
             parsed,
         );
@@ -515,7 +490,7 @@ fn unfixed(
             result.refused,
             result.kept_dash_lines,
             None,
-            (false, false),
+            false,
         );
         &computed
     };
@@ -541,11 +516,16 @@ fn unfixed(
         rule: Some(rule),
         hidden_unsafe_fix: false,
     };
-    let kept = reindented.kept_dash_lines.iter().map(|&at| {
-        let message =
-            "cannot move this mapping below its `-`: a comment follows the `-`";
-        notice(hyphens::ID, message, at)
-    });
+    let kept = reindented
+        .kept_dash_lines
+        .iter()
+        .map(|&(line, column, reason)| {
+            notice(
+                hyphens::ID,
+                &format!("cannot move this mapping below its `-`: {reason}"),
+                (line, column),
+            )
+        });
     let reindent = |(message, at)| notice(indentation::ID, message, at);
     let mut problems: Vec<LintProblem> = reindented
         .refused
@@ -573,7 +553,7 @@ fn unfixed(
         input,
         cfg,
         indent,
-        (!reindented.unambiguous, !reindented.settled),
+        !reindented.settled,
     ));
     problems.sort_by_key(|problem| (problem.line, problem.column));
     problems.dedup();

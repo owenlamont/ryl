@@ -194,19 +194,28 @@ The rest of the layout is fixed:
 | Line ends | Remove trailing whitespace outside scalar content; add a final newline |
 | After `-`, `?` and `:` | One space, re-indenting a compact collection that hangs on it |
 
+Block scalar bodies move with their headers. A tab after the body's content
+indentation moves with the text, including on a line whose only content is a tab.
 Block scalar headers lose trailing spaces and tabs. A header or body at EOF gains
 a final newline and, with `document-end = "add"`, a `...` marker.
 An indentation-only final line loses its spaces when they are not scalar content.
 For keep-chomped scalars (`|+` or `>+`), the formatter adds a line break after
 removing those spaces to preserve the YAML 1.2 reference parser's value.
-When adding a document end marker, it removes only indentation spaces from a final
-blank block-scalar line. A root explicit-indent scalar keeps value-bearing spaces;
+When adding a document end marker, it removes indentation-only spaces from the
+end of a block scalar. An implicit blank-only body keeps its line breaks when the
+formatter removes its indentation. A root explicit-indent scalar keeps value-bearing spaces;
 the marker is left unfixed if appending it would change the reference value.
 
-A document whose re-indenting would move a line a tab indents, or would parse
+A document whose re-indenting would move a line with a tab in its indentation, or would parse
 differently, is left as it is and named on stderr; `--check` and `--diff` then
 [exit `1`](#exit-codes). When a tab is the cause, one notice sits at the tab and names
 it. A tab in a document that needs no re-indenting is not refused.
+
+With `dash-on-own-line = true`, a compact mapping's first line moves below the dash
+with its inline comment, including an inline `disable-line`. A directive that
+disables indentation or hyphen formatting can keep the mapping beside the dash.
+A standalone `disable-line` above the dash also keeps the line together when a split
+would leave the directive covering only the dash.
 
 ### Removing an optional document marker
 
@@ -401,19 +410,9 @@ If the document cannot be re-indented safely, flow collections in that document 
 flow, with a refusal notice. Block-to-flow conversions that fit on one line and
 conversions in other documents can still proceed.
 
-When a nested block scalar has only blank body lines before content dedents past its
-header, `ryl format` leaves the file unchanged and reports a refusal: the YAML
-reference parser can still read the dedented text as scalar content. A sibling key
-at the same indent can trigger the same refusal when a sequence dash may move. The same
-protection applies when indented `#` text and blank lines form scalar content.
-`ryl check --fix` also reports the file, line and reason on stderr and leaves the
-file unchanged, apart from independently safe `key-ordering` and `sequence-ordering`
-fixes. In Markdown the refusal covers only the embedded YAML region that holds the
-scalar; other regions are still formatted and fixed.
-Compact explicit-key sequences with blank scalar lines are refused when spacing the
-header would change the scalar's content indent.
-For other block scalars, re-indentation moves value-bearing blank-line spaces with
-the scalar header.
+Re-indentation moves value-bearing blank-line spaces with the scalar header.
+Whitespace fixes preserve a tab-only line when removing it would change which lines
+belong to a block scalar.
 
 With `"flow"`, a block collection of scalars and aliases that is not the document root
 becomes one flow line, such as `items: [one, two]`, when it holds no comment and the

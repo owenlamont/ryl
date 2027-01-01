@@ -58,9 +58,20 @@ impl<'a> Blocks<'a> {
     /// Whether emptying the lines from `tab` on would take a block scalar whose header
     /// is on line `header`, and which has at most one line, to two or more. Its text
     /// starts `from` spaces in.
-    pub(super) fn blank_through(&self, header: usize, tab: usize, from: usize) -> bool {
+    pub(super) fn clip_depends_on_tab(
+        &self,
+        block: &Block<'_>,
+        tab: usize,
+        absorbed_from: usize,
+    ) -> bool {
+        let header = block.header.line;
+        let from = block
+            .indicator()
+            .map_or(absorbed_from, |by| block.compact_indent() + by);
         let spaces = |line: &str| line.len() - line.trim_start_matches(' ').len();
-        tab - header <= 2
+        block.header.chomping.is_none()
+            && !block.folded()
+            && tab - header <= 2
             && self.count() - header >= 2
             && (header + 1..=tab)
                 .zip(self.source.line_contents_from(header))
@@ -72,12 +83,56 @@ impl<'a> Blocks<'a> {
                     }
                 })
     }
-    pub(super) fn tab_lines_from(
+    pub(super) fn blank_cr_lines(
         &self,
-        line: usize,
+        block: &Block<'_>,
     ) -> impl Iterator<Item = usize> + '_ {
-        (line..=self.count())
-            .filter(|&line| self.line(line).is_some_and(|line| line.blank_tabs()))
+        let first = block.header.line;
+        let last = block.end_line();
+        let separator = block
+            .header
+            .span
+            .end
+            .byte_offset()
+            .is_some_and(|at| self.source.text()[at..].starts_with(['#', '\t']));
+        let final_line = self.count();
+        let final_bare_cr = self
+            .source
+            .lines_from(final_line.saturating_sub(2))
+            .next()
+            .is_some_and(|(_, _, ending)| ending == "\r");
+        self.source
+            .lines_from(first)
+            .map(|(index, text, ending)| (index + 1, text, ending))
+            .take_while(move |&(line, text, _)| {
+                separator
+                    && (line <= last
+                        || text.trim().is_empty()
+                        || text.trim_start().starts_with('#'))
+            })
+            .filter_map(move |(line, text, ending)| {
+                ((ending == "\r"
+                    || (line == final_line && ending.is_empty() && final_bare_cr))
+                    && !text.is_empty()
+                    && text.trim_matches([' ', '\t']).is_empty())
+                .then_some(line)
+            })
+    }
+    pub(super) fn has_extra_spaces_before(
+        &self,
+        block: &Block<'_>,
+        end: usize,
+    ) -> bool {
+        let indent = block.compact_indent() + block.indicator().unwrap_or(1);
+        (block.header.line + 1..end)
+            .any(|line| self.line(line).is_some_and(|text| text.bytes() > indent))
+    }
+
+    pub(super) fn tab_lines(
+        &self,
+        range: std::ops::RangeInclusive<usize>,
+    ) -> impl Iterator<Item = usize> + '_ {
+        range.filter(|&line| self.line(line).is_some_and(|line| line.blank_tabs()))
     }
     pub(super) fn line(&self, line: usize) -> Option<Line<'a>> {
         self.source.get_line(line - 1).map(|text| Line { text })
@@ -107,6 +162,9 @@ impl Line<'_> {
     }
     pub(super) fn tab_led(&self) -> bool {
         self.text.starts_with('\t')
+    }
+    pub(super) fn document_marker(&self) -> bool {
+        crate::rules::support::line_syntax::starts_with_document_marker(self.text)
     }
     pub(super) fn empty(&self) -> bool {
         self.text.is_empty()
@@ -256,12 +314,6 @@ impl<'a> Blocks<'a> {
 }
 
 impl Block<'_> {
-    pub(super) fn leading_blank_has_whitespace(&self) -> bool {
-        self.source
-            .line_contents_from(self.header.line)
-            .take_while(|line| line.trim().is_empty())
-            .any(|line| !line.is_empty())
-    }
     pub(super) fn folded(&self) -> bool {
         self.source
             .line_content(self.header.line - 1)

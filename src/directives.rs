@@ -194,6 +194,7 @@ pub struct Directives {
     /// `(line, rules disabled from that line onward)`, in ascending line order.
     block_snapshots: Vec<(usize, HashSet<&'static str>)>,
     line_disabled: HashMap<usize, HashSet<&'static str>>,
+    disabled_from_above: HashSet<usize>,
     /// Rules disabled on *every* line, from a `per-line-ignores` entry with a matching
     /// `path` but no `regex`. Recorded once here (not per line) so a file-wide suppression
     /// costs O(rules), not O(lines x rules).
@@ -272,6 +273,11 @@ impl Directives {
                 line + 1
             };
             for parsed in parse_comment(text) {
+                if matches!(parsed.action, Action::DisableLine)
+                    && placement == Placement::Above
+                {
+                    directives.disabled_from_above.insert(disable_line_target);
+                }
                 match parsed.action {
                     Action::Disable => {
                         insert_rules(&mut block, parsed.rules.as_deref());
@@ -432,6 +438,10 @@ impl Directives {
     /// Whether a `disable-line` directive names `line`.
     pub(crate) fn targets_line(&self, line: usize) -> bool {
         self.line_disabled.contains_key(&line)
+    }
+
+    pub(crate) fn targets_from_above(&self, line: usize) -> bool {
+        self.disabled_from_above.contains(&line)
     }
 
     pub(crate) fn is_rule_disabled(&self, rule: &str, line: usize) -> bool {

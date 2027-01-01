@@ -40,9 +40,6 @@ impl Trailing {
 }
 
 #[derive(Default)]
-pub(crate) struct RetainedComments(std::collections::HashSet<usize>);
-
-#[derive(Default)]
 pub(crate) struct Attachments(Vec<(usize, usize)>);
 
 impl Attachments {
@@ -64,20 +61,6 @@ impl Attachments {
         self.0
             .get(self.0.partition_point(|(_, end)| *end < at))
             .is_some_and(|(start, _)| *start < at)
-    }
-}
-
-impl RetainedComments {
-    pub(crate) fn record_line(&mut self, line: usize) {
-        self.0.insert(line);
-    }
-
-    pub(crate) fn record(&mut self, span: ryl_yaml_parser::Span) {
-        self.0.insert(span.start.line() - 1);
-    }
-
-    pub(crate) fn line(&self, line: usize) -> bool {
-        self.0.contains(&line)
     }
 }
 
