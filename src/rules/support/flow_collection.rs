@@ -553,7 +553,7 @@ fn compute_spaces_before_close(
             .expect("closing delimiter should have a preceding opening delimiter");
         match bytes[idx] {
             b' ' | b'\t' => spaces += 1,
-            b'\n' | b'\r' | b'#' => return None,
+            b'\n' | b'\r' => return None,
             _ => return Some((spaces, idx + 1)),
         }
     }

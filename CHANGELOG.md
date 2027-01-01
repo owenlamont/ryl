@@ -292,6 +292,8 @@ summarize user-visible changes from the tagged commits and published release rec
   `?` with no key, as in `[? ]`, `{? }` and `[? , a]`, which `ryl format` writes.
 - `ryl format` and `ryl check --fix` keep that space in a file that also contains `{{`.
   They turned `['{{ x }}', ? ]` into `['{{ x }}', ?]`, which is invalid YAML.
+- `brackets` and `braces` check the spacing before a closing bracket after text that ends
+  in `#`, as in `[a# ]`, and `ryl check --fix` and `ryl format` fix it.
 - When `ryl format` converts one collection to block or flow style, it no longer
   misplaces a value continued under another list entry, or leaves that entry's dash on
   its own line. ([#1062](https://github.com/owenlamont/ryl/issues/1062))
