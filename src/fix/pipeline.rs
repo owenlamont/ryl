@@ -124,18 +124,19 @@ pub fn safe_fix_start(
         .map(TextVersion::into_text)
 }
 
-/// Whether `--fix` and `ryl format` can each repair `input`'s indentation.
-pub(crate) fn repairs(
+/// Whether `--fix` can repair `input`'s indentation.
+pub(crate) fn fix_repairs(
     input: Analysis<'_>,
     cfg: &YamlLintConfig,
     path: &Path,
     base_dir: &Path,
-) -> [bool; 2] {
-    [
-        Passes::lint(cfg, path, base_dir, &[]),
-        Passes::format(cfg, input.text(), &[]),
-    ]
-    .map(|passes| repair(input, &passes).is_some())
+) -> bool {
+    repair(input, &Passes::lint(cfg, path, base_dir, &[])).is_some()
+}
+
+/// Whether `ryl format` can repair `input`'s indentation.
+pub(crate) fn format_repairs(input: Analysis<'_>, cfg: &YamlLintConfig) -> bool {
+    repair(input, &Passes::format(cfg, input.text(), &[])).is_some()
 }
 
 /// `input` (whose analysis is `source`) rewritten by `passes`.

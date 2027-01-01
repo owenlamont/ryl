@@ -267,7 +267,7 @@ pub fn lint_str(
     let snapshot = source(content, path, cfg, base_dir);
     let input = snapshot.analysis();
     lint_with_analysis(input, path, cfg, base_dir, None).unwrap_or_else(|syntax| {
-        let [fix, _] = crate::fix::repairs(input, cfg, path, base_dir);
+        let fix = crate::fix::fix_repairs(input, cfg, path, base_dir);
         with_findings_above(syntax, input, path, cfg, base_dir, fix)
     })
 }
@@ -499,7 +499,8 @@ pub(crate) fn lint_analysis_with_repair_help(
         Ok(problems) => return problems,
         Err(problem) => problem,
     };
-    let [fix, format] = crate::fix::repairs(input, cfg, path, base_dir);
+    let fix = crate::fix::fix_repairs(input, cfg, path, base_dir);
+    let format = crate::fix::format_repairs(input, cfg);
     let commands = [
         "",
         "ryl format",

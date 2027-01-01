@@ -32,7 +32,7 @@ pub use markdown::fix_markdown_str;
 pub(crate) use markdown::{region_prefix, reindent};
 pub(crate) use pipeline::{
     NewlinePolicy, PassTracking, Passes, ReindentCache, ReindentEvidence, ambiguous,
-    repair, repairs, rewrite,
+    fix_repairs, format_repairs, repair, rewrite,
 };
 pub use pipeline::{apply_safe_fixes, apply_safe_fixes_filtered, safe_fix_start};
 
