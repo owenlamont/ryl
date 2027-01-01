@@ -383,18 +383,24 @@ pub(crate) fn edits(
     cfg: &Config,
     desc: &FlowCollectionDescriptor,
 ) -> Vec<crate::text_version::edits::Edit> {
-    let buffer = input.text();
-    let Some(mut edits) = Edits::new(buffer.as_bytes(), cfg, desc) else {
-        return Vec::new();
-    };
-
-    for &(idx, ch) in sites(input, desc).iter() {
-        edits.push(idx, ch);
-    }
-    super::token_spacing::separate_keys(input, edits.finish())
+    super::token_spacing::separate_keys(input, space_edits(input, cfg, desc))
         .into_iter()
         .map(|(from, to, spaces)| (from, to, " ".repeat(spaces)))
         .collect()
+}
+
+fn space_edits(
+    input: crate::text_version::Analysis<'_>,
+    cfg: &Config,
+    desc: &FlowCollectionDescriptor,
+) -> Vec<super::token_spacing::SpaceEdit> {
+    let Some(mut edits) = Edits::new(input.text().as_bytes(), cfg, desc) else {
+        return Vec::new();
+    };
+    for &(idx, ch) in sites(input, desc).iter() {
+        edits.push(idx, ch);
+    }
+    edits.finish()
 }
 
 fn handle_open(
@@ -571,11 +577,6 @@ fn next_significant_index(bytes: &[u8], open_idx: usize) -> Option<usize> {
     None
 }
 
-pub(crate) enum FormattedEdits {
-    Spaces(Vec<super::token_spacing::SpaceEdit>),
-    Text(Vec<crate::text_version::edits::Edit>),
-}
-
 pub(crate) struct Formatting<'a> {
     source: crate::text_version::Analysis<'a>,
     config: &'a Config,
@@ -610,13 +611,13 @@ impl<'a> Formatting<'a> {
             edits.push(at, ch);
         }
     }
-    pub(crate) fn finish(self) -> FormattedEdits {
+    pub(crate) fn finish(self) -> Vec<super::token_spacing::SpaceEdit> {
         match self.traversal {
-            target::Traversal::Flow => FormattedEdits::Spaces(
-                self.streamed.map_or_else(Vec::new, Edits::finish),
-            ),
+            target::Traversal::Flow => {
+                self.streamed.map_or_else(Vec::new, Edits::finish)
+            }
             target::Traversal::Template => {
-                FormattedEdits::Text(edits(self.source, self.config, self.descriptor))
+                space_edits(self.source, self.config, self.descriptor)
             }
         }
     }

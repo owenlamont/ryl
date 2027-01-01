@@ -9,7 +9,7 @@ use crate::config_schema::{
 };
 use crate::fix::{
     NewlinePolicy, ParsedInput, PassTracking, Passes, ReindentCache, ReindentEvidence,
-    overlong_key_notice, rewrite_parse_gate,
+    refusal_notice, rewrite_parse_gate,
 };
 use crate::lint::{LintProblem, Severity, lint_str};
 use crate::rules::braces::Forbid;
@@ -397,8 +397,8 @@ fn format_tracked<'a>(
             &passes.per_line,
             passes.directive_scope,
         );
-        if !prose::join(&mut source, &directives) {
-            return TextVersion::new(input);
+        if let Some(refusal) = prose::join(&mut source, &directives) {
+            return TextVersion::refused(input, refusal);
         }
     }
     crate::fix::rewrite(input, source, &passes, tracking)
@@ -491,7 +491,7 @@ fn unfixed(
     cfg: &YamlLintConfig,
     evidence: Option<&ReindentEvidence>,
 ) -> Vec<LintProblem> {
-    if let Some(notice) = overlong_key_notice(input, "format", Some(indentation::ID)) {
+    if let Some(notice) = refusal_notice(input, "format", Some(indentation::ID)) {
         return vec![notice];
     }
     let evidence = evidence.filter(|evidence| evidence.describes(input));

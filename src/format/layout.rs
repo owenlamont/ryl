@@ -42,6 +42,8 @@ pub(crate) enum Fallback {
     Ambiguous,
     /// The key at this byte would outgrow YAML's limit.
     OverlongKey(usize),
+    /// The one reason besides `Ambiguous` that a valid input can give for no rewrite.
+    Unsafe(crate::text_version::Refusal),
 }
 
 struct LayoutTargets<'a>(DocumentPlan<'a>);
@@ -151,8 +153,8 @@ fn prepare_candidate(
                 observed,
             );
         }
-        settled =
-            collections.settles(cfg) && !crate::fix::non_ascii_marker(input.text());
+        settled = collections.settles(cfg)
+            && crate::fix::non_ascii_marker(input.text()).is_none();
     }
     if blank_stream(input.text(), passes) {
         stats::count(stats::Counter::Plan);
@@ -428,7 +430,7 @@ fn finish_candidate(
     let selected = !collections.is_empty();
     let settled = passes.collection_style.is_none_or(|cfg| {
         collections.settles(cfg)
-            && !crate::fix::non_ascii_marker(targets.0.input.text())
+            && crate::fix::non_ascii_marker(targets.0.input.text()).is_none()
     });
     drop(collections);
     targets
@@ -456,7 +458,10 @@ fn format_document_refused<'a>(
     let prepared = prepare_candidate(source.analysis(), passes, tracking, &mut quotes);
     let (prepared, kept) = match prepared {
         Err(Fallback::OverlongKey(start)) => {
-            source.refuse_overlong_key(start);
+            let refusal = source
+                .analysis()
+                .refusal_at(start, "this implicit key would exceed 1024 characters");
+            source.refuse(refusal);
             (None, Kept::default())
         }
         prepared => prepared?,
@@ -472,8 +477,10 @@ fn format_document_refused<'a>(
     };
     // The reference parser reads such a line as a marker where ryl's parser does not, so no
     // check of ours can vouch for the output.
-    if crate::fix::non_ascii_marker(&text) {
-        return Err(Fallback::Verification);
+    if crate::fix::non_ascii_marker(&text).is_some() {
+        return Err(Fallback::Unsafe(crate::fix::marker_refusal(
+            source.analysis(),
+        )));
     }
     let unambiguous =
         !quoted_strings::protection::may_turn_ambiguous(source.analysis());
@@ -836,14 +843,7 @@ impl Presentation {
         };
         for (rule, edits) in [(braces::ID, braces), (brackets::ID, brackets)] {
             if let Some(edits) = edits {
-                match edits.finish() {
-                    crate::rules::support::flow_collection::FormattedEdits::Spaces(
-                        edits,
-                    ) => presentation.extend_spaces(rule, close(edits)),
-                    crate::rules::support::flow_collection::FormattedEdits::Text(
-                        edits,
-                    ) => presentation.extend(rule, edits),
-                }
+                presentation.extend_spaces(rule, close(edits.finish()));
             }
         }
         presentation.settle().map(|()| presentation)
@@ -960,7 +960,10 @@ impl Presentation {
         if passes.final_newline.is_some()
             && quoted_strings::protection::drops_final_break(input)
         {
-            return Err(Fallback::Verification);
+            return Err(Fallback::Unsafe(input.refusal_at(
+                input.text().len(),
+                "a final line break would change the block scalar above it",
+            )));
         }
         if !targets.refused.iter().any(Option::is_some) {
             return Ok(Vec::new());
@@ -1109,16 +1112,20 @@ impl Presentation {
             );
             quotes_refused = refused;
             if let Some(guard) = &guard {
-                let mut partial = false;
+                let mut partial = None;
                 next.retain(|(start, end, _)| {
                     let allowed = guard.allows(quoted_strings::ID, *start, *end);
-                    partial |=
+                    let partly =
                         !allowed && guard.allows_any(quoted_strings::ID, *start, *end);
+                    partial = partial.or(partly.then_some(start.get()));
                     allowed
                 });
-                if partial {
+                if let Some(at) = partial {
                     stats::count(stats::Counter::Rollback);
-                    return Err(Fallback::Verification);
+                    return Err(Fallback::Unsafe(input.refusal_at(
+                        at,
+                        "a directive covers only part of this string's quotes",
+                    )));
                 }
             }
             styles = quoted_strings::Styles::selected(&next);

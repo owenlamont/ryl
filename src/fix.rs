@@ -25,7 +25,9 @@ pub use diff::{
 };
 pub(crate) use diff::{path_unrepresentable_in_diff, render_unified_diff};
 pub use events::format_events_match;
-pub(crate) use events::{format_events_match_with_analysis, non_ascii_marker};
+pub(crate) use events::{
+    format_events_match_with_analysis, marker_refusal, non_ascii_marker,
+};
 pub(crate) use files::file_identity;
 pub use files::{FixStats, Notice, rewrite_files};
 pub use markdown::fix_markdown_str;
@@ -358,20 +360,17 @@ fn rewrite_checked(
     }
 }
 
-/// Why `verb` left `input` alone, where it would take a key past YAML's length limit.
-pub(crate) fn overlong_key_notice(
+/// Why `verb` left `input` alone, where a rewrite refused it.
+pub(crate) fn refusal_notice(
     input: Analysis<'_>,
     verb: &str,
     rule: Option<&'static str>,
 ) -> Option<LintProblem> {
-    input.overlong_key().map(|(line, column)| LintProblem {
-        line,
-        column,
+    input.refusal().map(|refusal| LintProblem {
+        line: refusal.line,
+        column: refusal.column,
         level: lint::Severity::Error,
-        message: format!(
-            "cannot {verb} this file safely: this implicit key would exceed {} characters",
-            crate::format::layout::MAX_KEY_CHARACTERS
-        ),
+        message: format!("cannot {verb} this file safely: {}", refusal.reason),
         rule,
         hidden_unsafe_fix: false,
     })
@@ -384,7 +383,7 @@ fn unfixed_with_analysis(
     path: &Path,
     base_dir: &Path,
 ) -> Vec<LintProblem> {
-    if let Some(notice) = overlong_key_notice(input, "fix", None) {
+    if let Some(notice) = refusal_notice(input, "fix", None) {
         return vec![notice];
     }
     let mut notices = Vec::new();

@@ -251,6 +251,7 @@ mod schema_store;
 mod self_update;
 mod strict_indentation;
 mod test_layout;
+mod unsafe_rewrite_notices;
 mod user_global_invalid_yaml;
 mod yaml_dom;
 mod yaml_test_suite;

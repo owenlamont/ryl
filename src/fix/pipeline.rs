@@ -164,10 +164,14 @@ pub(crate) fn rewrite<'a>(
             if passes.layout_needed(current.analysis(), &candidates) {
                 match crate::format::layout::format(&mut current, passes, tracking) {
                     Ok(output) => (output, false),
-                    Err(Fallback::Ambiguous) => (current, true),
+                    Err(Fallback::Unsafe(refusal)) => {
+                        crate::format::layout::stats::Recording::fallback(refusal);
+                        return TextVersion::refused(input, refusal);
+                    }
                     Err(reason) => {
-                        crate::format::layout::stats::Recording::fallback(reason);
-                        return TextVersion::new(input);
+                        let ambiguous = matches!(reason, Fallback::Ambiguous);
+                        debug_assert!(ambiguous, "{reason:?} dropped a plan");
+                        (current, true)
                     }
                 }
             } else {
