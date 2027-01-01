@@ -2414,13 +2414,18 @@ impl<'a> VirtualLine<'a> {
         source: &str,
         columns: std::ops::Range<usize>,
     ) -> Option<(BytePos, BytePos)> {
-        let mut cells = self.cells(source).skip(columns.start);
-        let start = cells.next()?.1?;
-        let mut end = start;
-        for _ in columns.start + 1..columns.end {
-            let (_, byte) = cells.next()?;
-            end = byte.filter(|&byte| source[end..byte].chars().count() == 1)?;
-        }
+        let (start, end) = self
+            .cells(source)
+            .map(|(_, byte)| byte)
+            .chain(std::iter::repeat(None))
+            .skip(columns.start)
+            .take(columns.len())
+            .try_fold(None, |span: Option<(usize, usize)>, byte| {
+                let byte = byte?;
+                let (start, end) = span.unwrap_or((byte, byte));
+                (source[end..byte].chars().count() <= 1).then_some(Some((start, byte)))
+            })
+            .flatten()?;
         let width = source[end..].chars().next().map_or(0, char::len_utf8);
         Some((BytePos::new(start), BytePos::new(end + width)))
     }
