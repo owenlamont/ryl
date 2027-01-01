@@ -5,7 +5,7 @@ use regex::{Captures, Error, Regex, RegexBuilder};
 use crate::config::YamlLintConfig;
 use crate::yaml_dom::YamlOwned;
 
-const MAX_REGEXES: usize = 100;
+pub(crate) const MAX_REGEXES: usize = 100;
 const MAX_REGEX_BYTES: usize = 1024 * 1024;
 /// Each thread that matches a regex fills its own cache.
 const MAX_CACHE_BYTES: usize = 256 * 1024;

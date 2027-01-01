@@ -87,6 +87,8 @@ summarize user-visible changes from the tagged commits and published release rec
     per path glob, 5,000 path globs, 50,000 ignore and `[files]` patterns, 384 KiB of
     pattern text in total, 1 MiB per compiled regex and 100 regexes. The quickstart's
     Configuration limits section says what each one counts.
+  - All the project configs of one run share limits four times those of one config, schemas
+    included. Past one, the run exits 2 and names the config.
   - A `.gitignore`, `.ignore` or `.git/info/exclude` that is a device or pipe exits 2.
   - Ignore patterns or `[files]` globs too large to compile exit 2, as does a path glob
     with a `..` inside braces that leaves them unbalanced, such as `{a/../b}`.

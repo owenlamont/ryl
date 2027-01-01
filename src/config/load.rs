@@ -6,6 +6,7 @@ use crate::config::paths::{
     FileOrders, IgnoreFile, PathGlob, build_ignore_matcher, build_per_file_ignores,
     build_per_line_ignores, compiled_ignore_lines, read_ignore_files,
 };
+use crate::config::usage::Usage;
 use crate::config::{RuleConfig, YamlLintConfig, unknown_rule_error};
 use crate::config_schema::{
     FixConfig, NormalizedConfig, NormalizedMarkdown, format_keys,
@@ -17,11 +18,6 @@ use crate::rules::key_ordering::KeyOrder;
 use crate::rules::sequence_ordering::SequenceOrder;
 use crate::rules::{key_ordering, quoted_strings, schema, sequence_ordering};
 use crate::yaml_dom::{ScalarOwned, YamlOwned};
-
-/// A compiled path glob takes about 47 KB.
-const MAX_PATH_GLOBS: usize = 5000;
-const MAX_IGNORE_PATTERNS: usize = 50_000;
-const MAX_PATTERN_BYTES: usize = 384 * 1024;
 
 impl YamlLintConfig {
     /// `None` when a pyproject.toml has no `[tool.ryl]` table.
@@ -176,7 +172,32 @@ impl YamlLintConfig {
         format!("{} {pins:?}", entry.addresses[0])
     }
 
+    /// Takes the schemas that preparing `prepared`, a copy of this config, loaded.
     #[cfg(feature = "lsp")]
+    pub(crate) fn adopt_schemas(&mut self, prepared: &Self) {
+        self.resolved = prepared.resolved.clone();
+    }
+
+    /// Frees the compiled patterns of a copy that is kept for its schemas.
+    #[cfg(feature = "lsp")]
+    pub(crate) fn release_patterns(&mut self) {
+        self.ignore_matcher = None;
+        self.yaml_matcher = None;
+        self.markdown_matcher = None;
+        self.per_file_ignore_matchers = Vec::new();
+        self.per_line_ignore_matchers = Vec::new();
+        self.key_orders = Vec::new();
+        self.sequence_orders = Vec::new();
+        self.prose = Vec::new();
+        for filter in self
+            .rules
+            .values_mut()
+            .filter_map(|rule| rule.filter.as_mut())
+        {
+            filter.matcher = None;
+        }
+    }
+
     pub(crate) fn share_lookups(&mut self, lookups: &schema::Lookups) {
         self.resolved.lookups = Arc::clone(lookups);
     }
@@ -288,11 +309,11 @@ impl YamlLintConfig {
             .chain(prose.flat_map(|entry| &entry.files).map(String::as_str))
     }
 
-    /// Bounds what the config's patterns cost to compile, `ignore_files` included.
-    fn check_pattern_limits<'a>(
+    /// What the config's patterns cost to compile, `ignore_files` included.
+    fn pattern_usage<'a>(
         &self,
         ignore_files: impl Iterator<Item = &'a IgnoreFile>,
-    ) -> Result<(), String> {
+    ) -> Usage {
         let rule_filters = (self.rules.values())
             .filter_map(|rule| Some(&rule.filter.as_ref()?.patterns));
         let ignore_lines = [
@@ -305,23 +326,8 @@ impl YamlLintConfig {
         .chain(ignore_files.map(|file| &file.lines))
         .flat_map(|lines| compiled_ignore_lines(lines));
         let tally = |(count, bytes), text: &str| (count + 1, bytes + text.len());
-        let (ignores, ignore_bytes) = ignore_lines.fold((0, 0), tally);
-        let (globs, glob_bytes) = self.path_globs().fold((0, 0), tally);
-        for (total, limit, what) in [
-            (globs, MAX_PATH_GLOBS, "path globs"),
-            (ignores, MAX_IGNORE_PATTERNS, "ignore and [files] patterns"),
-            (
-                ignore_bytes + glob_bytes,
-                MAX_PATTERN_BYTES,
-                "bytes of ignore patterns, [files] patterns and path globs",
-            ),
-        ] {
-            if total > limit {
-                return Err(format!(
-                    "invalid config: {total} {what}; the limit is {limit}"
-                ));
-            }
-        }
+        let (ignore_patterns, ignore_bytes) = ignore_lines.fold((0, 0), tally);
+        let (path_globs, glob_bytes) = self.path_globs().fold((0, 0), tally);
         let regexes_in_rules: usize = [
             (key_ordering::ID, "ignored-keys"),
             (quoted_strings::ID, "extra-required"),
@@ -334,13 +340,17 @@ impl YamlLintConfig {
         .sum();
         let prose = self.format.targets().prose.iter();
         let per_line = self.per_line_ignores.iter();
-        crate::user_regex::check_count(
-            regexes_in_rules
+        Usage {
+            regexes: regexes_in_rules
                 + prose
                     .map(|entry| entry.protected_patterns.len())
                     .sum::<usize>()
                 + per_line.filter(|entry| entry.regex.is_some()).count(),
-        )
+            path_globs,
+            ignore_patterns,
+            pattern_bytes: ignore_bytes + glob_bytes,
+            ..Usage::default()
+        }
     }
 
     pub(crate) fn finalize(
@@ -380,11 +390,12 @@ impl YamlLintConfig {
                 &mut bytes_read,
             )?);
         }
-        self.check_pattern_limits(
+        self.usage = self.pattern_usage(
             ignore_files
                 .iter()
                 .chain(rule_ignore_files.iter().flatten()),
-        )?;
+        );
+        self.usage.check()?;
 
         self.ignore_matcher = build_ignore_matcher(
             &self.ignore_patterns,

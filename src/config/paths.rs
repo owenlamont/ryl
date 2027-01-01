@@ -365,7 +365,7 @@ pub(super) fn build_glob_matcher(
     }
 }
 
-/// The non-blank lines of one ignore file.
+/// The pattern lines of one ignore file.
 pub(super) struct IgnoreFile {
     path: PathBuf,
     pub(super) lines: Vec<String>,
@@ -392,7 +392,7 @@ pub(super) fn read_ignore_files(
         }
         let lines = (data.lines())
             .map(|line| line.trim_end_matches('\r'))
-            .filter(|line| !line.trim().is_empty())
+            .filter(|line| compiled_ignore_line(line))
             .map(str::to_owned)
             .collect();
         files.push(IgnoreFile { path, lines });
@@ -402,8 +402,11 @@ pub(super) fn read_ignore_files(
 
 /// The lines a gitignore matcher compiles, which skips blanks and comments.
 pub(super) fn compiled_ignore_lines(lines: &[String]) -> impl Iterator<Item = &str> {
-    (lines.iter().map(String::as_str))
-        .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
+    (lines.iter().map(String::as_str)).filter(|line| compiled_ignore_line(line))
+}
+
+fn compiled_ignore_line(line: &str) -> bool {
+    !line.trim().is_empty() && !line.starts_with('#')
 }
 
 pub(super) fn build_ignore_matcher(

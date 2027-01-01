@@ -76,6 +76,7 @@ mod cli_per_line_ignores;
 mod cli_performance;
 mod cli_quoted_strings_rule;
 mod cli_root_marker_quotes;
+mod cli_run_limits;
 mod cli_schema_dependent_values_rule;
 mod cli_schema_rule;
 mod cli_sequence_ordering_rule;

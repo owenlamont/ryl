@@ -168,7 +168,7 @@ impl Service {
 
     pub(super) fn request(
         &self,
-        context: ConfigContext,
+        mut context: ConfigContext,
     ) -> Result<ConfigContext, ConfigError> {
         let key = service_key(&context);
         let group = context.config.schema_directives().then(|| {
@@ -190,10 +190,11 @@ impl Service {
                 )));
             }
             return match &entry.status {
-                Status::Finished(result) => result
-                    .as_ref()
-                    .map(|context| context.as_ref().clone())
-                    .map_err(|error| error.clone().into()),
+                Status::Finished(Ok(prepared)) => {
+                    context.config.adopt_schemas(&prepared.config);
+                    Ok(context)
+                }
+                Status::Finished(Err(error)) => Err(error.clone().into()),
                 Status::AwaitingApproval(error, offline_allowlist) => {
                     Err(ConfigError {
                         position: (error.line, error.column),
@@ -227,6 +228,7 @@ impl Service {
         }
         let pending =
             preparation_error(&context, "schema remote preparation pending".to_owned());
+        context.config.release_patterns();
         state.entries.insert(
             key.clone(),
             Entry {
