@@ -69,6 +69,18 @@ fn a_config_several_folders_use_counts_once() {
 }
 
 #[test]
+fn a_config_reached_by_several_spellings_of_its_folder_counts_once() {
+    let dir = project(1, ".ryl.toml", &regexes(100));
+    let folder = dir.path().join("0");
+    let spellings = (0..5).map(|count| format!("{}a.yaml", "../0/".repeat(count)));
+    let (code, _, stderr) = run(ryl(&folder)
+        .current_dir(&folder)
+        .args(["check", "--no-cache"])
+        .args(spellings));
+    assert_eq!(code, 0, "{stderr}");
+}
+
+#[test]
 fn the_users_own_config_does_not_count_for_each_folder() {
     let dir = project(5, "", "");
     let user = dir.path().join("user/ryl");

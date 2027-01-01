@@ -279,9 +279,12 @@ pub fn resolve_ctx(
                     ctx.notices.clear();
                 }
                 let entry = resolved(ctx, flags, &cache.lookups, &mut notices)?;
-                cache.usage.add(&entry.config).map_err(|excess| {
-                    format!("invalid config: {}: {excess}", cfg_path.display())
-                })?;
+                // `sub/../a.yaml` spells the config of `a.yaml` another way.
+                if cache.counted.insert(lexical_abspath(&cfg_path)) {
+                    cache.usage.add(&entry.config).map_err(|excess| {
+                        format!("invalid config: {}: {excess}", cfg_path.display())
+                    })?;
+                }
                 cache.by_config.insert(cfg_path, Arc::clone(&entry));
                 (entry, notices)
             }
@@ -330,8 +333,9 @@ pub struct ConfigCache {
     lookups: Lookups,
     /// The fallback config once loaded, `None` inside where each folder needs its own.
     fallback: OnceCell<Option<Arc<ResolvedConfig>>>,
-    /// What the project configs hold.
+    /// What the project configs hold, each in `counted` once.
     usage: Usage,
+    counted: HashSet<PathBuf>,
 }
 
 /// CLI overrides applied to every resolved config.
