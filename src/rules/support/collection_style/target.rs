@@ -14,7 +14,7 @@ pub(super) struct Planner<'a> {
     geometry: &'a indentation::CollectionGeometry,
     sequences: Option<CollectionStyleTarget>,
     mappings: Option<CollectionStyleTarget>,
-    indent: Cell<usize>,
+    indent: usize,
     width: usize,
     shape: Shape,
     facts: OnceCell<Vec<Facts>>,
@@ -69,7 +69,7 @@ impl<'a> Planner<'a> {
             geometry,
             sequences,
             mappings,
-            indent: Cell::new(indent),
+            indent,
             width,
             shape,
             facts: OnceCell::new(),
@@ -79,10 +79,6 @@ impl<'a> Planner<'a> {
             flow: None,
             retained_flow: &[],
         }
-    }
-
-    pub(super) fn indent_by(&self, width: usize) {
-        self.indent.set(width);
     }
 
     pub(super) const fn with_spellings(
@@ -446,13 +442,13 @@ impl<'a> Planner<'a> {
         // As in prettier, a trailing comment keeps `[` on the key line; the comment stays
         // on that line, after `[`, so it keeps its place among the data.
         let hugged = value && trailing;
-        let next_line = width.filter(|_| value && !hugged).map(|characters| {
-            place.base + self.indent.get() + property_width + characters
-        });
+        let next_line = width
+            .filter(|_| value && !hugged)
+            .map(|characters| place.base + self.indent + property_width + characters);
         let mut fit = self.fit(index, end, next_line);
         let mut below = fit != Fit::Inline && value && !hugged;
         let start = if below {
-            place.base + self.indent.get() + property_width
+            place.base + self.indent + property_width
         } else {
             inline
         };
@@ -480,7 +476,7 @@ impl<'a> Planner<'a> {
         }
         let mut recipe = Recipe::new();
         if below {
-            recipe.line(place.base + self.indent.get());
+            recipe.line(place.base + self.indent);
         } else if place.lead {
             recipe.text(" ");
         }
@@ -490,9 +486,9 @@ impl<'a> Planner<'a> {
         }
         let entries = (fit == Fit::Expanded).then(|| {
             if hugged {
-                place.line + self.indent.get()
+                place.line + self.indent
             } else {
-                place.base + self.indent.get() * (1 + usize::from(value))
+                place.base + self.indent * (1 + usize::from(value))
             }
         });
         let mut outer = self.initial.outer(index);
@@ -575,7 +571,7 @@ impl<'a> Planner<'a> {
             pos = self.next_entry(members);
         }
         if let Some(column) = entries {
-            recipe.line(column - self.indent.get());
+            recipe.line(column - self.indent);
         } else {
             recipe.flow_gap(index, container, separator);
         }
@@ -698,14 +694,14 @@ impl<'a> Planner<'a> {
                 index,
                 one.map(|width| column + prefix + usize::from(value) + width),
                 one.filter(|_| value)
-                    .map(|width| column + self.indent.get() + width),
+                    .map(|width| column + self.indent + width),
             )
         });
         let column = entries.unwrap_or(0);
         match fit {
             Fit::Inline if value => recipe.text(" "),
             Fit::NextLine | Fit::Expanded if value => {
-                recipe.line(column + self.indent.get());
+                recipe.line(column + self.indent);
             }
             _ => {}
         }
@@ -714,7 +710,7 @@ impl<'a> Planner<'a> {
             recipe.text(" ");
         }
         let entries = (fit == Fit::Expanded)
-            .then(|| column + self.indent.get() * (1 + usize::from(value)));
+            .then(|| column + self.indent * (1 + usize::from(value)));
         self.spell(index, (entries, None), recipe)
     }
 
@@ -805,12 +801,11 @@ impl<'a> Planner<'a> {
                 single(self.initial.properties(place.boundary(), index)).ok()?;
             let property_width =
                 properties.characters() + usize::from(!properties.empty());
-            if place.base + self.indent.get() + property_width + characters > self.width
-            {
+            if place.base + self.indent + property_width + characters > self.width {
                 return None;
             }
             edit = place.edit(self.initial.end(*last));
-            recipe.line(place.base + self.indent.get());
+            recipe.line(place.base + self.indent);
             if !properties.empty() {
                 recipe.copy(properties);
                 recipe.text(" ");
@@ -831,7 +826,7 @@ impl<'a> Planner<'a> {
         // Measured on its own line under `dash-on-own-line`, the flow form sits after
         // `- ` instead, where `flowed` measures it on the next run.
         let column = if self.shape.dash_on_own_line {
-            (column + 2).saturating_sub(self.indent.get())
+            (column + 2).saturating_sub(self.indent)
         } else {
             column
         };
@@ -989,7 +984,7 @@ impl<'a> Planner<'a> {
                         && self.initial.properties_start(index)
                             == self.initial.start_of(index) =>
             {
-                place.column - 1 + self.indent.get()
+                place.column - 1 + self.indent
             }
             _ => self.item_column(index, place.column - 1),
         }
@@ -1023,7 +1018,7 @@ impl<'a> Planner<'a> {
         if node.kind() == Kind::Sequence && !self.shape.indent_sequences && !explicit {
             0
         } else {
-            self.indent.get()
+            self.indent
         }
     }
 
@@ -1036,7 +1031,7 @@ impl<'a> Planner<'a> {
             && self.shape.dash_on_own_line
             && self.initial.properties_start(index) == self.initial.start_of(index)
         {
-            dash + self.indent.get()
+            dash + self.indent
         } else {
             dash + 2
         }
@@ -1129,7 +1124,7 @@ impl<'a> Planner<'a> {
                 + if self.nodes[parent].kind() == Kind::Mapping {
                     self.body_indent(index)
                 } else {
-                    self.indent.get()
+                    self.indent
                 }
         });
         self.shift_to(column, col);
@@ -1315,7 +1310,7 @@ impl<'a> Planner<'a> {
             && !self.splits(
                 index,
                 self.at(colon) + 1 + property_width,
-                Some(self.at(col) + self.indent.get() + property_width),
+                Some(self.at(col) + self.indent + property_width),
             )
         {
             if self.respaced(index) {

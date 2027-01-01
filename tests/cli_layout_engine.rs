@@ -45,6 +45,20 @@ fn clean_incompatible_collection_candidates_reuse_their_input() {
 }
 
 #[test]
+fn joining_the_first_indented_line_costs_no_extra_layout_at_the_default_width() {
+    let input = "a:\n  - x\nb:\n  c: 1\n";
+    let flow = "[format]\nmapping-style='flow'\nsequence-style='flow'\n";
+    let (output, default) = format_with_statistics(input, flow);
+    let (_, explicit) =
+        format_with_statistics(input, &format!("indent-width = 2\n{flow}"));
+    assert_eq!(output, "a: [x]\nb: {c: 1}\n");
+    assert_eq!(
+        default["token_normalizations"], explicit["token_normalizations"],
+        "{default}"
+    );
+}
+
+#[test]
 fn comment_only_documents_use_layout_without_document_nodes() {
     let (output, statistics) =
         format_with_statistics("#note  \r\n\r\n\r\n", "[format]\n");

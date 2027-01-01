@@ -823,7 +823,6 @@ impl<'a> Layout<'a> {
                 .iter()
                 .map(Option::is_some)
                 .collect(),
-            inferred: analyzer.inferred,
         }
     }
 
@@ -1222,7 +1221,6 @@ impl<'a> Layout<'a> {
             diagnostics,
             scalar_owners,
             block_tails,
-            inferred,
             ..
         } = analyzer;
         let consistent = consistency.map(|check| check.diagnostics.is_empty());
@@ -1237,7 +1235,6 @@ impl<'a> Layout<'a> {
                     diagnostics,
                     scalar_owners: scalar_owners.unwrap_or_default(),
                     block_tails,
-                    inferred,
                 },
                 spacing,
             )
@@ -1878,7 +1875,6 @@ pub(crate) struct Candidates {
     pub(crate) refused: Vec<Option<Cause>>,
     pub(crate) scalar_owners: Vec<(usize, usize)>,
     pub(crate) document_tails: Vec<std::ops::Range<usize>>,
-    pub(crate) inferred: Option<super::InferredWidth>,
     /// Whether a token or a scalar leads each line.
     led: Vec<bool>,
     /// Each line straight after a block scalar, and the column its text is written at.
@@ -1945,7 +1941,6 @@ pub(crate) struct StreamTargets {
     diagnostics: Vec<super::Violation>,
     scalar_owners: Vec<(usize, usize)>,
     block_tails: Vec<super::BlockTail>,
-    inferred: Option<super::InferredWidth>,
 }
 
 impl StreamTargets {
@@ -1972,7 +1967,6 @@ impl StreamTargets {
                 .iter()
                 .map(Option::is_some)
                 .collect(),
-            inferred: self.inferred,
         }
     }
 }

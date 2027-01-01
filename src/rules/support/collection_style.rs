@@ -211,8 +211,8 @@ pub(crate) struct Plan {
     sites: Vec<input::Site>,
     nodes: Vec<crate::text_version::model::Node>,
     pending: Vec<usize>,
-    /// Whether a recipe rewrote the line that set the file's width, so the sites
-    /// after it wait for the layout that follows.
+    /// Whether the collections a refusal held back wait for the layout of the recipes
+    /// chosen, which can take the refusal away.
     pub(crate) resumes: bool,
     /// How many collections were pending when a refusal last made `reconsider`
     /// resume. It resumes again only for fewer, so each resume settles a collection.
@@ -415,8 +415,6 @@ impl Plan {
         .with_retained_flow(&self.retained_flow)
         .with_spellings(block, flow);
         let column = |byte| position(byte).column;
-        let line = |byte| position(byte).line;
-        let inferred = targets.inferred;
         self.resumes = false;
         let mut more = Vec::new();
         // Whether a refusal held a collection back.
@@ -424,11 +422,6 @@ impl Plan {
         let waiting = pending.len();
         for index in pending {
             let site = &self.sites[index];
-            planner.indent_by(
-                inferred
-                    .filter(|inferred| inferred.line <= line(site.start))
-                    .map_or(usize::from(cfg.indent), |inferred| inferred.width),
-            );
             let document = document_holding(source, site.line);
             let place = placement(&self.nodes, &initial, index, column);
             let restyled = if let Some(recipe) = planner.flowed(index, &place) {
@@ -446,12 +439,7 @@ impl Plan {
                     _ => brackets::ID,
                 };
                 self.findings.push(Finding::restyled(site, rule, to_flow));
-                self.resumes = !layout.is_converted()
-                    && inferred.is_some_and(|first| sets_width(&recipe, first, line));
                 more.push((recipe, finding));
-                if self.resumes {
-                    break;
-                }
             }
         }
         // A recipe can take a refusal away, in its own document or by removing the line
@@ -770,19 +758,6 @@ fn retained_flow_collections(
         }
     }
     collections
-}
-
-/// Whether `recipe` rewrites the `first` indented line or adds a line above it. Either
-/// changes the file's width and so every column after it, and the sites not yet decided
-/// wait for the layout that follows.
-fn sets_width(
-    recipe: &spelling::Selected,
-    first: indentation::InferredWidth,
-    line: impl Fn(usize) -> usize,
-) -> bool {
-    let range = recipe.range();
-    line(range.start.get()) < first.line
-        && (first.line <= line(range.end.get()) || recipe.breaks())
 }
 
 /// Where the outermost collection `index` sits, given each byte's final `column`.
