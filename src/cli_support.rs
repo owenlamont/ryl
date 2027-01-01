@@ -279,8 +279,12 @@ pub fn resolve_ctx(
                     ctx.notices.clear();
                 }
                 let entry = resolved(ctx, flags, &cache.lookups, &mut notices)?;
-                // `sub/../a.yaml` spells the config of `a.yaml` another way.
-                if cache.counted.insert(lexical_abspath(&cfg_path)) {
+                // A link to a folder spells its config another way; a config that is
+                // itself a link is loaded, and counts, for each folder holding one.
+                let folder = std::fs::canonicalize(cfg_path.with_file_name("."))
+                    .unwrap_or(cfg_path.clone());
+                let name = cfg_path.file_name().unwrap_or_default();
+                if cache.counted.insert(folder.join(name)) {
                     cache.usage.add(&entry.config).map_err(|excess| {
                         format!("invalid config: {}: {excess}", cfg_path.display())
                     })?;

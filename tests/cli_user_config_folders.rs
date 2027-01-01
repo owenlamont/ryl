@@ -133,6 +133,23 @@ fn a_file_named_by_a_relative_path_is_read_from_each_folder() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn a_folder_may_have_any_name() {
+    let dir = project(
+        "exclude-from-file = 'skip'\n[lint.rules]\ncolons = 'enable'\n",
+        &["home/p/<any folder>/a.yaml", "home/p/other/a.yaml"],
+    );
+    let folder = dir.path().join("home/p");
+    fs::write(folder.join("<any folder>/skip"), "/a.yaml\n").unwrap();
+    fs::write(folder.join("other/skip"), "/b.yaml\n").unwrap();
+    fs::write(folder.join("skip"), "").unwrap();
+    assert_eq!(
+        flagged(dir.path(), &["<any folder>/a.yaml", "other/a.yaml"]),
+        ["other/a"]
+    );
+}
+
 #[test]
 fn an_extended_config_is_read_from_each_folder_first() {
     let dir = project("", &FILES);

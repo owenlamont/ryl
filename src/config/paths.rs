@@ -183,8 +183,8 @@ pub(crate) fn validate_glob(pattern: &str) -> Result<(), String> {
 }
 
 /// The base folder of a config that serves files in every folder, each file being directly
-/// in its own base folder.
-pub(crate) const ANY_FOLDER: &str = "<any folder>";
+/// in its own base folder; the NUL keeps it from naming a real one.
+pub(crate) const ANY_FOLDER: &str = "<any folder>\0";
 
 /// Whether a path glob selects the same files of a folder whatever the folder is.
 pub(super) fn fits_any_folder(pattern: &str) -> bool {
