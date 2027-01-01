@@ -92,14 +92,14 @@ fn an_absolute_glob_selects_the_same_files_from_every_folder() {
     let root = dir.path().canonicalize().unwrap().display().to_string();
     let root = root.trim_start_matches(r"\\?\").replace('\\', "/");
     fs::write(
-        dir.path().join("home/user/ryl/ryl.toml"),
+        Path::new(&root).join("home/user/ryl/ryl.toml"),
         format!(
             "[lint.rules]\ncolons = 'enable'\n\
              [lint.per-file-ignores]\n'{root}/home/p/sub/*' = ['colons']\n"
         ),
     )
     .unwrap();
-    assert_eq!(flagged(dir.path(), &["."]), ["a", "b"]);
+    assert_eq!(flagged(Path::new(&root), &["."]), ["a", "b"]);
 }
 
 #[test]
