@@ -257,6 +257,7 @@ fn arb_bare_value() -> impl Strategy<Value = String> {
         Just("[ ]".to_string()),
         Just("{}".to_string()),
         prop::sample::select(vec![
+            "{{ é, x }}",
             "{{ é , b }}",
             "{{ é }, b , c}",
             "[{{a} , é }, {{ b }} , c]",

@@ -93,7 +93,7 @@ pub fn refused(
     }) || unchanged_fragment(input, output, problem, before)
         || unchanged_quoted_scalar(input, output, problem, before)
         || unchanged_boundary(input, output, problem, before);
-    // Format repairs input the spec rejects, whose lint held only the syntax error.
+    // Format repairs input the spec rejects, whose lint stopped at the syntax error.
     let repaired = before
         .iter()
         .any(|old| old.message.starts_with("syntax error:"))
@@ -575,6 +575,22 @@ fn logical_line_oracles_match_all_yaml_line_endings() {
 }
 
 #[test]
+fn content_whitespace_keeps_the_spaces_of_a_blank_only_block_scalar() {
+    for input in ["a: |\n  \nb: |\n", "a: |+\n  \nb: 1\n"] {
+        assert!(
+            content_whitespace(input, Some("trailing-spaces"), 2, 1),
+            "{input:?}"
+        );
+    }
+    assert!(!content_whitespace(
+        "a: |\n  x\n  \nb: 1\n",
+        Some("trailing-spaces"),
+        3,
+        1
+    ));
+}
+
+#[test]
 fn colon_refusal_mapping_requires_unchanged_spacing_and_location() {
     let cfg = YamlLintConfig::from_toml_str(
         "[lint.rules.colons]\nmax-spaces-before = 0\nmax-spaces-after = 1\n",
@@ -836,7 +852,8 @@ fn retained_plain_flow_refusal_requires_the_same_diagnostic_and_value() {
     assert!(!refused(input, changed, &problem, &[], &before));
     let rejected = "a:\n  b: [a?b,\n ]\n";
     let before = lint(rejected);
-    assert!(before[0].message.starts_with("syntax error:"), "{before:?}");
+    let syntax = before.last().unwrap();
+    assert!(syntax.message.starts_with("syntax error:"), "{before:?}");
     for (repaired, excused) in [("a:\n  b: [a?b]\n", true), ("a:\n  b: [a?c]\n", false)]
     {
         let problem = lint(repaired)
@@ -1103,7 +1120,7 @@ pub fn content_whitespace(
         let begin: usize = lines[..line - 1].iter().map(|line| line.len()).sum();
         repaired.replace_range(begin + offset..begin + content.len(), "");
     }
-    match (scalar_value(output, index), scalar_value(&repaired, index)) {
+    let changed = match (scalar_value(output, index), scalar_value(&repaired, index)) {
         (Some(before), Some(after)) => before != after,
         (Some(_), None) => {
             match (
@@ -1115,7 +1132,9 @@ pub fn content_whitespace(
             }
         }
         _ => representation(output) != representation(&repaired),
-    }
+    };
+    // noyalib reads a blank-only block scalar as empty; the reference parser keeps its spaces.
+    changed || super::reference::check_events(output, &repaired).is_err()
 }
 
 pub fn agreeing_lint(config: &str) -> String {

@@ -20,10 +20,10 @@ fn lint_enforces_strict_indentation_for_flow_scalars_and_properties() {
     ] {
         let diagnostics =
             ryl::lint::lint_str(input, Path::new("case.yaml"), &cfg, Path::new("."));
-        assert_eq!(diagnostics.len(), 1, "{input:?}: {diagnostics:?}");
-        assert!(diagnostics[0].rule.is_none(), "{input:?}: {diagnostics:?}");
+        let last = diagnostics.last().unwrap();
+        assert!(last.rule.is_none(), "{input:?}: {diagnostics:?}");
         assert!(
-            diagnostics[0].message.contains("syntax"),
+            last.message.contains("syntax"),
             "{input:?}: {diagnostics:?}"
         );
     }
@@ -110,9 +110,8 @@ fn refused_indentation_repair_has_no_help() {
     std::fs::write(&file, "# ryl disable rule:indentation\nflow: [a,\nb]\n").unwrap();
     let cfg = YamlLintConfig::from_toml_str("[lint.rules.document-start]").unwrap();
     let diagnostics = ryl::lint::lint_file(&file, &cfg, temp.path()).unwrap();
-    assert_eq!(diagnostics.len(), 1);
     assert_eq!(
-        diagnostics[0].message,
+        diagnostics.last().unwrap().message,
         "syntax error: invalid indentation (syntax)"
     );
 }

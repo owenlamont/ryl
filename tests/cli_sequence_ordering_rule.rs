@@ -50,6 +50,19 @@ fn the_reason_shows_beside_a_clean_key_ordering() {
 }
 
 #[test]
+fn a_sequence_above_an_error_that_fix_repairs_gets_no_refusal() {
+    let input = "words:\n- b\n- a\no:\n  k: [c,\nd]\n";
+    let (code, stdout, stderr, _) = ryl_on(Some(WORDS), input, &["check"]);
+    let out = command_output(&stdout, &stderr);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("3:1") && out.contains("6:1"), "{out}");
+    assert!(!out.contains("not sorted automatically"), "{out}");
+    let (code, stdout, stderr, after) = ryl_on(Some(WORDS), input, &["check", "--fix"]);
+    assert_eq!(code, 0, "{}", command_output(&stdout, &stderr));
+    assert!(after.starts_with("words:\n  - a\n  - b\n"), "{after}");
+}
+
+#[test]
 fn a_tab_that_indents_an_entry_is_a_syntax_error_not_a_failed_sort() {
     let input = "words:\n- b\n- a\no:\n- |\n    a\n  \t\n- |\n  \t\n  \t";
     let (code, stdout, stderr, after) = ryl_on(Some(WORDS), input, &["check", "--fix"]);

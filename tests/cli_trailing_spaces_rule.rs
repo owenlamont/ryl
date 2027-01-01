@@ -82,14 +82,18 @@ fn rule_ignore_skips_file() {
 }
 
 #[test]
-fn a_colon_inside_an_anchor_or_tag_does_not_make_a_compact_key() {
+fn fix_keeps_block_scalar_spaces_after_an_anchor_or_tag_holding_a_colon() {
     for input in [
         "g:\n  - &a: |+\n     \n  - x\n",
         "g:\n  - &a:\t|+\n     \n  - x\n",
         "g:\n  - !t:x |+\n     \n  - x\n",
     ] {
-        let (code, stdout, stderr, _) =
-            ryl_on(None, input, &["check", "--enable", "trailing-spaces"]);
-        assert_eq!(code, 0, "{input:?}: {stdout}{stderr}");
+        let (code, stdout, stderr, fixed) = ryl_on(
+            None,
+            input,
+            &["check", "--fix", "--enable", "trailing-spaces"],
+        );
+        assert_eq!(code, 1, "{input:?}: {stdout}{stderr}");
+        assert_eq!(fixed, input, "the spaces belong to the `|+` scalar");
     }
 }

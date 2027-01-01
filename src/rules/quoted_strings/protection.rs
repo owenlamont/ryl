@@ -216,10 +216,17 @@ pub(crate) fn preserved_lines(
     source: Analysis<'_>,
     empty: &crate::rules::empty_lines::BlankLines<'_>,
 ) -> Option<Preserved> {
+    Blocks::new(source)
+        .valid()
+        .then(|| preserved_lines_so_far(source, empty))
+}
+
+/// [`preserved_lines`], from the scalars before a syntax error too.
+pub(crate) fn preserved_lines_so_far(
+    source: Analysis<'_>,
+    empty: &crate::rules::empty_lines::BlankLines<'_>,
+) -> Preserved {
     let blocks = Blocks::new(source);
-    if !blocks.valid() {
-        return None;
-    }
     let mut protected = vec![false; blocks.count()];
     for &(start, last) in blocks.scalar_ranges() {
         let end = last.min(protected.len());
@@ -248,7 +255,7 @@ pub(crate) fn preserved_lines(
                 .expect("parsed scalar line belongs to the source line table") = false;
         }
     }
-    Some(Preserved(protected))
+    Preserved(protected)
 }
 
 pub(crate) fn may_turn_ambiguous(source: Analysis<'_>) -> bool {

@@ -54,6 +54,12 @@ ryl check -d 'lint.rules = { key-duplicates = "enable", truthy = "enable" }' .
 For a persistent ruleset, use `ryl init` (see [Configure for your
 project](#configure-for-your-project) below).
 
+A syntax error comes after the findings on the lines above it. The error's line, the
+lines below it and the lines of a value it cuts short are checked once it is fixed.
+Until then `schema` reports nothing in the file, `sequence-ordering` reports only above
+an indentation error, and a collection still open at the error, such as a mapping whose
+keys `key-duplicates` compares, can miss findings.
+
 ### Rule and file selection flags
 
 | Flag | Effect |
