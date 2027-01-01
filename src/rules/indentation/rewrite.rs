@@ -189,6 +189,9 @@ impl CollectionGeometry {
     }
 }
 
+/// Whether the directives forbid a spacing site's edit, so its gap stays as written.
+type KeptGap<'a> = &'a dyn Fn(&crate::rules::support::token_spacing::SpaceSite) -> bool;
+
 impl<'a> Layout<'a> {
     pub(crate) fn collection_form(
         &self,
@@ -798,9 +801,7 @@ impl<'a> Layout<'a> {
             |token, previous, next, after| {
                 let gap = analyzer.gap_request(token, next).and_then(|request| {
                     let spaces = self.gap_after(request.line(), request.column());
-                    request
-                        .resolve(spaces)
-                        .filter(|&gap| self.allows_gap(gap, next))
+                    request.resolve(spaces).filter(|&gap| self.allows_gap(gap))
                 });
                 analyzer.advance(token, previous, next, after, gap);
             },
@@ -851,34 +852,17 @@ impl<'a> Layout<'a> {
         }
     }
 
-    /// Whether the layout may close `gap`, which `next` follows. A gap its rule may not
-    /// close moves with its line, unless the layout made it by joining lines or it opens
-    /// a block collection that continues below: closing it would re-indent that
-    /// collection, so the document is refused.
-    fn allows_gap(&self, gap: Gap, next: Option<&super::Token>) -> bool {
+    /// Whether the layout may close `gap`. A gap its rule may not close moves with its
+    /// line, unless the layout made it by joining lines: that document is refused.
+    fn allows_gap(&self, gap: Gap) -> bool {
         let line = &self.lines[gap.line()];
         let from = gap.column() + 2;
         let written = line.source_span(self.input.text(), from..from + gap.removed());
-        let reindents = || {
-            let compact = next.filter(|next| {
-                matches!(
-                    next.kind,
-                    Kind::BlockMappingStart | Kind::BlockSequenceStart
-                )
-            });
-            let below = self.lines[gap.line() + 1..].iter().find(|below| {
-                !below.content().trim().is_empty()
-                    && !crate::rules::comments_indentation::is_comment(below)
-            });
-            written.is_none_or(|(start, end)| {
-                self.input.text()[start.get()..end.get()].contains(['\n', '\r'])
-            }) || compact
-                .zip(below)
-                .is_some_and(|(next, below)| below.prefix >= next.column)
-        };
+        let joined = written.is_none_or(|(start, end)| {
+            self.input.text()[start.get()..end.get()].contains(['\n', '\r'])
+        });
         if self.directives.is_format_disabled(line.origin + 1)
-            || (self.directives.is_disabled(gap.rule(), line.origin + 1)
-                && !reindents())
+            || (self.directives.is_disabled(gap.rule(), line.origin + 1) && !joined)
         {
             return false;
         }
@@ -1167,6 +1151,7 @@ impl<'a> Layout<'a> {
         edits: &[crate::format::layout::PlanEdit],
         styles: &crate::rules::quoted_strings::Styles,
         passes: &crate::fix::Passes<'_>,
+        kept: KeptGap<'_>,
     ) -> Result<
         (
             StreamTargets,
@@ -1210,15 +1195,13 @@ impl<'a> Layout<'a> {
                 styles,
                 passes,
                 &facts,
-                &mut spacing,
+                (&mut spacing, kept),
             );
             super::walk(tokens, |(raw, token), previous, next, after| {
                 let following = next.map(|pair| &pair.1);
                 let gap = analyzer.gap_request(token, following).and_then(|request| {
                     let spaces = self.gap_after(request.line(), request.column());
-                    request
-                        .resolve(spaces)
-                        .filter(|&gap| self.allows_gap(gap, following))
+                    request.resolve(spaces).filter(|&gap| self.allows_gap(gap))
                 });
                 analyzer.advance(
                     token,
@@ -1320,7 +1303,10 @@ impl<'a> Layout<'a> {
         styles: &'b crate::rules::quoted_strings::Styles,
         passes: &'b crate::fix::Passes<'_>,
         facts: &'b std::cell::RefCell<crate::format::layout::facts::Builder<'a>>,
-        spacing: &'b mut Vec<crate::rules::support::token_spacing::SpaceSite>,
+        (spacing, kept): (
+            &'b mut Vec<crate::rules::support::token_spacing::SpaceSite>,
+            KeptGap<'b>,
+        ),
     ) -> impl Iterator<Item = (super::Token, super::Token)> + 'b {
         use crate::format::layout::projection::Projection;
         let mut styles = styles.cursor();
@@ -1356,6 +1342,7 @@ impl<'a> Layout<'a> {
                 if let Some(shapes) = shapes.as_deref_mut() {
                     next = shapes.respace(next, &line);
                 }
+                next.retain(|site| !kept(site));
                 gaps.append(input, &next);
                 spacing.extend(next);
             }

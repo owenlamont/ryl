@@ -523,11 +523,12 @@ fn flush_sequence_explicit_key_does_not_override_scalar_indent_width() {
 }
 
 #[test]
-fn format_check_passes_a_document_a_directive_keeps() {
+fn format_check_passes_the_gaps_directives_keep() {
     let (code, ..) = run_on(DIRTY, &["format", "--check"]);
     assert_eq!(code, 1);
-    let disabled =
-        COMPACT.replace("a: 1", "a: 1  # yamllint disable-line rule:hyphens");
+    let disabled = COMPACT
+        .replace("a: 1", "a: 1  # yamllint disable-line rule:hyphens")
+        .replace("- x", "- x  # yamllint disable-line rule:colons");
     let (code, stderr, _) = run_on(&disabled, &["format", "--check"]);
     assert_eq!(code, 0, "{stderr}");
     assert!(stderr.contains("1 file already formatted\n"), "{stderr}");

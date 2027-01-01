@@ -434,6 +434,22 @@ fn a_wide_gap_its_rule_may_not_close_moves_with_its_line_beside_a_converted_coll
 }
 
 #[test]
+fn text_below_a_gap_its_rule_may_not_close_is_indented_from_the_gap_that_stays() {
+    for (input, output) in [
+        (
+            "x:\n  y: 1\nl:\n  -   |  # ryl disable-line rule:hyphens\n      text\n",
+            "x: {y: 1}\nl:\n  -   |  # ryl disable-line rule:hyphens\n        text\n",
+        ),
+        (
+            "x:\n  y: 1\nl:\n  k:   [a,  # ryl disable-line rule:colons\n       b]\n",
+            "x: {y: 1}\nl:\n  k:   [a,  # ryl disable-line rule:colons\n        b]\n",
+        ),
+    ] {
+        assert_eq!(formatted(FLOW, input), output);
+    }
+}
+
+#[test]
 fn tab_lines_below_an_empty_block_scalar_go_where_the_blank_lines_around_them_do() {
     let deleting = "[format]\nmax-blank-lines = 0\n";
     for input in ["a: |\n\t\n\t\n# c\n", "a: |\n\n\t\n\t\n# c\n"] {

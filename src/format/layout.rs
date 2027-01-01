@@ -571,6 +571,17 @@ fn collection_spellings(
     .collect()
 }
 
+/// The rule that owns a spacing `site`, and whether the site is the space a dash gains
+/// when it joins the next line: `indentation` owns a join, so a refused document can drop
+/// it again.
+fn spacing_owner(
+    site: &crate::rules::support::token_spacing::SpaceSite,
+) -> (&'static str, bool) {
+    let dash = site.indicator == crate::rules::support::token_spacing::Indicator::Dash;
+    let rule = if dash { hyphens::ID } else { colons::ID };
+    (rule, dash && site.edit.0 == site.edit.1)
+}
+
 fn colon_guarantees<'a>(
     passes: &Passes<'_>,
     guard: Option<&'a Guard>,
@@ -1039,25 +1050,25 @@ impl Presentation {
         layout.restyle(presentation.restyled());
         layout.collapse_scalars(&presentation.edits);
         layout
-            .stream_targets(cfg, &presentation.edits, &presentation.styles, passes)
-            .and_then(|(targets, spacing)| {
-                for site in spacing {
-                    let dash = site.indicator
-                        == crate::rules::support::token_spacing::Indicator::Dash;
-                    let rule = if dash { hyphens::ID } else { colons::ID };
-                    let (from, to, spaces) = site.edit;
-                    // A space inserted after a dash is its join's, which `indentation`
-                    // owns, so a refused document can drop it again.
-                    let join = dash && from == to;
-                    if !join
+            .stream_targets(
+                cfg,
+                &presentation.edits,
+                &presentation.styles,
+                passes,
+                &|site| {
+                    let (rule, join) = spacing_owner(site);
+                    let (from, to, _) = site.edit;
+                    !join
                         && presentation
                             .guard
-                            .as_ref()
+                            .as_deref()
                             .is_some_and(|guard| !guard.allows(rule, from, to))
-                    {
-                        continue;
-                    }
-                    presentation.dirty |= !join;
+                },
+            )
+            .and_then(|(targets, spacing)| {
+                for site in spacing {
+                    let (from, to, spaces) = site.edit;
+                    presentation.dirty |= !spacing_owner(&site).1;
                     presentation.edits.push((
                         from,
                         to,

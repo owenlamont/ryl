@@ -105,6 +105,9 @@ summarize user-visible changes from the tagged commits and published release rec
   in linear time.
 - `ryl format` lays out a flow collection with thousands of multi-line quoted scalars in
   linear time.
+- `ryl format` re-indents a document that keeps a wide gap after `-`, `?` or `:`
+  because `hyphens` or `colons` is disabled there, and the gap moves with its line. It
+  left the whole document as written.
 - `ryl check` and `ryl server` report the findings on the lines above a syntax error,
   then the error. They reported only the error.
   ([#1106](https://github.com/owenlamont/ryl/issues/1106))

@@ -307,22 +307,19 @@ fn indicator_gaps_close_and_what_hangs_on_them_follows() {
 }
 
 #[test]
-fn a_directive_on_the_rule_owning_a_gap_refuses_its_document() {
-    for (input, lines) in [
+fn a_gap_its_rule_may_not_close_moves_with_its_collection() {
+    for (input, output) in [
         (
-            "-   a: 1  # yamllint disable-line rule:hyphens\n    b: 2\n",
-            1..=2,
+            "k:\n    -   a: 1  # yamllint disable-line rule:hyphens\n        b: 2\n",
+            "k:\n  -   a: 1  # yamllint disable-line rule:hyphens\n      b: 2\n",
         ),
         (
             "# yamllint disable rule:colons\n? a\n:   - x\n    - y\n",
-            1..=4,
+            "# yamllint disable rule:colons\n? a\n:   - x\n    - y\n",
         ),
     ] {
         let out = reindent(input, &target(2));
-        assert_eq!(
-            (out.text.as_str(), out.refused),
-            (input, refusal(lines, Cause::Disabled))
-        );
+        assert_eq!((out.text.as_str(), out.refused), (output, vec![]));
     }
 }
 
