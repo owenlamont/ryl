@@ -798,7 +798,9 @@ impl<'a> Layout<'a> {
             |token, previous, next, after| {
                 let gap = analyzer.gap_request(token, next).and_then(|request| {
                     let spaces = self.gap_after(request.line(), request.column());
-                    request.resolve(spaces).filter(|&gap| self.allows_gap(gap))
+                    request
+                        .resolve(spaces)
+                        .filter(|&gap| self.allows_gap(gap, next))
                 });
                 analyzer.advance(token, previous, next, after, gap);
             },
@@ -849,20 +851,41 @@ impl<'a> Layout<'a> {
         }
     }
 
-    fn allows_gap(&self, gap: Gap) -> bool {
-        if self
-            .directives
-            .is_format_disabled(self.lines[gap.line()].origin + 1)
+    /// Whether the layout may close `gap`, which `next` follows. A gap its rule may not
+    /// close moves with its line, unless the layout made it by joining lines or it opens
+    /// a block collection that continues below: closing it would re-indent that
+    /// collection, so the document is refused.
+    fn allows_gap(&self, gap: Gap, next: Option<&super::Token>) -> bool {
+        let line = &self.lines[gap.line()];
+        let from = gap.column() + 2;
+        let written = line.source_span(self.input.text(), from..from + gap.removed());
+        let reindents = || {
+            let compact = next.filter(|next| {
+                matches!(
+                    next.kind,
+                    Kind::BlockMappingStart | Kind::BlockSequenceStart
+                )
+            });
+            let below = self.lines[gap.line() + 1..].iter().find(|below| {
+                !below.content().trim().is_empty()
+                    && !crate::rules::comments_indentation::is_comment(below)
+            });
+            written.is_none_or(|(start, end)| {
+                self.input.text()[start.get()..end.get()].contains(['\n', '\r'])
+            }) || compact
+                .zip(below)
+                .is_some_and(|(next, below)| below.prefix >= next.column)
+        };
+        if self.directives.is_format_disabled(line.origin + 1)
+            || (self.directives.is_disabled(gap.rule(), line.origin + 1)
+                && !reindents())
         {
             return false;
         }
-        let from = gap.column() + 2;
-        self.lines[gap.line()]
-            .source_span(self.input.text(), from..from + gap.removed())
-            .is_none_or(|(start, end)| {
-                self.directives
-                    .allows_format_prefix_edit(start.get(), end.get())
-            })
+        written.is_none_or(|(start, end)| {
+            self.directives
+                .allows_format_prefix_edit(start.get(), end.get())
+        })
     }
 
     fn deltas(
@@ -1190,12 +1213,13 @@ impl<'a> Layout<'a> {
                 &mut spacing,
             );
             super::walk(tokens, |(raw, token), previous, next, after| {
-                let gap = analyzer
-                    .gap_request(token, next.map(|pair| &pair.1))
-                    .and_then(|request| {
-                        let spaces = self.gap_after(request.line(), request.column());
-                        request.resolve(spaces).filter(|&gap| self.allows_gap(gap))
-                    });
+                let following = next.map(|pair| &pair.1);
+                let gap = analyzer.gap_request(token, following).and_then(|request| {
+                    let spaces = self.gap_after(request.line(), request.column());
+                    request
+                        .resolve(spaces)
+                        .filter(|&gap| self.allows_gap(gap, following))
+                });
                 analyzer.advance(
                     token,
                     previous.map(|pair| &pair.1),

@@ -88,6 +88,24 @@ fn indentation_long_unicode_flow_line_finishes_within_bound() {
     assert_completes(command, 0);
 }
 
+#[test]
+fn many_tab_lines_that_end_the_file_are_formatted_within_bound() {
+    let tabs = "\t\n".repeat(100_000);
+    for above in ["", "k: 1  # ryl disable-line rule:colons\n"] {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("tabs.yaml");
+        let config = dir.path().join("format.toml");
+        fs::write(&input, format!("{above}a: |\n{tabs}")).unwrap();
+        fs::write(&config, "[format]\n").unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ryl"));
+        command
+            .args(["format", "--no-cache", "-c"])
+            .arg(config)
+            .arg(input);
+        assert_completes(command, 0);
+    }
+}
+
 fn assert_repair_completes(input: &str) {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("repair.yaml");

@@ -140,6 +140,8 @@ summarize user-visible changes from the tagged commits and published release rec
     a line break, with `mapping-style = "flow"`.
   - a collection to expand or convert in a file where joining another one removes a tab
     or changes the indent width.
+  - a line that keeps a wide gap after `-` or `?`, because `hyphens` or `colons` is
+    disabled there, in a file where a collection changes style.
   - long items of a collection it converts to block style, when a trailing directive
     comment moves onto the key's line.
     ([#1062](https://github.com/owenlamont/ryl/issues/1062))

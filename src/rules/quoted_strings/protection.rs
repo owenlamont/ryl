@@ -7,12 +7,14 @@ use std::collections::{HashMap, HashSet};
 
 /// The text a block scalar takes in once the tab-only line between them is emptied, if
 /// that text is indented by `from` spaces or more. With no text below, the emptied line
-/// itself joins the scalar.
+/// itself joins the scalar. So does each blank line that stays from line `gap`, where
+/// the scalar's blank lines start, to the text.
 #[derive(Clone, Copy)]
 pub(crate) struct Barrier {
     pub(crate) text: usize,
     pub(crate) spaces: Option<usize>,
     pub(crate) from: usize,
+    pub(crate) gap: Option<usize>,
 }
 
 pub(crate) struct Protection {
@@ -93,20 +95,28 @@ pub(crate) fn protection(
                 // Emptied, the separator between a scalar with no text and the text below
                 // it becomes one more of the scalar's lines, unless the scalar is folded
                 // or the line is its only one.
-                let dropped = tabs.tab_led()
-                    && block.keyed()
-                    && (block.folded()
-                        || (line == block.header.line + 1 && text == line + 1));
-                if block.header.chomping == Some('+')
-                    || (indent == usize::MAX
-                        && block.header.chomping != Some('-')
-                        && spaces.is_some()
-                        && !dropped)
-                {
+                let dropped = tabs.tab_led() && block.keyed();
+                let absorbs = indent == usize::MAX
+                    && block.header.chomping != Some('-')
+                    && spaces.is_some();
+                if block.header.chomping == Some('+') || (absorbs && !dropped) {
                     protected.insert(line);
                 } else if spaces.is_some() {
                     let from = absorbed_from;
-                    barriers.insert(line, Barrier { text, spaces, from });
+                    let first = block.header.line + 1;
+                    let gap = (absorbs
+                        && !block.folded()
+                        && (first, text) != (line, line + 1))
+                        .then_some(first);
+                    barriers.insert(
+                        line,
+                        Barrier {
+                            text,
+                            spaces,
+                            from,
+                            gap,
+                        },
+                    );
                 } else if block.header.chomping.is_none()
                     && !block.folded()
                     && blocks.blank_through(
@@ -119,12 +129,14 @@ pub(crate) fn protection(
                 {
                     // Clipping keeps one break once a scalar with no text has two
                     // lines, and each tab-only line emptied here becomes one of them.
-                    let from = absorbed_from;
-                    barriers.extend(
-                        blocks
-                            .tab_lines_from(line)
-                            .map(|line| (line, Barrier { text, spaces, from })),
-                    );
+                    let ends = Barrier {
+                        text,
+                        spaces,
+                        from: absorbed_from,
+                        gap: None,
+                    };
+                    barriers
+                        .extend(blocks.tab_lines_from(line).map(|line| (line, ends)));
                 }
             }
         }

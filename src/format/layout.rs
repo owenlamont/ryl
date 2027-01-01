@@ -1274,7 +1274,7 @@ impl<'a> DocumentPlan<'a> {
                         self.input,
                         &self.layout,
                         &self.targets,
-                        drops_end(passes, self.guard.as_deref()),
+                        blank_limits(passes, self.guard.as_deref()),
                     ),
                 )
                 .into_iter()
@@ -1324,7 +1324,7 @@ impl<'a> DocumentPlan<'a> {
                     input,
                     layout,
                     &self.targets,
-                    drops_end(passes, self.guard.as_deref()),
+                    blank_limits(passes, self.guard.as_deref()),
                 ),
             );
             next.retain(|(start, end, _)| layout.keeps_source_edit(*start, *end));
@@ -2050,25 +2050,25 @@ impl DocumentPlan<'_> {
     }
 }
 
-/// What lets `empty-lines` leave a file at most one blank line to end on.
-fn drops_end<'a>(
-    passes: &Passes<'_>,
+/// The `empty-lines` limits, and what lets that rule delete a line.
+fn blank_limits<'a>(
+    passes: &Passes<'a>,
     guard: Option<&'a Guard>,
-) -> Option<Permission<'a>> {
+) -> Option<(empty_lines::Config, Permission<'a>)> {
     passes
         .empty_lines
-        .filter(|cfg| cfg.max_end() <= 1)
-        .map(|_| Guard::permission(guard, empty_lines::ID))
+        .map(|cfg| (cfg, Guard::permission(guard, empty_lines::ID)))
 }
 
 /// Whether the text below the tab-only source line `tab` ends up left of the content of
 /// the block scalar that line ends: emptying the line then leaves the text outside. With
-/// no text below, whether `empty-lines` drops the emptied lines that end the file.
+/// no text below, whether `empty-lines` drops the emptied lines that end the file, and
+/// with blank lines before the text, whether it drops those too.
 fn clears_scalar<'a>(
     input: Analysis<'a>,
     layout: &'a indentation::Layout<'a>,
     targets: &'a indentation::Targets,
-    drops_end: Option<Permission<'a>>,
+    blank: Option<(empty_lines::Config, Permission<'a>)>,
 ) -> impl Fn(usize, trailing_spaces::Barrier) -> bool + 'a {
     let starts = input.byte_line_starts();
     let index = move |line: usize| layout.project_line(line - 1, starts[line - 1]);
@@ -2078,15 +2078,31 @@ fn clears_scalar<'a>(
             .get(index)
             .map(|delta| layout.lines[index].prefix.cast_signed() + delta)
     };
+    let droppable_from = std::cell::OnceCell::new();
     move |tab, barrier| {
+        if barrier.spaces.is_none() {
+            let end = BytePos::new(input.text().len());
+            // Every tab line that ends the file asks, and the answer only turns true.
+            return blank.is_some_and(|(cfg, drops)| {
+                let from = droppable_from.get_or_init(|| {
+                    starts.partition_point(|&at| !drops.allows(BytePos::new(at), end))
+                });
+                cfg.max_end() <= 1 && *from < tab
+            });
+        }
+        let deleted = |first: usize| {
+            let gap =
+                BytePos::new(starts[first - 1])..BytePos::new(starts[barrier.text - 1]);
+            blank.is_some_and(|(cfg, drops)| {
+                cfg.max() == 0 && drops.allows(gap.start, gap.end)
+            })
+        };
+        if !barrier.gap.is_none_or(deleted) {
+            return false;
+        }
         let above = (0..index(tab))
             .rev()
             .find(|&at| !layout.lines[at].content().trim().is_empty());
-        if barrier.spaces.is_none() {
-            let end = BytePos::new(input.text().len());
-            return drops_end
-                .is_some_and(|drops| drops.allows(BytePos::new(starts[tab - 1]), end));
-        }
         above.is_some_and(|above| {
             let line = &layout.lines[above];
             let written = input.text()[starts[line.origin]..]

@@ -51,7 +51,10 @@ pub fn fix(buffer: &str) -> Option<String> {
         edits_protected(
             input,
             protection(input, &Restyled::default()).as_ref(),
-            |_, barrier| barrier.spaces.is_some_and(|spaces| spaces < barrier.from),
+            |_, barrier| {
+                barrier.gap.is_none()
+                    && barrier.spaces.is_some_and(|spaces| spaces < barrier.from)
+            },
         )
     })
 }
