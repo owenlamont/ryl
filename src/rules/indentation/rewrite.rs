@@ -852,17 +852,39 @@ impl<'a> Layout<'a> {
         }
     }
 
+    /// The spaces of `gap` the layout would remove, where the file holds them. A gap the
+    /// layout made by joining its dash to the next line has none.
+    fn written(
+        &self,
+        gap: Gap,
+    ) -> Option<(
+        crate::rules::support::span_utils::BytePos,
+        crate::rules::support::span_utils::BytePos,
+    )> {
+        let line = &self.lines[gap.line()];
+        let from = gap.column() + 2;
+        (!line.joins_after(gap.column()))
+            .then(|| line.source_span(self.input.text(), from..from + gap.removed()))
+            .flatten()
+    }
+
     /// Whether the layout may close `gap`. A gap its rule may not close moves with its
     /// line, unless the layout made it by joining lines: that document is refused.
     fn allows_gap(&self, gap: Gap) -> bool {
         let line = &self.lines[gap.line()];
-        let from = gap.column() + 2;
-        let written = line.source_span(self.input.text(), from..from + gap.removed());
+        let written = self.written(gap);
         let joined = written.is_none_or(|(start, end)| {
             self.input.text()[start.get()..end.get()].contains(['\n', '\r'])
         });
-        if self.directives.is_format_disabled(line.origin + 1)
-            || (self.directives.is_disabled(gap.rule(), line.origin + 1) && !joined)
+        // A joined line holds text from several source lines, each under its own directives.
+        let origin = written.map_or(line.origin, |(start, _)| {
+            self.input
+                .byte_line_starts()
+                .partition_point(|&at| at <= start.get())
+                - 1
+        });
+        if self.directives.is_format_disabled(origin + 1)
+            || (self.directives.is_disabled(gap.rule(), origin + 1) && !joined)
         {
             return false;
         }
@@ -1482,12 +1504,9 @@ impl<'a> Layout<'a> {
             .gaps()
             .iter()
             .filter_map(|gap| {
-                let from = gap.column() + 2;
-                self.lines[gap.line()]
-                    .source_span(self.input.text(), from..from + gap.removed())
-                    .map(|(start, end)| {
-                        (start, end, crate::format::layout::Replacement::Spaces(0))
-                    })
+                self.written(*gap).map(|(start, end)| {
+                    (start, end, crate::format::layout::Replacement::Spaces(0))
+                })
             })
             .collect();
         edits.extend(self.reshaped.iter().filter(|(from, to, _)| from < to).map(

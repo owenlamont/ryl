@@ -450,6 +450,31 @@ fn text_below_a_gap_its_rule_may_not_close_is_indented_from_the_gap_that_stays()
 }
 
 #[test]
+fn a_gap_joined_onto_the_dash_above_answers_to_the_directive_on_its_own_line() {
+    let kept = "# ryl disable-line rule:colons\n";
+    for (input, output) in [
+        (
+            format!("-\n  ?   a  {kept}  : b\n"),
+            format!("- ?   a  {kept}  : b\n"),
+        ),
+        (
+            format!("-\n  ?   - a  {kept}      - c\n  : b\n"),
+            format!("- ?   - a  {kept}      - c\n  : b\n"),
+        ),
+        (
+            format!("-\n ?   a  {kept} : b\n"),
+            format!("- ?   a  {kept}  : b\n"),
+        ),
+        (
+            format!("-  {kept}  ?   a\n  : b\n"),
+            format!("-  {kept}  ? a\n  : b\n"),
+        ),
+    ] {
+        assert_eq!(formatted(BARE, &input), output);
+    }
+}
+
+#[test]
 fn tab_lines_below_an_empty_block_scalar_go_where_the_blank_lines_around_them_do() {
     let deleting = "[format]\nmax-blank-lines = 0\n";
     for input in ["a: |\n\t\n\t\n# c\n", "a: |\n\n\t\n\t\n# c\n"] {

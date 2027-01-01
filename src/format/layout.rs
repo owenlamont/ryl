@@ -2350,6 +2350,23 @@ impl<'a> VirtualLine<'a> {
         }
     }
 
+    /// Whether the dash at `column` ends a row that a join put the next row after.
+    pub(crate) fn joins_after(&self, column: usize) -> bool {
+        let mut end = self.prefix
+            + self.body.chars().count()
+            + self
+                .parts()
+                .into_iter()
+                .flatten()
+                .map(|part| part.piece().chars().count())
+                .sum::<usize>();
+        self.middle.iter().chain([&self.tail]).any(|row| {
+            let joins = !row.is_empty() && column + 1 == end;
+            end += row.chars().count();
+            joins
+        })
+    }
+
     pub(crate) fn source_span(
         &self,
         source: &str,
@@ -2358,6 +2375,12 @@ impl<'a> VirtualLine<'a> {
         let mut column = self.prefix;
         std::iter::once(RetainedPart::Source(self.body))
             .chain(self.parts().into_iter().flatten().copied())
+            .chain(
+                self.middle
+                    .iter()
+                    .chain([&self.tail])
+                    .map(|row| RetainedPart::Source(row)),
+            )
             .map(|part| {
                 let start = column;
                 column += part.piece().chars().count();
