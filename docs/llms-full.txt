@@ -750,6 +750,8 @@ A configuration over any of these limits exits `2`:
 | A compiled regex | 1 MiB |
 | Regexes | 100 |
 
+- The project configs of one run may together use four times the limits on path globs,
+  patterns, their text, regexes and schemas, and 64 MiB of settings.
 - Schemas have [limits of their own](https://ryl-docs.pages.dev/rules/schema/#loading-and-limits).
 - Path globs are those in `per-file-ignores`, `per-line-ignores`, `orders`, `schemas` and
   `format.prose`.
@@ -3863,8 +3865,9 @@ formatted region of either kind is quiet.
 `ryl format` honours the same [inline directives](https://ryl-docs.pages.dev/directives/) as `ryl check`: a
 `# ryl disable-file` comment leaves the file alone, and
 `# ryl disable rule:quoted-strings` or `disable-line rule:quoted-strings` stops
-that rule's formatting where it applies. For formatter-only node or region suppression,
-use [`format-ignore` or `format-disable` / `format-enable`](https://ryl-docs.pages.dev/directives/#formatter-only-suppression).
+that rule's formatting where it applies. A multi-line string keeps its quotes when one
+of its lines is covered. For formatter-only node or region suppression, use
+[`format-ignore` or `format-disable` / `format-enable`](https://ryl-docs.pages.dev/directives/#formatter-only-suppression).
 Lint configuration's `[[lint.per-line-ignores]]` and `[lint.per-file-ignores]` suppress
 lint findings and safe `check --fix` edits, but do not gate `ryl format`.
 

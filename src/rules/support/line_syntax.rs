@@ -21,6 +21,12 @@ pub(crate) fn is_magic_first_line(line: &str) -> bool {
         .is_some_and(is_magic_first_line_comment)
 }
 
+/// Whether `text` holds only the whitespace YAML skips, which no other Unicode space is.
+pub(crate) fn is_blank(text: &str) -> bool {
+    text.bytes()
+        .all(|byte| matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
+}
+
 pub(crate) fn leading_whitespace_width(line: &str) -> usize {
     line.chars()
         .take_while(|ch| matches!(ch, ' ' | '\t'))

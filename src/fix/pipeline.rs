@@ -163,6 +163,7 @@ pub(crate) fn rewrite<'a>(
                 Ok(output) => output,
                 Err(Fallback::Unsafe(refusal)) => {
                     crate::format::layout::stats::Recording::fallback(refusal);
+                    let refusal = refusal.moved(current.analysis().text(), input);
                     return TextVersion::refused(input, refusal);
                 }
                 Err(reason) => {

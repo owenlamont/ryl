@@ -360,17 +360,22 @@ fn rewrite_checked(
     }
 }
 
+/// What opens a notice that `verb` left a whole file alone.
+pub(crate) fn refusal_prefix(verb: &str) -> String {
+    format!("cannot {verb} this file safely: ")
+}
+
 /// Why `verb` left `input` alone, where a rewrite refused it.
 pub(crate) fn refusal_notice(
     input: Analysis<'_>,
     verb: &str,
     rule: Option<&'static str>,
 ) -> Option<LintProblem> {
-    input.refusal().map(|refusal| LintProblem {
-        line: refusal.line,
-        column: refusal.column,
+    input.refusal().map(|(line, column, reason)| LintProblem {
+        line,
+        column,
         level: lint::Severity::Error,
-        message: format!("cannot {verb} this file safely: {}", refusal.reason),
+        message: format!("{}{reason}", refusal_prefix(verb)),
         rule,
         hidden_unsafe_fix: false,
     })

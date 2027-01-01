@@ -6,8 +6,9 @@ use std::sync::Arc;
 
 use crate::config::{
     ConfigContext, Env, FormatEnv, LocalSchemasEnv, PerFileConfig, SourceKind,
-    SystemEnv, YamlLintConfig, load_project_config, locate_per_file,
+    SystemEnv, Usage, YamlLintConfig, load_project_config, locate_per_file,
 };
+use crate::rules::schema::Lookups;
 
 pub struct ResolvedConfig {
     pub base_dir: PathBuf,
@@ -275,14 +276,20 @@ pub fn resolve_ctx(
                 if cache.warned.insert(identity) {
                     notices.extend(ctx.notices.iter().cloned());
                 }
-                let entry = resolved(ctx, flags, &mut notices)?;
+                let entry = resolved(ctx, flags, &cache.lookups, &mut notices)?;
+                cache.usage.add(&entry.config).map_err(|excess| {
+                    format!("invalid config: {}: {excess}", cfg_path.display())
+                })?;
                 cache.by_config.insert(cfg_path, Arc::clone(&entry));
                 (entry, notices)
             }
         }
         PerFileConfig::Fallback(ctx) => {
             let mut notices = ctx.notices.clone();
-            (resolved(*ctx, flags, &mut notices)?, notices)
+            (
+                resolved(*ctx, flags, &cache.lookups, &mut notices)?,
+                notices,
+            )
         }
     };
     cache.by_dir.insert(start, Arc::clone(&entry));
@@ -297,6 +304,9 @@ pub struct ConfigCache {
     by_dir: HashMap<PathBuf, Arc<ResolvedConfig>>,
     by_config: HashMap<PathBuf, Arc<ResolvedConfig>>,
     warned: HashSet<PathBuf>,
+    lookups: Lookups,
+    /// What the project configs hold; a folder's copy of the user's own is not counted.
+    usage: Usage,
 }
 
 /// CLI overrides applied to every resolved config.
@@ -361,9 +371,11 @@ impl CliConfigFlags {
 fn resolved(
     ctx: ConfigContext,
     flags: &CliConfigFlags,
+    lookups: &Lookups,
     notices: &mut Vec<String>,
 ) -> Result<Arc<ResolvedConfig>, String> {
     let mut cfg = ctx.config;
+    cfg.share_lookups(lookups);
     notices.extend(flags.apply(&mut cfg, &ctx.base_dir)?);
     Ok(Arc::new(ResolvedConfig {
         base_dir: ctx.base_dir,

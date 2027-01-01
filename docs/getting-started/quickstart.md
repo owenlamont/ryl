@@ -462,6 +462,8 @@ A configuration over any of these limits exits `2`:
 | A compiled regex | 1 MiB |
 | Regexes | 100 |
 
+- The project configs of one run may together use four times the limits on path globs,
+  patterns, their text, regexes and schemas, and 64 MiB of settings.
 - Schemas have [limits of their own](../rules/schema.md#loading-and-limits).
 - Path globs are those in `per-file-ignores`, `per-line-ignores`, `orders`, `schemas` and
   `format.prose`.

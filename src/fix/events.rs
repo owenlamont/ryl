@@ -62,11 +62,11 @@ pub(crate) fn non_ascii_marker(formatted: &str) -> Option<usize> {
         .map(|(at, _)| at)
 }
 
-pub(crate) fn marker_refusal(input: Analysis<'_>) -> crate::text_version::Refusal {
-    input.refusal_at(
-        non_ascii_marker(input.text()).unwrap_or(0),
-        "parsers disagree on a document marker before a Unicode space",
-    )
+pub(crate) fn marker_refusal(text: &str) -> crate::text_version::Refusal {
+    crate::text_version::Refusal {
+        at: non_ascii_marker(text).unwrap_or(0),
+        reason: "parsers disagree on a document marker before a Unicode space",
+    }
 }
 
 pub(super) fn representation_matches(

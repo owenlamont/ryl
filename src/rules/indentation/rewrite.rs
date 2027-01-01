@@ -12,7 +12,7 @@ use super::{
 use crate::directives::{Directives, Scope};
 use crate::format::layout::{VirtualLine, lines as virtual_lines};
 use crate::rules::hyphens;
-use crate::rules::support::line_syntax::starts_with_document_marker;
+use crate::rules::support::line_syntax::{is_blank, starts_with_document_marker};
 use crate::text_version::{Analysis, TextVersion};
 
 pub type KeptDash = (usize, usize, &'static str);
@@ -907,7 +907,7 @@ impl<'a> Layout<'a> {
                 carried = shifts[line].map_or(carried, Shift::delta);
                 0
             } else if shifts[line].is_none()
-                && self.lines[line].content().trim().is_empty()
+                && self.lines[line].is_blank()
                 && self.directives.is_disabled(
                     crate::rules::trailing_spaces::ID,
                     self.lines[line].origin + 1,
@@ -1760,7 +1760,7 @@ impl<'a> Layout<'a> {
         let mut refused = Refusals::new(&self.starts, directives);
         // A blank line has nothing to indent, and the layout may delete it.
         for (line, content, _) in self.input.lines() {
-            if !content.trim().is_empty() {
+            if !is_blank(content) {
                 refused.line(line);
             }
         }
@@ -2230,7 +2230,7 @@ impl LineGeometry<'_> {
         !self.line.ending.is_empty()
     }
     pub(crate) fn is_blank(&self) -> bool {
-        self.line.content().trim().is_empty()
+        self.line.is_blank()
     }
     pub(crate) fn text_column(&self) -> Option<usize> {
         let content = self.line.content();

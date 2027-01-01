@@ -3,14 +3,14 @@ use std::collections::{HashMap, HashSet};
 use crate::config_schema::ExpandTarget;
 use crate::fix::{PassTracking, Passes};
 use crate::rules::support::collection_style;
+use crate::rules::support::line_syntax::is_blank;
 use crate::rules::support::span_utils::BytePos;
 use crate::rules::{
     braces, brackets, colons, commas, comments, comments_indentation, document_end,
     document_start, empty_lines, hyphens, indentation, quoted_strings, trailing_spaces,
 };
-use crate::text_version::Analysis;
-use crate::text_version::TextVersion;
 use crate::text_version::edits::Edit;
+use crate::text_version::{Analysis, Refusal, TextVersion};
 
 pub(crate) mod facts;
 mod folding;
@@ -41,7 +41,7 @@ pub(crate) enum Fallback {
     DryEdits,
     /// The key at this byte would outgrow YAML's limit.
     OverlongKey(usize),
-    Unsafe(crate::text_version::Refusal),
+    Unsafe(Refusal),
 }
 
 struct LayoutTargets<'a>(DocumentPlan<'a>);
@@ -442,10 +442,10 @@ fn format_document_refused<'a>(
     let prepared = prepare_candidate(source.analysis(), passes, &mut quotes);
     let (prepared, kept) = match prepared {
         Err(Fallback::OverlongKey(start)) => {
-            let refusal = source
-                .analysis()
-                .refusal_at(start, "this implicit key would exceed 1024 characters");
-            source.refuse(refusal);
+            source.refuse(Refusal {
+                at: start,
+                reason: "this implicit key would exceed 1024 characters",
+            });
             (None, Kept::default())
         }
         prepared => prepared?,
@@ -463,7 +463,7 @@ fn format_document_refused<'a>(
     // check of ours can vouch for the output.
     if crate::fix::non_ascii_marker(&text).is_some() {
         return Err(Fallback::Unsafe(crate::fix::marker_refusal(
-            source.analysis(),
+            source.analysis().text(),
         )));
     }
     source.release_layout();
@@ -474,7 +474,6 @@ fn format_document_refused<'a>(
         && EmitPlan::new(output.analysis(), passes, &mut quotes)
             .is_ok_and(|replan| replan.0.dirty)
     {
-        stats::count(stats::Counter::Rollback);
         return (output.analysis().text() != source.analysis().text())
             .then_some((output, false))
             .ok_or(Fallback::DryEdits);
@@ -744,7 +743,7 @@ impl Presentation {
         cache: &mut HashMap<String, bool>,
         projected: Option<&frame::View<'_, '_>>,
     ) -> Result<Self, Fallback> {
-        let mut presentation = Self::quote_view(input, passes, cache, projected)?;
+        let mut presentation = Self::quote_view(input, passes, cache, projected);
         presentation.marker_prefix(input, passes.document_start);
         let mut braces = passes
             .braces
@@ -940,10 +939,10 @@ impl Presentation {
         if passes.final_newline.is_some()
             && quoted_strings::protection::drops_final_break(input)
         {
-            return Err(Fallback::Unsafe(input.refusal_at(
-                input.text().len(),
-                "a final line break would change the block scalar above it",
-            )));
+            return Err(Fallback::Unsafe(Refusal {
+                at: input.text().len(),
+                reason: "a final line break would change the block scalar above it",
+            }));
         }
         if !targets.refused.iter().any(Option::is_some) {
             return Ok(Vec::new());
@@ -1025,46 +1024,47 @@ impl Presentation {
         cfg: &indentation::Config,
     ) -> Result<(indentation::Layout<'a>, indentation::Candidates, Self), Fallback>
     {
-        let mut presentation = Self::pre_scan(input, passes, cache)?;
-        let mut layout =
-            indentation::Layout::format(input, cfg, passes.directive_scope);
-        layout.trimmed = passes.trailing_spaces;
-        layout.place_comments(passes.comments_indentation);
-        layout.restyle(presentation.restyled());
-        layout.collapse_scalars(&presentation.edits);
-        layout
-            .stream_targets(
-                cfg,
-                &presentation.edits,
-                &presentation.styles,
-                passes,
-                &|site| {
-                    let (rule, join) = spacing_owner(site);
-                    let (from, to, _) = site.edit;
-                    !join
-                        && presentation
-                            .guard
-                            .as_deref()
-                            .is_some_and(|guard| !guard.allows(rule, from, to))
-                },
-            )
-            .and_then(|(targets, spacing)| {
-                for site in spacing {
-                    let (from, to, spaces) = site.edit;
-                    presentation.dirty |= !spacing_owner(&site).1;
-                    presentation.edits.push((
-                        from,
-                        to,
-                        pieces::Replacement::Spaces(spaces),
-                    ));
-                }
-                presentation.lint_spacing(input, passes);
-                presentation.comments(input, passes, &mut layout);
-                presentation.settle().map(|()| {
-                    let targets = targets.finish(&layout, &presentation.edits);
-                    (layout, targets, presentation)
+        Self::pre_scan(input, passes, cache).and_then(|mut presentation| {
+            let mut layout =
+                indentation::Layout::format(input, cfg, passes.directive_scope);
+            layout.trimmed = passes.trailing_spaces;
+            layout.place_comments(passes.comments_indentation);
+            layout.restyle(presentation.restyled());
+            layout.collapse_scalars(&presentation.edits);
+            layout
+                .stream_targets(
+                    cfg,
+                    &presentation.edits,
+                    &presentation.styles,
+                    passes,
+                    &|site| {
+                        let (rule, join) = spacing_owner(site);
+                        let (from, to, _) = site.edit;
+                        !join
+                            && presentation
+                                .guard
+                                .as_deref()
+                                .is_some_and(|guard| !guard.allows(rule, from, to))
+                    },
+                )
+                .and_then(|(targets, spacing)| {
+                    for site in spacing {
+                        let (from, to, spaces) = site.edit;
+                        presentation.dirty |= !spacing_owner(&site).1;
+                        presentation.edits.push((
+                            from,
+                            to,
+                            pieces::Replacement::Spaces(spaces),
+                        ));
+                    }
+                    presentation.lint_spacing(input, passes);
+                    presentation.comments(input, passes, &mut layout);
+                    presentation.settle().map(|()| {
+                        let targets = targets.finish(&layout, &presentation.edits);
+                        (layout, targets, presentation)
+                    })
                 })
-            })
+        })
     }
 
     fn quote_view(
@@ -1072,7 +1072,7 @@ impl Presentation {
         passes: &Passes<'_>,
         quotes: &mut HashMap<String, bool>,
         projected: Option<&frame::View<'_, '_>>,
-    ) -> Result<Self, Fallback> {
+    ) -> Self {
         let mut edits = Vec::new();
         let mut styles = quoted_strings::Styles::default();
         let guard = projected.map_or_else(
@@ -1081,7 +1081,7 @@ impl Presentation {
         );
         let spaced_colon = colon_guarantees(passes, guard.as_deref());
         let mut quotes_refused = false;
-        let result = passes.quoted_strings.as_ref().map_or(Ok(()), |cfg| {
+        if let Some(cfg) = &passes.quoted_strings {
             let (mut next, refused) = quoted_strings::format_replacements(
                 input,
                 cfg,
@@ -1092,36 +1092,23 @@ impl Presentation {
             );
             quotes_refused = refused;
             if let Some(guard) = &guard {
-                let mut partial = None;
                 next.retain(|(start, end, _)| {
-                    let allowed = guard.allows(quoted_strings::ID, *start, *end);
-                    let partly =
-                        !allowed && guard.allows_any(quoted_strings::ID, *start, *end);
-                    partial = partial.or(partly.then_some(start.get()));
-                    allowed
+                    guard.allows(quoted_strings::ID, *start, *end)
                 });
-                if let Some(at) = partial {
-                    stats::count(stats::Counter::Rollback);
-                    return Err(Fallback::Unsafe(input.refusal_at(
-                        at,
-                        "a directive covers only part of this string's quotes",
-                    )));
-                }
             }
             styles = quoted_strings::Styles::selected(&next);
-            next.into_iter().try_for_each(|(start, end, text)| {
+            for (start, end, text) in next {
                 let text = text.into_text();
                 if text.contains(['\n', '\r']) {
-                    multiline_edits(input.text(), start, end, &text)
-                        .map(|next| edits.extend(next))
-                        .ok_or(Fallback::ScalarInteraction)
+                    let next = multiline_edits(input.text(), start, end, &text);
+                    debug_assert!(next.is_some(), "a respelled string lost a line");
+                    edits.extend(next.unwrap_or_default());
                 } else {
                     edits.push((start, end, text));
-                    Ok(())
                 }
-            })
-        });
-        result.map(|()| Self {
+            }
+        }
+        Self {
             dirty: !edits.is_empty(),
             edits: edits.into_iter().map(plan_edit).collect(),
             styles,
@@ -1130,7 +1117,7 @@ impl Presentation {
             bared: Vec::new(),
             retained: projected.map(frame::View::retained_ranges),
             quotes_refused,
-        })
+        }
     }
 }
 
@@ -2118,7 +2105,7 @@ fn clears_scalar<'a>(
         }
         let above = (0..index(tab))
             .rev()
-            .find(|&at| !layout.lines[at].content().trim().is_empty());
+            .find(|&at| !layout.lines[at].is_blank());
         above.is_some_and(|above| {
             let line = &layout.lines[above];
             let written = input.text()[starts[line.origin]..]
@@ -2523,7 +2510,9 @@ impl<'a> VirtualLine<'a> {
             + self
                 .content_characters()
                 .enumerate()
-                .filter_map(|(column, ch)| (!ch.is_whitespace()).then_some(column + 1))
+                .filter_map(|(column, ch)| {
+                    (!matches!(ch, ' ' | '\t')).then_some(column + 1)
+                })
                 .last()
                 .unwrap_or(0)
     }
@@ -2539,6 +2528,10 @@ impl<'a> VirtualLine<'a> {
         self.bridge
             .as_ref()
             .and_then(|bridge| bridge.parts.as_deref())
+    }
+
+    pub(crate) fn is_blank(&self) -> bool {
+        is_blank(self.content())
     }
 
     pub(crate) fn content(&self) -> &str {

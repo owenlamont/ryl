@@ -8,8 +8,6 @@ fn format_with_statistics(input: &str, config: &str) -> (String, Value) {
     format_with_workers(input, config, 2)
 }
 
-const PARTLY_COVERED_QUOTES: &str =
-    "a directive covers only part of this string's quotes";
 const NON_ASCII_MARKER: &str =
     "parsers disagree on a document marker before a Unicode space";
 
@@ -36,11 +34,7 @@ fn clean_incompatible_collection_candidates_reuse_their_input() {
     let (output, statistics) =
         format_with_statistics(input, "[format]\nsequence-style='flow'\n");
     assert_eq!(output, input);
-    for (name, count) in [
-        ("planning_invocations", 1),
-        ("emissions", 0),
-        ("rollback", 0),
-    ] {
+    for (name, count) in [("planning_invocations", 1), ("emissions", 0)] {
         assert_eq!(statistics[name], count, "{name}: {statistics}");
     }
     assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
@@ -206,7 +200,7 @@ fn keys_near_the_length_limit_need_no_second_parse() {
 }
 
 #[test]
-fn inconsistent_sibling_documents_keep_their_width_without_a_rollback() {
+fn inconsistent_sibling_documents_keep_their_width_in_one_plan() {
     let (output, statistics) = format_with_statistics(
         "first :\n    body: word\n      \tinside\n    list: [ a,b ] #note\n---\nsecond :\n    mapping:\n        key: 'café'\n",
         "[format]\n",
@@ -216,7 +210,6 @@ fn inconsistent_sibling_documents_keep_their_width_without_a_rollback() {
         "first:\n    body: word\n      \tinside\n    list: [a, b]  # note\n---\nsecond:\n    mapping:\n        key: café\n"
     );
     assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
-    assert_eq!(statistics["rollback"], 0, "{statistics}");
 }
 
 fn format_with_workers(input: &str, config: &str, workers: usize) -> (String, Value) {
@@ -265,7 +258,6 @@ fn multiline_quotes_share_one_layout_plan() {
         ("lexical_scans", 0),
         ("planning_invocations", 1),
         ("emissions", 1),
-        ("rollback", 0),
         ("cached_lexical_tapes", 1),
         ("line_table_builds", 1),
         ("token_normalizations", 1),
@@ -291,11 +283,7 @@ fn touching_quote_collapses_share_the_original_epoch() {
             output.strip_prefix('\u{feff}').unwrap_or(&output),
         )
         .unwrap();
-        for (name, count) in [
-            ("analyses", 1),
-            ("planning_invocations", 1),
-            ("rollback", 0),
-        ] {
+        for (name, count) in [("analyses", 1), ("planning_invocations", 1)] {
             assert_eq!(statistics[name], count, "{name}: {statistics}");
         }
         assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
@@ -449,16 +437,6 @@ fn end_marker_insertion_obeys_the_last_lines_directive() {
 }
 
 #[test]
-fn partially_suppressed_multiline_quotes_preserve_rollback() {
-    let input =
-        "other : x\né: 'first\n  last' # ryl disable-line rule:quoted-strings\n";
-    let (output, stats) = format_with_statistics(input, "[format]\n");
-    assert_eq!(output, input);
-    assert_eq!(stats["fallback"], PARTLY_COVERED_QUOTES, "{stats}");
-    assert_eq!(stats["rollback"], 1, "{stats}");
-}
-
-#[test]
 fn suppressed_document_starts_still_allow_spacing_changes() {
     let (output, stats) = format_with_statistics(
         "é : value # ryl disable-line rule:document-start\n",
@@ -501,7 +479,6 @@ fn sequence_conversion_parses_its_input_once() {
         ("analyses", 1),
         ("planning_invocations", 1),
         ("emissions", 1),
-        ("rollback", 0),
     ] {
         assert_eq!(statistics[name], count, "{name}: {statistics}");
     }
@@ -1726,32 +1703,6 @@ fn tabbed_blank_lines_are_erased() {
     let (output, statistics) = format_with_statistics(" \t\ncafé: 1\n", "[format]\n");
     assert_eq!(output, "café: 1\n");
     assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
-}
-
-#[test]
-fn folded_partially_suppressed_quotes_roll_back() {
-    let input =
-        "a: 'one\n  two'  # ryl disable-line rule:quoted-strings\ncafé: \"x\"\n";
-    let (output, statistics) = format_with_statistics(
-        input,
-        "line-length = 20\n[format]\nfold-long-lines = true\n",
-    );
-    assert_eq!(output, input);
-    assert_eq!(
-        statistics["fallback"], PARTLY_COVERED_QUOTES,
-        "{statistics}"
-    );
-}
-
-#[test]
-fn bom_partially_suppressed_quotes_roll_back() {
-    let input = "\u{feff}a: 'one\n  two'  # ryl disable-line rule:quoted-strings\ncafé: \"x\"\n";
-    let (output, statistics) = format_with_statistics(input, "[format]\n");
-    assert_eq!(output, input);
-    assert_eq!(
-        statistics["fallback"], PARTLY_COVERED_QUOTES,
-        "{statistics}"
-    );
 }
 
 #[test]

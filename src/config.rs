@@ -5,6 +5,7 @@ pub(crate) mod legacy_yaml;
 mod load;
 mod paths;
 mod resolved;
+mod usage;
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -50,6 +51,7 @@ pub use env::{Env, FormatEnv, LocalSchemasEnv, SystemEnv};
 pub(crate) use paths::{CASE_INSENSITIVE_PATHS, PathGlob, validate_glob};
 #[cfg(feature = "lsp")]
 pub(crate) use paths::{path_has_name, paths_equal};
+pub(crate) use usage::Usage;
 
 #[doc(hidden)]
 /// # Panics
@@ -125,6 +127,7 @@ pub struct YamlLintConfig {
     fix: FixConfig,
     deprecated_keys: Vec<DeprecatedKeyUse>,
     rules_from_all: Vec<&'static str>,
+    usage: Usage,
     resolved: resolved::Resolved,
 }
 
@@ -265,6 +268,7 @@ impl Default for YamlLintConfig {
             fix: FixConfig::default(),
             deprecated_keys: Vec::new(),
             rules_from_all: Vec::new(),
+            usage: Usage::default(),
             resolved: resolved::Resolved::default(),
         }
     }
@@ -561,7 +565,6 @@ impl YamlLintConfig {
         });
     }
 
-    #[cfg(feature = "lsp")]
     pub(crate) fn schema_usage(&self) -> (usize, usize) {
         self.resolved
             .schema

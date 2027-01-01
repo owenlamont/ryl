@@ -8,6 +8,7 @@ use crate::config::YamlLintConfig;
 use crate::fix::suppressed_rules;
 use crate::lint::{LintProblem, lint_str};
 use crate::rules::schema;
+use crate::rules::support::line_syntax::is_blank;
 
 /// Lint every embedded YAML region in `markdown` and return diagnostics whose line/column
 /// point into the original markdown document. Each region is linted as an independent
@@ -72,7 +73,7 @@ pub fn markdown_region_problems(
     };
     let mut skips = Vec::new();
     for region in extract_regions(markdown, sources) {
-        if region.content.trim().is_empty()
+        if is_blank(&region.content)
             || crate::directives::disables_file(&region.content)
         {
             continue;

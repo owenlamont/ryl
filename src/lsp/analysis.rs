@@ -101,9 +101,16 @@ pub(crate) fn rewrite_edit_with_notices(
 ) -> (Option<TextEdit>, Vec<String>) {
     let (bom, body) = split_bom(text);
     let (rewritten, notices) = rewrite_str(body, cfg, path, base_dir, kind, rewrite);
+    let refusal = crate::fix::refusal_prefix(match rewrite {
+        Rewrite::Fix => "fix",
+        Rewrite::Format => "format",
+    });
     let notices = notices
         .iter()
-        .filter(|notice| notice.level == Severity::Warning && notice.rule.is_none())
+        .filter(|notice| {
+            let repaired = notice.level == Severity::Warning && notice.rule.is_none();
+            repaired || notice.message.starts_with(&refusal)
+        })
         .map(|notice| crate::fix::skip_notice(path, notice, rewrite.flag()))
         .collect();
     let edit = rewritten
