@@ -409,6 +409,31 @@ fn tab_lines_that_end_the_file_stay_where_emptying_them_adds_a_break_to_the_valu
 }
 
 #[test]
+fn a_wide_gap_its_rule_may_not_close_moves_with_its_line_beside_a_converted_collection()
+{
+    let config = "indent-width = 4\n[format]\nmapping-style = 'flow'\n";
+    let kept = "# ryl disable-line rule:hyphens\n";
+    for (input, output) in [
+        (
+            format!("x:\n  y: 1\nl:\n  -   a  {kept}"),
+            format!("x: {{y: 1}}\nl:\n    -   a  {kept}"),
+        ),
+        (
+            format!("x:\n  y: 1\nl:\n  -   - a  {kept}"),
+            format!("x: {{y: 1}}\nl:\n    -   - a  {kept}"),
+        ),
+        (
+            "x:\n  y: 1\nl:\n  ?   a  # ryl disable-line rule:colons\n  : b\n"
+                .to_string(),
+            "x: {y: 1}\nl:\n    ?   a  # ryl disable-line rule:colons\n    : b\n"
+                .to_string(),
+        ),
+    ] {
+        assert_eq!(formatted(config, &input), output);
+    }
+}
+
+#[test]
 fn tab_lines_below_an_empty_block_scalar_go_where_the_blank_lines_around_them_do() {
     let deleting = "[format]\nmax-blank-lines = 0\n";
     for input in ["a: |\n\t\n\t\n# c\n", "a: |\n\n\t\n\t\n# c\n"] {

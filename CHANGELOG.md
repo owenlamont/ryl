@@ -388,6 +388,9 @@ summarize user-visible changes from the tagged commits and published release rec
 - `ryl format` turns an indented flow mapping at the root into block style in one run
   when a quoted key such as `"--- b"` would read as a document marker at the left
   margin: the key keeps its quotes. The first run left the mapping in flow style.
+- `ryl format` re-indents a line that keeps a wide gap after `-` or `?`, because
+  `hyphens` or `colons` is disabled there, in the run that changes a collection's style
+  in the same file. It took a second run.
 - Without `indent-width`, `ryl format` settles in one run when it rewrites the line
   that sets the file's width, such as the first broken line of a flow collection. It
   measured `line-length` with width 2 and indented with the file's width. A line that
