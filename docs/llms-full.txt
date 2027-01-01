@@ -3899,6 +3899,8 @@ says so.
 The table compares formatter settings with lint options; it does not promise every
 finding can be fixed. Trailing spaces inside a block scalar can remain findings after
 `ryl format` and `ryl check --fix` because removing them would change the scalar value.
+With `indentation`'s `check-multi-line-strings = true`, the continuation lines of a plain
+or quoted scalar can too: `ryl format` moves them with the value but does not align them.
 
 `quoted-strings` accepts the formatter's output for every supported `required` mode
 and `extra-required` pattern when `quote-type` is either `"any"` or matches
