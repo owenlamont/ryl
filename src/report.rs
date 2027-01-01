@@ -146,7 +146,7 @@ impl JunitReport {
 }
 
 fn write_root(buffer: Vec<u8>, totals: Counts) -> Writer<Vec<u8>> {
-    let mut writer = Writer::new_with_indent(buffer, b' ', 2);
+    let mut writer = Writer::new_with_indent(buffer, ' ', 2);
     writer
         .write_event(Event::Decl(BytesDecl::new("1.0", Some("UTF-8"), None)))
         .expect(INFALLIBLE);

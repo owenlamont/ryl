@@ -27,3 +27,7 @@ updates:
     multi-ecosystem-group: dependencies
     cooldown:
       default-days: 7
+    ignore:
+      # idna and parking_lot_core need smallvec 1, so version 2 would be a second copy.
+      - dependency-name: smallvec
+        update-types: [version-update:semver-major]
