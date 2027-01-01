@@ -279,12 +279,11 @@ pub fn resolve_ctx(
                     ctx.notices.clear();
                 }
                 let entry = resolved(ctx, flags, &cache.lookups, &mut notices)?;
-                // A link to a folder spells its config another way; a config that is
-                // itself a link is loaded, and counts, for each folder holding one.
-                let folder = std::fs::canonicalize(cfg_path.with_file_name("."))
-                    .unwrap_or(cfg_path.clone());
-                let name = cfg_path.file_name().unwrap_or_default();
-                if cache.counted.insert(folder.join(name)) {
+                // A link to a project folder spells its config another way, but a linked
+                // config is loaded, and counts, for each folder holding the link.
+                let folder = std::fs::canonicalize(entry.base_dir.join("."))
+                    .unwrap_or(entry.base_dir.clone());
+                if cache.counted.insert(folder) {
                     cache.usage.add(&entry.config).map_err(|excess| {
                         format!("invalid config: {}: {excess}", cfg_path.display())
                     })?;
@@ -337,7 +336,7 @@ pub struct ConfigCache {
     lookups: Lookups,
     /// The fallback config once loaded, `None` inside where each folder needs its own.
     fallback: OnceCell<Option<Arc<ResolvedConfig>>>,
-    /// What the project configs hold, each in `counted` once.
+    /// What the project configs hold, each folder in `counted` once.
     usage: Usage,
     counted: HashSet<PathBuf>,
 }

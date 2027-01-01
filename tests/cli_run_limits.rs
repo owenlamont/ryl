@@ -101,6 +101,19 @@ fn a_linked_folder_counts_once_and_a_linked_config_for_each_folder() {
     assert_refused(dir.path(), ".ryl.toml", "500 regexes; the limit is 400");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_linked_config_folder_counts_for_each_folder_holding_it() {
+    let dir = project(5, "", "");
+    fs::create_dir(dir.path().join("shared")).unwrap();
+    fs::write(dir.path().join("shared/ryl.toml"), regexes(100)).unwrap();
+    for index in 0..5 {
+        let link = dir.path().join(index.to_string()).join(".config");
+        std::os::unix::fs::symlink("../shared", link).unwrap();
+    }
+    assert_refused(dir.path(), "ryl.toml", "500 regexes; the limit is 400");
+}
+
 #[test]
 fn the_users_own_config_does_not_count_for_each_folder() {
     let dir = project(5, "", "");
