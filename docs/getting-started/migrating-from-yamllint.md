@@ -676,6 +676,11 @@ as two nested flow mappings and reports its spacing.
 `commas` accepts a comma that starts a line, where yamllint reports
 `too many spaces before comma`. Both check the spaces after the comma.
 
+### Quotes inside a list or mapping used as a key
+
+With `quoted-strings: {check-keys: false}`, yamllint still checks strings inside a list
+or mapping used as a key, such as `? ["x"]`. ryl skips them as part of the key.
+
 ### Quotes around a lone indicator character
 
 With `required: only-when-needed`, `quoted-strings` accepts the quotes of a string that

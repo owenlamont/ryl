@@ -80,7 +80,7 @@ check-keys = false
 | `extra-allowed` | `[]` | Regular expressions; matching strings may retain otherwise redundant quotes under `required = "only-when-needed"`. |
 | `allow-quoted-quotes` | `false` | Allow the other outer quote style when the string contains the configured quote character, avoiding escapes. |
 | `allow-double-quotes-for-escaping` | `false` | **ryl-only.** Allow double-quoted strings containing escapes despite the configured quote preference. |
-| `check-keys` | `false` | Also apply the rule to mapping keys, not only values. |
+| `check-keys` | `false` | Also apply the rule to mapping keys, not only values. When `false`, strings inside a list or mapping used as a key are skipped too. |
 
 ## Automatic fixing
 
