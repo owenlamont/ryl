@@ -81,8 +81,8 @@ fn the_users_own_config_does_not_count_for_each_folder() {
 #[test]
 fn an_ignore_file_several_configs_read_counts_for_each() {
     let config = format!("exclude-from-file = '../skip'\n{RULES}");
-    let dir = project(5, ".ryl.toml", &config);
-    let skip = format!("{}\n", "1".repeat(1000)).repeat(350);
+    let dir = project(25, ".ryl.toml", &config);
+    let skip = format!("{}\n", "1".repeat(1000)).repeat(70);
     fs::write(dir.path().join("skip"), skip).unwrap();
     assert_refused(
         dir.path(),

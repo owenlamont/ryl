@@ -22,7 +22,7 @@ pub struct Reindented {
     pub text: String,
     /// Each document left as it was.
     pub refused: Vec<Refusal>,
-    /// The 1-based line and column of each split blocked by a directive above its dash.
+    /// The 1-based line and column of each `-` whose mapping a directive keeps on its line.
     pub kept_dash_lines: Vec<KeptDash>,
 }
 
