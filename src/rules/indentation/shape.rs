@@ -77,7 +77,7 @@ impl<'a> TightJoins<'a> {
             .iter()
             .all(|line| {
                 self.drops_blank_lines
-                    && line.content().trim().is_empty()
+                    && line.is_blank()
                     && ![empty_lines::ID, trailing_spaces::ID]
                         .iter()
                         .any(|id| self.permissions.is_disabled(id, line.origin + 1))

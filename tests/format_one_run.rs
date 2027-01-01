@@ -42,10 +42,14 @@ fn a_comma_on_its_own_line_after_an_empty_value_settles() {
 }
 
 #[test]
-fn a_no_break_space_starting_a_continuation_line_keeps_its_indent() {
+fn a_no_break_space_starting_a_line_is_text_not_indentation() {
     for (input, output) in [
         ("?\n   k\n \u{a0}x\n:\n   v\n", "?\n  k\n \u{a0}x\n:\n  v\n"),
         ("a:\n   k\n \u{a0}x\n", "a:\n  k\n \u{a0}x\n"),
+        (
+            "a:\n  # ryl disable-line rule:indentation\n    \u{a0} \nb:   1\n",
+            "a:\n    # ryl disable-line rule:indentation\n    \u{a0}\nb: 1\n",
+        ),
     ] {
         assert_eq!(formatted(BARE, input), output);
     }

@@ -93,7 +93,8 @@ impl<'a> Initial<'a> {
         indent: usize,
     ) -> bool {
         use ryl_yaml_parser::{Scanner, StrInput, TokenType};
-        let content = self.text[self.starts[line]..token.end - 1].trim_start();
+        let content = self.text[self.starts[line]..token.end - 1]
+            .trim_start_matches([' ', '\t', '\r', '\n']);
         let content = content.split(['\n', '\r']).next().unwrap_or_default();
         let marker =
             indent == 0 && ["---", "..."].iter().any(|m| content.starts_with(m));

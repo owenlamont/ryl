@@ -10,7 +10,7 @@ use crate::lint::{self, LintProblem};
 use crate::markdown_embed::{
     EmbeddedRegion, MarkdownSources, RegionKind, extract_regions,
 };
-use crate::rules::support::line_syntax::buffer_newline;
+use crate::rules::support::line_syntax::{buffer_newline, is_blank};
 use crate::rules::support::span_utils::BytePos;
 use crate::text_version::TextVersion;
 
@@ -188,7 +188,7 @@ fn rewrite_regions<'a>(
     let mut written_regions = Vec::with_capacity(regions.len());
     for region in regions {
         written_regions.push(None);
-        if region.content.trim().is_empty()
+        if is_blank(&region.content)
             || crate::directives::disables_file(&region.content)
         {
             continue;

@@ -12,7 +12,7 @@ use crate::rules::comments::is_ytt_directive;
 use crate::rules::support::key_marks::Marks;
 use crate::rules::support::key_path::Step;
 use crate::rules::support::line_syntax::{
-    is_magic_first_line, split_lines_inclusive, split_lines_preserve_endings,
+    is_blank, is_magic_first_line, split_lines_inclusive, split_lines_preserve_endings,
 };
 use crate::rules::support::merge_key::is_merge_directive;
 use crate::rules::support::yaml_version::{Version, event_version};
@@ -417,10 +417,6 @@ fn is_block_scalar(event: &Event<'_>) -> bool {
         event,
         Event::Scalar(_, ScalarStyle::Literal | ScalarStyle::Folded, ..)
     )
-}
-
-fn is_blank(line: &str) -> bool {
-    line.trim_matches([' ', '\t']).is_empty()
 }
 
 /// Byte offset of char column `col`, past a leading BOM that the parser does not count.

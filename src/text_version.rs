@@ -15,12 +15,25 @@ use events::StoredEvent;
 
 use crate::rules::block_scalar_chomping::{self, Header};
 
-/// A rewrite that would be unsafe, at a 1-based position.
+/// A rewrite that would be unsafe, at a byte of the text a rewrite leaves.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Refusal {
-    pub(crate) line: usize,
-    pub(crate) column: usize,
+    pub(crate) at: usize,
     pub(crate) reason: &'static str,
+}
+
+impl Refusal {
+    /// This refusal of `from` at the same character of `to`, which differs from `from` in
+    /// whitespace and escaped line breaks only.
+    pub(crate) fn moved(self, from: &str, to: &str) -> Self {
+        let kept = |ch: char| !matches!(ch, ' ' | '\t' | '\r' | '\n' | '\\');
+        let before = from[..self.at].matches(kept).count();
+        let at = to
+            .match_indices(kept)
+            .nth(before)
+            .map_or(to.len(), |(at, _)| at);
+        Self { at, ..self }
+    }
 }
 
 pub struct TextVersion<'text> {
@@ -172,21 +185,13 @@ impl<'text> Analysis<'text> {
         Rc::clone(&self.source.epoch)
     }
 
-    /// Why a rewrite of this text leaves it alone, for the reason at byte `start`.
-    pub(crate) fn refusal_at(self, start: usize, reason: &'static str) -> Refusal {
-        let line = self
-            .byte_line_starts()
-            .partition_point(|&from| from <= start);
-        let from = self.byte_line_starts()[line - 1];
-        Refusal {
-            line,
-            column: self.character_count(from..start) + 1,
-            reason,
-        }
-    }
-
-    pub(crate) fn refusal(self) -> Option<Refusal> {
-        self.source.refusal
+    /// Why a rewrite left this text alone, at a 1-based line and column.
+    pub(crate) fn refusal(self) -> Option<(usize, usize, &'static str)> {
+        let Refusal { at, reason } = self.source.refusal?;
+        let starts = self.byte_line_starts();
+        let line = starts.partition_point(|&from| from <= at);
+        let column = self.character_count(starts[line - 1]..at) + 1;
+        Some((line, column, reason))
     }
 
     pub(crate) fn strict_valid(self) -> bool {

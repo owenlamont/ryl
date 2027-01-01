@@ -55,8 +55,8 @@ pub(crate) fn build_with_notices(
     let mut actions = Vec::new();
     let mut notices = Vec::new();
 
-    if admits(context.only.as_deref(), FIX_ALL_KIND)
-        && let (Some(edit), repair_notices) = rewrite_edit_with_notices(
+    if admits(context.only.as_deref(), FIX_ALL_KIND) {
+        let (edit, found) = rewrite_edit_with_notices(
             input.text,
             input.path,
             input.cfg,
@@ -64,15 +64,16 @@ pub(crate) fn build_with_notices(
             input.kind,
             input.enc,
             Rewrite::Fix,
-        )
-    {
-        notices = repair_notices;
-        actions.push(entry(
-            "Fix all ryl problems".to_string(),
-            FIX_ALL_KIND,
-            input,
-            edit,
-        ));
+        );
+        notices = found;
+        actions.extend(edit.map(|edit| {
+            entry(
+                "Fix all ryl problems".to_string(),
+                FIX_ALL_KIND,
+                input,
+                edit,
+            )
+        }));
     }
 
     let rule_edit = |cfg: &YamlLintConfig, rule| {

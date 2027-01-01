@@ -100,7 +100,7 @@ pub(super) fn join(
             crate::fix::non_ascii_marker(output.text()).is_some(),
             "joining lines changed a value"
         );
-        return Some(crate::fix::marker_refusal(input));
+        return Some(crate::fix::marker_refusal(input.text()));
     }
     candidate.mark_strict_valid();
     *source = candidate;

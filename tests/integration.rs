@@ -69,6 +69,7 @@ mod cli_new_lines_rule;
 mod cli_no_config;
 mod cli_octal_values_rule;
 mod cli_parallel_order;
+mod cli_partly_covered_quotes;
 mod cli_path_case;
 mod cli_per_file_ignores;
 mod cli_per_line_ignores;

@@ -1338,6 +1338,47 @@ fn formatting_repairs_9c9n_and_reports_the_repair() {
 }
 
 #[test]
+fn formatting_and_fix_all_say_once_why_they_leave_a_whole_file_alone() {
+    let dir = project("[lint.rules]\ncolons = 'enable'\n");
+    let (mut client, _) = Client::launch(None, None);
+    let doc = file_uri(dir.path(), "a.yaml");
+    client.did_open(doc.clone(), "---\u{a0}x\n---\nkey:  value\n");
+    client.diagnostics();
+    let reason = "parsers disagree on a document marker before a Unicode space";
+    for (method, params, verb) in [
+        (
+            "textDocument/formatting",
+            json!({
+                "textDocument": {"uri": doc},
+                "options": {"tabSize": 2, "insertSpaces": true}
+            }),
+            "format",
+        ),
+        (
+            "textDocument/codeAction",
+            json!({
+                "textDocument": {"uri": doc},
+                "range": Range::default(),
+                "context": {"diagnostics": [], "only": ["source.fixAll.ryl"]}
+            }),
+            "fix",
+        ),
+    ] {
+        for shown in [1, 0] {
+            let id = client.request(method, params.clone());
+            let (notices, response) = client.notifications_until_response(&id);
+            assert!(response.response_result.expect("a response").is_null());
+            let expected = format!("cannot {verb} this file safely: {reason}");
+            let messages = notices.iter().filter(|notice| {
+                notice.method == "window/showMessage"
+                    && notice.params.to_string().contains(&expected)
+            });
+            assert_eq!(messages.count(), shown, "{method}: {notices:?}");
+        }
+    }
+}
+
+#[test]
 fn formatting_runs_the_formatter_not_the_safe_fixes() {
     let dir = project(
         "[lint.rules]\ntrailing-spaces = \"enable\"\n[format]\nquote-style = \"double\"\n",
