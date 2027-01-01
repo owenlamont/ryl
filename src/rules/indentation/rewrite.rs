@@ -832,28 +832,11 @@ impl<'a> Layout<'a> {
     /// The spaces after the indicator at `column` of line `index`. A row joined onto
     /// the line's last dash and then collapsed keeps its text in the bridge.
     fn gap_after(&self, index: usize, column: usize) -> usize {
-        let line = &self.lines[index];
-        let spaces = line.spaces_after(column);
-        let end = line.prefix + line.content_characters().count();
-        match &line.bridge {
-            Some(bridge)
-                if bridge.joined
-                    && bridge.parts.is_none()
-                    && line.tail.is_empty()
-                    && column + 1 + spaces == end =>
-            {
-                spaces
-                    + self.input.text()[bridge.start..bridge.end]
-                        .chars()
-                        .take_while(|&ch| ch == ' ')
-                        .count()
-            }
-            _ => spaces,
-        }
+        self.lines[index].spaces_after(self.input.text(), column)
     }
 
-    /// The spaces of `gap` the layout would remove, where the file holds them. A gap the
-    /// layout made by joining its dash to the next line has none.
+    /// The spaces of `gap` the layout would remove, where the file holds them straight
+    /// after the gap's indicator. A gap the layout made by joining lines has none.
     fn written(
         &self,
         gap: Gap,
@@ -861,11 +844,15 @@ impl<'a> Layout<'a> {
         crate::rules::support::span_utils::BytePos,
         crate::rules::support::span_utils::BytePos,
     )> {
-        let line = &self.lines[gap.line()];
-        let from = gap.column() + 2;
-        (!line.joins_after(gap.column()))
-            .then(|| line.source_span(self.input.text(), from..from + gap.removed()))
-            .flatten()
+        let end = gap.column() + 2 + gap.removed();
+        self.lines[gap.line()]
+            .source_span(self.input.text(), gap.column()..end)
+            .map(|(start, end)| {
+                (
+                    crate::rules::support::span_utils::BytePos::new(start.get() + 2),
+                    end,
+                )
+            })
     }
 
     /// Whether the layout may close `gap`. A gap its rule may not close moves with its

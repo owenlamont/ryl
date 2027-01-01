@@ -497,6 +497,14 @@ fn a_gap_before_a_comma_or_a_closer_stays_while_the_rule_that_owns_it_is_disable
 }
 
 #[test]
+fn a_gap_on_a_row_joined_one_column_after_its_dash_closes_in_the_same_run() {
+    assert_eq!(
+        formatted(BARE, "-\n ?  - a\n    - b\n : c\n"),
+        "- ? - a\n    - b\n  : c\n"
+    );
+}
+
+#[test]
 fn tab_lines_below_an_empty_block_scalar_go_where_the_blank_lines_around_them_do() {
     let deleting = "[format]\nmax-blank-lines = 0\n";
     for input in ["a: |\n\t\n\t\n# c\n", "a: |\n\n\t\n\t\n# c\n"] {

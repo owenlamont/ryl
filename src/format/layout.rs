@@ -2306,6 +2306,19 @@ pub(crate) struct VirtualLine<'a> {
     pub(crate) bridge: Option<Box<Bridge<'a>>>,
 }
 
+/// Each of `chars` with its byte, counted from `start` where the file holds them.
+fn placed<'a>(
+    chars: impl Iterator<Item = char> + 'a,
+    start: Option<usize>,
+) -> impl Iterator<Item = (char, Option<usize>)> + 'a {
+    let mut offset = 0;
+    chars.map(move |ch| {
+        let byte = start.map(|start| start + offset);
+        offset += ch.len_utf8();
+        (ch, byte)
+    })
+}
+
 impl<'a> VirtualLine<'a> {
     pub(crate) fn source_anchor(&self, source: &str) -> BytePos {
         BytePos::new(
@@ -2350,58 +2363,59 @@ impl<'a> VirtualLine<'a> {
         }
     }
 
-    /// Whether the dash at `column` ends a row that a join put the next row after.
-    pub(crate) fn joins_after(&self, column: usize) -> bool {
-        let mut end = self.prefix
-            + self.body.chars().count()
-            + self
-                .parts()
-                .into_iter()
-                .flatten()
-                .map(|part| part.piece().chars().count())
-                .sum::<usize>();
-        self.middle.iter().chain([&self.tail]).any(|row| {
-            let joins = !row.is_empty() && column + 1 == end;
-            end += row.chars().count();
-            joins
-        })
+    /// Each character of the line at the column the layout gives it, with its byte in
+    /// `source` where the file holds it. A row joined straight after its dash gains the
+    /// space the join writes, and a collapsed scalar stands where its first line was.
+    fn cells<'b>(
+        &'b self,
+        source: &'b str,
+    ) -> impl Iterator<Item = (char, Option<usize>)> + 'b {
+        let at = move |text: &str| source.substr_range(text).map(|held| held.start);
+        let row = move |text: &'b str| placed(text.chars(), at(text));
+        let joined = move |tight: bool, text: &'b str| {
+            tight.then_some((' ', None)).into_iter().chain(row(text))
+        };
+        let tight = |text: &str| !text.is_empty() && !text.starts_with(' ');
+        let parts = self.parts().into_iter().flatten().flat_map(move |part| {
+            let start = match *part {
+                RetainedPart::Source(text) => at(text),
+                RetainedPart::Text(_) | RetainedPart::Spaces(_) => None,
+            };
+            placed(part.piece().chars(), start)
+        });
+        let collapsed = self
+            .bridge
+            .as_deref()
+            .filter(|bridge| bridge.parts.is_none());
+        std::iter::repeat_n((' ', None), self.prefix)
+            .chain(row(self.body))
+            .chain(parts)
+            .chain(
+                self.middle
+                    .iter()
+                    .flat_map(move |text| joined(tight(text), text)),
+            )
+            .chain(collapsed.into_iter().flat_map(move |bridge| {
+                joined(bridge.tight_join, &source[bridge.start..bridge.end])
+            }))
+            .chain(joined(collapsed.is_none() && tight(self.tail), self.tail))
     }
 
+    /// The bytes of `source` that hold `columns`, where the file writes them in one run.
     pub(crate) fn source_span(
         &self,
         source: &str,
         columns: std::ops::Range<usize>,
     ) -> Option<(BytePos, BytePos)> {
-        let mut column = self.prefix;
-        std::iter::once(RetainedPart::Source(self.body))
-            .chain(self.parts().into_iter().flatten().copied())
-            .chain(
-                self.middle
-                    .iter()
-                    .chain([&self.tail])
-                    .map(|row| RetainedPart::Source(row)),
-            )
-            .map(|part| {
-                let start = column;
-                column += part.piece().chars().count();
-                (part, start, column)
-            })
-            .find(|&(_, start, end)| start <= columns.start && columns.end <= end)
-            .and_then(|(part, column, _)| {
-                let RetainedPart::Source(text) = part else {
-                    return None;
-                };
-                let byte = |at| {
-                    text.char_indices()
-                        .nth(at)
-                        .map_or(text.len(), |(byte, _)| byte)
-                };
-                let start = text.as_ptr() as usize - source.as_ptr() as usize;
-                Some((
-                    BytePos::new(start + byte(columns.start - column)),
-                    BytePos::new(start + byte(columns.end - column)),
-                ))
-            })
+        let mut cells = self.cells(source).skip(columns.start);
+        let start = cells.next()?.1?;
+        let mut end = start;
+        for _ in columns.start + 1..columns.end {
+            let (_, byte) = cells.next()?;
+            end = byte.filter(|&byte| source[end..byte].chars().count() == 1)?;
+        }
+        let width = source[end..].chars().next().map_or(0, char::len_utf8);
+        Some((BytePos::new(start), BytePos::new(end + width)))
     }
 
     fn retained_parts(&self) -> Vec<RetainedPart<'a>> {
@@ -2504,11 +2518,10 @@ impl<'a> VirtualLine<'a> {
                 .unwrap_or(0)
     }
 
-    pub(crate) fn spaces_after(&self, column: usize) -> usize {
-        std::iter::repeat_n(' ', self.prefix)
-            .chain(self.content_characters())
+    pub(crate) fn spaces_after(&self, source: &str, column: usize) -> usize {
+        self.cells(source)
             .skip(column + 1)
-            .take_while(|&ch| ch == ' ')
+            .take_while(|&(ch, _)| ch == ' ')
             .count()
     }
 
