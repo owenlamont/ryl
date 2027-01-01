@@ -505,6 +505,21 @@ fn a_gap_on_a_row_joined_one_column_after_its_dash_closes_in_the_same_run() {
 }
 
 #[test]
+fn an_indentation_directive_on_a_blank_line_holds_no_collection() {
+    let config = "[format]\nsequence-style = 'block'\n";
+    let held = "# ryl disable-line rule:indentation\n";
+    for (input, output) in [
+        (format!("[x]\n{held}\n"), format!("- x\n{held}")),
+        (
+            format!("a: [x]\n\n{held}\n\n\n"),
+            format!("a:\n  - x\n\n{held}"),
+        ),
+    ] {
+        assert_eq!(formatted(config, &input), output);
+    }
+}
+
+#[test]
 fn tab_lines_below_an_empty_block_scalar_go_where_the_blank_lines_around_them_do() {
     let deleting = "[format]\nmax-blank-lines = 0\n";
     for input in ["a: |\n\t\n\t\n# c\n", "a: |\n\n\t\n\t\n# c\n"] {

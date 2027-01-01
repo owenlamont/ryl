@@ -1756,8 +1756,11 @@ impl<'a> Layout<'a> {
         }
         let directives = &self.directives;
         let mut refused = Refusals::new(&self.starts, directives);
-        for line in 0..self.input.line_count() {
-            refused.line(line);
+        // A blank line has nothing to indent, and the layout may delete it.
+        for (line, content, _) in self.input.lines() {
+            if !content.trim().is_empty() {
+                refused.line(line);
+            }
         }
         // A comment no pass may move ends its block scalar only while it stays left of
         // the text.
