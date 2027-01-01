@@ -362,7 +362,7 @@ pub fn check(
     let mut violations = Vec::new();
     for &(idx, ch) in sites(input, desc).iter() {
         if ch == desc.close {
-            handle_close(cfg, desc, bytes, idx, &columns, &mut stack, &mut violations);
+            handle_close(cfg, desc, input, idx, &columns, &mut stack, &mut violations);
             continue;
         }
         if ch != b','
@@ -391,8 +391,7 @@ pub(crate) fn edits(
     for &(idx, ch) in sites(input, desc).iter() {
         edits.push(idx, ch);
     }
-    edits
-        .finish()
+    super::token_spacing::separate_keys(input, edits.finish())
         .into_iter()
         .map(|(from, to, spaces)| (from, to, " ".repeat(spaces)))
         .collect()
@@ -479,7 +478,7 @@ fn handle_open(
 fn handle_close(
     cfg: &Config,
     desc: &FlowCollectionDescriptor,
-    bytes: &[u8],
+    input: crate::text_version::Analysis<'_>,
     idx: usize,
     columns: &Columns<'_>,
     stack: &mut Vec<CollectionState>,
@@ -489,10 +488,15 @@ fn handle_close(
         return;
     }
 
-    if let Some((spaces, _start_idx)) = compute_spaces_before_close(bytes, idx) {
+    if let Some((spaces, start)) =
+        compute_spaces_before_close(input.text().as_bytes(), idx)
+    {
         let spaces_i64 = i64::try_from(spaces).unwrap_or(i64::MAX);
         let (line, close_column) = columns.at(idx);
-        if cfg.max_spaces_inside() >= 0 && spaces_i64 > cfg.max_spaces_inside() {
+        if cfg.max_spaces_inside() >= 0
+            && spaces_i64 > cfg.max_spaces_inside()
+            && !super::token_spacing::required_after_question(input, start..idx)
+        {
             let highlight = close_column.saturating_sub(1).max(1);
             violations.push(Violation {
                 line,

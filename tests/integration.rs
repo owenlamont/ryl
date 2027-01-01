@@ -183,6 +183,7 @@ mod format_required_quotes;
 mod format_suppression;
 mod legacy_yaml_equivalence;
 mod lint_multi_errors;
+mod lone_question_mark_spacing;
 mod lsp_server;
 mod lsp_unit;
 mod main_yaml_ok_filtering;

@@ -1534,6 +1534,12 @@ as two nested flow mappings and reports its spacing.
 `commas` accepts a comma that starts a line, where yamllint reports
 `too many spaces before comma`. Both check the spaces after the comma.
 
+### The space after a `?` with no key
+
+`brackets`, `braces` and `commas` accept one space after a `?` that has no key, as in
+`[? ]`, `{? }` and `[? , a]`. yamllint reports `too many spaces`, but YAML requires a
+space there and `[?]` is invalid. Both report wider gaps.
+
 ### Quotes inside a list or mapping used as a key
 
 With `quoted-strings: {check-keys: false}`, yamllint still checks strings inside a list
@@ -7202,7 +7208,7 @@ max-spaces-inside-empty = -1
 | :--- | :--- | :--- |
 | `forbid` | `false` | `false`, `"non-empty"`, or `true`. Forbid flow mappings outright or only when non-empty. |
 | `min-spaces-inside` | `0` | Minimum spaces between `{` and the first key (and between the last value and `}`). |
-| `max-spaces-inside` | `0` | Maximum spaces at the same positions. |
+| `max-spaces-inside` | `0` | Maximum spaces at the same positions. The one space YAML requires after a `?` with no key, as in `{? }`, is always allowed. |
 | `min-spaces-inside-empty` | `-1` | Minimum spaces inside an empty `{}`. `-1` falls back to `min-spaces-inside`. |
 | `max-spaces-inside-empty` | `-1` | Maximum spaces inside an empty `{}`. `-1` falls back to `max-spaces-inside`. |
 
@@ -7277,7 +7283,7 @@ max-spaces-inside-empty = -1
 | :--- | :--- | :--- |
 | `forbid` | `false` | `false`, `"non-empty"`, or `true`. Forbid flow sequences outright or only when non-empty. |
 | `min-spaces-inside` | `0` | Minimum spaces between `[` and the first item (and between the last item and `]`). |
-| `max-spaces-inside` | `0` | Maximum spaces at the same positions. |
+| `max-spaces-inside` | `0` | Maximum spaces at the same positions. The one space YAML requires after a `?` with no key, as in `[? ]`, is always allowed. |
 | `min-spaces-inside-empty` | `-1` | Minimum spaces inside an empty `[]`. `-1` falls back to `min-spaces-inside`. |
 | `max-spaces-inside-empty` | `-1` | Maximum spaces inside an empty `[]`. `-1` falls back to `max-spaces-inside`. |
 
@@ -7461,7 +7467,7 @@ max-spaces-after = 1
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `max-spaces-before` | `0` | Maximum spaces before the comma. Use `-1` to disable. |
+| `max-spaces-before` | `0` | Maximum spaces before the comma. Use `-1` to disable. The one space YAML requires after a `?` with no key, as in `[? , a]`, is always allowed. |
 | `min-spaces-after` | `1` | Minimum spaces after the comma. |
 | `max-spaces-after` | `1` | Maximum spaces after the comma. Use `-1` to disable. |
 
