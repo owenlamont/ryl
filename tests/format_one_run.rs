@@ -130,6 +130,10 @@ fn the_spaces_of_a_blank_block_scalar_count_from_its_collection() {
         ("-\n   |\n  \n-   z\n", "-\n  |\n  \n- z\n"),
         (" :\n#\n  |\n   \n :\n#\n", ":\n  #\n  |\n  \n:\n#\n"),
         ("k:\n- |-\n  \nz:   1\n", "k:\n  - |-\n    \nz: 1\n"),
+        (
+            "k:\n- # c\n- |\n  \nz:   1\n",
+            "k:\n  -  # c\n  - |\n    \nz: 1\n",
+        ),
     ] {
         assert_eq!(formatted(BARE, input), output);
     }

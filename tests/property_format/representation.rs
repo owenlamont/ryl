@@ -480,10 +480,13 @@ fn block_parent_column(content: &str) -> Option<usize> {
             Event::MappingStart(..) => open.push((column, true)),
             Event::SequenceStart(..) => {
                 // The event of a sequence level with its key starts past the first dash.
-                let before = lines[span.start.line() - 1].chars().take(column);
-                let past_dash = before.filter(|ch| !matches!(ch, ' ' | '\t')).last();
+                let line = lines[span.start.line() - 1];
                 open.push(match open.last() {
-                    Some(&(key, true)) if past_dash == Some('-') => (key, false),
+                    Some(&(key, true))
+                        if column > key && line.chars().nth(key) == Some('-') =>
+                    {
+                        (key, false)
+                    }
                     _ => (column, false),
                 });
             }

@@ -5,7 +5,9 @@ use std::ops::Deref;
 use std::rc::Rc;
 
 use crate::rules::support::{line_syntax, punctuation, token_spacing};
-use ryl_yaml_parser::{ErrorKind, Event, Parser, ScalarStyle, ScanError, Span};
+use ryl_yaml_parser::{
+    ErrorKind, Event, Parser, ScalarStyle, ScanError, Span, StructureStyle,
+};
 pub(crate) mod edits;
 mod events;
 pub(crate) mod lexical;
@@ -430,17 +432,24 @@ struct Parent {
 
 impl Parent {
     fn new(text: &str, event: &Event<'_>, span: &Span, outer: Option<&Self>) -> Self {
-        let before = &text[..marker_byte_offset(span.start).get()];
-        let mapping = matches!(event, Event::MappingStart(..));
-        // An indentless sequence's event starts after its first dash.
+        // An indentless sequence's event starts after its first dash, which is level with
+        // the key, and after the comment that dash has.
+        let level = |outer: &&Self| {
+            let before = &text[..marker_byte_offset(span.start).get()];
+            let line = before.rfind(['\n', '\r']).map_or(0, |at| at + 1);
+            before[line..].chars().nth(outer.column) == Some('-')
+        };
         let column = outer
             .filter(|outer| {
-                !mapping
-                    && outer.mapping
-                    && before.trim_end_matches([' ', '\t']).ends_with('-')
+                outer.mapping
+                    && matches!(event, Event::SequenceStart(StructureStyle::Block, ..))
             })
+            .filter(level)
             .map_or(span.start.col(), |outer| outer.column);
-        Self { column, mapping }
+        Self {
+            column,
+            mapping: matches!(event, Event::MappingStart(..)),
+        }
     }
 }
 
@@ -499,8 +508,7 @@ impl ParsedFacts {
             }
             Event::MappingStart(style, ..) | Event::SequenceStart(style, ..) => {
                 parents.push(Parent::new(text, event, span, parents.last()));
-                self.has_flow_collections |=
-                    *style == ryl_yaml_parser::StructureStyle::Flow;
+                self.has_flow_collections |= *style == StructureStyle::Flow;
             }
             Event::MappingEnd | Event::SequenceEnd => {
                 parents.pop();
