@@ -475,6 +475,28 @@ fn a_gap_joined_onto_the_dash_above_answers_to_the_directive_on_its_own_line() {
 }
 
 #[test]
+fn a_gap_before_a_comma_or_a_closer_stays_while_the_rule_that_owns_it_is_disabled() {
+    for (rule, item) in [
+        ("brackets", "[c, ?   ]"),
+        ("commas", "b: [c, ?   , d]"),
+        ("braces", "{c: 1, ?   }"),
+    ] {
+        let kept = format!("{item}  # ryl disable-line rule:{rule}\n");
+        assert_eq!(
+            formatted("indent-width = 3\n[format]\n", &format!("a:\n  - {kept}")),
+            format!("a:\n   - {kept}")
+        );
+    }
+    assert_eq!(
+        formatted(
+            "[format]\nbrace-spacing = true\n",
+            "# ryl disable-line rule:brackets\n{k: [?  ]}\n"
+        ),
+        "# ryl disable-line rule:brackets\n{ k: [?  ] }\n"
+    );
+}
+
+#[test]
 fn tab_lines_below_an_empty_block_scalar_go_where_the_blank_lines_around_them_do() {
     let deleting = "[format]\nmax-blank-lines = 0\n";
     for input in ["a: |\n\t\n\t\n# c\n", "a: |\n\n\t\n\t\n# c\n"] {

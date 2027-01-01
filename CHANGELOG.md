@@ -350,6 +350,9 @@ summarize user-visible changes from the tagged commits and published release rec
   block scalar now also moves with its key when `# ryl format-disable` is the next line,
   and a list of `>7` scalars with blank bodies no longer needs a second run.
   ([#1085](https://github.com/owenlamont/ryl/issues/1085))
+- `ryl format` keeps a wide gap that a disabled rule protects in two more places: after
+  a `?` joined to the `-` above it, such as `?   - a` under `colons`, and before a comma
+  or closing bracket, such as `[c, ?   ]` under `brackets`. It closed both.
 - A tab below an empty block scalar such as `a: |`, alone or before a comment, is no
   longer a syntax error when nothing but comments follows it in the document.
   ([#1088](https://github.com/owenlamont/ryl/issues/1088))

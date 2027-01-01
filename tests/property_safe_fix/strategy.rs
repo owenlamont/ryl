@@ -218,7 +218,13 @@ fn arb_node() -> impl Strategy<Value = Node> {
     let branch = |inner: BoxedStrategy<Node>| {
         prop_oneof![
             (
-                prop::collection::vec(inner.clone(), 0..=4),
+                prop::collection::vec(
+                    prop_oneof![
+                        12 => inner.clone(),
+                        1 => Just(Node::Scalar(Scalar::Plain("? ".to_owned()))),
+                    ],
+                    0..=4,
+                ),
                 arb_flow_style()
             )
                 .prop_map(|(items, style)| Node::FlowSeq(items, style)),

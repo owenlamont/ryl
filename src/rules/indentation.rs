@@ -693,8 +693,17 @@ impl<'a> Analyzer<'a> {
             Kind::Value if token.line + 1 > self.cur_line => Indicator::Colon,
             _ => return None,
         };
-        let next =
-            next.filter(|next| next.line == token.line && next.kind != Kind::BlockEnd)?;
+        // The gap before a comma or a closing bracket is `commas`', `brackets`' or `braces`'.
+        let next = next.filter(|next| {
+            next.line == token.line
+                && !matches!(
+                    next.kind,
+                    Kind::BlockEnd
+                        | Kind::FlowEntry
+                        | Kind::FlowSequenceEnd
+                        | Kind::FlowMappingEnd
+                )
+        })?;
         GapRequest::new(
             indicator,
             token.line,
