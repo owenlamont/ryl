@@ -31,17 +31,17 @@ jobs:
         run: rustup component add rustfmt clippy llvm-tools-preview
 
       - name: Install cargo-nextest
-        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
         with:
           tool: cargo-nextest
 
       - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
         with:
           tool: cargo-llvm-cov
 
       - name: Install cargo-audit
-        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
         with:
           tool: cargo-audit
 
@@ -49,7 +49,7 @@ jobs:
       # prebuilt release binary and is not in taiki-e/install-action, so install the
       # same conda-forge build run locally via pixi; bump the pin alongside AGENTS.md.
       - name: Install tokei
-        uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e
+        uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa
         with:
           run-install: false
           global-environments: tokei=14.0.0
@@ -167,7 +167,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
 
       - name: Install cargo-nextest
-        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
         with:
           tool: cargo-nextest
 

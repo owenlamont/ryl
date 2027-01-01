@@ -367,7 +367,7 @@ jobs:
       # running `cargo install cross`, whose crates.io fetch is a transient-failure point.
       - name: Install cross
         if: startsWith(matrix.runner, 'ubuntu')
-        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
         with:
           tool: cross
       # The action copies each include to the archive root by basename, so the parser's
@@ -427,7 +427,7 @@ jobs:
           merge-multiple: true
           path: release-assets
       - name: Create and sign the packslip
-        uses: jdx/packslip@9c99dc0dc4b5607684826dfbb1ffbb1cb27f2041  # v1.12.1
+        uses: jdx/packslip@0143771ed20a611e46ce3df90b8a60655a75af0b  # v1.12.2
         with:
           artifacts: release-assets/*
           bin: ryl
@@ -1066,7 +1066,7 @@ jobs:
     steps:
       - name: Generate token for cross-repository dispatch
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
         with:
           client-id: ${{ secrets.AUTH_APP_CLIENT_ID }}
           private-key: ${{ secrets.AUTH_APP_PRIVATE_KEY }}
@@ -1101,7 +1101,7 @@ jobs:
     steps:
       - name: Generate token for cross-repository dispatch
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
         with:
           client-id: ${{ secrets.AUTH_APP_CLIENT_ID }}
           private-key: ${{ secrets.AUTH_APP_PRIVATE_KEY }}
@@ -1137,7 +1137,7 @@ jobs:
     steps:
       - name: Generate token for cross-repository dispatch
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
         with:
           client-id: ${{ secrets.AUTH_APP_CLIENT_ID }}
           private-key: ${{ secrets.AUTH_APP_PRIVATE_KEY }}
