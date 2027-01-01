@@ -520,6 +520,16 @@ fn an_indentation_directive_on_a_blank_line_holds_no_collection() {
 }
 
 #[test]
+fn spaces_on_a_blank_line_stay_where_trailing_spaces_is_disabled_and_its_document_moves()
+ {
+    let kept = "# ryl disable-line rule:trailing-spaces\n  \n";
+    assert_eq!(
+        formatted(BARE, &format!("a:\n    - x\n{kept}")),
+        format!("a:\n  - x\n{kept}")
+    );
+}
+
+#[test]
 fn tab_lines_below_an_empty_block_scalar_go_where_the_blank_lines_around_them_do() {
     let deleting = "[format]\nmax-blank-lines = 0\n";
     for input in ["a: |\n\t\n\t\n# c\n", "a: |\n\n\t\n\t\n# c\n"] {

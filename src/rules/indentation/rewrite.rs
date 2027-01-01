@@ -918,6 +918,15 @@ impl<'a> Layout<'a> {
             let delta = if pinned(line) {
                 carried = shifts[line].map_or(carried, Shift::delta);
                 0
+            } else if shifts[line].is_none()
+                && self.lines[line].content().trim().is_empty()
+                && self.directives.is_disabled(
+                    crate::rules::trailing_spaces::ID,
+                    self.lines[line].origin + 1,
+                )
+            {
+                // The spaces of a blank line are trailing spaces, which stay here.
+                0
             } else if !comment {
                 carried = shifts[line].map_or(carried, Shift::delta);
                 carried
