@@ -2078,15 +2078,21 @@ fn clears_scalar<'a>(
             .get(index)
             .map(|delta| layout.lines[index].prefix.cast_signed() + delta)
     };
+    let droppable_from = std::cell::OnceCell::new();
     move |tab, barrier| {
+        if barrier.spaces.is_none() {
+            let end = BytePos::new(input.text().len());
+            // Every tab line that ends the file asks, and the answer only turns true.
+            return drops_end.is_some_and(|drops| {
+                let from = droppable_from.get_or_init(|| {
+                    starts.partition_point(|&at| !drops.allows(BytePos::new(at), end))
+                });
+                *from < tab
+            });
+        }
         let above = (0..index(tab))
             .rev()
             .find(|&at| !layout.lines[at].content().trim().is_empty());
-        if barrier.spaces.is_none() {
-            let end = BytePos::new(input.text().len());
-            return drops_end
-                .is_some_and(|drops| drops.allows(BytePos::new(starts[tab - 1]), end));
-        }
         above.is_some_and(|above| {
             let line = &layout.lines[above];
             let written = input.text()[starts[line.origin]..]
