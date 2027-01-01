@@ -125,6 +125,8 @@ fn inline_option_exempts_only_a_mapping_value_without_spaces() {
         ("a long key: | # comment", true),
         ("a long key: #comment", true),
         ("a long key:", true),
+        ("a long key:\tbbbbbbbb", false),
+        ("a long key: \t bbbbbbbb", false),
         ("a: [bbbb, cccc, dddd]", true),
         ("a: [bbbbbbbbbbbb]", true),
         ("a: {b: 1, c: 2, d: 3}", true),

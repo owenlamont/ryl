@@ -151,6 +151,11 @@ fn check_inline_mapping(line: &str) -> bool {
 /// Whether the first scalar right after a `:` in a block mapping runs to the end of `line`
 /// without a space.
 fn ends_in_unbroken_value(line: &str) -> bool {
+    // Scanning is slow, and the only spaces such a value allows are those right after its `:`.
+    let (before, word) = line.rsplit_once(' ').unwrap_or(("", line));
+    if !word.contains(':') && !before.trim_end_matches([' ', '\t']).ends_with(':') {
+        return false;
+    }
     // Padding longer than the 1024 characters allowed for a key makes the scanner hand over
     // the collections that `line` leaves open.
     let text = format!("{line}\n{:1025}&a", "");
