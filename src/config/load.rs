@@ -4,7 +4,7 @@ use std::sync::Arc;
 use crate::config::env::Env;
 use crate::config::paths::{
     FileOrders, IgnoreFile, PathGlob, build_ignore_matcher, build_per_file_ignores,
-    build_per_line_ignores, compiled_ignore_lines, read_ignore_files,
+    build_per_line_ignores, compiled_ignore_lines, fits_any_folder, read_ignore_files,
 };
 use crate::config::usage::Usage;
 use crate::config::{RuleConfig, YamlLintConfig, unknown_rule_error};
@@ -307,6 +307,10 @@ impl YamlLintConfig {
             .chain((self.per_line_ignores.iter()).filter_map(|e| e.path.as_deref()))
             .chain(in_rules)
             .chain(prose.flat_map(|entry| &entry.files).map(String::as_str))
+    }
+
+    pub(super) fn fits_any_folder(&self) -> bool {
+        self.path_globs().all(fits_any_folder)
     }
 
     /// What the config's patterns cost to compile, `ignore_files` included.

@@ -65,7 +65,7 @@ pub(crate) fn run_format(format: &FormatArgs) -> Result<ExitCode, String> {
         return run_stdin_format(&args, preview, format.output_format);
     }
     let (global_cfg, files, _) = collect_files(&args)?;
-    warn_format_conflicts(files.iter().map(|(_, context, _)| &context.config), &args);
+    warn_format_conflicts(files.iter().map(|(_, context, _)| &*context.config), &args);
     let settings = args.source.cache_settings();
     let mut pending = Vec::new();
     let mut entries = Vec::new();

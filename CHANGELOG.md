@@ -96,6 +96,9 @@ summarize user-visible changes from the tagged commits and published release rec
 - `check` and `check --fix` are faster with `key-ordering` `ignored-keys`, as are `check
   --fix` and `format` with the `quoted-strings` `extra-*` lists: each regex compiles once
   per config instead of once per file, and files share its match cache.
+- `check` and `format` load your user-global config once per run, not once for every folder
+  without a project config, unless it reads files from each folder. With 20 regexes and
+  2,000 folders, `check` used to take many seconds and gigabytes of memory.
 - `ryl format` is faster and uses less memory on large files.
   ([#1014](https://github.com/owenlamont/ryl/issues/1014),
   [#1044](https://github.com/owenlamont/ryl/issues/1044))

@@ -610,6 +610,16 @@ fn file_globs(entry: Option<&YamlOwned>, base: &Path, env: &dyn Env) -> Vec<Path
         .collect()
 }
 
+/// The folder local schemas must stay in, empty for a remote one, which reads no files.
+fn local_base(base: &Path, remote: bool) -> Result<PathBuf, String> {
+    if remote {
+        return Ok(PathBuf::new());
+    }
+    base.canonicalize().map_err(|error| {
+        format!("invalid config: schema base {}: {error}", base.display())
+    })
+}
+
 fn prepare_inner(
     cfg: &YamlLintConfig,
     base: &Path,
@@ -621,9 +631,6 @@ fn prepare_inner(
         return Ok(super::Preparation::Ready(None));
     }
     let absolute_base = envx.current_dir().join(base);
-    let canonical_base = absolute_base
-        .canonicalize()
-        .map_err(|error| format!("invalid config: schema base: {error}"))?;
     let dependencies = envx.local_schema_dependencies();
     let configured = cfg.configured_schemas();
     let mut associations =
@@ -648,6 +655,7 @@ fn prepare_inner(
                 .map_or((1, 1), |declaration| (declaration.line, declaration.column)),
         );
         let label = remote.then(|| super::net::display_url(raw));
+        let canonical_base = local_base(&absolute_base, remote)?;
         let resolution_base = if declaration.is_some() {
             directive_base(
                 raw,

@@ -23,8 +23,11 @@ user-global. Precedence diagram in `docs/getting-started/quickstart.md`.
 (`cli::inputs::build_global_cfg`); otherwise project + user-global discovery is per file
 (`cli_support::resolve_ctx`), so a monorepo gets a config per subtree. `ConfigCache`
 caches by directory and project configs by file path, so directories sharing one project
-config load it once and share one `Arc`; a user-global fallback is cached per directory
-only. Run-wide
+config load it once and share one `Arc`. A user-global config is based at each file's own
+folder, yet loads once per run with `ANY_FOLDER` as its base, and each folder gets its own
+`base_dir`. It loads per folder only where it reads files relative to the folder
+(`extends`, ignore files, local schemas) or has a path glob that `..` leads out of it. So
+code must take the base from `ResolvedConfig`, never keep one in the config. Run-wide
 resolution still applies the full precedence, so a project config found from the inputs
 precedes the env config.
 

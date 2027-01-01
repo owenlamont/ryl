@@ -1,18 +1,20 @@
 use std::borrow::Cow;
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::config::{
-    ConfigContext, Env, FormatEnv, LocalSchemasEnv, PerFileConfig, SourceKind,
-    SystemEnv, Usage, YamlLintConfig, load_project_config, locate_per_file,
+    ANY_FOLDER, ConfigContext, Env, FormatEnv, LocalSchemasEnv, PerFileConfig,
+    SourceKind, SystemEnv, Usage, YamlLintConfig, load_fallback, load_project_config,
+    load_shared_fallback, locate_per_file,
 };
 use crate::rules::schema::Lookups;
 
 pub struct ResolvedConfig {
     pub base_dir: PathBuf,
-    pub config: YamlLintConfig,
+    pub config: Arc<YamlLintConfig>,
     pub found: bool,
 }
 
@@ -269,12 +271,12 @@ pub fn resolve_ctx(
             if let Some(entry) = cache.by_config.get(&cfg_path) {
                 (Arc::clone(entry), notices)
             } else {
-                let ctx = load_project_config(&cfg_path, envx)?;
+                let mut ctx = load_project_config(&cfg_path, envx)?;
                 // Each spelling keeps its own base dir, but one file warns once.
                 let identity =
                     std::fs::canonicalize(&cfg_path).unwrap_or(cfg_path.clone());
-                if cache.warned.insert(identity) {
-                    notices.extend(ctx.notices.iter().cloned());
+                if !cache.warned.insert(identity) {
+                    ctx.notices.clear();
                 }
                 let entry = resolved(ctx, flags, &cache.lookups, &mut notices)?;
                 cache.usage.add(&entry.config).map_err(|excess| {
@@ -284,12 +286,33 @@ pub fn resolve_ctx(
                 (entry, notices)
             }
         }
-        PerFileConfig::Fallback(ctx) => {
-            let mut notices = ctx.notices.clone();
-            (
-                resolved(*ctx, flags, &cache.lookups, &mut notices)?,
-                notices,
-            )
+        PerFileConfig::Fallback(folder) => {
+            let mut notices = Vec::new();
+            let shared = if let Some(shared) = cache.fallback.get() {
+                shared.clone()
+            } else {
+                let shared = load_shared_fallback(envx)?
+                    .map(|ctx| resolved(ctx, flags, &cache.lookups, &mut notices))
+                    .transpose()?;
+                cache.fallback.get_or_init(|| shared).clone()
+            };
+            let entry = match shared {
+                Some(shared) if shared.base_dir == Path::new(ANY_FOLDER) => {
+                    Arc::new(ResolvedConfig {
+                        base_dir: folder,
+                        config: Arc::clone(&shared.config),
+                        found: shared.found,
+                    })
+                }
+                Some(shared) => shared,
+                None => resolved(
+                    load_fallback(envx, &folder)?,
+                    flags,
+                    &cache.lookups,
+                    &mut notices,
+                )?,
+            };
+            (entry, notices)
         }
     };
     cache.by_dir.insert(start, Arc::clone(&entry));
@@ -305,7 +328,9 @@ pub struct ConfigCache {
     by_config: HashMap<PathBuf, Arc<ResolvedConfig>>,
     warned: HashSet<PathBuf>,
     lookups: Lookups,
-    /// What the project configs hold; a folder's copy of the user's own is not counted.
+    /// The fallback config once loaded, `None` inside where each folder needs its own.
+    fallback: OnceCell<Option<Arc<ResolvedConfig>>>,
+    /// What the project configs hold.
     usage: Usage,
 }
 
@@ -375,11 +400,12 @@ fn resolved(
     notices: &mut Vec<String>,
 ) -> Result<Arc<ResolvedConfig>, String> {
     let mut cfg = ctx.config;
-    cfg.share_lookups(lookups);
+    notices.extend(ctx.notices);
     notices.extend(flags.apply(&mut cfg, &ctx.base_dir)?);
+    cfg.share_lookups(lookups);
     Ok(Arc::new(ResolvedConfig {
         base_dir: ctx.base_dir,
-        config: cfg,
+        config: Arc::new(cfg),
         found: ctx.config_found || flags.enable.is_some(),
     }))
 }

@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use super::env::read_unnamed;
+use super::paths::ANY_FOLDER;
 use super::{Env, YamlLintConfig, is_toml_path};
 use crate::config_schema::parse_yaml_config;
 use crate::rules::support::yaml_version::{
@@ -149,7 +150,7 @@ fn resolve_extend_path(entry: &str, envx: &dyn Env, base_dir: &Path) -> PathBuf 
         return candidate;
     }
     let joined = base_dir.join(&candidate);
-    if envx.path_exists(&joined) {
+    if base_dir == Path::new(ANY_FOLDER) || envx.path_exists(&joined) {
         return joined;
     }
     let fallback = envx.current_dir().join(&candidate);

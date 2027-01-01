@@ -152,7 +152,7 @@ pub(crate) fn collect_files(args: &LintArgs) -> Result<CollectedFiles, String> {
         notices.extend(flags.apply(&mut ctx.config, &ctx.base_dir)?);
         Some(Arc::new(ResolvedConfig {
             base_dir: ctx.base_dir,
-            config: ctx.config,
+            config: Arc::new(ctx.config),
             found: ctx.config_found | flags.enable.is_some(),
         }))
     } else {

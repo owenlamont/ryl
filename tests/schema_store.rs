@@ -184,6 +184,19 @@ fn one_run_loads_a_listed_schema_once() {
 }
 
 #[test]
+fn command_line_changes_keep_the_loaded_schemas() {
+    let project = Project::new(&[(WORKFLOW, json!(false))]);
+    let mut context = project.config(ENABLED).unwrap();
+    let file = ".github/workflows/a.yml";
+    assert_eq!(project.lint_with(&context, file, "a: 1\n").len(), 1);
+    ryl::cli_support::CliConfigFlags::default()
+        .apply(&mut context.config, project.dir.path())
+        .unwrap();
+    assert_eq!(project.lint_with(&context, file, "a: 1\n").len(), 1);
+    assert_eq!(project.calls(), [WORKFLOW]);
+}
+
+#[test]
 fn only_addresses_of_the_matched_entry_are_approved() {
     let meta = matches(Path::new("/p/meta/main.yml"));
     let [root, part] = meta[0].addresses[..] else {

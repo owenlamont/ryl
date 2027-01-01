@@ -182,6 +182,17 @@ pub(crate) fn validate_glob(pattern: &str) -> Result<(), String> {
         .map_err(|err| format!("resolved as a path, {err}"))
 }
 
+/// The base folder of a config that serves files in every folder, each file being directly
+/// in its own base folder.
+pub(crate) const ANY_FOLDER: &str = "<any folder>";
+
+/// Whether a path glob selects the same files of a folder whatever the folder is.
+pub(super) fn fits_any_folder(pattern: &str) -> bool {
+    let (_, pattern) = split_negation(pattern);
+    Path::new(pattern).is_absolute()
+        || absolute_glob_pattern(pattern, Path::new(ANY_FOLDER)).contains(ANY_FOLDER)
+}
+
 /// A path glob matching a file by its basename or by its absolute path, with a leading
 /// `!` inverting the whole match. A file outside the config dir can only match a relative
 /// pattern by basename, as in ruff and yamllint.
@@ -191,6 +202,8 @@ pub(crate) struct PathGlob {
     absolute: Compiled<GlobMatcher>,
     pub(crate) negated: bool,
     cwd: PathBuf,
+    /// The folder to match a file in instead of its own.
+    any_folder: Option<PathBuf>,
 }
 
 impl PathGlob {
@@ -224,17 +237,20 @@ impl PathGlob {
             absolute: Compiled(absolute),
             negated,
             cwd,
+            any_folder: (anchor.ends_with(ANY_FOLDER)
+                && !Path::new(pattern).is_absolute())
+            .then_some(anchor),
         }
     }
 
     pub(crate) fn matches(&self, path: &Path) -> bool {
-        let filename_matches = path
-            .file_name()
-            .is_some_and(|file_name| self.basename.is_match(Path::new(file_name)));
-        let matched = filename_matches
-            || self
-                .absolute
-                .is_match(normalize_lexically(&self.cwd.join(path)));
+        let matched = path.file_name().is_some_and(|file_name| {
+            self.basename.is_match(Path::new(file_name))
+                || self.absolute.is_match(self.any_folder.as_ref().map_or_else(
+                    || normalize_lexically(&self.cwd.join(path)),
+                    |folder| folder.join(file_name),
+                ))
+        });
         matched != self.negated
     }
 }

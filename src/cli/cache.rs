@@ -130,7 +130,7 @@ impl Settings {
         }
         let (cfg, base_dir) = (&resolved.config, &resolved.base_dir);
         let key = (
-            std::ptr::from_ref::<YamlLintConfig>(cfg) as usize,
+            Arc::as_ptr(resolved) as usize,
             *kind == SourceKind::Markdown,
             mode == "format",
         );
