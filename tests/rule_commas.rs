@@ -271,9 +271,24 @@ fn a_template_ends_at_its_own_closing_braces() {
         let columns: Vec<_> = hits.iter().map(|hit| hit.column).collect();
         assert_eq!(columns, [template.len() + 2], "{template}");
     }
-    for mapping in ["{{ a }, b,c}", "{{a}, b,c}", "{{a:}, b,c}"] {
+    for mapping in ["{{ a }, b,c}", "{{a}, b,c}", "{{a:}, b,c}", "{{ 'a:b',c }}"] {
         let hits = commas::check(&format!("- {mapping}\n- {{{{ x }}}}\n"), &defaults());
         assert_eq!(hits.len(), 1, "{mapping}: {hits:?}");
+    }
+}
+
+#[test]
+fn a_quote_hides_template_braces_only_where_yaml_opens_a_scalar() {
+    for (input, expected) in [
+        ("[{{ user's name }}, {a: 1 , b: 'x'}]\n", &[(1, 26)][..]),
+        ("[{{ a -'b}, 1}, {k, '}}', z}, {c , d}]\n", &[(1, 33)]),
+        ("[{{ &a '}}' }} , b]\n", &[(1, 15)]),
+        ("[{{ '\\' , a }} , b]\n", &[(1, 15)]),
+        ("[{{ a # , '}}\n  , c }} , b]\n", &[(2, 9)]),
+    ] {
+        let hits = commas::check(input, &defaults());
+        let found: Vec<_> = hits.iter().map(|hit| (hit.line, hit.column)).collect();
+        assert_eq!(found, expected, "{input}: {hits:?}");
     }
 }
 
