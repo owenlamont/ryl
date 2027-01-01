@@ -66,6 +66,6 @@ impl<'a> Builder<'a> {
                 sites: self.sites.finish(),
                 folds: self.folds.finish(),
             })
-            .ok_or(super::Fallback::Verification)
+            .ok_or(super::Fallback::BUG)
     }
 }

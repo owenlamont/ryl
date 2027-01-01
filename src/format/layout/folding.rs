@@ -119,7 +119,7 @@ impl ScalarTarget {
             0
         };
         let end = if self.needs_end(geometry.index) {
-            line.scalar_end.ok_or(Fallback::ScalarInteraction)
+            line.scalar_end.ok_or(Fallback::BUG)
         } else {
             Ok(length)
         };

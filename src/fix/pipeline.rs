@@ -22,7 +22,7 @@ use crate::rules::{
     yaml_directive,
 };
 use crate::text_version::lexical::Kind;
-use crate::text_version::{Analysis, Refusal, TextVersion};
+use crate::text_version::{Analysis, TextVersion};
 
 #[must_use]
 pub fn apply_safe_fixes(
@@ -161,18 +161,8 @@ pub(crate) fn rewrite<'a>(
         let mut output = if passes.layout_needed(current.analysis(), &candidates) {
             match crate::format::layout::format(&mut current, passes, tracking) {
                 Ok(output) => output,
-                Err(reason) => {
-                    let mut refusal = Refusal {
-                        at: 0,
-                        reason: "ryl cannot lay it out, which is a bug in ryl",
-                    };
-                    debug_assert!(
-                        matches!(reason, Fallback::Unsafe(_)),
-                        "{reason:?} dropped a plan"
-                    );
-                    if let Fallback::Unsafe(found) = reason {
-                        refusal = found;
-                    }
+                Err(Fallback::OverlongKey(refusal) | Fallback::Unsafe(refusal)) => {
+                    debug_assert_ne!(refusal.reason, Fallback::BUG_REASON);
                     crate::format::layout::stats::Recording::fallback(refusal);
                     let refusal = refusal.moved(current.analysis().text(), input);
                     return TextVersion::refused(input, refusal);

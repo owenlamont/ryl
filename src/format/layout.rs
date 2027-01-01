@@ -34,14 +34,18 @@ pub(crate) mod stats;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Fallback {
-    ScalarInteraction,
-    Overlap,
-    Refusal,
-    Verification,
-    DryEdits,
-    /// The key at this byte would outgrow YAML's limit.
-    OverlongKey(usize),
+    /// Keeps one document.
+    OverlongKey(Refusal),
+    /// Keeps the whole file.
     Unsafe(Refusal),
+}
+
+impl Fallback {
+    pub(crate) const BUG_REASON: &str = "its layout fails, which is a bug in ryl";
+    const BUG: Self = Self::Unsafe(Refusal {
+        at: 0,
+        reason: Self::BUG_REASON,
+    });
 }
 
 struct LayoutTargets<'a>(DocumentPlan<'a>);
@@ -102,7 +106,7 @@ pub(crate) fn format<'a>(
                 result => Some(result.map(|(output, _)| output)),
             }
         })
-        .unwrap_or(Err(Fallback::Refusal))
+        .unwrap_or(Err(Fallback::BUG))
 }
 
 /// What [`crate::format::unfixed`] reports, on the plan's output lines: each kept dash,
@@ -155,7 +159,7 @@ fn prepare_candidate(
             });
         consistent
             .then_some(())
-            .ok_or(Fallback::Refusal)
+            .ok_or(Fallback::BUG)
             .and_then(|()| {
                 let mut kept = plan.kept();
                 kept.3 = settled;
@@ -441,11 +445,8 @@ fn format_document_refused<'a>(
     let mut quotes = HashMap::new();
     let prepared = prepare_candidate(source.analysis(), passes, &mut quotes);
     let (prepared, kept) = match prepared {
-        Err(Fallback::OverlongKey(start)) => {
-            source.refuse(Refusal {
-                at: start,
-                reason: "this implicit key would exceed 1024 characters",
-            });
+        Err(Fallback::OverlongKey(refusal)) => {
+            source.refuse(refusal);
             (None, Kept::default())
         }
         prepared => prepared?,
@@ -476,7 +477,7 @@ fn format_document_refused<'a>(
     {
         return (output.analysis().text() != source.analysis().text())
             .then_some((output, false))
-            .ok_or(Fallback::DryEdits);
+            .ok_or(Fallback::BUG);
     }
     remember(tracking, &output, passes.indentation, kept);
     output.release_tokens();
@@ -961,11 +962,7 @@ impl Presentation {
                 }
                 if from == to {
                     self.edits.retain(|edit| (edit.0, edit.1) != (from, to));
-                } else if self
-                    .guard
-                    .as_ref()
-                    .is_none_or(|guard| guard.allows(hyphens::ID, from, to))
-                {
+                } else {
                     self.dirty = true;
                     self.edits
                         .push((from, to, pieces::Replacement::Spaces(spaces)));
@@ -1014,7 +1011,7 @@ impl Presentation {
                         || (pair[0].0 == pair[1].0 && pair[1].0 == pair[1].1)
                 })
             };
-        disjoint.then_some(()).ok_or(Fallback::Overlap)
+        disjoint.then_some(()).ok_or(Fallback::BUG)
     }
 
     fn stream<'a>(
@@ -1666,7 +1663,12 @@ impl DocumentPlan<'_> {
         self.visit(|piece| piece.append(&mut output))
             .and_then(|()| self.overlong_key())
             .and_then(|key| {
-                key.map_or(Ok(output), |start| Err(Fallback::OverlongKey(start)))
+                key.map_or(Ok(output), |at| {
+                    Err(Fallback::OverlongKey(Refusal {
+                        at,
+                        reason: "this implicit key would exceed 1024 characters",
+                    }))
+                })
             })
     }
 
@@ -1937,7 +1939,7 @@ impl DocumentPlan<'_> {
             .project_line(line_of(full.end - 1), full.end - 1);
         self.byte_on_line(first, full.start, projection, false)
             .map(|at| at + quotes)
-            .ok_or(Fallback::ScalarInteraction)
+            .ok_or(Fallback::BUG)
             .and_then(|content| {
                 let content = if style.is_folded() {
                     let start = starts[line_of(full.start)];
@@ -2593,7 +2595,7 @@ fn visit_body<'a>(
                 write(tail);
                 column += text.len();
             })
-            .ok_or(Fallback::Overlap)
+            .ok_or(Fallback::BUG)
     };
     let selected = line.parts();
     let visit = |(piece, part): (usize, RetainedPart<'a>)| {
@@ -2622,7 +2624,7 @@ fn visit_body<'a>(
             .try_for_each(|(from, to, text)| {
                 let result = (start <= from.get() && to.get() <= end)
                     .then_some(())
-                    .ok_or(Fallback::Overlap)
+                    .ok_or(Fallback::BUG)
                     .and_then(|()| append(Piece::Text(&source[at..from.get()])))
                     .and_then(|()| append(text.piece()));
                 at = to.get();
@@ -2717,9 +2719,7 @@ impl<'a> LayoutTargets<'a> {
         });
         boundaries.sort_by_key(|(start, _, _)| start.get());
         self.0.finish_endings();
-        disjoint
-            .then_some(LineTargets(self.0))
-            .ok_or(Fallback::Overlap)
+        disjoint.then_some(LineTargets(self.0)).ok_or(Fallback::BUG)
     }
 }
 
