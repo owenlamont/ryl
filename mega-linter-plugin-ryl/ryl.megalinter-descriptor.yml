@@ -10,7 +10,7 @@ install:
   dockerfile:
     - |-
         RUN python3 -m venv /venvs/ryl && \
-            /venvs/ryl/bin/pip install --no-cache-dir --only-binary :all: ryl==0.31.0 && \
+            /venvs/ryl/bin/pip install --no-cache-dir --only-binary :all: ryl==0.32.0 && \
             ln -sf /venvs/ryl/bin/ryl /usr/local/bin/ryl
 linters:
   - linter_name: ryl
@@ -48,6 +48,11 @@ linters:
     cli_lint_warnings_count: regex_count
     cli_lint_warnings_regex: '(?m)^.+?:\d+:\d+: \[warning\] '
     can_output_sarif: true
+    cli_sarif_args:
+      - --output-format
+      - sarif
+      - --output-file
+      - '{{SARIF_OUTPUT_FILE}}'
     sarif_text_regex: &finding '^(?P<path>.+?):(?P<line>\d+):(?P<column>\d+): \[(?P<severity>error|warning)\] (?P<message>.+?)(?: \((?P<rule>[a-z-]+)\)(?:; help: .+)?)?$'
     sarif_text_levels: &levels
       error: error
@@ -58,7 +63,7 @@ linters:
     native_install: &native
       method: pip
       packages:
-        - ryl==0.31.0
+        - ryl==0.32.0
       requires:
         - runtime: python
           version: '>=3.11'

@@ -44,6 +44,56 @@ fn plugin_installs_one_of_the_two_newest_releases() {
     );
 }
 
+/// The arguments listed under `key` the first time it appears.
+fn arguments(descriptor: &str, key: &str) -> Vec<String> {
+    let (_, list) = descriptor
+        .split_once(&format!("    {key}:"))
+        .expect("argument list");
+    list.lines()
+        .skip(1)
+        .map_while(|line| line.strip_prefix("      - "))
+        .map(|argument| argument.trim_matches(['"', '\'']).to_string())
+        .collect()
+}
+
+#[test]
+fn plugin_writes_sarif_beside_the_text_megalinter_counts() {
+    let Some(descriptor) = descriptor() else {
+        return;
+    };
+    let errors = Regex::new(r"cli_lint_errors_regex: &errors '(.+)'")
+        .unwrap()
+        .captures(&descriptor)
+        .map(|found| Regex::new(&found[1]).unwrap())
+        .expect("errors regex");
+    let dir = tempdir().unwrap();
+    fs::write(
+        dir.path().join(".ryl.toml"),
+        "[lint.rules]\ncolons = \"enable\"\n",
+    )
+    .unwrap();
+    fs::write(dir.path().join("a.yaml"), "a:  1\n").unwrap();
+    let report = dir.path().join("ryl.sarif");
+    let sarif_args =
+        arguments(&descriptor, "cli_sarif_args")
+            .into_iter()
+            .map(|argument| {
+                argument.replace("{{SARIF_OUTPUT_FILE}}", report.to_str().unwrap())
+            });
+
+    let (code, _, output) = run(ryl(dir.path())
+        .current_dir(dir.path())
+        .args(arguments(&descriptor, "cli_lint_extra_args"))
+        .args(sarif_args)
+        .arg("a.yaml"));
+
+    assert_eq!(code, 1, "{output}");
+    assert_eq!(errors.find_iter(&output).count(), 1, "{output}");
+    let sarif: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(report).unwrap()).unwrap();
+    assert_eq!(sarif["runs"][0]["results"][0]["ruleId"], "colons");
+}
+
 #[test]
 fn plugin_regex_reads_every_field_of_a_finding() {
     let Some(descriptor) = descriptor() else {
