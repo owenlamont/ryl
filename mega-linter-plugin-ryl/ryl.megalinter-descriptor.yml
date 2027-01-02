@@ -53,6 +53,10 @@ linters:
       - sarif
       - --output-file
       - '{{SARIF_OUTPUT_FILE}}'
+    sarif_text_regex: &finding '^(?P<path>.+?):(?P<line>\d+):(?P<column>\d+): \[(?P<severity>error|warning)\] (?P<message>.+?)(?: \((?P<rule>[a-z-]+)\)(?:; help: .+)?)?$'
+    sarif_text_levels: &levels
+      error: error
+      warning: warning
     examples:
       - ryl check myfile.yaml
       - ryl check --fix myfile.yaml
@@ -107,7 +111,8 @@ linters:
     cli_lint_errors_count: regex_count
     cli_lint_errors_regex: *errors
     can_output_sarif: true
-    sarif_text_regex: '^(?P<path>.+?):(?P<line>\d+):(?P<column>\d+): \[error\] (?P<message>.+?)(?: \((?P<rule>[a-z-]+)\))?$'
+    sarif_text_regex: *finding
+    sarif_text_levels: *levels
     examples:
       - ryl format --check myfile.yaml
       - ryl format myfile.yaml

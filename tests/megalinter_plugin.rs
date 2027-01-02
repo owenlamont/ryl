@@ -94,68 +94,84 @@ fn plugin_writes_sarif_beside_the_text_megalinter_counts() {
 }
 
 #[test]
-fn plugin_regex_reads_formatter_findings_with_and_without_a_rule() {
+fn plugin_regex_reads_every_field_of_a_finding() {
     let Some(descriptor) = descriptor() else {
         return;
     };
-    let pattern = Regex::new(r"sarif_text_regex: '(.+)'")
-        .unwrap()
-        .captures(&descriptor)
-        .map(|found| Regex::new(&found[1]).unwrap())
+    let (_, line) = descriptor
+        .split_once("sarif_text_regex: &finding '")
         .expect("finding regex");
+    let pattern = line.lines().next().unwrap().strip_suffix('\'').unwrap();
+    let finding = Regex::new(pattern).unwrap();
+    let assert_fields = |text: &str, expected: [&str; 6]| {
+        let found = finding.captures(text).expect(text);
+        let fields = ["path", "line", "column", "severity", "message", "rule"]
+            .map(|name| found.name(name).map_or("", |field| field.as_str()));
+        assert_eq!(fields, expected, "{text}");
+    };
+
     let dir = tempdir().unwrap();
-    fs::write(dir.path().join(".ryl.toml"), "[format]\n").unwrap();
-    fs::create_dir(dir.path().join("my dir")).unwrap();
-    let unformatted = Path::new("my dir").join("a.yaml");
-    fs::write(dir.path().join(&unformatted), "a:  1\n").unwrap();
     fs::write(
-        dir.path().join("mixed.md"),
-        "```yaml\r\na:  1\nb: 2\r\n```\r\n",
+        dir.path().join(".ryl.toml"),
+        "[lint.rules.comments]\nlevel = \"warning\"\n",
     )
     .unwrap();
-
-    let (_, _, output) = run(ryl(dir.path())
-        .current_dir(dir.path())
-        .args([
-            "format",
-            "--check",
-            "--output-format",
-            "parsable",
-            "--markdown",
-        ])
-        .arg(&unformatted)
-        .arg("mixed.md"));
-
-    let findings: Vec<_> = output
-        .lines()
-        .filter_map(|line| pattern.captures(line))
-        .map(|found| {
-            ["path", "line", "column", "message", "rule"].map(|name| {
-                found
-                    .name(name)
-                    .map_or("", |field| field.as_str())
-                    .to_string()
-            })
-        })
-        .collect();
-    assert_eq!(
-        findings,
-        [
+    fs::create_dir(dir.path().join("my dir")).unwrap();
+    let file = Path::new("my dir").join("a.yaml");
+    let path = file.to_str().unwrap();
+    for (input, ending, [line, column, severity, message, rule]) in [
+        (
+            "a: 1  #x\n",
+            " (comments)",
             [
-                unformatted.to_str().unwrap(),
                 "1",
-                "4",
-                "File would be reformatted",
-                "unformatted"
+                "8",
+                "warning",
+                "missing starting space in comment",
+                "comments",
             ],
+        ),
+        (
+            "%YAML 1.3\n---\na: 1\n",
+            "processing as YAML 1.2",
             [
-                "mixed.md",
+                "1",
+                "1",
+                "warning",
+                "YAML version 1.3 is newer than 1.2; processing as YAML 1.2",
+                "",
+            ],
+        ),
+        (
+            "a: [1,\n2]\n",
+            " can repair it",
+            [
                 "2",
                 "1",
-                "fenced YAML block mixes CRLF and LF line endings; cannot write it back safely",
-                ""
+                "error",
+                "syntax error: invalid indentation",
+                "syntax",
             ],
+        ),
+    ] {
+        fs::write(dir.path().join(&file), input).unwrap();
+        let (_, _, output) = run(ryl(dir.path())
+            .current_dir(dir.path())
+            .args(["check", "--output-format", "parsable"])
+            .arg(&file));
+        let output = output.trim_end();
+        assert!(output.ends_with(ending), "{output}");
+        assert_fields(output, [path, line, column, severity, message, rule]);
+    }
+    assert_fields(
+        r"C:\my dir\a.yaml:2:3: [error] key (b) repeated (key-duplicates)",
+        [
+            r"C:\my dir\a.yaml",
+            "2",
+            "3",
+            "error",
+            "key (b) repeated",
+            "key-duplicates",
         ],
-        "{output}"
     );
 }
