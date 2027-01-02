@@ -47,9 +47,10 @@ fn plugin_installs_one_of_the_two_newest_releases() {
 /// The arguments listed under `key` the first time it appears.
 fn arguments(descriptor: &str, key: &str) -> Vec<String> {
     let (_, list) = descriptor
-        .split_once(&format!("    {key}:\n"))
+        .split_once(&format!("    {key}:"))
         .expect("argument list");
     list.lines()
+        .skip(1)
         .map_while(|line| line.strip_prefix("      - "))
         .map(|argument| argument.trim_matches(['"', '\'']).to_string())
         .collect()
