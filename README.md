@@ -180,34 +180,35 @@ GitHub-hosted `ubuntu-26.04` runner: AMD EPYC 9V45, 2 cores and 4 threads.
 
 | Format, wall time | ryl | Biome | yamlfmt | dprint + pretty_yaml | Prettier |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1 KiB file | 3.4 ms | 12 ms | 2.9 ms | 8.9 ms | 92 ms |
-| 16 KiB file | 4.4 ms | 13 ms | 4.2 ms | 12 ms | 125 ms |
-| 0.9 MiB file | 42 ms | 62 ms | 118 ms | 270 ms | 1.26 s |
-| 2.0 MiB file | 56 ms | 77 ms | 176 ms | 364 ms | 1.69 s |
-| 9.4 MiB file | 385 ms | 556 ms | 1.11 s | 2.50 s | 9.58 s |
-| 1,000 files | 48 ms | 64 ms | 194 ms | 153 ms | 2.76 s |
-| 10,000 files | 466 ms | 557 ms | 1.94 s | 1.52 s | 23.0 s |
+| 1 KiB file | 2.5 ms | 8.8 ms | 2.1 ms | 6.8 ms | 64 ms |
+| 16 KiB file | 3.3 ms | 9.2 ms | 3.1 ms | 9.2 ms | 84 ms |
+| 0.9 MiB file | 38 ms | 45 ms | 88 ms | 202 ms | 899 ms |
+| 2.0 MiB file | 52 ms | 57 ms | 129 ms | 273 ms | 1.24 s |
+| 9.4 MiB file | 377 ms | 404 ms | 861 ms | 1.96 s | 7.10 s |
+| 1,000 files | 40 ms | 49 ms | 150 ms | 121 ms | 1.96 s |
+| 10,000 files | 376 ms | 424 ms | 1.42 s | 1.17 s | 15.9 s |
 
 | Format, peak memory | ryl | Biome | yamlfmt | dprint + pretty_yaml | Prettier |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1 KiB file | 10 MiB | 28 MiB | 5.5 MiB | 20 MiB | 64 MiB |
-| 16 KiB file | 11 MiB | 29 MiB | 6.4 MiB | 20 MiB | 79 MiB |
-| 0.9 MiB file | 22 MiB | 44 MiB | 76 MiB | 42 MiB | 367 MiB |
-| 2.0 MiB file | 27 MiB | 47 MiB | 117 MiB | 57 MiB | 440 MiB |
-| 9.4 MiB file | 119 MiB | 130 MiB | 681 MiB | 237 MiB | 1.8 GiB |
-| 1,000 files | 13 MiB | 51 MiB | 18 MiB | 23 MiB | 238 MiB |
-| 10,000 files | 18 MiB | 236 MiB | 100 MiB | 25 MiB | 275 MiB |
+| 1 KiB file | 11 MiB | 28 MiB | 5.5 MiB | 20 MiB | 63 MiB |
+| 16 KiB file | 11 MiB | 29 MiB | 6.2 MiB | 20 MiB | 79 MiB |
+| 0.9 MiB file | 24 MiB | 44 MiB | 70 MiB | 42 MiB | 366 MiB |
+| 2.0 MiB file | 30 MiB | 47 MiB | 110 MiB | 57 MiB | 485 MiB |
+| 9.4 MiB file | 139 MiB | 133 MiB | 679 MiB | 237 MiB | 1.8 GiB |
+| 1,000 files | 15 MiB | 52 MiB | 17 MiB | 23 MiB | 236 MiB |
+| 10,000 files | 19 MiB | 236 MiB | 97 MiB | 25 MiB | 273 MiB |
 
 | Lint, `extends: default` | 1 KiB | 9.4 MiB | 1,000 files | 10,000 files |
 | --- | ---: | ---: | ---: | ---: |
-| ryl | 3.3 ms | 375 ms | 35 ms | 319 ms |
-| yamllint | 69 ms | 19.5 s | 3.19 s | 32.5 s |
+| ryl | 2.3 ms | 300 ms | 27 ms | 249 ms |
+| yamllint | 44 ms | 15.1 s | 2.55 s | 25.6 s |
 
 Where ryl does not win:
 
-- **Time:** yamlfmt formats a single file of up to 16 KiB up to 0.6 ms faster. ryl has
+- **Time:** yamlfmt formats a single file of up to 16 KiB up to 0.4 ms faster. ryl has
   the lowest median everywhere else.
-- **Memory:** yamlfmt uses less for files up to 64 KiB and for up to 100 files.
+- **Memory:** yamlfmt uses less for files up to 64 KiB and for up to 100 files. Biome
+  uses 4% less for the 9.4 MiB file.
 
 Profiles and what they cannot equalise:
 
@@ -223,11 +224,10 @@ Profiles and what they cannot equalise:
   shares 91–92% of its lines with each of the others.
 - **Lint**: yamllint reads `extends: default` and ryl reads the TOML that
   `ryl --migrate-configs` writes from the same file. On the benchmark inputs they
-  share 93,384 diagnostics. yamllint alone reports 317: 197 `trailing-spaces`,
-  80 `braces`, 21 `comments`, 9 `comments-indentation`, 6 `colons` and
-  4 `empty-lines`. ryl alone reports 12: 11 `comments` and 1 `indentation`. These are
-  diagnostic comparisons, so differently worded reports at the same location can count
-  separately.
+  share 93,581 diagnostics. yamllint alone reports 120: 80 `braces`, 21 `comments`,
+  9 `comments-indentation`, 6 `colons` and 4 `empty-lines`. ryl alone reports 12:
+  11 `comments` and 1 `indentation`. These are diagnostic comparisons, so differently
+  worded reports at the same location can count separately.
 
 Every run gets a fresh copy of its inputs and an empty cache directory, with
 ryl's and Prettier's caches off and dprint's incremental mode off; dprint keeps
@@ -239,7 +239,7 @@ Each size point is a different file, so content varies along that axis.
 
 | Tool | Version |
 | --- | --- |
-| ryl | `main` after 0.31.0 (4bee17d0) |
+| ryl | 0.32.0 |
 | yamllint | 1.38.0 |
 | yamlfmt | 0.21.0 |
 | Biome | 2.6.12 |
