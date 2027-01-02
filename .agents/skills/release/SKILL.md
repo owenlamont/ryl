@@ -13,9 +13,9 @@ description: >-
   - Cargo: update `Cargo.toml` `version`.
   - Python: update `pyproject.toml` `[project].version`.
   - NPM: update `package.json` `version`.
-  - GitHub Action: move every `owenlamont/ryl-action@vX.Y.Z` pin in the README,
-    `docs/` and `skills/ryl/SKILL.md` to the new version; `tests/ryl_action_pins.rs`
-    fails on a stale pin.
+  - Docs examples: move every `owenlamont/ryl-action@vX.Y.Z`, ryl-pre-commit `rev` and
+    `uvx ryl@X.Y.Z` pin in the README, `docs/` and `skills/ryl/SKILL.md` to the new version;
+    `tests/docs_release_pins.rs` fails on a stale pin.
   - If the release first ships a config deprecation, set its `deprecated_since` in
     `config_schema::DEPRECATED_TOML_KEYS` (and the test pinning that table) to this
     version. The repo's own `.ryl.toml` keeps the old shape until the `ryl-pre-commit`
@@ -132,28 +132,35 @@ description: >-
     test (property-tests skill), then re-run the soak; re-run it only after such a fix.
     Paste the per-suite table it prints into the release PR.
 
-  - Run the performance gate against the newest published stable `v*` release:
+  - Run the performance gate against the newest published stable `v*` release, and the
+    scaling check (property-tests skill), on a GitHub runner, never locally. Push the
+    branch first:
 
     ```sh
-    uv run --script scripts/release_perf_gate.py --ryl-bin target/release/ryl --release vX.Y.Z
+    gh workflow run benchmark.yml --ref <release-branch>
+    gh run download <run-id> --name release-gates --dir manual_outputs/benchmarks/<run-id>
     ```
 
-    On a shared benchmark host, acquire the host's benchmark lock around the entire
-    command (for example `flock /path/to/bench.lock uv run --script ...`). The gate
-    reuses the README harness's pinned real-world corpus and times 5×5 cases in three
-    modes: relaxed lint, the default formatter config, and the gate's own max-work
+    The same dispatch runs the README benchmark in a second job. The `release-gates`
+    job fails when either check fails and uploads the results anyway:
+    `release-perf.md`, `release-perf.json`, `scaling.txt`, `scaling.json` and
+    `lscpu.txt`. A series the scaling check flags blocks the tag until it is explained
+    or fixed.
+
+    The gate reuses the README harness's pinned real-world corpus and times 5×5 cases in
+    three modes: relaxed lint, the default formatter config, and the gate's own max-work
     formatter config (`max-work/...`): the README's common-work settings, plus folding
     long lines and removing optional quotes, which the README comparison leaves out
-    because not every formatter does them. Each case alternates A/B
-    order, with 3 warmups and 20 samples per binary; caches are disabled. The baseline
-    is the exact release's PyPI wheel installed into an isolated uv tool directory,
-    keeping package-launch overhead outside timing. Historical releases without a
-    cache need no cache flag.
+    because not every formatter does them. Each case alternates A/B order, with 3
+    warmups and 20 samples per binary; caches are disabled. The baseline is the exact
+    release's PyPI wheel installed into an isolated uv tool directory, keeping
+    package-launch overhead outside timing. Historical releases without a cache need no
+    cache flag.
     `--previous-version vX.Y.Z` selects a published baseline explicitly;
     `--previous-bin /path/to/ryl` supports local release-binary comparisons.
-    Preserve the per-case mean ± standard deviation and delta table, plus
-    `manual_outputs/benchmarks/release-perf.json`, in the release PR. The host-load
-    guard applies before and throughout timing; an overloaded host invalidates the run.
+    Preserve the per-case mean ± standard deviation and delta table in the release PR.
+    A host-load guard applies before and throughout timing, at half the CPUs by
+    default; the job passes `--max-load 100` because a runner carries no other load.
     A case blocks the tag when its mean slowdown is **strictly above 10%** and also
     larger than the two runs' combined standard deviation; a slowdown within that
     noise passes, labelled `within sample noise`. `--tolerance` changes the 10% only
@@ -177,10 +184,9 @@ description: >-
     squash-merge, and after the performance gate**. Bump the pins in
     `scripts/benchmark_tool_versions.toml`; the
     script installs every tool under its output directory, never globally. Push the
-    branch, then run the benchmark on a GitHub runner, never locally:
+    branch, then use the `benchmark` job of a `benchmark.yml` run, never a local one:
 
     ```sh
-    gh workflow run benchmark.yml --ref <release-branch>
     gh run download <run-id> --name readme-benchmark --dir manual_outputs/benchmarks/<run-id>
     cp manual_outputs/benchmarks/<run-id>/benchmark.svg img/benchmark.svg
     ```

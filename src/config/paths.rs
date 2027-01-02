@@ -7,7 +7,9 @@ use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use regex::Regex;
 
 use crate::bounded_read::MAX_CONFIG_BYTES;
-use crate::cli_support::{is_symlink_or_junction, lexical_abspath};
+use crate::cli_support::{
+    is_symlink_or_junction, lexical_abspath, normalize_lexically,
+};
 use crate::config::env::{Env, process_cwd, read_unnamed};
 use crate::config_schema::NormalizedPerLineIgnore;
 use crate::directives::PerLineRuleApply;
@@ -180,6 +182,20 @@ pub(crate) fn validate_glob(pattern: &str) -> Result<(), String> {
         .map_err(|err| format!("resolved as a path, {err}"))
 }
 
+/// The base folder of a config that serves files in every folder, each file being directly
+/// in its own base folder. No file system allows a name this long.
+pub(crate) const ANY_FOLDER: &str = match std::str::from_utf8(&[b'_'; 256]) {
+    Ok(name) => name,
+    Err(_) => unreachable!(),
+};
+
+/// Whether a path glob selects the same files of a folder whatever the folder is.
+pub(super) fn fits_any_folder(pattern: &str) -> bool {
+    let (_, pattern) = split_negation(pattern);
+    Path::new(pattern).is_absolute()
+        || absolute_glob_pattern(pattern, Path::new(ANY_FOLDER)).contains(ANY_FOLDER)
+}
+
 /// A path glob matching a file by its basename or by its absolute path, with a leading
 /// `!` inverting the whole match. A file outside the config dir can only match a relative
 /// pattern by basename, as in ruff and yamllint.
@@ -189,6 +205,8 @@ pub(crate) struct PathGlob {
     absolute: Compiled<GlobMatcher>,
     pub(crate) negated: bool,
     cwd: PathBuf,
+    /// The folder to match a file in instead of its own.
+    any_folder: Option<PathBuf>,
 }
 
 impl PathGlob {
@@ -222,17 +240,20 @@ impl PathGlob {
             absolute: Compiled(absolute),
             negated,
             cwd,
+            any_folder: (anchor.ends_with(ANY_FOLDER)
+                && !Path::new(pattern).is_absolute())
+            .then_some(anchor),
         }
     }
 
     pub(crate) fn matches(&self, path: &Path) -> bool {
-        let filename_matches = path
-            .file_name()
-            .is_some_and(|file_name| self.basename.is_match(Path::new(file_name)));
-        let matched = filename_matches
-            || self
-                .absolute
-                .is_match(normalize_lexically(&self.cwd.join(path)));
+        let matched = path.file_name().is_some_and(|file_name| {
+            self.basename.is_match(Path::new(file_name))
+                || self.absolute.is_match(self.any_folder.as_ref().map_or_else(
+                    || normalize_lexically(&self.cwd.join(path)),
+                    |folder| folder.join(file_name),
+                ))
+        });
         matched != self.negated
     }
 }
@@ -242,20 +263,6 @@ fn split_negation(pattern: &str) -> (bool, &str) {
     pattern
         .strip_prefix('!')
         .map_or((false, pattern), |rest| (true, rest))
-}
-
-/// Resolves an absolute path's `.` and `..` without touching the filesystem, so a glob
-/// pattern and the paths it matches normalize identically.
-fn normalize_lexically(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for component in path.components() {
-        if component == Component::ParentDir {
-            out.pop();
-        } else {
-            out.push(component);
-        }
-    }
-    out
 }
 
 fn absolute_glob_pattern(pattern: &str, anchor: &Path) -> String {
@@ -377,7 +384,7 @@ pub(super) fn build_glob_matcher(
     }
 }
 
-/// The non-blank lines of one ignore file.
+/// The pattern lines of one ignore file.
 pub(super) struct IgnoreFile {
     path: PathBuf,
     pub(super) lines: Vec<String>,
@@ -404,7 +411,7 @@ pub(super) fn read_ignore_files(
         }
         let lines = (data.lines())
             .map(|line| line.trim_end_matches('\r'))
-            .filter(|line| !line.trim().is_empty())
+            .filter(|line| compiled_ignore_line(line))
             .map(str::to_owned)
             .collect();
         files.push(IgnoreFile { path, lines });
@@ -414,8 +421,11 @@ pub(super) fn read_ignore_files(
 
 /// The lines a gitignore matcher compiles, which skips blanks and comments.
 pub(super) fn compiled_ignore_lines(lines: &[String]) -> impl Iterator<Item = &str> {
-    (lines.iter().map(String::as_str))
-        .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
+    (lines.iter().map(String::as_str)).filter(|line| compiled_ignore_line(line))
+}
+
+fn compiled_ignore_line(line: &str) -> bool {
+    !line.trim().is_empty() && !line.starts_with('#')
 }
 
 pub(super) fn build_ignore_matcher(

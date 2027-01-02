@@ -184,7 +184,7 @@ jobs:
       - name: Run tests
         env:
           PROPTEST_CASES: '0'
-        run: cargo nextest run --workspace ${{ matrix.cargo-args }}
+        run: cargo nextest run --workspace --no-fail-fast ${{ matrix.cargo-args }}
 
   minimum-rust:
     runs-on: ubuntu-latest

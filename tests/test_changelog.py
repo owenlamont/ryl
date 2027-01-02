@@ -87,6 +87,16 @@ def test_draft_groups_merged_pr_titles_by_prefix() -> None:
     }
 
 
+def test_draft_lists_subjects_marked_breaking_together() -> None:
+    subjects = ["fix(format)!: settle the layout (#1)", "feat!: drop a flag (#2)"]
+    assert changelog.draft_entries(subjects) == {
+        "breaking changes": [
+            "settle the layout ([#1](https://github.com/owenlamont/ryl/pull/1))",
+            "drop a flag ([#2](https://github.com/owenlamont/ryl/pull/2))",
+        ]
+    }
+
+
 def test_a_heading_inside_a_code_fence_does_not_split_release_notes() -> None:
     source = "## v0.2.0\n\n```md\n## v0.1.0\n```\n\nReal notes.\n\n## v0.1.0\n\nOld.\n"
     assert changelog.release_notes(source, "v0.2.0") == (

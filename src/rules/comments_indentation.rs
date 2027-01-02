@@ -7,7 +7,7 @@
 //! accepts a comment whose indent matches any still-open enclosing block level. The
 //! levels come from the parser's parsed block structure (`compute_open_indents`), not a
 //! line scan, so multiline scalars, URLs, and flow collections never create a false
-//! level; on a parse error the option degrades to the base next/reference rule.
+//! level.
 //!
 //! Sources: adrienverge/yamllint#141.
 use crate::rules::support::span_utils::BytePos;
@@ -17,6 +17,7 @@ use crate::text_version::lexical::Kind as LexicalKind;
 use ryl_yaml_parser::{Event, ScalarStyle, Span, SpannedEventReceiver};
 
 use crate::config::YamlLintConfig;
+use crate::rules::block_scalar_chomping::{self, Header};
 use crate::rules::support::line_syntax::{
     is_magic_first_line, leading_whitespace_width,
 };
@@ -124,11 +125,7 @@ pub(crate) fn check_with_analysis(input: Analysis<'_>, cfg: Config) -> Vec<Viola
 
 #[must_use]
 pub fn fix(buffer: &str, cfg: &Config) -> Option<String> {
-    fix_with_analysis(TextVersion::new(buffer).analysis(), *cfg)
-}
-
-pub(crate) fn fix_with_analysis(input: Analysis<'_>, cfg: Config) -> Option<String> {
-    crate::text_version::edits::render(input.text(), edits(input, cfg))
+    crate::text_version::edits::fix(buffer, |input| edits(input, *cfg))
 }
 
 pub(crate) fn edits(input: Analysis<'_>, cfg: Config) -> Vec<Edit> {
@@ -183,64 +180,234 @@ impl RetainedLines<'_> {
     }
 }
 
-pub(crate) fn align_projected(
+/// Whether `line` is a comment on a line of its own, outside every block scalar.
+pub(crate) fn whole_line_comment(
+    source: Analysis<'_>,
+    line: &crate::format::layout::VirtualLine<'_>,
+) -> bool {
+    is_comment(line)
+        && line.tail.is_empty()
+        && build_lines(source)[line.origin].kind == LineKind::Comment
+}
+
+/// The column `check` wants each source line's whole-line comment at.
+pub(crate) struct Wanted {
+    columns: Vec<Option<(usize, usize)>>,
+    moves: bool,
+}
+
+impl Wanted {
+    /// `pinned` says which source lines the format directives keep as they are: no
+    /// comment follows one of those, or one its rule is disabled for, since whether it
+    /// reads as a block scalar's trailing comment turns on text the run rewrites.
+    pub(crate) fn new(
+        source: Analysis<'_>,
+        config: Option<Config>,
+        pinned: impl Fn(usize) -> bool,
+    ) -> Self {
+        let retained = build_lines(source);
+        let open = if config.is_some_and(|cfg| cfg.allow_any_open_indent) {
+            compute_open_indents(source, retained.len())
+        } else {
+            Vec::new()
+        };
+        let mut planner = target::Planner::new(&retained, &open);
+        let directives = source.directives();
+        let columns = retained
+            .iter()
+            .enumerate()
+            .map(|(index, line)| {
+                let held = line.kind.comment()
+                    && (pinned(index) || directives.is_disabled(ID, index + 1));
+                if held {
+                    planner.hold(index);
+                }
+                let wanted = config
+                    .filter(|_| !held)
+                    .and_then(|_| planner.line(index, false))
+                    .unwrap_or(line.indent);
+                (line.kind == LineKind::Comment).then_some((line.indent, wanted))
+            })
+            .collect();
+        Self {
+            columns,
+            moves: planner.finish(),
+        }
+    }
+
+    /// The column the comment on source line `line` is found at, and the one it
+    /// belongs at.
+    pub(crate) fn column(&self, line: usize) -> Option<(usize, usize)> {
+        self.columns[line]
+    }
+}
+
+/// Finishes the whole-line comments the layout left level with the token line after
+/// them, else the one before. One in a document the layout refused takes the column
+/// `check` wants, one straight after a block scalar stays left of its text, and
+/// `config` last aligns what the layout itself left out of place, the comments ending
+/// a document included. Returns whether a comment moved.
+pub(crate) fn place(
     source: Analysis<'_>,
     config: Option<Config>,
-    layout: &crate::rules::indentation::Layout<'_>,
+    layout: &mut crate::rules::indentation::Layout<'_>,
     candidates: &mut crate::rules::indentation::Candidates,
     permission: crate::format::layout::Permission<'_>,
-) {
-    if config != Some(Config::default()) {
-        return;
-    }
+    reindents: bool,
+) -> bool {
     let retained = build_lines(source);
-    let lines: Vec<_> = layout
-        .lines
-        .iter()
-        .enumerate()
-        .map(|(index, line)| {
+    let normalises =
+        reindents || layout.comments.as_ref().is_some_and(|wanted| wanted.moves);
+    let count = layout.lines.len();
+    let whole: Vec<Option<isize>> = (0..count)
+        .map(|index| layout.comment_column(index))
+        .collect();
+    let free: Vec<bool> = (0..count)
+        .map(|index| layout.free_comment(candidates, index))
+        .collect();
+    let held = hold(
+        source,
+        layout,
+        candidates,
+        permission,
+        (&whole, &free, &retained),
+    );
+    let column = |index: usize| layout.column(index, candidates.deltas[index]);
+    let found: Vec<isize> =
+        (0..count).map(|index| -column(index).delta_to(0)).collect();
+    let mut settled = vec![false; count];
+    let mut own = found.clone();
+    let lines: Vec<_> = (0..count)
+        .map(|index| {
+            let line = &layout.lines[index];
             let original = retained[line.origin];
             let start = source.byte_line_starts()[line.origin];
-            let anchor = line.source_anchor(source.text()).get();
-            let kind = if matches!(
+            let kept = matches!(
                 original.kind,
                 LineKind::ScalarBody | LineKind::ScalarTrailingComment
-            ) || source.text()[start..anchor].trim().is_empty()
-            {
+            ) || line.source_anchor(source.text()).get()
+                <= start + original.indent;
+            let kind = if kept {
                 original.kind
             } else {
                 classify_line_kind(line.content())
             };
-            LineInfo {
-                kind,
-                indent: line.prefix.saturating_add_signed(candidates.deltas[index]),
+            let written = column(index).current();
+            if !free[index] {
+                let indent = usize::try_from(written).unwrap_or(0);
+                return LineInfo { indent, kind };
             }
+            // No line moves in a document the layout refused, so the comment has none
+            // to follow.
+            settled[index] =
+                candidates.held || layout.frozen(&candidates.refused, line.origin);
+            let target = if settled[index] {
+                whole[index].unwrap_or(found[index])
+            } else {
+                written
+            };
+            own[index] = target.max(0);
+            // A comment that gets a line of its own here has no column to keep.
+            let indent = if kept || config != Some(Config::default()) {
+                usize::try_from(target).unwrap_or(0)
+            } else {
+                usize::MAX
+            };
+            LineInfo { indent, kind }
         })
         .collect();
     let mut planner = target::Planner::new(&lines, &[]);
-    for (index, line) in layout.lines.iter().enumerate() {
-        let anchor = line.source_anchor(source.text());
-        if let Some(indent) = planner.line(index, false)
-            && permission.allows(anchor, anchor)
-        {
-            candidates.deltas[index] = isize::try_from(indent)
-                .expect("text fits isize")
-                - isize::try_from(line.prefix).expect("text fits isize");
+    let mut changed = false;
+    for index in 0..count {
+        // No comment follows one that cannot move, as in `Wanted`.
+        if held[index] || !free[index] && lines[index].kind.comment() {
+            planner.hold(index);
+            continue;
+        }
+        // A run that re-indents nothing leaves `check` the only say.
+        let aligned = (config == Some(Config::default()))
+            .then(|| planner.line(index, false))
+            .flatten()
+            .filter(|_| !candidates.held);
+        if !free[index] {
+            continue;
+        }
+        let target = aligned.map_or(own[index], |column| {
+            isize::try_from(column).expect("text fits isize")
+        });
+        let target = layout
+            .limit(candidates, index)
+            .filter(|_| !settled[index])
+            .map_or(target, |limit| target.min(limit - 1).max(0));
+        let line = &mut layout.lines[index];
+        let plain = whole[index].is_some()
+            && line.bridge.is_none()
+            && line.tail.is_empty()
+            && !line.body.is_empty();
+        let indent = &line.body[..line.body.len() - line.body.trim_start().len()];
+        let tabbed = plain && normalises && indent.contains('\t');
+        let moves = target != found[index];
+        changed |= moves || tabbed;
+        candidates.deltas[index] = target - found[index];
+        if tabbed || (moves && plain && !indent.contains('\t')) {
+            line.body = line.body.trim_start_matches([' ', '\t']);
+            line.prefix = usize::try_from(target).unwrap_or(0);
+            candidates.deltas[index] = 0;
         }
     }
+    if config == Some(Config::default()) {
+        align_tails(&retained, layout, candidates, permission);
+    }
+    changed
 }
 
-pub(crate) fn align_trailing(
+/// Keeps each comment its rule is disabled for where it is, and says which those are.
+fn hold(
     source: Analysis<'_>,
-    config: Option<Config>,
+    layout: &crate::rules::indentation::Layout<'_>,
+    candidates: &mut crate::rules::indentation::Candidates,
+    permission: crate::format::layout::Permission<'_>,
+    (whole, free, retained): (&[Option<isize>], &[bool], &[LineInfo]),
+) -> Vec<bool> {
+    (0..layout.lines.len())
+        .map(|index| {
+            let line = &layout.lines[index];
+            let indent = whole[index].map(|_| retained[line.origin].indent);
+            let (start, end) = moved_bytes(source, line, indent);
+            let held = free[index]
+                && !permission.allows(BytePos::new(start), BytePos::new(end));
+            candidates.deltas[index] *= isize::from(!held);
+            held
+        })
+        .collect()
+}
+
+/// The source bytes a move of the comment on `line` rewrites: its `indent` where the
+/// comment has the whole line, else the point its text starts at.
+fn moved_bytes(
+    source: Analysis<'_>,
+    line: &crate::format::layout::VirtualLine<'_>,
+    indent: Option<usize>,
+) -> (usize, usize) {
+    indent.map_or_else(
+        || {
+            let anchor = line.source_anchor(source.text()).get();
+            (anchor, anchor)
+        },
+        |indent| {
+            let start = source.byte_line_starts()[line.origin];
+            (start, start + indent)
+        },
+    )
+}
+
+/// Aligns the comments ending each document with its last content line.
+fn align_tails(
+    retained: &[LineInfo],
     layout: &crate::rules::indentation::Layout<'_>,
     candidates: &mut crate::rules::indentation::Candidates,
     permission: crate::format::layout::Permission<'_>,
 ) {
-    if config != Some(Config::default()) {
-        return;
-    }
-    let retained = build_lines(source);
     for tail in &candidates.document_tails {
         let Some(admission) = target::TrailingAdmission::new(
             tail.start,
@@ -252,7 +419,7 @@ pub(crate) fn align_trailing(
             (0..=tail.start).map(|line| layout.column(line, candidates.deltas[line]));
         let mut planner = target::Trailing::new(
             admission,
-            RetainedLines(std::borrow::Cow::Borrowed(&retained)),
+            RetainedLines(std::borrow::Cow::Borrowed(retained)),
             columns,
         );
         let first = planner.first();
@@ -262,9 +429,12 @@ pub(crate) fn align_trailing(
             let line = first + offset;
             let column = layout.column(line, *candidate_delta);
             let anchor = column.source_anchor();
-            if let Some(delta) = planner.line(line, column)
-                && permission.allows(anchor, anchor)
-            {
+            let moved = planner.line(line, column);
+            // `place` has put the comments below a held one where they belong.
+            if is_comment(&layout.lines[line]) && !permission.allows(anchor, anchor) {
+                break;
+            }
+            if let Some(delta) = moved {
                 *candidate_delta = delta;
             }
         }
@@ -278,9 +448,12 @@ fn build_lines(input: Analysis<'_>) -> std::borrow::Cow<'_, [LineInfo]> {
         return std::borrow::Cow::Borrowed(&facts.comment_lines);
     }
     let mut lines = line_facts(input);
+    let mut headers = block_scalar_chomping::Headers::new(input);
     for (span, kind) in input.tokens().iter(input.text()) {
+        headers.push(span, &kind);
         classify_token(&mut lines, span, &kind);
     }
+    classify_headers(&mut lines, &headers.finish());
     std::borrow::Cow::Owned(lines)
 }
 
@@ -321,13 +494,8 @@ pub(crate) fn classify_token(
     };
     // A block scalar's span starts on its first body line, or at its indicator when it
     // has no body, and runs on to the indentation of the line after its body.
-    let first = span.start.line()
-        + usize::from(
-            !matches!(style, ScalarStyle::Literal | ScalarStyle::Folded)
-                || lines
-                    .get(span.start.line() - 1)
-                    .is_some_and(|line| span.start.col() > line.indent),
-        );
+    let block = matches!(style, ScalarStyle::Literal | ScalarStyle::Folded);
+    let first = span.start.line() + usize::from(!block);
     let run_on = lines
         .get(span.end.line() - 1)
         .is_some_and(|line| span.end.col() <= line.indent);
@@ -340,6 +508,13 @@ pub(crate) fn classify_token(
         && line.kind == LineKind::Comment
     {
         line.kind = LineKind::ScalarTrailingComment;
+    }
+}
+
+/// Makes each block scalar's `|` or `>` line content again.
+pub(crate) fn classify_headers(lines: &mut [LineInfo], headers: &[Header]) {
+    for header in headers {
+        lines[header.line - 1].kind = LineKind::Other;
     }
 }
 
@@ -430,6 +605,12 @@ pub(crate) enum LineKind {
     MagicFirstLine,
     ScalarBody,
     Other,
+}
+
+impl LineKind {
+    const fn comment(self) -> bool {
+        matches!(self, Self::Comment | Self::ScalarTrailingComment)
+    }
 }
 
 fn classify_line_kind(content: &str) -> LineKind {

@@ -46,7 +46,7 @@ list:
   -   second
 ```
 
-### :white_check_mark: Allowed (with `max-spaces-after: 3`)
+### :white_check_mark: Allowed (with `max-spaces-after = 3`)
 
 ```yaml
 list:
@@ -54,7 +54,7 @@ list:
   -   second
 ```
 
-### :x: Reported (with `dash-on-own-line: true`)
+### :x: Reported (with `dash-on-own-line = true`)
 
 The mapping starts on the dash's line, so the `-` is not on its own line:
 
@@ -64,7 +64,7 @@ items:
     port: 80
 ```
 
-### :white_check_mark: Allowed (with `dash-on-own-line: true`)
+### :white_check_mark: Allowed (with `dash-on-own-line = true`)
 
 The `-` stands alone and the mapping body is indented below it (a dash carrying
 only an anchor/tag or a comment is also accepted, since the keys remain below):
@@ -98,8 +98,12 @@ with it:
 
 `ryl check --fix` does not fix `dash-on-own-line`. `ryl format` joins `-` and its block
 mapping onto one line, or with `[format] dash-on-own-line = true` breaks the mapping
-onto the line below; a dash line carrying an anchor, tag or comment, or covered by a
-`disable-line` directive above it, is left as it is.
+onto the line below. An inline comment on the mapping moves with the mapping,
+including a `disable-line` on its first key. A directive that disables `indentation`
+or `hyphens` can keep the mapping on the dash line. A comment on the dash itself
+stays with the dash, as do properties on a line before the first key. A standalone
+`disable-line` above the dash can prevent a move that would change which content
+it covers.
 
 ## Related rules
 

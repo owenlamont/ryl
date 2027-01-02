@@ -141,22 +141,34 @@ fn check_inline_mapping(line: &str) -> bool {
     let quoted = line.trim_end_matches(|ch: char| {
         ch.is_ascii_punctuation() && !matches!(ch, '"' | '\'')
     });
-    ends_in_unbroken_value(line) || ends_in_unbroken_value(quoted)
+    // It also rejects a mapping after a `:` whose `?` is on an earlier line.
+    let explicit_value = line.trim_start_matches([' ', '-', '?']).strip_prefix(": ");
+    ends_in_unbroken_value(line)
+        || (quoted.len() < line.len() && ends_in_unbroken_value(quoted))
+        || explicit_value.is_some_and(ends_in_unbroken_value)
 }
 
 /// Whether the first scalar right after a `:` in a block mapping runs to the end of `line`
 /// without a space.
 fn ends_in_unbroken_value(line: &str) -> bool {
-    let mut after_colon = false;
-    for token in Scanner::new(StrInput::new(line))
+    // Scanning is slow, and the only spaces such a value allows are those right after its `:`.
+    let (before, word) = line.rsplit_once(' ').unwrap_or(("", line));
+    if !word.contains(':') && !before.trim_end_matches([' ', '\t']).ends_with(':') {
+        return false;
+    }
+    // Padding longer than the 1024 characters allowed for a key makes the scanner hand over
+    // the collections that `line` leaves open.
+    let text = format!("{line}\n{:1025}&a", "");
+    let mut value = None;
+    for token in Scanner::new(StrInput::new(&text))
         .map_while(Result::ok)
         .skip_while(|token| *token.token_type() != TokenType::BlockMappingStart)
     {
-        if after_colon && matches!(token.token_type(), TokenType::Scalar(..)) {
-            let start = marker_byte_offset(token.span().start).get();
-            return !line[start..].contains(' ');
+        if let (Some(value), TokenType::Scalar(..)) = (value, token.token_type()) {
+            return !line[value..].trim_start_matches([' ', '\t']).contains(' ');
         }
-        after_colon = *token.token_type() == TokenType::Value;
+        value = (*token.token_type() == TokenType::Value)
+            .then(|| marker_byte_offset(token.span().start).get() + ":".len());
     }
     false
 }

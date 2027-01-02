@@ -26,26 +26,26 @@ present = true
 
 ## Examples
 
-### :white_check_mark: Allowed (with `present: true`)
+### :white_check_mark: Allowed (with `present = true`)
 
 ```yaml
 ---
 title: example
 ```
 
-### :x: Reported (with `present: true`)
+### :x: Reported (with `present = true`)
 
 ```yaml
 title: example
 ```
 
-### :white_check_mark: Allowed (with `present: false`)
+### :white_check_mark: Allowed (with `present = false`)
 
 ```yaml
 title: example
 ```
 
-### :wrench: After `ryl check --fix` (with `present: true`)
+### :wrench: After `ryl check --fix` (with `present = true`)
 
 ```yaml
 ---

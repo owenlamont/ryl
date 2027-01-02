@@ -5,6 +5,7 @@ pub(crate) mod legacy_yaml;
 mod load;
 mod paths;
 mod resolved;
+mod usage;
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -43,13 +44,15 @@ pub use discovery::{
     is_inline_toml, user_config_migration_paths,
 };
 pub(crate) use discovery::{
-    PerFileConfig, RYL_USER_GLOBAL_CONFIG_CANDIDATES, find_project_toml_config,
-    is_toml_path, load_project_config, locate_per_file,
+    PerFileConfig, RYL_USER_GLOBAL_CONFIG_CANDIDATES, config_base_dir,
+    find_project_toml_config, is_toml_path, load_fallback, load_project_config,
+    load_shared_fallback, locate_per_file,
 };
-pub use env::{Env, FormatEnv, ServerEnv, SystemEnv};
-pub(crate) use paths::{CASE_INSENSITIVE_PATHS, PathGlob, validate_glob};
+pub use env::{Env, FormatEnv, LocalSchemasEnv, SystemEnv};
+pub(crate) use paths::{ANY_FOLDER, CASE_INSENSITIVE_PATHS, PathGlob, validate_glob};
 #[cfg(feature = "lsp")]
 pub(crate) use paths::{path_has_name, paths_equal};
+pub(crate) use usage::Usage;
 
 #[doc(hidden)]
 /// # Panics
@@ -125,6 +128,7 @@ pub struct YamlLintConfig {
     fix: FixConfig,
     deprecated_keys: Vec<DeprecatedKeyUse>,
     rules_from_all: Vec<&'static str>,
+    usage: Usage,
     resolved: resolved::Resolved,
 }
 
@@ -265,6 +269,7 @@ impl Default for YamlLintConfig {
             fix: FixConfig::default(),
             deprecated_keys: Vec::new(),
             rules_from_all: Vec::new(),
+            usage: Usage::default(),
             resolved: resolved::Resolved::default(),
         }
     }
@@ -282,7 +287,7 @@ impl YamlLintConfig {
     /// Cannot panic in practice: the `None` result is reserved for an absent `[tool.ryl]`
     /// table, which standalone parsing (`pyproject = false`) never produces.
     pub fn from_toml_str(s: &str) -> Result<Self, String> {
-        Self::from_toml_str_with_env(s, None, None, false)
+        Self::from_toml(s, false)
             .map(|config| config.expect("standalone TOML config is never absent"))
     }
 
@@ -313,19 +318,6 @@ impl YamlLintConfig {
             .cloned()
             .chain(rule_files)
             .find(|path| !Path::new(path).is_absolute())
-    }
-
-    /// Whether any rule sets a *relative* rule-level `ignore-from-file`. User-global
-    /// migration refuses these: the rule config is serialized verbatim, so a relative path
-    /// cannot be relocated to ryl's config dir without rewriting it (an absolute path is
-    /// left as-is). Call only after `finalize`, which populates rule filters.
-    #[must_use]
-    pub fn has_relative_rule_level_ignore_from_file(&self) -> bool {
-        self.rules
-            .values()
-            .filter_map(|rule| rule.filter.as_ref())
-            .flat_map(|filter| filter.from_files.iter())
-            .any(|path| !Path::new(path).is_absolute())
     }
 
     #[must_use]
@@ -509,7 +501,7 @@ impl YamlLintConfig {
     }
 
     pub(crate) fn looks_up_schemas(&self) -> bool {
-        self.resolved.schema_store
+        self.resolved.schema_store && self.rule_level("schema").is_some()
     }
 
     /// Whether a file's schemas depend on its own name or text.
@@ -532,6 +524,12 @@ impl YamlLintConfig {
         value: &str,
     ) -> Option<&crate::rules::schema::Association> {
         self.resolved.schema.as_ref()?.directives.get(value)
+    }
+
+    /// The config's own schemas, where they were prepared before the document's.
+    pub(crate) fn configured_schemas(&self) -> Option<&crate::rules::schema::Prepared> {
+        self.schema_request()?;
+        self.resolved.schema.as_deref()
     }
 
     pub(crate) fn schema_request(
@@ -568,7 +566,6 @@ impl YamlLintConfig {
         });
     }
 
-    #[cfg(feature = "lsp")]
     pub(crate) fn schema_usage(&self) -> (usize, usize) {
         self.resolved
             .schema
@@ -918,5 +915,10 @@ impl YamlLintConfig {
     pub fn set_unsafe_fixes(&mut self, enabled: bool) {
         self.resolved.reset_rule_facts();
         self.unsafe_fix.unsafe_fixes = Some(enabled);
+    }
+
+    pub(crate) fn disable_fixes(&mut self) {
+        self.resolved.reset_rule_facts();
+        self.fix.fixable.clear();
     }
 }

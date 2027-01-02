@@ -75,6 +75,16 @@ cspell.yaml
   5:3       error    wrong ordering of entry "lychee" in sequence  (sequence-ordering)
 ```
 
+### :wrench: After `ryl check --fix`
+
+```yaml
+words:
+  - Zensical
+  - lychee  # link checker
+  # The formatter this repository uses.
+  - rumdl
+```
+
 ## How entries compare
 
 Entries compare as text, whatever their type, so `10` sorts before `9`. Quotes and
@@ -89,16 +99,7 @@ uses an alias as a key, though a merge (`<<: *base`) is fine.
 
 ## Automatic fixing
 
-`ryl check --fix` sorts each selected block array, nested ones included. The example above
-becomes:
-
-```yaml
-words:
-  - Zensical
-  - lychee  # link checker
-  # The formatter this repository uses.
-  - rumdl
-```
+`ryl check --fix` sorts each selected block array, nested ones included.
 
 Comments move with their entry as they do in
 [`key-ordering`](key-ordering.md#automatic-fixing). Blank lines and a line-1 `#!` shebang

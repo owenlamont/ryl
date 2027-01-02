@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::path::Path;
 
-use ryl_yaml_parser::{Event, ScalarStyle};
+use ryl_yaml_parser::{ErrorKind, Event, ScalarStyle, Span};
 
 use crate::config::YamlLintConfig;
 use crate::directives::{Directives, PerLineRuleApply};
@@ -21,7 +21,7 @@ use crate::rules::{
     schema_dependent_values, sequence_ordering, trailing_spaces, truthy,
     yaml_directive,
 };
-use crate::text_version::lexical::{self, Kind};
+use crate::text_version::lexical::Kind;
 use crate::text_version::{Analysis, TextVersion};
 
 #[must_use]
@@ -94,7 +94,6 @@ pub(super) fn fix_version<'a>(
         &mut PassTracking {
             reindented: None,
             strict_input: None,
-            unprobed: false,
             candidates: Some(&mut candidates),
         },
     );
@@ -124,6 +123,21 @@ pub fn safe_fix_start(
         .map(TextVersion::into_text)
 }
 
+/// Whether `--fix` can repair `input`'s indentation.
+pub(crate) fn fix_repairs(
+    input: Analysis<'_>,
+    cfg: &YamlLintConfig,
+    path: &Path,
+    base_dir: &Path,
+) -> bool {
+    repair(input, &Passes::lint(cfg, path, base_dir, &[])).is_some()
+}
+
+/// Whether `ryl format` can repair `input`'s indentation.
+pub(crate) fn format_repairs(input: Analysis<'_>, cfg: &YamlLintConfig) -> bool {
+    repair(input, &Passes::format(cfg, input.text(), &[])).is_some()
+}
+
 /// `input` (whose analysis is `source`) rewritten by `passes`.
 pub(crate) fn rewrite<'a>(
     input: &'a str,
@@ -144,21 +158,19 @@ pub(crate) fn rewrite<'a>(
             .as_mut()
             .map_or_else(Vec::new, |check| check(current.analysis()));
         let epoch = current.analysis().epoch();
-        tracking.unprobed = true;
-        let (mut output, ambiguous) =
-            if passes.layout_needed(current.analysis(), &candidates) {
-                match crate::format::layout::format(&mut current, passes, tracking) {
-                    Ok(output) => (output, false),
-                    Err(Fallback::Ambiguous) => (current, true),
-                    Err(reason) => {
-                        crate::format::layout::stats::Recording::fallback(reason);
-                        return TextVersion::new(input);
-                    }
+        let mut output = if passes.layout_needed(current.analysis(), &candidates) {
+            match crate::format::layout::format(&mut current, passes, tracking) {
+                Ok(output) => output,
+                Err(Fallback::OverlongKey(refusal) | Fallback::Unsafe(refusal)) => {
+                    debug_assert_ne!(refusal.reason, Fallback::BUG_REASON);
+                    crate::format::layout::stats::Recording::fallback(refusal);
+                    let refusal = refusal.moved(current.analysis().text(), input);
+                    return TextVersion::refused(input, refusal);
                 }
-            } else {
-                let ambiguous = ambiguous(current.analysis());
-                (current, ambiguous)
-            };
+            }
+        } else {
+            current
+        };
         let applicable = |input: Analysis<'_>, rule| {
             !std::rc::Rc::ptr_eq(&epoch, &input.epoch())
                 || passes.preserve_events
@@ -166,11 +178,7 @@ pub(crate) fn rewrite<'a>(
         };
         let mut changed = false;
         for (rule, enabled, fix) in passes.scalar_fixes() {
-            if enabled
-                && (!ambiguous
-                    || [key_ordering::ID, sequence_ordering::ID].contains(&rule))
-                && applicable(output.analysis(), rule)
-            {
+            if enabled && applicable(output.analysis(), rule) {
                 changed |=
                     fix_rule(&mut output, rule, passes, |input| fix(input, passes));
             }
@@ -201,11 +209,6 @@ fn fix_start<'a>(
     } else {
         repair(source.analysis(), passes)
     }
-}
-
-pub(crate) fn ambiguous(input: Analysis<'_>) -> bool {
-    crate::rules::block_scalar_chomping::ambiguous_blank_body_line_with_analysis(input)
-        .is_some()
 }
 
 fn fix_rule(
@@ -326,6 +329,13 @@ impl<'a> Passes<'a> {
         self.preserve_events
             || input.text().contains('\u{feff}')
             || input.parsed().has_block_scalars()
+            || self.new_lines.is_some_and(|cfg| {
+                let newline =
+                    new_lines::expected_newline(cfg, new_lines::platform_newline());
+                input.lines().any(|(_, _, ending)| {
+                    !ending.is_empty() && ending != newline.as_ref()
+                })
+            })
             || self.comments_indentation.is_some()
                 && input
                     .event_values()
@@ -427,11 +437,9 @@ pub(crate) struct ReindentEvidence {
     epoch: std::rc::Rc<()>,
     config: indentation::Config,
     pub(crate) refused: Vec<indentation::Refusal>,
-    pub(crate) kept_dash_lines: Vec<(usize, usize)>,
+    pub(crate) kept_dash_lines: Vec<indentation::KeptDash>,
     /// The 1-based line and column of each consistent-width violation, when known.
     pub(crate) inconsistent: Option<Vec<(usize, usize)>>,
-    /// Whether the plan showed the text holds no ambiguous block scalar.
-    pub(crate) unambiguous: bool,
     /// Whether the plan left every collection in its configured style.
     pub(crate) settled: bool,
     pub(crate) quotes_refused: bool,
@@ -442,9 +450,9 @@ impl ReindentEvidence {
         input: Analysis<'_>,
         config: indentation::Config,
         refused: Vec<indentation::Refusal>,
-        kept_dash_lines: Vec<(usize, usize)>,
+        kept_dash_lines: Vec<indentation::KeptDash>,
         inconsistent: Option<Vec<(usize, usize)>>,
-        (unambiguous, settled): (bool, bool),
+        settled: bool,
     ) -> Self {
         Self {
             epoch: input.epoch(),
@@ -452,7 +460,6 @@ impl ReindentEvidence {
             refused,
             kept_dash_lines,
             inconsistent,
-            unambiguous,
             settled,
             quotes_refused: false,
         }
@@ -470,11 +477,9 @@ impl ReindentEvidence {
         std::rc::Rc::ptr_eq(&self.epoch, &input.epoch())
     }
 
-    /// Whether the plan refused nothing, kept no dash, and left no ambiguous scalar or
-    /// unconverted collection.
+    /// Whether all configured layout changes settled without a refusal.
     pub(crate) fn is_quiet(&self) -> bool {
-        self.unambiguous
-            && self.settled
+        self.settled
             && !self.quotes_refused
             && self.kept_dash_lines.is_empty()
             && self.refused.iter().all(|refusal| !refusal.cause.reported())
@@ -486,19 +491,18 @@ type CandidateCheck<'a> = &'a mut dyn FnMut(Analysis<'_>) -> Vec<&'static str>;
 pub(crate) struct PassTracking<'a> {
     pub reindented: Option<&'a mut ReindentCache>,
     pub strict_input: Option<bool>,
-    pub unprobed: bool,
     pub candidates: Option<CandidateCheck<'a>>,
 }
 
-/// `input` re-indented to the repair target, where that alone makes it strictly valid
-/// without changing its representation.
+/// `input` with its spacing repaired, then re-indented to the repair target unless tabs
+/// after block scalars were all it had wrong, if the result is strictly valid and has the
+/// same representation.
 pub(crate) fn repair(
     input: Analysis<'_>,
     passes: &Passes,
 ) -> Option<TextVersion<'static>> {
     let target = passes.repair_indentation.filter(|_| input.parsed().valid)?;
     let (spaced, last_key) = repair_spacing(input, passes.directive_scope)?;
-    let spaced = (spaced != input.text()).then(|| TextVersion::observed(spaced));
     let source = spaced.as_ref().map_or(input, TextVersion::analysis);
     // A key after another strict error stays unrepaired.
     let rejected = source.parsed().strict_error().map(|error| {
@@ -508,19 +512,28 @@ pub(crate) fn repair(
     if rejected.is_some_and(|at| Some(at) <= last_key) {
         return None;
     }
-    let repaired =
-        Directives::scoped_per_line(source, &passes.per_line, passes.directive_scope)
+    let only_tails = rejected.is_none()
+        && input
+            .parsed()
+            .strict_error()
+            .is_some_and(|error| *error.kind() == ErrorKind::TabAfterBlockScalar);
+    let reindented = (!only_tails)
+        .then(|| {
+            Directives::scoped_per_line(
+                source,
+                &passes.per_line,
+                passes.directive_scope,
+            )
             .reconcile(
                 indentation::ID,
                 source.text(),
                 &indentation::reindent_scoped(source, &target, passes.directive_scope)
                     .0
                     .text,
-            );
-    if repaired == input.text() {
-        return None;
-    }
-    let mut version = TextVersion::observed(repaired);
+            )
+        })
+        .filter(|text| text != source.text());
+    let mut version = reindented.map(TextVersion::observed).or(spaced)?;
     let output = version.analysis();
     let valid = output.parsed().valid
         && lint::parse_error_from_result(output.text(), output.parsed().strict_error())
@@ -538,13 +551,18 @@ pub(crate) fn repair(
 fn repair_spacing(
     input: Analysis<'_>,
     scope: crate::directives::Scope,
-) -> Option<(String, Option<usize>)> {
+) -> Option<(Option<TextVersion<'static>>, Option<usize>)> {
     let directives = Directives::scoped(input, scope);
-    let source = drop_indentation_tabs(input, &directives);
+    let untabbed = match drop_indentation_tabs(input, &directives) {
+        Cow::Borrowed(_) => None,
+        Cow::Owned(text) => Some(TextVersion::observed(text)),
+    };
+    let current = untabbed.as_ref().map_or(input, TextVersion::analysis);
+    let source = current.text();
     let mut text = String::new();
     let mut copied = 0;
     let mut last_key = None;
-    for (span, kind) in lexical::scan(&source).iter(&source) {
+    for (span, kind) in current.tokens().iter(source) {
         let end = marker_byte_offset(span.end).get();
         if kind != Kind::Key
             || span.is_empty()
@@ -560,13 +578,16 @@ fn repair_spacing(
         text.push(' ');
         copied = end;
     }
+    if last_key.is_none() {
+        return Some((untabbed, None));
+    }
     text.push_str(&source[copied..]);
-    Some((text, last_key))
+    Some((Some(TextVersion::observed(text)), last_key))
 }
 
 /// `input` with a space for each tab before a line's first node, which keeps every column,
-/// and without the blanks from the first tab that leads a plain or quoted scalar's
-/// continuation line, which are never content.
+/// without the blanks from the first tab that leads a plain or quoted scalar's
+/// continuation line, which are never content, and with [`untabbed_tail`].
 fn drop_indentation_tabs<'a>(
     input: Analysis<'a>,
     directives: &Directives,
@@ -602,6 +623,19 @@ fn drop_indentation_tabs<'a>(
                 content_line = span.start.line();
             }
         }
+        if let Event::Scalar(value, ScalarStyle::Literal | ScalarStyle::Folded, ..) =
+            &event
+            && source[end..].starts_with('\t')
+        {
+            let blank = value.trim_matches([' ', '\n']).is_empty();
+            let (tail, resume) = untabbed_tail(input, span, blank);
+            text.push_str(
+                &source[copied..input.byte_line_starts()[span.end.line() - 1]],
+            );
+            text.push_str(&tail);
+            copied = resume;
+            lead_end = resume;
+        }
         if !matches!(
             event,
             Event::Scalar(
@@ -630,6 +664,48 @@ fn drop_indentation_tabs<'a>(
     }
     text.push_str(&source[copied..]);
     Cow::Owned(text)
+}
+
+/// The blank and comment lines below a block scalar that a tab ended, and where the text
+/// after them starts. Comments move left to that text's column, so that the scalar cannot
+/// absorb them, and a keep scalar or a `blank` one, which could gain the blank lines,
+/// loses them.
+fn untabbed_tail(input: Analysis<'_>, scalar: Span, blank: bool) -> (String, usize) {
+    let blanks = [' ', '\t'];
+    let headers = input.headers();
+    let mut drops = blank
+        || headers
+            .binary_search_by_key(&scalar.start.index(), |header| {
+                header.span.start.index()
+            })
+            .is_ok_and(|at| headers[at].chomping == Some('+'));
+    let first = scalar.end.line() - 1;
+    let next = input
+        .lines_from(first)
+        .map(|(_, line, _)| line)
+        .find(|line| {
+            !line.trim_start_matches(blanks).starts_with('#')
+                && !line.trim_matches(blanks).is_empty()
+        });
+    let column = |line: &str| line.len() - line.trim_start_matches(' ').len();
+    let limit = next.map_or(0, column);
+    let mut tail = String::new();
+    let mut at = input.byte_line_starts()[first];
+    for (_, line, ending) in input.lines_from(first) {
+        let text = line.trim_start_matches(blanks);
+        if text.starts_with('#') {
+            tail.push_str(&" ".repeat(column(line).min(limit)));
+            tail.push_str(text);
+            drops = false;
+        } else if !text.is_empty() {
+            break;
+        }
+        if !drops {
+            tail.push_str(ending);
+        }
+        at += line.len() + ending.len();
+    }
+    (tail, at)
 }
 
 pub(super) fn rule_enabled(

@@ -69,17 +69,7 @@ macro_rules! define_rule {
 
         #[must_use]
         pub fn fix(buffer: &str, cfg: &Config) -> Option<String> {
-            fix_with_analysis(
-                $crate::text_version::TextVersion::new(buffer).analysis(),
-                cfg,
-            )
-        }
-
-        pub(crate) fn fix_with_analysis(
-            input: $crate::text_version::Analysis<'_>,
-            cfg: &Config,
-        ) -> Option<String> {
-            $crate::text_version::edits::render(input.text(), edits(input, cfg))
+            $crate::text_version::edits::fix(buffer, |input| edits(input, cfg))
         }
 
         pub(crate) fn edits(
@@ -372,7 +362,7 @@ pub fn check(
     let mut violations = Vec::new();
     for &(idx, ch) in sites(input, desc).iter() {
         if ch == desc.close {
-            handle_close(cfg, desc, bytes, idx, &columns, &mut stack, &mut violations);
+            handle_close(cfg, desc, input, idx, &columns, &mut stack, &mut violations);
             continue;
         }
         if ch != b','
@@ -393,19 +383,24 @@ pub(crate) fn edits(
     cfg: &Config,
     desc: &FlowCollectionDescriptor,
 ) -> Vec<crate::text_version::edits::Edit> {
-    let buffer = input.text();
-    let Some(mut edits) = Edits::new(buffer.as_bytes(), cfg, desc) else {
-        return Vec::new();
-    };
-
-    for &(idx, ch) in sites(input, desc).iter() {
-        edits.push(idx, ch);
-    }
-    edits
-        .finish()
+    super::token_spacing::separate_keys(input, space_edits(input, cfg, desc))
         .into_iter()
         .map(|(from, to, spaces)| (from, to, " ".repeat(spaces)))
         .collect()
+}
+
+fn space_edits(
+    input: crate::text_version::Analysis<'_>,
+    cfg: &Config,
+    desc: &FlowCollectionDescriptor,
+) -> Vec<super::token_spacing::SpaceEdit> {
+    let Some(mut edits) = Edits::new(input.text().as_bytes(), cfg, desc) else {
+        return Vec::new();
+    };
+    for &(idx, ch) in sites(input, desc).iter() {
+        edits.push(idx, ch);
+    }
+    edits.finish()
 }
 
 fn handle_open(
@@ -489,24 +484,25 @@ fn handle_open(
 fn handle_close(
     cfg: &Config,
     desc: &FlowCollectionDescriptor,
-    bytes: &[u8],
+    input: crate::text_version::Analysis<'_>,
     idx: usize,
     columns: &Columns<'_>,
     stack: &mut Vec<CollectionState>,
     violations: &mut Vec<Violation>,
 ) {
-    let Some(state) = stack.pop() else {
-        return;
-    };
-
-    if state.is_empty {
+    if stack.pop().is_none_or(|state| state.is_empty) {
         return;
     }
 
-    if let Some((spaces, _start_idx)) = compute_spaces_before_close(bytes, idx) {
+    if let Some((spaces, start)) =
+        compute_spaces_before_close(input.text().as_bytes(), idx)
+    {
         let spaces_i64 = i64::try_from(spaces).unwrap_or(i64::MAX);
         let (line, close_column) = columns.at(idx);
-        if cfg.max_spaces_inside() >= 0 && spaces_i64 > cfg.max_spaces_inside() {
+        if cfg.max_spaces_inside() >= 0
+            && spaces_i64 > cfg.max_spaces_inside()
+            && !super::token_spacing::required_after_question(input, start..idx)
+        {
             let highlight = close_column.saturating_sub(1).max(1);
             violations.push(Violation {
                 line,
@@ -563,7 +559,7 @@ fn compute_spaces_before_close(
             .expect("closing delimiter should have a preceding opening delimiter");
         match bytes[idx] {
             b' ' | b'\t' => spaces += 1,
-            b'\n' | b'\r' | b'#' => return None,
+            b'\n' | b'\r' => return None,
             _ => return Some((spaces, idx + 1)),
         }
     }
@@ -579,11 +575,6 @@ fn next_significant_index(bytes: &[u8], open_idx: usize) -> Option<usize> {
         }
     }
     None
-}
-
-pub(crate) enum FormattedEdits {
-    Spaces(Vec<super::token_spacing::SpaceEdit>),
-    Text(Vec<crate::text_version::edits::Edit>),
 }
 
 pub(crate) struct Formatting<'a> {
@@ -620,13 +611,13 @@ impl<'a> Formatting<'a> {
             edits.push(at, ch);
         }
     }
-    pub(crate) fn finish(self) -> FormattedEdits {
+    pub(crate) fn finish(self) -> Vec<super::token_spacing::SpaceEdit> {
         match self.traversal {
-            target::Traversal::Flow => FormattedEdits::Spaces(
-                self.streamed.map_or_else(Vec::new, Edits::finish),
-            ),
+            target::Traversal::Flow => {
+                self.streamed.map_or_else(Vec::new, Edits::finish)
+            }
             target::Traversal::Template => {
-                FormattedEdits::Text(edits(self.source, self.config, self.descriptor))
+                space_edits(self.source, self.config, self.descriptor)
             }
         }
     }

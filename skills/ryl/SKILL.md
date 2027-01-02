@@ -17,7 +17,7 @@ Install: `pip install ryl`, `cargo install ryl`, or `npm i -g @owenlamont/ryl`.
 `ryl self update` upgrades only a ryl installed by the release install scripts.
 Pre-commit via `owenlamont/ryl-pre-commit`: `ryl-check` and `ryl-format`, plus
 `ryl-check-markdown` and `ryl-format-markdown` for embedded YAML. GitHub Actions:
-`owenlamont/ryl-action@v0.31.0` (default `args: check .`).
+`owenlamont/ryl-action@v0.32.0` (default `args: check .`).
 
 ## Critical: ryl has no default-on rules
 
@@ -112,8 +112,10 @@ schemas must be JSON. Remote origins require independent user grants through
 `--schema-allow-origin ORIGIN`, `RYL_SCHEMA_ALLOWED_ORIGINS` or the user allowlist.
 Project configuration cannot grant access. `--schema-store` or `RYL_SCHEMA_STORE=1`
 looks up schemas by file name in ryl's built-in list and fetches them from other
-people's sites; use it only when the user asks. `--offline` permits cached schemas only;
-formatting never loads schemas. Loading failures exit `2`; validation findings exit `1`.
+people's sites; it needs the `schema` rule on. Use it only when the user asks.
+`--offline` permits cached schemas only; formatting never loads schemas.
+A configured schema that fails to load exits `2`; validation findings, and a looked-up
+schema that cannot be used, exit `1`.
 
 Opt into per-document `# yaml-language-server: $schema=...` or `# $schema: ...`
 headers with `[lint.rules.schema] directives = true`. Headers cannot enable the
@@ -123,14 +125,16 @@ rule or grant origins; `none` skips a document. See the
 ## Machine-readable output
 
 `ryl check -f/--output-format`: `parsable` or `github` (line-oriented, stderr) for parsing
-diagnostics; `junit` or `gitlab` (stdout) for CI report artifacts. `--output-format` is
-repeatable and each
-`-o/--output-file` binds to the preceding format, so console + a report file can be
-produced together:
+diagnostics; `junit`, `gitlab` or `sarif` (stdout) for CI report artifacts.
+`--output-format` is repeatable and each `-o/--output-file` binds to the preceding
+format, so console + a report file can be produced together:
 
 ```bash
 ryl check --output-format github --output-format gitlab -o code-quality.json .
 ```
+
+A TOML `[output]` file path must stay inside the config's folder, or ryl exits `2`;
+`--output-file` can write anywhere.
 
 Formatter check mode accepts one `--output-format`; it has no `-f`, `--format`, or
 `-o` alias. See the [formatter guide](https://ryl-docs.pages.dev/formatter/) for

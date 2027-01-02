@@ -46,7 +46,7 @@ alpha: 1
 beta: 2
 ```
 
-### :white_check_mark: Allowed (with `ignored-keys: ["^x-"]`)
+### :white_check_mark: Allowed (with `ignored-keys = ["^x-"]`)
 
 ```yaml
 ---

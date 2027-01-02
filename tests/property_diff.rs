@@ -78,12 +78,8 @@ fn assert_yaml_preview(input: &str) -> Result<(), TestCaseError> {
         );
         if let Some(diff) = &outcome.diff {
             prop_assert!(
-                outcome.skipped.iter().all(|skip| {
-                    skip.rule.is_some()
-                        || skip.message
-                            == "cannot fix this file safely: block scalar value may change"
-                }),
-                "a diffed YAML file may only report its scalar refusal under '{}'; input {:?}",
+                outcome.skipped.iter().all(|skip| skip.rule.is_some()),
+                "a diffed YAML file may only report rule refusals under '{}'; input {:?}",
                 prepared.name,
                 input
             );
@@ -351,7 +347,10 @@ fn assert_format_notices(
             let found = line.and_then(|line| line.chars().nth(problem.column - 1));
             prop_assert_eq!(found, Some('\t'), "{:?}: {:?}", problem, input);
         }
-        if problem.message.ends_with("a comment follows the `-`") {
+        if problem
+            .message
+            .ends_with("the directive above it would cover only the dash")
+        {
             let entry = line.and_then(|line| line.get(problem.column - 1..));
             let entry = entry.is_some_and(|entry| entry.starts_with("- "));
             prop_assert!(entry, "{:?}: {:?}", problem, input);

@@ -183,14 +183,43 @@ fn fix_strips_unterminated_block_scalar_indentation() {
             for body in ["", "  x\n", "\n"] {
                 let body = body.replace('\n', newline);
                 let input = format!("a: {header}{newline}{body}  ");
+                let clips = body == newline && ["|", "|2"].contains(&header);
                 let expected = format!(
                     "a: {header}{newline}{body}{}",
-                    if header.contains('+') { newline } else { "" }
+                    if header.contains('+') || clips {
+                        newline
+                    } else {
+                        ""
+                    }
                 );
                 assert_eq!(trailing_spaces::fix(&input), Some(expected.clone()));
                 assert!(trailing_spaces::fix(&expected).is_none());
             }
         }
+    }
+}
+
+#[test]
+fn fix_keeps_a_tab_that_stops_a_block_scalar_absorbing_a_comment() {
+    for input in [
+        "a: |\n  text\n\t\n  # note\n",
+        "a: >-\n  text\n\t\n    # note\n",
+        " |\n *\n\t\n #\n",
+        "a: |1\n  text\n\t\n # note\n",
+        "a: |\r\n  text\r\n\t\r\n  # note\r\n",
+        "a:\n  b: |\n\n\t\n   # note\n",
+    ] {
+        assert_eq!(trailing_spaces::fix(input), None, "{input:?}");
+    }
+    for (input, expected) in [
+        ("a: |\n  text\n\t\n # note\n", "a: |\n  text\n\n # note\n"),
+        ("a: |\n  text\n\t\nb: 1\n", "a: |\n  text\n\nb: 1\n"),
+        (
+            "a: |\n  text\n\t\n\t\n  # note\n",
+            "a: |\n  text\n\t\n\n  # note\n",
+        ),
+    ] {
+        assert_eq!(trailing_spaces::fix(input).as_deref(), Some(expected));
     }
 }
 

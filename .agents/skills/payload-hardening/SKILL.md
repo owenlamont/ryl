@@ -40,7 +40,7 @@ names (`-c`, `YAMLLINT_CONFIG_FILE`) may be a pipe. Linted inputs have no size l
 before the `ignore` crate opens them.
 
 Check a path glob with `config::validate_glob`: its length limit keeps the compile in
-`PathGlob::new` infallible. `check_pattern_limits` runs before any pattern compiles: add
+`PathGlob::new` infallible. `pattern_usage` is checked before any pattern compiles: add
 each new list of path globs to `path_globs` (a compiled glob takes about 47 KB) and each
 new gitignore-style list to `ignore_lines`. Report a failed `GitignoreBuilder::build` as
 a config error.
@@ -48,9 +48,14 @@ a config error.
 Compile a config's regexes with `user_regex::compile`, once per config at load or through
 `YamlLintConfig::resolved`, never per file. Share them by `Arc` or reference, never by
 cloning a `Regex`: each thread fills a match cache for every compiled or cloned copy. Add
-a new regex option to both counts: `check_pattern_limits` for the merged config, and
+a new regex option to both counts: `pattern_usage` for the merged config, and
 `RulesTable::regex_count` or `validate_toml_config` for each file, which validation
 compiles before `extends` merges it. Limits are listed in the quickstart.
+
+A run keeps every project config it loads, so `ConfigCache` adds each one's `Usage` and
+refuses the run past `RUN_SHARE` times the limits of one config. Files resolve their
+config in one thread, so timing never changes the outcome. The config named is the one
+that crossed the limit in walk order, which the file system decides.
 
 ## Config loading
 

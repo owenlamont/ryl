@@ -82,11 +82,7 @@ fn scan(input: Analysis<'_>, cfg: Config) -> Scan {
 
 #[must_use]
 pub fn fix(buffer: &str, cfg: &Config) -> Option<String> {
-    fix_with_analysis(TextVersion::new(buffer).analysis(), *cfg)
-}
-
-pub(crate) fn fix_with_analysis(input: Analysis<'_>, cfg: Config) -> Option<String> {
-    crate::text_version::edits::render(input.text(), edits(input, cfg))
+    crate::text_version::edits::fix(buffer, |input| edits(input, *cfg))
 }
 
 pub(crate) fn edits(input: Analysis<'_>, cfg: Config) -> Vec<Edit> {
@@ -97,7 +93,6 @@ pub(crate) fn edits(input: Analysis<'_>, cfg: Config) -> Vec<Edit> {
     } else {
         FinalBlank::Keep
     };
-    let final_line = input.line_count();
     let newline = buffer_newline(buffer);
     let mut marker_lines = result.unended_before.iter().peekable();
     let mut edits = Vec::new();
@@ -107,7 +102,9 @@ pub(crate) fn edits(input: Analysis<'_>, cfg: Config) -> Vec<Edit> {
             let at = BytePos::new(offset);
             edits.push((at, at, format!("...{newline}")));
         }
-        if final_blank == FinalBlank::Trim && idx + 1 == final_line {
+        if matches!(final_blank, FinalBlank::TrimFrom(first) if idx >= first - 1)
+            && !content.is_empty()
+        {
             edits.push((
                 BytePos::new(offset + content.trim_end_matches(' ').len()),
                 BytePos::new(offset + content.len()),

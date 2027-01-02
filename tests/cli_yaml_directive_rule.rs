@@ -44,6 +44,18 @@ fn blocked_migration_names_first_value_and_location() {
 }
 
 #[test]
+fn a_document_whose_respelled_key_would_be_too_long_is_not_migrated() {
+    let key = format!("&{} yes", "a".repeat(1019));
+    let input = format!("%YAML 1.1\n---\n{key}: 1\n...\n%YAML 1.1\n---\na: yes\n");
+    let (code, output, fixed) = ryl_with(TARGET_1_2, &input, &["check", "--fix"]);
+    assert_eq!(code, 1, "{output}");
+    let expected = format!("%YAML 1.1\n---\n{key}: 1\n...\n%YAML 1.2\n---\na: true\n");
+    assert_eq!(fixed, expected);
+    let reason = "; not migrated automatically: a respelled key would exceed 1024 characters; shorten the key or use an explicit `?` key";
+    assert!(output.contains(reason), "{output}");
+}
+
+#[test]
 fn blocked_removal_names_spelling_incompatible_with_target_1_1() {
     let input = "%YAML 1.1\n---\nmode: 0755\n";
     let (code, output, fixed) = ryl_with(FORBID, input, &["check", "--fix"]);

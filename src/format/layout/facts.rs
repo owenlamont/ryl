@@ -55,15 +55,17 @@ impl<'a> Builder<'a> {
         }
     }
 
-    pub(crate) fn finish(self) -> Result<PlanFacts, super::Fallback> {
+    pub(crate) fn finish(mut self) -> Result<PlanFacts, super::Fallback> {
+        let headers = self.headers.finish();
+        comments_indentation::classify_headers(&mut self.comment_lines, &headers);
         self.complete
-            .then(|| PlanFacts {
-                headers: self.headers.finish(),
+            .then_some(PlanFacts {
+                headers,
                 comment_lines: self.comment_lines,
                 comments: self.comments,
                 sites: self.sites.finish(),
                 folds: self.folds.finish(),
             })
-            .ok_or(super::Fallback::Verification)
+            .ok_or(super::Fallback::BUG)
     }
 }

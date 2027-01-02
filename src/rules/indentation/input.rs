@@ -30,21 +30,6 @@ pub(super) struct Initial<'a> {
     lines: Option<&'a [VirtualLine<'a>]>,
 }
 
-#[derive(Clone, Copy)]
-pub(super) struct GapInitial<'a> {
-    lines: &'a [VirtualLine<'a>],
-}
-
-impl<'a> GapInitial<'a> {
-    pub(super) const fn new(lines: &'a [VirtualLine<'a>]) -> Self {
-        Self { lines }
-    }
-
-    pub(super) fn after(self, line: usize, column: usize) -> usize {
-        self.lines[line].spaces_after(column)
-    }
-}
-
 impl<'a> Initial<'a> {
     pub(super) fn source_leading(self, at: usize) -> bool {
         let first = self.text[..at].rfind(['\n', '\r']).map_or(0, |at| at + 1);
@@ -90,7 +75,8 @@ impl<'a> Initial<'a> {
     pub(super) fn continuation_indent(self, index: usize) -> Option<usize> {
         let line = &self.lines.expect("target input has projected lines")[index];
         line.content_characters()
-            .position(|ch| !ch.is_whitespace())
+            // YAML indents with spaces and separates with tabs; any other space is text.
+            .position(|ch| !matches!(ch, ' ' | '\t' | '\n' | '\r'))
             .map(|leading| line.prefix + leading)
     }
 
@@ -107,7 +93,8 @@ impl<'a> Initial<'a> {
         indent: usize,
     ) -> bool {
         use ryl_yaml_parser::{Scanner, StrInput, TokenType};
-        let content = self.text[self.starts[line]..token.end - 1].trim_start();
+        let content = self.text[self.starts[line]..token.end - 1]
+            .trim_start_matches([' ', '\t', '\r', '\n']);
         let content = content.split(['\n', '\r']).next().unwrap_or_default();
         let marker =
             indent == 0 && ["---", "..."].iter().any(|m| content.starts_with(m));
@@ -165,6 +152,16 @@ impl ScalarShape<'_> {
             .take_while(|&byte| byte.is_ascii_digit() || matches!(byte, b'+' | b'-'))
             .find(u8::is_ascii_digit)
             .map(|digit| isize::from(digit - b'0'))
+    }
+
+    pub(super) fn clipped_literal(&self) -> bool {
+        self.buffer[self.range.start..]
+            .strip_prefix('|')
+            .is_some_and(|rest| {
+                !rest
+                    .trim_start_matches(|ch: char| ch.is_ascii_digit())
+                    .starts_with(['+', '-'])
+            })
     }
 
     pub(super) fn trailing_breaks(&self) -> usize {

@@ -6,6 +6,7 @@
 //! Multi-line single-quoted and plain scalars fold trailing whitespace away, so they
 //! stay fixable. The protected line set comes from `ryl_yaml_parser`, so the fix bails
 //! (returns `None`) on an unparsable buffer.
+use crate::rules::quoted_strings::Restyled;
 use crate::rules::support::span_utils::BytePos;
 use crate::text_version::edits::Edit;
 use std::collections::HashSet;
@@ -16,7 +17,9 @@ use crate::text_version::{Analysis, TextVersion};
 pub const ID: &str = "trailing-spaces";
 pub const MESSAGE: &str = "trailing spaces";
 
-pub(crate) use crate::rules::quoted_strings::protection::{Protection, protection};
+pub(crate) use crate::rules::quoted_strings::protection::{
+    Barrier, Protection, protection,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Violation {
@@ -44,29 +47,24 @@ pub(crate) fn check_with_analysis(input: Analysis<'_>) -> Vec<Violation> {
 
 #[must_use]
 pub fn fix(buffer: &str) -> Option<String> {
-    fix_with_analysis(TextVersion::new(buffer).analysis())
+    crate::text_version::edits::fix(buffer, |input| {
+        edits_protected(
+            input,
+            protection(input, &Restyled::default()).as_ref(),
+            |_, barrier| {
+                barrier.gap.is_none()
+                    && barrier.spaces.is_some_and(|spaces| spaces < barrier.from)
+            },
+        )
+    })
 }
 
-pub(crate) fn fix_with_analysis(input: Analysis<'_>) -> Option<String> {
-    crate::text_version::edits::render(input.text(), edits(input))
-}
-
-pub(crate) fn edits(input: Analysis<'_>) -> Vec<Edit> {
-    edits_restyled(input, &crate::rules::quoted_strings::Restyled::default())
-}
-
-/// The edits once each multi-line double-quoted scalar `restyled` names by its start byte
-/// is rewritten in a style whose line ends hold no escapes.
-pub(crate) fn edits_restyled(
-    input: Analysis<'_>,
-    restyled: &crate::rules::quoted_strings::Restyled,
-) -> Vec<Edit> {
-    edits_protected(input, protection(input, restyled).as_ref())
-}
-
+/// `clears` says whether the text below a block scalar ends up left of the scalar's
+/// content, so that emptying the tab-only line between them keeps both values.
 pub(crate) fn edits_protected(
     input: Analysis<'_>,
     protection: Option<&Protection>,
+    clears: impl Fn(usize, Barrier) -> bool,
 ) -> Vec<Edit> {
     let buffer = input.text();
     let Some(protection) = protection else {
@@ -78,7 +76,10 @@ pub(crate) fn edits_protected(
 
     for (idx, raw_line, ending) in input.lines() {
         let line_no = idx + 1;
-        let stripped = if protection.line(line_no) {
+        let stripped = if protection.line(line_no)
+            || (protection.barrier(line_no))
+                .is_some_and(|barrier| !clears(line_no, barrier))
+        {
             raw_line
         } else {
             let trimmed = raw_line.trim_end_matches([' ', '\t']);

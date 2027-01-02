@@ -71,12 +71,6 @@ impl<'a> Refusals<'a> {
         self.refuse(line, Cause::Unfollowable(line + 1));
     }
 
-    pub(super) fn block_tail(&mut self, line: usize, comment: isize, content: isize) {
-        if comment >= content {
-            self.refuse(line, Cause::Changed(line + 1));
-        }
-    }
-
     pub(super) fn finish(self) -> Vec<Option<Cause>> {
         self.causes
     }

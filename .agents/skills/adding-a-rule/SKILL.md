@@ -68,7 +68,7 @@ Facts the codebase relies on; re-verify after changing the parser:
   parser-aligned way (`\r\n|\r|\n`, via `line_syntax`), never `\n`-only: a bare `\r`
   is a line break to the parser, so a `\n`-only split desyncs and can panic out-of-bounds.
 - For an indentation/column-sensitive rule, derive structure from parser events from the
-  start; a line-based `classify_mapping` is YAML-unsound on colons-in-scalars, quoted
+  start; a line-based classifier is YAML-unsound on colons-in-scalars, quoted
   escapes, and multiline plain scalars (the comments-indentation rewrite learned this over
   ~5 review rounds).
 - Matching a `tag:yaml.org,2002:` type (`!!int`, `!!merge`, …): use

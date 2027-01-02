@@ -244,6 +244,8 @@ pub enum ErrorKind {
     InvalidTagUtf8,
     /// An anchor or alias name was missing.
     MissingAnchorOrAliasName,
+    /// A flow indicator followed an anchor or alias name directly.
+    InvalidAnchorTerminator,
     /// A flow collection closing bracket was misplaced.
     MisplacedFlowCollectionEnd,
     /// A flow collection was closed with the wrong bracket type.
@@ -272,6 +274,8 @@ pub enum ErrorKind {
     InvalidBlockScalarHeader,
     /// Block scalar content began with a tab.
     TabAtBlockScalarStart,
+    /// A tab indented the line after a block scalar, with more content below it.
+    TabAfterBlockScalar,
     /// A block scalar content line had invalid indentation.
     InvalidBlockScalarIndent,
     /// A document indicator appeared inside a quoted scalar.
@@ -315,6 +319,9 @@ pub enum ErrorKind {
     FlowMappingValueAdjacentCollection,
     /// A value indicator was placed illegally in an implicit flow mapping.
     InvalidColonPlacement,
+    /// The `:` of an explicit key's entry was written straight before a value that is
+    /// not a block collection.
+    MissingSpaceAfterColon,
     /// A mapping value appeared in a context that does not allow one.
     MappingValueNotAllowed,
 }
@@ -461,6 +468,9 @@ impl fmt::Display for ErrorKind {
             Self::InvalidTagUtf8 => {
                 f.write_str("while parsing a tag, found an invalid UTF-8 codepoint")
             }
+            Self::InvalidAnchorTerminator => f.write_str(
+                "while scanning an anchor or alias, did not find expected whitespace or line break",
+            ),
             Self::MissingAnchorOrAliasName => f.write_str(
                 "while scanning an anchor or alias, did not find expected alphabetic or numeric character",
             ),
@@ -486,6 +496,9 @@ impl fmt::Display for ErrorKind {
             ),
             Self::InvalidBlockScalarHeader => f.write_str(
                 "while scanning a block scalar, did not find expected comment or line break",
+            ),
+            Self::TabAfterBlockScalar => f.write_str(
+                "a tab cannot indent the line after a block scalar; remove the tab",
             ),
             Self::TabAtBlockScalarStart => {
                 f.write_str("a block scalar content cannot start with a tab")
@@ -542,6 +555,7 @@ impl fmt::Display for ErrorKind {
                 f.write_str("':' may not precede any of `[{` in flow mapping")
             }
             Self::InvalidColonPlacement => f.write_str("illegal placement of ':' indicator"),
+            Self::MissingSpaceAfterColon => f.write_str("a space is missing after ':'"),
             Self::MappingValueNotAllowed => {
                 f.write_str("mapping values are not allowed in this context")
             }

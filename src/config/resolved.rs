@@ -10,7 +10,7 @@ type Slot = OnceLock<Box<dyn Any + Send + Sync>>;
 pub(super) struct Resolved {
     pub(super) schema: Option<std::sync::Arc<crate::rules::schema::Prepared>>,
     pub(super) needs_remote_preparation: bool,
-    /// Whether the user, never a config file, turned on lookup by file name.
+    /// Whether the user, never a config file, asked for lookup by file name.
     pub(super) schema_store: bool,
     pub(super) looked_up: Option<Arc<LookedUp>>,
     pub(super) lookups: Lookups,
@@ -47,6 +47,7 @@ impl Resolved {
             needs_remote_preparation: self.needs_remote_preparation,
             schema_store: self.schema_store,
             looked_up: self.looked_up.take(),
+            lookups: Arc::clone(&self.lookups),
             ..Self::default()
         };
     }

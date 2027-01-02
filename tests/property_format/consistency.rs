@@ -5,7 +5,7 @@ use ryl::config::YamlLintConfig;
 use ryl::config_schema::{
     DocumentStartTarget, LineEndingTarget, MarkerTarget, QuoteStyleTarget,
 };
-use ryl_yaml_parser::{ScalarStyle, Scanner, StrInput, TokenType};
+use ryl_yaml_parser::{Event, Parser, ScalarStyle, Scanner, StrInput, TokenType};
 use similar::{DiffTag, TextDiff};
 
 pub(super) fn scalar_value(output: &str, index: usize) -> Option<noyalib::Value> {
@@ -106,10 +106,7 @@ pub fn refused(
     }
     if unchanged_problem
         && notices.iter().any(|notice| {
-            notice.message
-                == "cannot format this file safely: block scalar value may change"
-                || (notice.rule.is_none()
-                    && notice.message.starts_with("syntax error:"))
+            notice.rule.is_none() && notice.message.starts_with("syntax error:")
         })
     {
         return true;
@@ -118,7 +115,10 @@ pub fn refused(
         if notice.rule != problem.rule {
             return false;
         }
-        if unchanged_problem || tab_refused(output, notice, problem) {
+        if unchanged_problem
+            || tab_refused(output, notice, problem)
+            || retained_indentation(input, output, notice, problem, before)
+        {
             return true;
         }
         notice.line == problem.line
@@ -129,12 +129,25 @@ pub fn refused(
                         && problem.message == ryl::rules::brackets::FORBID_MESSAGE,
                     Some("braces") => notice.message.starts_with("cannot convert to block safely:")
                         && problem.message == ryl::rules::braces::FORBID_MESSAGE,
-                    Some("hyphens") => notice.message == "cannot move this mapping below its `-`: a comment follows the `-`"
+                    Some("hyphens") => notice.message.starts_with("cannot move this mapping below its `-`:")
                         && problem.message == ryl::rules::hyphens::MESSAGE_DASH_ON_OWN_LINE,
                     Some("indentation") => notice.message == "cannot re-indent this document safely"
                         && problem.message.starts_with("wrong indentation:"),
+                    Some("quoted-strings") => notice.message.starts_with("cannot add required quotes: the implicit key would exceed 1024 characters")
+                        && problem.message.starts_with("string key is not quoted")
+                        && quotes_exceed_key_limit(output, problem),
                     _ => false,
                 })
+    })
+}
+
+/// Whether quoting the plain key `problem` names passes YAML's implicit key limit.
+fn quotes_exceed_key_limit(output: &str, problem: &ryl::lint::LintProblem) -> bool {
+    scalar_tokens(output).iter().any(|(span, _)| {
+        (span.start.line(), span.start.col() + 1) == (problem.line, problem.column)
+            && span
+                .slice(output)
+                .is_some_and(|key| key.chars().count() + 2 > 1024)
     })
 }
 
@@ -144,23 +157,80 @@ fn tab_refused(
     notice: &ryl::lint::LintProblem,
     problem: &ryl::lint::LintProblem,
 ) -> bool {
-    let (first, last) = (notice.line.min(problem.line), notice.line.max(problem.line));
     notice.message == "cannot re-indent this document safely: a tab indents this line"
         && problem.message.starts_with("wrong indentation:")
-        && !Scanner::new(StrInput::new(output))
-            .map_while(Result::ok)
-            .any(|token| {
-                let (span, kind) = token.into_parts();
-                match kind {
-                    TokenType::DocumentStart => {
-                        (first + 1..=last).contains(&span.start.line())
-                    }
-                    TokenType::DocumentEnd => {
-                        (first..last).contains(&span.start.line())
-                    }
-                    _ => false,
+        && same_document(output, notice.line, problem.line)
+}
+
+/// Whether a refused document keeps a wrong indentation the input had on the same node or
+/// block token, however the formatter respelled it.
+fn retained_indentation(
+    input: &str,
+    output: &str,
+    notice: &ryl::lint::LintProblem,
+    problem: &ryl::lint::LintProblem,
+    before: &[ryl::lint::LintProblem],
+) -> bool {
+    notice
+        .message
+        .starts_with("cannot re-indent this document safely")
+        && problem.message.starts_with("wrong indentation:")
+        && same_document(output, notice.line, problem.line)
+        && before.iter().any(|old| {
+            (old.rule, &old.message, old.column)
+                == (problem.rule, &problem.message, problem.column)
+                && token_position(input, old) == token_position(output, problem)
+        })
+}
+
+/// The document `problem` is in, how many of its nodes start earlier, and the indicator
+/// `problem` names, which shares that count with the node after it.
+fn token_position(
+    text: &str,
+    problem: &ryl::lint::LintProblem,
+) -> (usize, usize, Option<char>) {
+    let point = (problem.line, problem.column - 1);
+    let (mut documents, mut nodes) = (0, 0);
+    for (event, span) in Parser::new_from_str(text).map_while(Result::ok) {
+        let start = (span.start.line(), span.start.col());
+        match event {
+            Event::DocumentStart(..) if start <= point => {
+                (documents, nodes) = (documents + 1, 0);
+            }
+            Event::SequenceStart(..)
+            | Event::MappingStart(..)
+            | Event::Scalar(..)
+            | Event::Alias(..)
+                if start < point =>
+            {
+                nodes += 1;
+            }
+            _ => {}
+        }
+    }
+    let mut rest = yaml_lines(text)[problem.line - 1].chars().skip(point.1);
+    let indicator = rest.next().filter(|first| match first {
+        ']' | '}' | ',' => true,
+        '-' | '?' | ':' => rest.next().is_none_or(char::is_whitespace),
+        _ => false,
+    });
+    (documents, nodes, indicator)
+}
+
+fn same_document(output: &str, one: usize, other: usize) -> bool {
+    let (first, last) = (one.min(other), one.max(other));
+    !Scanner::new(StrInput::new(output))
+        .map_while(Result::ok)
+        .any(|token| {
+            let (span, kind) = token.into_parts();
+            match kind {
+                TokenType::DocumentStart => {
+                    (first + 1..=last).contains(&span.start.line())
                 }
-            })
+                TokenType::DocumentEnd => (first..last).contains(&span.start.line()),
+                _ => false,
+            }
+        })
 }
 
 fn retained_plain_flow(output: &str, problem: &ryl::lint::LintProblem) -> bool {
@@ -190,32 +260,31 @@ fn unchanged_fragment(
 ) -> bool {
     if !matches!(
         problem.rule,
-        Some("colons" | "hyphens" | "comments" | "indentation" | "trailing-spaces")
+        Some("colons" | "hyphens" | "comments" | "trailing-spaces")
     ) {
         return false;
     }
-    let scalar_identity =
-        if matches!(problem.rule, Some("indentation" | "colons" | "hyphens")) {
-            let tokens = scalar_tokens(output);
-            let Some(index) = tokens
-                .iter()
-                .position(|(span, _)| span.start.line() == problem.line)
-            else {
-                return false;
-            };
-            let old = scalar_tokens(input);
-            let Some((span, _)) = old.get(index) else {
-                return false;
-            };
-            if !scalar_value(input, index)
-                .is_some_and(|value| Some(value) == scalar_value(output, index))
-            {
-                return false;
-            }
-            Some(span.start.line())
-        } else {
-            None
+    let scalar_identity = if matches!(problem.rule, Some("colons" | "hyphens")) {
+        let tokens = scalar_tokens(output);
+        let Some(index) = tokens
+            .iter()
+            .position(|(span, _)| span.start.line() == problem.line)
+        else {
+            return false;
         };
+        let old = scalar_tokens(input);
+        let Some((span, _)) = old.get(index) else {
+            return false;
+        };
+        if !scalar_value(input, index)
+            .is_some_and(|value| Some(value) == scalar_value(output, index))
+        {
+            return false;
+        }
+        Some(span.start.line())
+    } else {
+        None
+    };
     let normalize = |source: &str| {
         yaml_lines(source)
             .into_iter()
@@ -248,13 +317,6 @@ fn unchanged_fragment(
     let mut start = at;
     let mut end = (at + 1).min(chars.len());
     match problem.rule {
-        Some("indentation") => {
-            start = line_start;
-            end = chars[line_start..line_end]
-                .iter()
-                .position(|ch| !matches!(ch, ' ' | '\t'))
-                .map_or(line_end, |i| line_start + i + 1);
-        }
         Some("comments") => {
             let comment = Scanner::new(StrInput::new(&output))
                 .map_while(Result::ok)
@@ -282,10 +344,8 @@ fn unchanged_fragment(
     while end < line_end && matches!(chars[end], ' ' | '\t') {
         end += 1;
     }
-    if problem.rule != Some("indentation") {
-        start = start.saturating_sub(1);
-        end = (end + 1).min(chars.len());
-    }
+    start = start.saturating_sub(1);
+    end = (end + 1).min(chars.len());
     TextDiff::from_chars(&input, &output)
         .ops()
         .iter()
@@ -450,8 +510,9 @@ fn diagnostic_point(text: &str, line: usize, column: usize) -> Option<usize> {
 
 fn refusal_column(output: &str, notice: &ryl::lint::LintProblem) -> Option<usize> {
     if notice.rule != Some("hyphens")
-        || notice.message
-            != "cannot move this mapping below its `-`: a comment follows the `-`"
+        || !notice
+            .message
+            .starts_with("cannot move this mapping below its `-`:")
     {
         return Some(notice.column);
     }
@@ -653,6 +714,115 @@ fn a_tab_notice_excuses_wrong_indentation_only_in_its_own_document() {
 }
 
 #[test]
+fn a_refused_document_keeps_only_the_wrong_indentation_its_input_had() {
+    let cfg = YamlLintConfig::from_toml_str(
+        "indent-width = 1\n[format]\nquote-style = 'double'\n[lint.rules.indentation]\n\
+         [lint.rules.quoted-strings]\nrequired = true\n",
+    )
+    .unwrap();
+    let path = crate::property::config::synthetic_path();
+    let base = crate::property::config::synthetic_base_dir();
+    let lint = |text: &str| -> Vec<_> {
+        ryl::lint::lint_str(text, path, &cfg, base)
+            .into_iter()
+            .filter(|problem| {
+                problem.line > 1 && problem.message.starts_with("wrong indentation:")
+            })
+            .collect()
+    };
+    // At column 0 the first key would read as a document marker, so the root stays at
+    // column 1, on the line that carries the notice.
+    let refusal = " --- b: 1\n";
+    for (input, output, corrected) in [
+        (
+            " a: [\n    j\n  ]\n",
+            " a: [\n    \"j\"\n  ]\n",
+            " a: [\n  j\n  ]\n",
+        ),
+        (
+            " a:\n   - -  { }\n",
+            " a:\n   - - {}\n",
+            " a:\n  - -  { }\n",
+        ),
+        (
+            " a:\n    k: 'x\n      y'\n",
+            " a:\n    k: \"x y\"\n",
+            " a:\n  k: 'x\n   y'\n",
+        ),
+    ] {
+        let source = format!("{refusal}{input} z: 0\n");
+        let (formatted, notices) = ryl::fix::rewrite_str(
+            &source,
+            &cfg,
+            path,
+            base,
+            ryl::config::SourceKind::Yaml,
+            ryl::fix::Rewrite::Format,
+        );
+        let formatted = formatted.unwrap();
+        assert_eq!(formatted, format!("{refusal}{output} z: 0\n"));
+        let excused = |source: &str, output: &str, before: &[_]| {
+            refused(source, output, &lint(output)[0], &notices, before)
+        };
+        let before = lint(&source);
+        assert!(excused(&source, &formatted, &before), "{input:?}");
+        assert!(!excused(&source, &formatted, &[]), "created: {input:?}");
+        let corrected = format!("{refusal}{corrected} z: 0\n");
+        assert!(
+            !excused(&corrected, &formatted, &lint(&corrected)),
+            "created by formatting: {input:?}"
+        );
+        let moved = formatted.replacen("\n  ", "\n   ", 1);
+        assert!(!excused(&source, &moved, &before), "moved: {input:?}");
+        let mut elsewhere = before.clone();
+        elsewhere[0].line += 1;
+        assert!(
+            !excused(&source, &formatted, &elsewhere),
+            "another node: {input:?}"
+        );
+        let split = |text: &str| text.replacen('\n', "\n---\n", 1);
+        assert!(
+            !excused(&split(&source), &split(&formatted), &before),
+            "notice for another document: {input:?}"
+        );
+    }
+}
+
+#[test]
+fn a_long_key_notice_excuses_only_that_key_past_the_limit() {
+    let cfg = YamlLintConfig::from_toml_str(
+        "[format]\n[lint.rules.quoted-strings]\nquote-type = 'single'\n\
+         required = true\ncheck-keys = true\n",
+    )
+    .unwrap();
+    let path = crate::property::config::synthetic_path();
+    let base = crate::property::config::synthetic_base_dir();
+    let long = "é".repeat(1023);
+    // The tab leaves the input a syntax error, so its lint names no key.
+    let input = format!("{long}: |\n  a\n\t\nk: 'v'\n");
+    let (output, notices) = ryl::fix::rewrite_str(
+        &input,
+        &cfg,
+        path,
+        base,
+        ryl::config::SourceKind::Yaml,
+        ryl::fix::Rewrite::Format,
+    );
+    let output = output.unwrap();
+    assert_eq!(output, format!("{long}: |\n  a\n\n'k': 'v'\n"));
+    let before = ryl::lint::lint_str(&input, path, &cfg, base);
+    let excused = |output: &str| -> Vec<bool> {
+        ryl::lint::lint_str(output, path, &cfg, base)
+            .iter()
+            .map(|problem| refused(&input, output, problem, &notices, &before))
+            .collect()
+    };
+    assert_eq!(excused(&output), [true]);
+    assert_eq!(excused(&output.replace("'k'", "k")), [true, false]);
+    assert_eq!(excused(&output.replacen("éé", "", 1)), [false]);
+}
+
+#[test]
 fn retained_plain_flow_refusal_requires_the_same_diagnostic_and_value() {
     let cfg = YamlLintConfig::from_toml_str("[lint.rules.quoted-strings]\nrequired = false\nextra-required-flow = ['\\?']\n").unwrap();
     let lint = |text: &str| {
@@ -720,12 +890,6 @@ fn reflow_refusal_fragments_keep_only_unchanged_local_concerns() {
         )
     };
     for (rule, input, output, changed) in [
-        (
-            "indentation",
-            "a:\n   text: 'first\n     second'\n",
-            "a:\n   text: 'first second'\n",
-            "a:\n    text: 'first second'\n",
-        ),
         (
             "hyphens",
             "items:\n  -   'first\n      second'\n",
@@ -893,6 +1057,13 @@ pub fn content_whitespace(
     ) {
         return false;
     }
+    let lines = yaml_lines(output);
+    let Some(raw) = line.checked_sub(1).and_then(|index| lines.get(index)) else {
+        return false;
+    };
+    let content = raw.trim_end_matches(['\r', '\n']);
+    let tab_barrier =
+        content.contains('\t') && content.trim_matches([' ', '\t']).is_empty();
     let tokens = scalar_tokens(output);
     let Some((index, (_, style))) =
         tokens.into_iter().enumerate().find(|(_, (span, style))| {
@@ -904,17 +1075,13 @@ pub fn content_whitespace(
             };
             line >= first
                 && (line < span.end.line()
-                    || (line == span.end.line() && span.end.col() > 0))
+                    || (line == span.end.line()
+                        && (span.end.col() > 0 || (block && tab_barrier))))
                 && (block || line > span.start.line())
         })
     else {
         return false;
     };
-    let lines = yaml_lines(output);
-    let Some(raw) = line.checked_sub(1).and_then(|index| lines.get(index)) else {
-        return false;
-    };
-    let content = raw.trim_end_matches(['\r', '\n']);
     let mut repaired = output.to_owned();
     if rule == Some("document-end") {
         if output.ends_with(['\r', '\n'])

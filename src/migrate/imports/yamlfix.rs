@@ -65,11 +65,17 @@ pub(super) fn convert(values: Map<String, Value>) -> Result<Converted, String> {
             options.warn(
                 key,
                 &Value::Bool(true),
-                "forcing quotes onto plain strings is not available",
+                "ryl's formatter quotes only where a value needs quotes; to quote plain strings too, enable the `quoted-strings` lint rule with `required = true`",
             );
         }
     }
-    options.boolean("allow_duplicate_keys", false)?;
+    if options.boolean("allow_duplicate_keys", false)? {
+        options.warn(
+            "allow_duplicate_keys",
+            &Value::Bool(true),
+            "yamlfix keeps the first duplicate and deletes the rest; ryl keeps them, and its `key-duplicates` rule reports them",
+        );
+    }
     options.unmapped(
         "config_path",
         "environment/CLI discovery overrides are not imported",

@@ -14,7 +14,7 @@ import typer
 
 
 _PR = re.compile(
-    r"^(?:(?P<kind>[a-z]+)(?:\([^)]*\))?: )?"
+    r"^(?:(?P<kind>[a-z]+)(?:\([^)]*\))?(?P<breaking>!)?: )?"
     r"(?P<title>.+) \(#(?P<number>\d+)\)$"
 )
 app = typer.Typer(
@@ -70,14 +70,14 @@ def draft_entries(subjects: Iterable[str]) -> dict[str, list[str]]:
     """Group merged PR subjects by their conventional-commit prefix.
 
     Returns:
-        Prefixes mapped to linked PR titles.
+        Prefixes, or "breaking changes" for one marked `!`, mapped to linked PR titles.
     """
     groups: dict[str, list[str]] = defaultdict(list)
     for subject in subjects:
         match = _PR.fullmatch(subject)
         if match is None:
             continue
-        kind = match["kind"] or "other"
+        kind = "breaking changes" if match["breaking"] else match["kind"] or "other"
         title = match["title"]
         number = match["number"]
         groups[kind].append(

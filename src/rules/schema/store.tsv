@@ -63,6 +63,7 @@ HOL Guard Policy	https://hol.org/schema/policy/v1alpha1	**/guard-policy.yaml	**/
 batect.yml	https://ide-integration.batect.dev/v1/configSchema.json	**/batect.yml	**/batect-bundle.yml
 ifstate.yaml	https://ifstate.net/schema/2/ifstate.conf.schema.json	**/ifstate.yaml	**/ifstate/config.yml
 Infinispan Server Configuration	https://infinispan.org/schemas/infinispan-server.json	**/infinispan-server.yaml	**/infinispan-server.yml
+ixpect.conf.yaml	https://ixpect.net/0.1/schema/ixpect.conf.schema.json	**/ixpect.conf.yaml
 JSON Resume	https://jsonresume.org/schema.json	**/resume.yaml	**/*.resume.yaml	**/resume.yml	**/*.resume.yml
 Kubri Configuration	https://kubri.dev/schema.json	**/.kubri.yaml	**/.kubri.yml	**/kubri.yaml	**/kubri.yml
 Lando (landofile)	https://lando-community.github.io/lando-spec/landofile-spec.json	**/.lando.yml	**/.lando.*.yml
@@ -240,7 +241,6 @@ k9s config.yaml	https://raw.githubusercontent.com/derailed/k9s/master/internal/c
 k9s plugins.yaml	https://raw.githubusercontent.com/derailed/k9s/master/internal/config/json/schemas/plugins.json	**/k9s/plugins.yaml
 k9s skin.yaml	https://raw.githubusercontent.com/derailed/k9s/master/internal/config/json/schemas/skin.json	**/k9s/skins/*.yaml
 k9s views.yaml	https://raw.githubusercontent.com/derailed/k9s/master/internal/config/json/schemas/views.json	**/k9s/views.yaml
-gojo.yaml	https://raw.githubusercontent.com/detroitpro/gojo/main/packages/contracts/schemas/gojo.project.schema.json	**/gojo.yaml	**/.gojo/project.yaml
 KSail	https://raw.githubusercontent.com/devantler-tech/ksail/refs/heads/main/schemas/ksail-config.schema.json	**/ksail-*.yaml	**/ksail-*.yml	**/ksail_*.yaml	**/ksail_*.yml	**/ksail.*.yaml	**/ksail.*.yml	**/*-ksail.yaml	**/*-ksail.yml	**/*_ksail.yaml	**/*_ksail.yml	**/*.ksail.yaml	**/*.ksail.yml	**/ksail.yaml	**/ksail.yml
 Devfile	https://raw.githubusercontent.com/devfile/api/v2.2.0/schemas/latest/devfile.json	**/devfile.yaml	**/.devfile.yaml
 DipDup	https://raw.githubusercontent.com/dipdup-io/dipdup/next/schemas/dipdup-3.0.json	**/dipdup.yaml	**/dipdup.yml	**/dipdup.*.yaml	**/dipdup.*.yml
@@ -284,10 +284,12 @@ dvc.yaml	https://raw.githubusercontent.com/iterative/dvcyaml-schema/master/schem
 AgentCtl config	https://raw.githubusercontent.com/itslab42/agentctl/main/schemas/config.schema.json	**/.ai/config.yaml	**/.ai/config.yml
 AgentCtl MCP	https://raw.githubusercontent.com/itslab42/agentctl/main/schemas/mcp.schema.json	**/.ai/mcp.yaml	**/.ai/mcp.yml
 AgentCtl permissions	https://raw.githubusercontent.com/itslab42/agentctl/main/schemas/permissions.schema.json	**/.ai/permissions.yaml	**/.ai/permissions.yml
+arbitre	https://raw.githubusercontent.com/jdx/arbitre/main/schema/arbitre-config.json	**/.github/arbitre.yaml	**/.github/arbitre.yml	**/.github/jactionlint.yaml	**/.github/jactionlint.yml
 build-changelog	https://raw.githubusercontent.com/jelmore1674/build-changelog/refs/tags/v1/schemas/changlelog.json	**/build-changelog/*.yml	**/build-changelog/*.yaml
 lazygit	https://raw.githubusercontent.com/jesseduffield/lazygit/master/schema/config.json	**/lazygit/config.yml	**/lazygit.yml	**/.lazygit.yml
 Frogbot Config	https://raw.githubusercontent.com/jfrog/frogbot/v2_main/schema/frogbot-schema.json https://json-schema.org/draft-07/schema	**/frogbot-config.yml
 JFrog Applications Config	https://raw.githubusercontent.com/jfrog/jfrog-apps-config/main/schema.json https://json-schema.org/draft-07/schema	**/jfrog-apps-config.yml
+Knative Functions - func.yaml	https://raw.githubusercontent.com/knative/func/main/schema/func_yaml-schema.json	**/func.yaml
 Liferay client-extension.yaml	https://raw.githubusercontent.com/liferay/liferay-portal/master/modules/sdk/gradle-plugins-workspace/src/main/resources/schemas/client-extension.schema.json https://raw.githubusercontent.com/liferay/liferay-portal/master/modules/sdk/gradle-plugins-workspace/src/main/resources/schemas/client-extension-type-instance-settings.schema.json	**/client-extension.yaml
 Lightdash dashboard	https://raw.githubusercontent.com/lightdash/lightdash/main/packages/common/src/schemas/json/dashboard-as-code-1.0.json	**/lightdash/dashboards/*.yml
 vcluster	https://raw.githubusercontent.com/loft-sh/vcluster/main/chart/values.schema.json	**/vCluster.yml	**/vCluster.yaml	**/vcluster.yaml	**/vcluster.yml
@@ -512,6 +514,8 @@ dep_sync workspace manifest	https://www.schemastore.org/dep-sync.json	**/.dep-sy
 dependabot-v2.json	https://www.schemastore.org/dependabot-2.0.json	**/.azuredevops/dependabot.yml	**/.azuredevops/dependabot.yaml	**/.github/dependabot.yml	**/.github/dependabot.yaml
 dependabot.json	https://www.schemastore.org/dependabot.json	**/.dependabot/config.yml
 deployed-cli	https://www.schemastore.org/deployed.json	**/.deployed.yaml	**/.deployed.yml
+Depot CI Workflow	https://www.schemastore.org/depot-ci-workflow.json	**/.depot/workflows/*.yml	**/.depot/workflows/*.yaml
+Depot	https://www.schemastore.org/depot.json	**/depot.yml	**/depot.yaml
 Detekt Config (detekt.yml)	https://www.schemastore.org/detekt-1.22.0.json	**/detekt.yml	**/detekt.yaml
 Dofigen	https://www.schemastore.org/dofigen.json	**/dofigen.yaml	**/dofigen.yml	**/*.dofigen.yaml	**/*.dofigen.yml
 Drupal Breakpoints	https://www.schemastore.org/drupal-breakpoints.json	**/*.breakpoints.yml
@@ -636,7 +640,6 @@ Promtail	https://www.schemastore.org/promtail.json	**/promtail.yaml	**/promtail.
 publiccode.yml	https://www.schemastore.org/publiccode.json	**/publiccode.yml
 pubspec.yaml	https://www.schemastore.org/pubspec.json	**/pubspec.yaml
 Pull Request Labeler	https://www.schemastore.org/pull-request-labeler.json	**/.github/labeler.yml
-Pulumi	https://www.schemastore.org/pulumi.json	**/Pulumi.yaml	**/pulumi.yaml
 Qodana	https://www.schemastore.org/qodana-1.0.json	**/qodana.yaml	**/qodana.yml
 .remarkrc	https://www.schemastore.org/remarkrc.json	**/.remarkrc.yaml	**/.remarkrc.yml
 replacement-transformer.yaml	https://www.schemastore.org/replacement-transformer.json	**/replacement-transformer.yaml	**/replacement-transformer.yml	**/replacementtransformer.yaml	**/replacementtransformer.yml

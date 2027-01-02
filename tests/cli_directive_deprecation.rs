@@ -1,21 +1,20 @@
 use std::fs;
 use std::process::Command;
 
-use crate::common::cli::{run, run_with_stdin, ryl};
-use tempfile::{TempDir, tempdir};
+use crate::common::cli::{self, Project, run, run_with_stdin, ryl};
 
 const NOTICE: &str = "yamllint directive aliases are deprecated";
 const CONFIG: &str = "[lint.rules]\ntruthy = \"enable\"\ncomments = \"enable\"\n";
 const SOURCE: &str = "# yamllint enable\na: 1\n# yamllint disable-line rule:truthy\n";
 
-fn project(config: &str) -> TempDir {
-    let dir = tempdir().unwrap();
+fn project(config: &str) -> Project {
+    let dir = cli::project();
     fs::write(dir.path().join(".ryl.toml"), config).unwrap();
     dir
 }
 
-fn command(dir: &TempDir) -> Command {
-    let mut cmd = ryl(dir.path());
+fn command(dir: &Project) -> Command {
+    let mut cmd = ryl(dir.path().parent().unwrap());
     cmd.current_dir(dir.path());
     cmd
 }
@@ -249,6 +248,19 @@ fn encoded_files_and_stdin_warn_once_on_cache_hits_and_misses() {
         }
         let (code, _, stderr) =
             run_with_stdin(command(&dir).args(["check", "-"]), &bytes);
+        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(stderr.matches(NOTICE).count(), 1, "{stderr}");
+    }
+}
+
+#[test]
+fn schema_directives_repeat_the_notice_on_cache_hits() {
+    let dir = project(&format!(
+        "{CONFIG}[lint.rules.schema]\nlevel = \"error\"\ndirectives = true\n"
+    ));
+    fs::write(dir.path().join("a.yaml"), SOURCE).unwrap();
+    for _ in 0..2 {
+        let (code, _, stderr) = run(command(&dir).args(["check", "a.yaml"]));
         assert_eq!(code, 0, "{stderr}");
         assert_eq!(stderr.matches(NOTICE).count(), 1, "{stderr}");
     }

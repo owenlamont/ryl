@@ -1,8 +1,8 @@
+use std::borrow::Cow;
 use std::path::Path;
 
 use crate::config::{RuleLevel, SourceKind, YamlLintConfig};
 use crate::decoder;
-use crate::fix::{Rewrite, rewrite_str};
 use crate::rules::support::yaml_version;
 use crate::rules::{
     anchors, block_scalar_chomping, braces, brackets, colons, commas, comments,
@@ -266,9 +266,10 @@ pub fn lint_str(
 
     let snapshot = source(content, path, cfg, base_dir);
     let input = snapshot.analysis();
-    lint_with_analysis(input, path, cfg, base_dir, None).unwrap_or_else(
-        |(syntax, _)| with_findings_above(syntax, input, path, cfg, base_dir),
-    )
+    lint_with_analysis(input, path, cfg, base_dir, None).unwrap_or_else(|syntax| {
+        let fix = crate::fix::fix_repairs(input, cfg, path, base_dir);
+        with_findings_above(syntax, input, path, cfg, base_dir, fix)
+    })
 }
 
 pub(crate) fn source<'a>(
@@ -317,36 +318,30 @@ pub(crate) fn lint_with_analysis(
     cfg: &YamlLintConfig,
     base_dir: &Path,
     candidates: Option<&mut Vec<&'static str>>,
-) -> Result<Vec<LintProblem>, (LintProblem, bool)> {
+) -> Result<Vec<LintProblem>, LintProblem> {
     let content = input.text();
     let facts = input.parsed();
     if let Some(syntax) = parse_error_from_result(content, facts.syntax_error()) {
-        let repairable = facts.syntax_error().is_some_and(|error| {
-            matches!(
-                error.kind(),
-                ryl_yaml_parser::ErrorKind::InvalidIndentation
-                    | ryl_yaml_parser::ErrorKind::InvalidQuotedScalarIndent
-                    | ryl_yaml_parser::ErrorKind::TabInIndentation
-                    | ryl_yaml_parser::ErrorKind::PlainScalarStartsWithIndicatorBeforeFlowIndicator {
-                        indicator: '?'
-                    }
-            )
-        });
-        return Err((syntax, repairable));
+        return Err(syntax);
     }
     Ok(rule_findings(input, path, cfg, base_dir, candidates))
 }
 
 /// The findings on the lines above `syntax`, then `syntax`. `schema` needs the whole
-/// document.
+/// document, and only a file that `--fix` can repair (`fix`) is offered unsafe fixes.
 fn with_findings_above(
     syntax: LintProblem,
     input: Analysis<'_>,
     path: &Path,
     cfg: &YamlLintConfig,
     base_dir: &Path,
+    fix: bool,
 ) -> Vec<LintProblem> {
-    let mut problems = rule_findings(input, path, cfg, base_dir, None);
+    let mut cfg = Cow::Borrowed(cfg);
+    if !fix {
+        cfg.to_mut().disable_fixes();
+    }
+    let mut problems = rule_findings(input, path, &cfg, base_dir, None);
     let end = scanned_lines(input, syntax.line);
     problems.retain(|problem| problem.line < end && problem.rule != Some(schema::ID));
     problems.push(syntax);
@@ -476,6 +471,23 @@ pub fn lint_str_with_repair_help(
     lint_analysis_with_repair_help(source.analysis(), path, cfg, base_dir, None)
 }
 
+/// Lint a decoded file of either kind as `check` reports it.
+#[must_use]
+pub fn lint_source(
+    content: &str,
+    path: &Path,
+    kind: SourceKind,
+    cfg: &YamlLintConfig,
+    base_dir: &Path,
+) -> Vec<LintProblem> {
+    match kind {
+        SourceKind::Markdown => {
+            crate::markdown_embed::lint_markdown_str(content, path, cfg, base_dir)
+        }
+        SourceKind::Yaml => lint_str_with_repair_help(content, path, cfg, base_dir),
+    }
+}
+
 pub(crate) fn lint_analysis_with_repair_help(
     input: Analysis<'_>,
     path: &Path,
@@ -483,21 +495,12 @@ pub(crate) fn lint_analysis_with_repair_help(
     base_dir: &Path,
     candidates: Option<&mut Vec<&'static str>>,
 ) -> Vec<LintProblem> {
-    let content = input.text();
     let mut problem = match lint_with_analysis(input, path, cfg, base_dir, candidates) {
         Ok(problems) => return problems,
-        Err((problem, false)) => {
-            return with_findings_above(problem, input, path, cfg, base_dir);
-        }
-        Err((problem, true)) => problem,
+        Err(problem) => problem,
     };
-    let repairable = |rewrite| {
-        rewrite_str(content, cfg, path, base_dir, SourceKind::Yaml, rewrite)
-            .0
-            .is_some_and(|fixed| strict_parse_error(&fixed).is_none())
-    };
-    let fix = repairable(Rewrite::Fix);
-    let format = repairable(Rewrite::Format);
+    let fix = crate::fix::fix_repairs(input, cfg, path, base_dir);
+    let format = crate::fix::format_repairs(input, cfg);
     let commands = [
         "",
         "ryl format",
@@ -509,5 +512,5 @@ pub(crate) fn lint_analysis_with_repair_help(
         problem.message.push_str(commands);
         problem.message.push_str(" can repair it");
     }
-    with_findings_above(problem, input, path, cfg, base_dir)
+    with_findings_above(problem, input, path, cfg, base_dir, fix)
 }

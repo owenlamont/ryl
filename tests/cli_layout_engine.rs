@@ -8,8 +8,11 @@ fn format_with_statistics(input: &str, config: &str) -> (String, Value) {
     format_with_workers(input, config, 2)
 }
 
+const NON_ASCII_MARKER: &str =
+    "parsers disagree on a document marker before a Unicode space";
+
 #[test]
-fn converted_rows_keep_comment_blocked_dash_coordinates() {
+fn converted_rows_move_a_comment_with_its_mapping() {
     let input = "first: [a, b, c]\nrecords:\n  - key: value # keep\n";
     let (code, _, diagnostics, output) = common::cli::ryl_on(
         Some("[format]\nsequence-style='block'\ndash-on-own-line=true\n"),
@@ -19,12 +22,9 @@ fn converted_rows_keep_comment_blocked_dash_coordinates() {
     assert_eq!(code, 0, "{diagnostics}");
     assert_eq!(
         output,
-        "first:\n  - a\n  - b\n  - c\nrecords:\n  - key: value  # keep\n"
+        "first:\n  - a\n  - b\n  - c\nrecords:\n  -\n    key: value  # keep\n"
     );
-    assert!(
-        diagnostics.contains(":6:3 hyphens not fixed: cannot move this mapping"),
-        "{diagnostics}"
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics}");
     crate::property::reference::check_strict_events(input, &output).unwrap();
 }
 
@@ -34,14 +34,24 @@ fn clean_incompatible_collection_candidates_reuse_their_input() {
     let (output, statistics) =
         format_with_statistics(input, "[format]\nsequence-style='flow'\n");
     assert_eq!(output, input);
-    for (name, count) in [
-        ("planning_invocations", 1),
-        ("emissions", 0),
-        ("rollback", 0),
-    ] {
+    for (name, count) in [("planning_invocations", 1), ("emissions", 0)] {
         assert_eq!(statistics[name], count, "{name}: {statistics}");
     }
     assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
+}
+
+#[test]
+fn joining_the_first_indented_line_costs_no_extra_layout_at_the_default_width() {
+    let input = "a:\n  - x\nb:\n  c: 1\n";
+    let flow = "[format]\nmapping-style='flow'\nsequence-style='flow'\n";
+    let (output, default) = format_with_statistics(input, flow);
+    let (_, explicit) =
+        format_with_statistics(input, &format!("indent-width = 2\n{flow}"));
+    assert_eq!(output, "a: [x]\nb: {c: 1}\n");
+    assert_eq!(
+        default["token_normalizations"], explicit["token_normalizations"],
+        "{default}"
+    );
 }
 
 #[test]
@@ -68,30 +78,138 @@ fn empty_documents_complete_a_clean_layout_plan() {
 }
 
 #[test]
-fn tabbed_scalar_documents_keep_their_original_indentation() {
-    let (output, statistics) = format_with_statistics(
-        "first :\n    body: |\n      \tinside\n    list: [ a,b ] #note\n",
-        "[format]\n",
-    );
-    assert_eq!(
-        output,
-        "first:\n    body: |\n      \tinside\n    list: [a, b]  # note\n"
-    );
-    assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
+fn tabbed_block_scalar_text_moves_with_its_header() {
+    let input = "first :\n    body: |\n      \tinside\n    list: [ a,b ] #note\n";
+    let expected = "first:\n  body: |\n    \tinside\n  list: [a, b]  # note\n";
+    assert_one_pass(input, "[format]\n", expected);
+    crate::property::reference::check_strict_events(input, expected).unwrap();
 }
 
 #[test]
-fn inconsistent_sibling_documents_keep_their_width_without_a_rollback() {
+fn tabs_and_blank_lines_in_block_scalar_bodies_survive_each_chomp() {
+    for header in ["|", "|-", "|+", ">", ">-", ">+"] {
+        let input = format!(
+            "a:\n    run: {header}\n      \t\n\n      one\n      \t\n\n    b: 2\n"
+        );
+        let expected =
+            format!("a:\n  run: {header}\n    \t\n\n    one\n    \t\n\n  b: 2\n");
+        assert_one_pass(&input, "[format]\n", &expected);
+        crate::property::reference::check_strict_events(&input, &expected).unwrap();
+    }
+}
+
+#[test]
+fn widening_moves_tabbed_bodies_under_a_dash_and_a_joined_dash() {
+    let input =
+        "a:\n  - |2+\n    \tone\n  -\n    run: >2-\n      \ttwo\n      \t\n    b: 2\n";
+    let expected = "a:\n    - |2+\n      \tone\n    - run: >2-\n        \ttwo\n        \t\n      b: 2\n";
+    assert_one_pass(input, "indent-width = 4\n[format]\n", expected);
+    crate::property::reference::check_strict_events(input, expected).unwrap();
+}
+
+#[test]
+fn crlf_tabbed_bodies_move_in_multiple_documents() {
+    let input =
+        "a:\r\n    run: |\r\n      \tb\r\n---\r\nc:\r\n    run: >2-\r\n      \td\r\n";
+    let expected =
+        "a:\r\n  run: |\r\n    \tb\r\n---\r\nc:\r\n  run: >2-\r\n    \td\r\n";
+    assert_one_pass(input, "[format]\nline-ending = 'cr-lf'\n", expected);
+    crate::property::reference::check_strict_events(input, expected).unwrap();
+}
+
+#[test]
+fn a_tab_only_content_line_stays_above_a_scalar_tail_comment() {
+    let input =
+        "k:\n    run: |2+\n      text\n      \t\n    # after script\n    flag: true\n";
+    let expected = "k:\n  run: |2+\n    text\n    \t\n  # after script\n  flag: true\n";
+    assert_one_pass(input, "[format]\n", expected);
+    crate::property::reference::check_strict_events(input, expected).unwrap();
+}
+
+#[test]
+fn a_tab_only_content_line_at_eof_keeps_its_final_break() {
+    let input = "|\nx\n\t";
+    let expected = "|\n  x\n  \t\n";
+    assert_one_pass(input, "[format]\n", expected);
+    crate::property::reference::check_strict_events(input, expected).unwrap();
+}
+
+#[test]
+fn an_explicit_empty_key_keeps_its_inline_comment_when_its_dash_splits() {
+    let input = "- ? # c\n ";
+    let expected = "-\n  ?  # c\n";
+    assert_one_pass(input, "[format]\ndash-on-own-line = true\n", expected);
+    assert_eq!(
+        crate::property::representation::annotations(input),
+        crate::property::representation::annotations(expected),
+    );
+    crate::property::reference::check_strict_events(input, expected).unwrap();
+}
+
+#[test]
+fn a_nested_mapping_key_keeps_its_properties_when_its_dash_splits() {
+    let input = "k:\n  - - &x !!str a: 1 # n\n      b: 2\n";
+    let expected = "k:\n  - -\n      &x !!str a: 1  # n\n      b: 2\n";
+    assert_one_pass(input, "[format]\ndash-on-own-line = true\n", expected);
+    crate::property::reference::check_strict_events(input, expected).unwrap();
+}
+
+#[test]
+fn splitting_a_dash_keeps_flow_and_continuation_comments_in_place() {
+    let input = "k:\n  - a: [one, # n\n        two]\n    # another\n    b: 2\n";
+    let expected =
+        "k:\n  -\n    a: [one,   # n\n        two]\n    # another\n    b: 2\n";
+    assert_one_pass(
+        input,
+        "[format]\ndash-on-own-line = true\ncomment-spacing = 3\n",
+        expected,
+    );
+    crate::property::reference::check_strict_events(input, expected).unwrap();
+}
+
+#[test]
+fn splitting_and_joining_a_dash_carry_the_block_header_comment() {
+    let joined = "k:\n  - run: |2+  # script\n      text\n      \t\n    # after script\n    flag: true\n";
+    let split = "k:\n  -\n    run: |2+  # script\n      text\n      \t\n    # after script\n    flag: true\n";
+    assert_one_pass(joined, "[format]\ndash-on-own-line = true\n", split);
+    assert_one_pass(split, "[format]\ndash-on-own-line = false\n", joined);
+    crate::property::reference::check_strict_events(joined, split).unwrap();
+}
+
+#[test]
+fn splitting_and_joining_a_dash_carry_an_inline_disable_line() {
+    let joined = "k:\n  - a:   1  # ryl disable-line rule:colons\n    b: 2\n";
+    let split = "k:\n  -\n    a:   1  # ryl disable-line rule:colons\n    b: 2\n";
+    assert_one_pass(joined, "[format]\ndash-on-own-line = true\n", split);
+    assert_one_pass(split, "[format]\n", joined);
+    crate::property::reference::check_strict_events(joined, split).unwrap();
+}
+
+#[test]
+fn keys_near_the_length_limit_need_no_second_parse() {
+    let key = "a".repeat(1019);
+    for (input, refused) in [
+        (format!("{{c: [1,2],[b,{key}]: 1}}\n"), false),
+        (format!("{{c: [1,2],[b,{key}a]: 1}}\n"), true),
+    ] {
+        let (output, statistics) = format_with_statistics(&input, "[format]\n");
+        assert_eq!(output == input, refused);
+        assert_eq!(statistics["analyses"], 1, "{statistics}");
+        assert_eq!(statistics["lexical_scans"], 0, "{statistics}");
+    }
+}
+
+#[test]
+fn inconsistent_sibling_documents_keep_their_width_in_one_plan() {
     let (output, statistics) = format_with_statistics(
-        "first :\n    body: |\n      \tinside\n    list: [ a,b ] #note\n---\nsecond :\n    mapping:\n        key: 'café'\n",
+        "first :\n    body: word\n      \tinside\n    list: [ a,b ] #note\n---\nsecond :\n    mapping:\n        key: 'café'\n",
         "[format]\n",
     );
     assert_eq!(
         output,
-        "first:\n    body: |\n      \tinside\n    list: [a, b]  # note\n---\nsecond:\n    mapping:\n        key: café\n"
+        "first:\n    body: word\n      \tinside\n    list: [a, b]  # note\n---\nsecond:\n    mapping:\n        key: café\n"
     );
     assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
-    assert_eq!(statistics["rollback"], 0, "{statistics}");
 }
 
 fn format_with_workers(input: &str, config: &str, workers: usize) -> (String, Value) {
@@ -140,7 +258,6 @@ fn multiline_quotes_share_one_layout_plan() {
         ("lexical_scans", 0),
         ("planning_invocations", 1),
         ("emissions", 1),
-        ("rollback", 0),
         ("cached_lexical_tapes", 1),
         ("line_table_builds", 1),
         ("token_normalizations", 1),
@@ -166,11 +283,7 @@ fn touching_quote_collapses_share_the_original_epoch() {
             output.strip_prefix('\u{feff}').unwrap_or(&output),
         )
         .unwrap();
-        for (name, count) in [
-            ("analyses", 1),
-            ("planning_invocations", 1),
-            ("rollback", 0),
-        ] {
+        for (name, count) in [("analyses", 1), ("planning_invocations", 1)] {
             assert_eq!(statistics[name], count, "{name}: {statistics}");
         }
         assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
@@ -203,9 +316,14 @@ fn a_comment_ending_in_a_dash_cannot_join_the_mapping_below() {
 #[test]
 fn a_dash_gap_does_not_shift_the_dash_end_when_its_mapping_cannot_move() {
     let config = "[format]\ndash-on-own-line = true\n";
-    let (output, statistics) =
-        format_with_statistics("-   k: v  # r\n    b: v\n", config);
-    assert_eq!(output, "- k: v  # r\n  b: v\n");
+    let (output, statistics) = format_with_statistics(
+        "# ryl disable-line rule:comments\n-   k: v  # r\n    b: v\n",
+        config,
+    );
+    assert_eq!(
+        output,
+        "# ryl disable-line rule:comments\n- k: v  # r\n  b: v\n"
+    );
     assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
     assert_eq!(format_with_statistics(&output, config).0, output);
 }
@@ -319,16 +437,6 @@ fn end_marker_insertion_obeys_the_last_lines_directive() {
 }
 
 #[test]
-fn partially_suppressed_multiline_quotes_preserve_rollback() {
-    let input =
-        "other : x\né: 'first\n  last' # ryl disable-line rule:quoted-strings\n";
-    let (output, stats) = format_with_statistics(input, "[format]\n");
-    assert_eq!(output, input);
-    assert_eq!(stats["fallback"], "Verification", "{stats}");
-    assert_eq!(stats["rollback"], 1, "{stats}");
-}
-
-#[test]
 fn suppressed_document_starts_still_allow_spacing_changes() {
     let (output, stats) = format_with_statistics(
         "é : value # ryl disable-line rule:document-start\n",
@@ -371,7 +479,6 @@ fn sequence_conversion_parses_its_input_once() {
         ("analyses", 1),
         ("planning_invocations", 1),
         ("emissions", 1),
-        ("rollback", 0),
     ] {
         assert_eq!(statistics[name], count, "{name}: {statistics}");
     }
@@ -542,12 +649,23 @@ fn a_comment_before_an_added_document_end_keeps_its_column_in_one_pass() {
 
 #[test]
 fn a_comment_after_a_blank_only_block_scalar_stays_a_comment() {
-    for input in [
-        "a:\n -  b: |\n      \n    # c\n",
-        "a:\n -  b: |1\n      \n    # c\n",
+    for (input, expected) in [
+        (
+            "a:\n -  b: |\n      \n    # c\n",
+            "a:\n  - b: |\n      \n    # c\n",
+        ),
+        (
+            "a:\n -  b: |1\n      \n    # c\n",
+            "a:\n  - b: |1\n      \n    # c\n",
+        ),
+        (
+            "a:\n -  b: |1\n   \n    # c\n",
+            "a:\n  - b: |1\n\n    # c\n",
+        ),
     ] {
         let (output, statistics) = format_with_statistics(input, "[format]\n");
-        assert_eq!(output, input);
+        assert_eq!(output, expected);
+        crate::property::reference::check_strict_events(input, &output).unwrap();
         assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
     }
 }
@@ -640,6 +758,11 @@ fn a_mapping_one_column_after_its_dash_joins_it_in_one_pass() {
             "-\n foo: bar  # yamllint disable-line rule:hyphens\n",
             "[format]\n",
             "- foo: bar  # yamllint disable-line rule:hyphens\n",
+        ),
+        (
+            "-\n a: x  # ryl disable-line rule:hyphens\n",
+            width_4,
+            "- a: x  # ryl disable-line rule:hyphens\n",
         ),
         (
             "# yamllint disable rule:hyphens\n-\n a: x\n",
@@ -748,7 +871,6 @@ fn a_tab_only_line_does_not_refuse_reindenting_its_flow_in_one_pass() {
     assert_one_pass("- [\n\t\n foo\n ]\n", "[format]\n", "- [\n\n  foo\n ]\n");
     for kept in [
         "# yamllint disable rule:trailing-spaces\n- [\n\t\n foo\n ]\n",
-        "foo: |\n \t\nbar:\n   1\n",
         "a:\n   b: \"x\\\n      \t\n      y\"\n",
     ] {
         assert_one_pass(kept, "[format]\n", kept);
@@ -772,14 +894,6 @@ fn a_comment_after_the_last_content_aligns_with_its_target_in_one_pass() {
 fn root_quotes_complete_a_verified_layout_plan() {
     let (output, statistics) = format_with_statistics("---\n\"foo\"\n", "[format]\n");
     assert_eq!(output, "---\nfoo\n");
-    assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
-}
-
-#[test]
-fn a_comment_reindentation_would_carry_into_a_block_scalar_freezes_its_document() {
-    let (output, statistics) =
-        format_with_statistics("a:\n -  b: |1\n   \n    # c\n", "[format]\n");
-    assert_eq!(output, "a:\n -  b: |1\n\n    # c\n");
     assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
 }
 
@@ -906,8 +1020,7 @@ fn a_bom_does_not_delay_joining_a_one_column_mapping() {
 }
 
 #[test]
-fn a_refused_compact_collection_keeps_its_opening_gap() {
-    assert_one_pass(":  - :\n   -", "[format]\n", ":  - :\n   -\n");
+fn a_compact_collection_drops_its_opening_gap_with_indentation_off() {
     assert_one_pass(
         "# ryl disable rule:indentation\n-  -  k: v\n",
         "[format]\n",
@@ -1091,10 +1204,10 @@ fn fold_after_indentation_closes_a_skipped_colon_gap() {
 }
 
 #[test]
-fn a_commented_mapping_keeps_its_dash() {
+fn a_commented_mapping_moves_below_its_dash() {
     let (output, statistics) =
         format_with_statistics("- a : b # tail\n", "[format]\ndash-on-own-line=true\n");
-    assert_eq!(output, "- a: b  # tail\n");
+    assert_eq!(output, "-\n  a: b  # tail\n");
     assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
 }
 
@@ -1209,7 +1322,7 @@ fn late_parse_error_keeps_original_bytes_and_error() {
 }
 
 #[test]
-fn a_large_input_freezes_the_document_a_comment_would_carry_into_a_block_scalar() {
+fn a_large_input_keeps_a_comment_out_of_the_block_scalar_it_follows() {
     let input = threshold_input(
         1_048_620,
         "map: {a:,b: null}\na:\n -  b: |1\n   \n    # c\n",
@@ -1219,7 +1332,7 @@ fn a_large_input_freezes_the_document_a_comment_would_carry_into_a_block_scalar(
         output
             == input
                 .replace("{a:,b:", "{a:, b:")
-                .replace("|1\n   \n", "|1\n\n")
+                .replace(" -  b: |1\n   \n", "  - b: |1\n\n")
     );
     assert_eq!(stats["fallback"], Value::Null, "{stats}");
 }
@@ -1319,7 +1432,7 @@ fn non_ascii_marker_rolls_back_the_collection_rewrite() {
     let (output, statistics) =
         format_with_statistics(input, "[format]\nsequence-style = 'block'\n");
     assert_eq!(output, input);
-    assert_eq!(statistics["fallback"], "Verification", "{statistics}");
+    assert_eq!(statistics["fallback"], NON_ASCII_MARKER, "{statistics}");
 }
 
 #[test]
@@ -1328,7 +1441,7 @@ fn non_ascii_marker_falls_back_while_folding_without_quote_edits() {
     let (output, statistics) =
         format_with_statistics(input, "[format]\nfold-long-lines = true\n");
     assert_eq!(output, input);
-    assert_eq!(statistics["fallback"], "Verification", "{statistics}");
+    assert_eq!(statistics["fallback"], NON_ASCII_MARKER, "{statistics}");
 }
 
 #[test]
@@ -1345,7 +1458,7 @@ fn only_non_ascii_whitespace_after_a_line_leading_marker_refuses_the_rewrite() {
         let input = format!("{lead}---{after}x\n---\nkey:  value\n");
         let (output, statistics) = format_with_statistics(&input, "[format]\n");
         let fallback = if refused {
-            "Verification".into()
+            NON_ASCII_MARKER.into()
         } else {
             Value::Null
         };
@@ -1368,13 +1481,14 @@ fn a_lint_fix_replans_its_output_until_it_settles() {
 fn a_check_reports_each_line_a_refused_document_leaves_wrongly_indented() {
     let (code, _, diagnostics, _) = common::cli::ryl_on(
         Some("[format]\nindent-sequences = false\n"),
-        "a:\n  - 1\nb:\n  -  d: |1\n    \n     # c\n",
+        // At column 0 the last key would read as a document marker.
+        " a:\n   - 1\n --- b:\n   - 2\n",
         &["format", "--check", "--output-format", "parsable"],
     );
     assert_eq!(code, 1, "{diagnostics}");
     for line in [2, 4] {
         let notice = format!(
-            ":{line}:3: [error] cannot re-indent this document safely (indentation)"
+            ":{line}:4: [error] cannot re-indent this document safely (indentation)"
         );
         assert!(diagnostics.contains(&notice), "{notice}: {diagnostics}");
     }
@@ -1391,42 +1505,6 @@ fn a_comment_after_an_empty_block_scalar_does_not_stop_a_reindent() {
         assert_eq!((code, formatted.as_str()), (0, expected), "{stderr}");
         assert!(!stderr.contains("not fixed"), "{stderr}");
     }
-}
-
-#[test]
-fn a_check_reports_the_document_a_comment_would_carry_into_a_block_scalar() {
-    let (code, _, diagnostics, _) = common::cli::ryl_on(
-        Some("[format]\n"),
-        "a:\n -  b: |1\n   \n    # c\n",
-        &["format", "--check", "--output-format", "parsable"],
-    );
-    assert_eq!(code, 1, "{diagnostics}");
-    assert!(
-        diagnostics.contains(
-            ":4:1: [error] cannot re-indent this document safely (indentation)"
-        ),
-        "{diagnostics}"
-    );
-}
-
-#[test]
-fn a_write_reports_that_comment_on_the_line_the_file_keeps() {
-    let (code, _, diagnostics, formatted) = common::cli::ryl_on(
-        Some("[format]\n"),
-        "k: 1\n...\n\n\n\n\na:\n -  b: |1\n   \n    # c\n",
-        &["format"],
-    );
-    assert_eq!(
-        (code, formatted.as_str()),
-        (0, "k: 1\n...\n\n\na:\n -  b: |1\n\n    # c\n"),
-        "{diagnostics}"
-    );
-    assert!(
-        diagnostics.contains(
-            "a.yaml:8:1 indentation not fixed: cannot re-indent this document safely"
-        ),
-        "{diagnostics}"
-    );
 }
 
 #[test]
@@ -1455,7 +1533,7 @@ fn non_ascii_marker_rolls_back_the_quoted_rewrite() {
         "[format]\nsequence-style = 'block'\nfold-long-lines = true\n",
     );
     assert_eq!(output, input);
-    assert_eq!(statistics["fallback"], "Verification", "{statistics}");
+    assert_eq!(statistics["fallback"], NON_ASCII_MARKER, "{statistics}");
 }
 
 #[test]
@@ -1604,12 +1682,18 @@ fn explicit_indicator_folds_keep_more_indented_lines() {
 #[test]
 fn frozen_documents_fold_from_their_original_indentation() {
     let (output, statistics) = format_with_statistics(
-        "file:\n  path: \"/tmp/{{ item }}\"\nloop:\n -  café: |1\n   \n    # c\n",
+        &format!(
+            "café:\n  path: \"/tmp/{{{{ item }}}}\"\n{}",
+            common::REFUSED
+        ),
         "line-length = 12\nindent-width = 4\n[format]\nfold-long-lines = true\n",
     );
     assert_eq!(
         output,
-        "file:\n  path: /tmp/{{\n      item\n      }}\nloop:\n -  café: |1\n\n    # c\n"
+        format!(
+            "café:\n  path: /tmp/{{{{\n      item\n      }}}}\n{}",
+            common::REFUSED
+        )
     );
     assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
 }
@@ -1619,26 +1703,6 @@ fn tabbed_blank_lines_are_erased() {
     let (output, statistics) = format_with_statistics(" \t\ncafé: 1\n", "[format]\n");
     assert_eq!(output, "café: 1\n");
     assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
-}
-
-#[test]
-fn folded_partially_suppressed_quotes_roll_back() {
-    let input =
-        "a: 'one\n  two'  # ryl disable-line rule:quoted-strings\ncafé: \"x\"\n";
-    let (output, statistics) = format_with_statistics(
-        input,
-        "line-length = 20\n[format]\nfold-long-lines = true\n",
-    );
-    assert_eq!(output, input);
-    assert_eq!(statistics["fallback"], "Verification", "{statistics}");
-}
-
-#[test]
-fn bom_partially_suppressed_quotes_roll_back() {
-    let input = "\u{feff}a: 'one\n  two'  # ryl disable-line rule:quoted-strings\ncafé: \"x\"\n";
-    let (output, statistics) = format_with_statistics(input, "[format]\n");
-    assert_eq!(output, input);
-    assert_eq!(statistics["fallback"], "Verification", "{statistics}");
 }
 
 #[test]
@@ -1731,14 +1795,14 @@ fn indicator_bodies_follow_their_collection_past_a_spaced_value() {
 
 #[test]
 fn consistent_widths_keep_every_document_while_folding() {
-    let input = "a:\n    body: |\n      \tinside\n    list: [ a,b ] #note\n\n---\ncafé:\n    body: >\n      alpha beta gamma delta\n\n ";
+    let input = "a:\n    body: word\n      \tinside\n    list: [ a,b ] #note\n\n---\ncafé:\n    body: >\n      alpha beta gamma delta\n\n ";
     let (output, statistics) = format_with_statistics(
         input,
         "line-length = 12\n[format]\nfold-long-lines = true\n",
     );
     assert_eq!(
         output,
-        "a:\n    body: |\n      \tinside\n    list: [a, b]  # note\n\n---\ncafé:\n    body: >\n      alpha\n      beta\n      gamma\n      delta\n"
+        "a:\n    body: word\n      \tinside\n    list: [a, b]  # note\n\n---\ncafé:\n    body: >\n      alpha\n      beta\n      gamma\n      delta\n"
     );
     assert_eq!(statistics["fallback"], Value::Null, "{statistics}");
 }
@@ -1787,12 +1851,13 @@ fn lf_only_collection_conversion_plans_line_records() {
 }
 
 #[test]
-fn a_trimmed_comment_does_not_freeze_its_document_beside_a_refused_one() {
+fn a_comment_below_block_text_stays_left_of_it_when_both_move() {
     let config = "indent-width = 1\n";
-    let reindented = "a: |\n #g\n# x\n---\na: |\n  #g\n # x\n";
-    let (output, _) =
-        format_with_statistics("a: |\n  #g\n # x \n---\na: |\n  #g\n # x\n", config);
+    let input = "a: |\n  #g\n # x \n---\na: |\n  #g\n # x\n";
+    let reindented = "a: |\n #g\n# x\n---\na: |\n #g\n# x\n";
+    let (output, _) = format_with_statistics(input, config);
     assert_eq!(output, reindented);
+    crate::property::reference::check_strict_events(input, &output).unwrap();
     assert_eq!(format_with_statistics(&output, config).0, reindented);
 }
 
@@ -1849,7 +1914,7 @@ fn tight_joined_quotes_keep_the_folded_plain_width() {
 fn a_repair_parses_its_output_again() {
     let (output, statistics) = format_with_statistics("[?,]\n", "[format]\n");
     assert_eq!(output, "[? ]\n");
-    assert_eq!(statistics["analyses"], 4, "{statistics}");
+    assert_eq!(statistics["analyses"], 3, "{statistics}");
 }
 
 #[test]
@@ -1977,12 +2042,12 @@ fn an_ignored_sibling_leaves_a_collapsed_scalar_foldable_beside_a_conversion() {
 }
 
 #[test]
-fn a_file_takes_the_width_check_reads_from_a_bracket_in_a_nested_item() {
+fn a_bracket_in_a_nested_item_leaves_the_rest_of_the_file_at_width_two() {
     let lint = "[lint.rules]\nindentation = 'enable'\n";
     for (input, expected) in [
         (
             "- - [  # c\n    m]\n  - b:\n      c: 1\n---\nx:\n  y: 1\n",
-            "- - [  # c\n    m]\n  - b:\n        c: 1\n---\nx:\n    y: 1\n",
+            "- - [  # c\n    m]\n  - b:\n      c: 1\n---\nx:\n  y: 1\n",
         ),
         (
             "? a\n: b: {\n    c: 1}\n  d:\n    - 1\n",
@@ -1990,7 +2055,7 @@ fn a_file_takes_the_width_check_reads_from_a_bracket_in_a_nested_item() {
         ),
         (
             "? a\n: b: {  # c\n    d: 'e\n    f:'}\n  g:\n    - 1\n",
-            "? a\n: b: {  # c\n    d: 'e\n    f:'}\n  g:\n      - 1\n",
+            "? a\n: b: {  # c\n    d: 'e\n    f:'}\n  g:\n    - 1\n",
         ),
         (
             "- - [\n    a]\n  - {\n    a: 1}\n",
@@ -1998,11 +2063,11 @@ fn a_file_takes_the_width_check_reads_from_a_bracket_in_a_nested_item() {
         ),
         (
             "- - [  # c\n    m]\n  - {b: {c: 1}}\n",
-            "- - [  # c\n    m]\n  - b:\n        c: 1\n",
+            "- - [  # c\n    m]\n  - b:\n      c: 1\n",
         ),
         (
             "-  |\n  x\n- - [  # c\n    m]\n- b:\n    c: 1\n",
-            "- |\n    x\n- - [  # c\n    m]\n- b:\n      c: 1\n",
+            "- |\n    x\n- - [  # c\n    m]\n- b:\n    c: 1\n",
         ),
         (
             "- a:\n    b: 1\n- - [  # c\n    m]\n  - b:\n      c: 1\n",
@@ -2039,9 +2104,10 @@ fn a_dash_a_directive_above_covers_keeps_its_mapping_on_the_line() {
             kept,
             &["format", "--check", "--no-cache"],
         );
-        assert_eq!(
-            (code, diagnostics.as_str()),
-            (0, "1 file already formatted\n")
+        assert_eq!(code, 1, "{diagnostics}");
+        assert!(
+            diagnostics.contains("the directive above it would cover only the dash"),
+            "{diagnostics}"
         );
     }
 }
@@ -2098,7 +2164,7 @@ fn a_block_collection_does_not_join_a_line_whose_directive_keeps_quotes() {
         ),
         (
             "# ryl disable-line rule:quoted-strings\n-\n  a: 1\n",
-            "# ryl disable-line rule:quoted-strings\n- a: 1\n",
+            "# ryl disable-line rule:quoted-strings\n-\n  a: 1\n",
         ),
     ] {
         assert_one_pass(input, "[format]\nmapping-style = 'flow'\n", expected);
@@ -2126,4 +2192,21 @@ fn a_gap_kept_before_a_one_line_value_leaves_its_document_indented() {
         "[lint.rules]\nindentation = 'enable'\nhyphens = 'enable'\n",
         "x:\n  y: 1\nl:\n  -   a  # ryl disable-line rule:hyphens\nz:\n  - b:\n      c: 1\n",
     );
+}
+
+#[test]
+fn a_check_names_a_refused_file_at_the_start_of_an_indented_line() {
+    let (_, _, diagnostics, _) = common::cli::ryl_on(
+        Some("[format]\n"),
+        " --- x\n",
+        &[
+            "format",
+            "--check",
+            "--no-cache",
+            "--output-format",
+            "parsable",
+        ],
+    );
+    let refused = ":1:2: [error] cannot re-indent this document safely";
+    assert!(diagnostics.contains(refused), "{diagnostics}");
 }

@@ -58,7 +58,8 @@ node's anchor and tag; Prettier before 3.10 wrote the tag first, which
 | `singleQuote: false` | `[format] quote-style = "double"`; see [quotes](#quotes) |
 | `bracketSpacing: true` | `[format] brace-spacing = true` |
 | `endOfLine: "lf"` | `[format] line-ending = "lf"` (default) |
-| `printWidth: 80` | top-level `line-length = 80` plus `[format] fold-long-lines = true` is only an approximation; see [long lines](#long-lines) |
+| `printWidth: 80` | top-level `line-length = 80`; see [long lines](#long-lines) |
+| `proseWrap: "preserve"` | `[format] prose-wrap = "preserve"`; `"always"` and `"never"` map the same way |
 
 ## Deliberate differences
 
@@ -77,10 +78,8 @@ value that fits alone on the line after its key and its `key: [` form for a coll
 followed by a comment. Two things differ. ryl keeps that comment on the `[` line, where
 Prettier puts it after the `]`, so the comment stays beside the data it followed. And the
 columns follow ryl's `indentation` rule: in a sequence entry (`- [`) and before a trailing
-comment, entries sit two past the start of the line rather than past the `[` or the key,
-and the `]` one past it.
-`fold-long-lines = true` folds eligible scalar text at `line-length`, and may fold
-scalars that Prettier keeps on one line.
+comment, ryl indents the entries two columns past the start of the line and the `]` one,
+where Prettier indents them four and two.
 
 ### Layout and markers
 

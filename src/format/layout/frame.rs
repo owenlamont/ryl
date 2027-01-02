@@ -125,10 +125,17 @@ impl quoted_strings::ConvertedLayout for View<'_, '_> {
     }
 
     fn column(&self, start: usize) -> usize {
-        self.lines()
+        let column = self
+            .lines()
             .0
             .source_position(self.input, start, false)
-            .column
+            .column;
+        // A root mapping that turns block is dedented, its keys with it.
+        let dedented = self
+            .plan
+            .root_mapping_of_key_at(start)
+            .filter(|&(root, _)| matches!(self.forms().at(root), Some(Form::Block)));
+        dedented.map_or(column, |(_, root)| column.saturating_sub(root))
     }
 }
 
@@ -785,6 +792,7 @@ impl<'a> Builder<'a, '_> {
             origin,
             prefix: self.prefix,
             body: body.unwrap_or(&self.input.text()[at..at]),
+            middle: Vec::new(),
             tail: "",
             ending,
             bom: self.bom,

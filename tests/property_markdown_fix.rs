@@ -76,7 +76,7 @@ fn verify_regions(
         if let Some(before) = parse_for_compare(&orig.content) {
             prop_assert!(
                 parse_for_compare(&fixd.content).as_ref() == Some(&before)
-                    || reference_safe_eof_append(&orig.content, &fixd.content),
+                    || reference_safe_eof_append(&orig.content, &fixd.content, cfg),
                 "region parsed value changed: {:?} -> {:?}",
                 orig.content,
                 fixd.content

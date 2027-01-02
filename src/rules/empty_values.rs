@@ -8,7 +8,7 @@ use ryl_yaml_parser::{Event, ScalarStyle, Span, SpannedEventReceiver, StructureS
 
 use crate::config::YamlLintConfig;
 use crate::rules::support::mapping_key_walker::Walker;
-use crate::rules::support::punctuation::template_double_curly_end;
+use crate::rules::support::punctuation::templates;
 use crate::rules::support::span_utils::marker_byte_offset;
 use crate::text_version::lexical::Kind;
 
@@ -71,7 +71,7 @@ pub(crate) fn check_with_analysis(
     input: crate::text_version::Analysis<'_>,
     cfg: Config,
 ) -> Vec<Violation> {
-    let mut receiver = EmptyValuesReceiver::new(&cfg, input.text().as_bytes());
+    let mut receiver = EmptyValuesReceiver::new(&cfg, input);
     for (event, span) in input.event_iter() {
         receiver.on_event(event, span);
     }
@@ -79,10 +79,14 @@ pub(crate) fn check_with_analysis(
     // that the parser positions at a virtual spot which can fall past the document;
     // keep the report on a real position.
     let mut diagnostics = receiver.diagnostics;
+    let mut measured = (0, 0);
     for violation in &mut diagnostics {
         violation.line = violation.line.min(input.line_count());
-        let max_column = input.line_content(violation.line - 1).chars().count() + 1;
-        violation.column = violation.column.min(max_column);
+        if measured.0 != violation.line {
+            let line = input.line_content(violation.line - 1);
+            measured = (violation.line, line.chars().count() + 1);
+        }
+        violation.column = violation.column.min(measured.1);
     }
     if !receiver.empty_keys.is_empty() {
         diagnostics.extend(empty_key_violations(input, receiver.empty_keys));
@@ -123,7 +127,8 @@ fn empty_key_violations(
 
 struct EmptyValuesReceiver<'cfg> {
     config: &'cfg Config,
-    bytes: &'cfg [u8],
+    input: crate::text_version::Analysis<'cfg>,
+    templates: std::cell::OnceCell<Vec<std::ops::Range<usize>>>,
     walker: Walker<(), StructureStyle>,
     diagnostics: Vec<Violation>,
     previous: Span,
@@ -134,16 +139,26 @@ struct EmptyValuesReceiver<'cfg> {
 }
 
 impl<'cfg> EmptyValuesReceiver<'cfg> {
-    fn new(config: &'cfg Config, bytes: &'cfg [u8]) -> Self {
+    fn new(config: &'cfg Config, input: crate::text_version::Analysis<'cfg>) -> Self {
         Self {
             config,
-            bytes,
+            input,
+            templates: std::cell::OnceCell::new(),
             walker: Walker::new(),
             diagnostics: Vec::new(),
             previous: Span::default(),
             empty_keys: Vec::new(),
             template_depth: 0,
         }
+    }
+
+    fn opens_template(&self, start: usize) -> bool {
+        self.input.text()[start..].starts_with("{{")
+            && self
+                .templates
+                .get_or_init(|| templates(self.input))
+                .binary_search_by_key(&start, |template| template.start)
+                .is_ok()
     }
 
     fn handle_scalar(&mut self, scalar: ScalarStyle, span: Span) {
@@ -198,9 +213,7 @@ impl SpannedEventReceiver<'_> for EmptyValuesReceiver<'_> {
                 };
                 let start = marker_byte_offset(span.start).get();
                 if self.template_depth > 0
-                    || style == StructureStyle::Flow
-                        && self.bytes.get(start + 2) != Some(&b'{')
-                        && template_double_curly_end(self.bytes, start).is_some()
+                    || style == StructureStyle::Flow && self.opens_template(start)
                 {
                     self.template_depth += 1;
                 }

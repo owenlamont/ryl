@@ -2,7 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::config::env::{ClosureEnv, Env, SystemEnv, process_cwd, read_unnamed};
-use crate::config::paths::{CASE_INSENSITIVE_PATHS, path_has_name, paths_equal};
+use crate::config::paths::{
+    ANY_FOLDER, CASE_INSENSITIVE_PATHS, path_has_name, paths_equal,
+};
 use crate::config::{YamlLintConfig, legacy_yaml};
 use crate::config_schema::{
     DeprecatedKey, DeprecatedKeyUse, LEGACY_YAML_SOURCES, LegacyYamlSource,
@@ -241,20 +243,7 @@ pub fn discover_config_with(
     if let Some(ctx) = try_env_config_core(envx)? {
         return Ok(ctx);
     }
-    let cwd = envx.current_dir();
-    try_user_global_core(envx, &cwd)?.map_or_else(
-        move || {
-            finalize_context(
-                envx,
-                YamlLintConfig::default(),
-                cwd,
-                None,
-                Vec::new(),
-                false,
-            )
-        },
-        Ok,
-    )
+    load_fallback(envx, &envx.current_dir())
 }
 
 /// Variant of `discover_config` with injectable environment access to keep tests safe.
@@ -306,17 +295,17 @@ pub fn discover_per_file_with(
             LegacyYamlSource::Project,
             notices,
         ),
-        PerFileConfig::Fallback(ctx) => Ok(*ctx),
+        PerFileConfig::Fallback(folder) => load_fallback(envx, &folder),
     }
 }
 
-/// A located project config still to load, or the already-loaded fallback.
+/// A located project config still to load, or the folder the fallback config applies to.
 pub(crate) enum PerFileConfig {
     Project {
         cfg_path: PathBuf,
         notices: Vec<String>,
     },
-    Fallback(Box<ConfigContext>),
+    Fallback(PathBuf),
 }
 
 pub(crate) fn load_project_config(
@@ -340,22 +329,39 @@ pub(crate) fn locate_per_file(
     if let Some(ProjectConfigDiscovery { cfg_path, notices }) = discovered {
         return Ok(PerFileConfig::Project { cfg_path, notices });
     }
-    try_user_global_core(envx, start_dir)?
-        .map_or_else(
-            || {
-                finalize_context(
-                    envx,
-                    YamlLintConfig::default(),
-                    envx.current_dir(),
-                    None,
-                    Vec::new(),
-                    false,
-                )
-            },
-            Ok,
-        )
-        .map(Box::new)
-        .map(PerFileConfig::Fallback)
+    Ok(PerFileConfig::Fallback(start_dir.to_path_buf()))
+}
+
+/// The user's own config with `folder` as its base, or an empty config.
+pub(crate) fn load_fallback(
+    envx: &dyn Env,
+    folder: &Path,
+) -> Result<ConfigContext, String> {
+    try_user_global_core(envx, folder)?.map_or_else(
+        || {
+            finalize_context(
+                envx,
+                YamlLintConfig::default(),
+                envx.current_dir(),
+                None,
+                Vec::new(),
+                false,
+            )
+        },
+        Ok,
+    )
+}
+
+/// The fallback config every folder can use, or `None` where it depends on the folder: it
+/// reads files relative to the folder, or has a path glob that leads out of it.
+pub(crate) fn load_shared_fallback(
+    envx: &dyn Env,
+) -> Result<Option<ConfigContext>, String> {
+    match load_fallback(envx, Path::new(ANY_FOLDER)) {
+        Ok(ctx) => Ok(ctx.config.fits_any_folder().then_some(ctx)),
+        Err(error) if error.contains(ANY_FOLDER) => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// Project root for a config at `p`: normally its parent directory, but a `.config/`
@@ -366,7 +372,7 @@ pub(crate) fn locate_per_file(
 /// *filenames* (not "any TOML in `.config/`") so an arbitrarily-named or explicitly
 /// pointed-at config inside `.config/` keeps its parent-directory base. An empty
 /// grandparent (a relative `.config/<file>` in the cwd) resolves to the cwd.
-fn config_base_dir(envx: &dyn Env, p: &Path) -> PathBuf {
+pub(crate) fn config_base_dir(envx: &dyn Env, p: &Path) -> PathBuf {
     let base = p
         .parent()
         .map_or_else(|| envx.current_dir(), Path::to_path_buf);
@@ -557,28 +563,16 @@ fn load_config_from_path_core(
     } else {
         envx.read_to_string(path)?
     };
-    if path_has_name(path, &["pyproject.toml"], envx.case_insensitive_paths()) {
-        let cfg = YamlLintConfig::from_toml_str_with_env(
-            &data,
-            Some(envx),
-            Some(base_dir),
-            true,
-        )?;
+    let insensitive = envx.case_insensitive_paths();
+    if is_toml_path_with_case(path, insensitive) {
+        let pyproject = path_has_name(path, &["pyproject.toml"], insensitive);
+        let cfg = YamlLintConfig::from_toml(&data, pyproject)?;
         if cfg.is_none() && !discovered {
             return Err(format!(
                 "failed to parse config file {}: missing [tool.ryl] section",
                 path.display()
             ));
         }
-        return Ok(cfg);
-    }
-    if is_toml_path_with_case(path, envx.case_insensitive_paths()) {
-        let cfg = YamlLintConfig::from_toml_str_with_env(
-            &data,
-            Some(envx),
-            Some(base_dir),
-            false,
-        )?;
         return Ok(cfg);
     }
     let cfg = legacy_yaml::parse(&data, Some(envx), Some(base_dir))?;

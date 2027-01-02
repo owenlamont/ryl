@@ -45,6 +45,57 @@ impl<'a> Blocks<'a> {
     pub(super) fn content_blank(&self, line: usize) -> bool {
         self.source.content_blank_lines().contains(&line)
     }
+    /// The first nonblank line after `line`, and its leading spaces, or the line past the
+    /// end.
+    pub(super) fn next_text(&self, line: usize) -> (usize, Option<usize>) {
+        (line + 1..)
+            .zip(self.source.line_contents_from(line))
+            .find(|(_, text)| !text.trim_matches([' ', '\t']).is_empty())
+            .map_or((self.count() + 1, None), |(at, text)| {
+                (at, Some(text.len() - text.trim_start_matches(' ').len()))
+            })
+    }
+    /// Whether emptying the lines from `tab` on would take a block scalar whose header
+    /// is on line `header`, and which has at most one line, to two or more. Its text
+    /// starts `from` spaces in.
+    pub(super) fn clip_depends_on_tab(
+        &self,
+        block: &Block<'_>,
+        tab: usize,
+        from: usize,
+    ) -> bool {
+        let header = block.header.line;
+        let spaces = |line: &str| line.len() - line.trim_start_matches(' ').len();
+        block.header.chomping.is_none()
+            && !block.folded()
+            && tab - header <= 2
+            && self.count() - header >= 2
+            && (header + 1..=tab)
+                .zip(self.source.line_contents_from(header))
+                .all(|(line, text)| {
+                    if line == tab {
+                        spaces(text) < from
+                    } else {
+                        spaces(text) == text.len()
+                    }
+                })
+    }
+    pub(super) fn has_extra_spaces_before(
+        &self,
+        block: &Block<'_>,
+        end: usize,
+    ) -> bool {
+        let indent = block.text_column();
+        (block.header.line + 1..end)
+            .any(|line| self.line(line).is_some_and(|text| text.bytes() > indent))
+    }
+
+    pub(super) fn tab_lines(
+        &self,
+        range: std::ops::RangeInclusive<usize>,
+    ) -> impl Iterator<Item = usize> + '_ {
+        range.filter(|&line| self.line(line).is_some_and(|line| line.blank_tabs()))
+    }
     pub(super) fn line(&self, line: usize) -> Option<Line<'a>> {
         self.source.get_line(line - 1).map(|text| Line { text })
     }
@@ -71,6 +122,12 @@ impl Line<'_> {
     pub(super) fn blank_tabs(&self) -> bool {
         self.text.contains('\t') && self.text.trim_matches([' ', '\t']).is_empty()
     }
+    pub(super) fn tab_led(&self) -> bool {
+        self.text.starts_with('\t')
+    }
+    pub(super) fn document_marker(&self) -> bool {
+        crate::rules::support::line_syntax::starts_with_document_marker(self.text)
+    }
     pub(super) fn empty(&self) -> bool {
         self.text.is_empty()
     }
@@ -87,13 +144,7 @@ impl Block<'_> {
     }
     /// Whether this is a document's root node with an indentation indicator.
     pub(super) fn explicit_root(&self) -> bool {
-        self.indicator().is_some()
-            && self
-                .source
-                .parsed()
-                .root_scalars
-                .get(&self.header.span.start.index())
-                == Some(&self.header.span.end.index())
+        self.indicator().is_some() && self.parent().is_none()
     }
     pub(super) fn indicator(&self) -> Option<usize> {
         self.source
@@ -104,12 +155,20 @@ impl Block<'_> {
             .find_map(|ch| ch.to_digit(10))
             .map(|digit| digit as usize)
     }
+    /// Whether the header follows its key or dash, whose column bounds the text.
+    pub(super) fn keyed(&self) -> bool {
+        self.source
+            .line_content(self.header.line - 1)
+            .chars()
+            .take(self.header.column - 1)
+            .any(|ch| ch != ' ')
+    }
     pub(super) fn followed(&self) -> bool {
-        self.header
-            .span
-            .end
-            .byte_offset()
-            .is_some_and(|offset| !self.source.text()[offset..].trim().is_empty())
+        self.header.span.end.byte_offset().is_some_and(|offset| {
+            !self.source.text()[offset..]
+                .trim_start_matches([' ', '\n', '\r'])
+                .is_empty()
+        })
     }
     pub(super) fn preceding_spaces(&self) -> bool {
         self.source
@@ -117,33 +176,15 @@ impl Block<'_> {
             .take(self.end_line() - 1 - self.header.line)
             .all(|line| line.bytes().all(|ch| ch == b' '))
     }
-    pub(super) fn compact_indent(&self) -> usize {
-        let line = self.source.line_content(self.header.line - 1);
-        let mut rest = line.trim_start_matches(' ');
-        let mut parent = line.len() - rest.len();
-        while let Some(after) = rest
-            .strip_prefix(['-', '?', ':'])
-            .filter(|after| after.starts_with(' '))
-        {
-            parent = line.len() - rest.len();
-            rest = after.trim_start_matches(' ');
-        }
-        let mut key = rest;
-        // An anchor or tag may contain `:`, so skip node properties before looking for one.
-        while let Some(after) = key.strip_prefix(['&', '!']) {
-            key = after
-                .trim_start_matches(|c| !matches!(c, ' ' | '\t'))
-                .trim_start_matches([' ', '\t']);
-        }
-        if key
-            .split(['|', '>'])
-            .next()
-            .is_some_and(|key| key.contains(": ") || key.contains(":\t"))
-        {
-            line.len() - rest.len()
-        } else {
-            parent
-        }
+    /// The column the text starts at, or the least it can be without an indentation
+    /// indicator: past the collection holding this scalar, which a root has none of.
+    pub(super) fn text_column(&self) -> usize {
+        let least = self.parent().map_or(0, |column| column + 1);
+        least + self.indicator().unwrap_or(1) - 1
+    }
+    fn parent(&self) -> Option<usize> {
+        let parents = &self.source.parsed().block_scalar_parents;
+        parents.get(&self.header.span.start.index()).copied()
     }
     pub(super) fn literal(&self) -> bool {
         self.source
@@ -155,7 +196,7 @@ impl Block<'_> {
     pub(super) fn following_blanks(&self) -> usize {
         self.source
             .line_contents_from(self.header.line)
-            .take_while(|line| line.trim().is_empty())
+            .take_while(|line| line.trim_matches(' ').is_empty())
             .count()
     }
     pub(super) fn next_token(&self) -> bool {
@@ -211,12 +252,6 @@ impl<'a> Blocks<'a> {
 }
 
 impl Block<'_> {
-    pub(super) fn leading_blank_has_whitespace(&self) -> bool {
-        self.source
-            .line_contents_from(self.header.line)
-            .take_while(|line| line.trim().is_empty())
-            .any(|line| !line.is_empty())
-    }
     pub(super) fn folded(&self) -> bool {
         self.source
             .line_content(self.header.line - 1)

@@ -8,6 +8,7 @@ use crate::text_version::edits::Edit;
 use crate::config::YamlLintConfig;
 use crate::rules::support::punctuation::{AfterResult, Columns, compute_spaces_after};
 use crate::rules::support::span_utils::{BytePos, apply_replacements};
+use crate::rules::support::token_spacing;
 use crate::text_version::{Analysis, TextVersion};
 
 pub const ID: &str = "commas";
@@ -102,19 +103,15 @@ pub fn check(buffer: &str, cfg: &Config) -> Vec<Violation> {
 pub(crate) fn check_with_analysis(input: Analysis<'_>, cfg: &Config) -> Vec<Violation> {
     let columns = Columns::new(input.text().as_bytes(), input.byte_line_starts());
     let mut violations = Vec::new();
-    scan_commas(input, |bytes, i| {
-        evaluate_comma(cfg, &mut violations, bytes, i, &columns);
+    scan_commas(input, |_, i| {
+        evaluate_comma(cfg, &mut violations, input, i, &columns);
     });
     violations
 }
 
 #[must_use]
 pub fn fix(buffer: &str, cfg: &Config) -> Option<String> {
-    fix_with_analysis(TextVersion::new(buffer).analysis(), cfg)
-}
-
-pub(crate) fn fix_with_analysis(input: Analysis<'_>, cfg: &Config) -> Option<String> {
-    crate::text_version::edits::render(input.text(), edits(input, cfg))
+    crate::text_version::edits::fix(buffer, |input| edits(input, cfg))
 }
 
 pub(crate) fn edits(input: Analysis<'_>, cfg: &Config) -> Vec<Edit> {
@@ -124,7 +121,7 @@ pub(crate) fn edits(input: Analysis<'_>, cfg: &Config) -> Vec<Edit> {
         collect_comma_fixes(cfg, bytes, i, &mut replacements);
     });
 
-    replacements
+    token_spacing::separate_keys(input, replacements)
         .into_iter()
         .map(|(from, to, spaces)| (from, to, " ".repeat(spaces)))
         .collect()
@@ -149,16 +146,19 @@ fn scan_commas(input: Analysis<'_>, mut visit: impl FnMut(&[u8], usize)) {
 fn evaluate_comma(
     cfg: &Config,
     violations: &mut Vec<Violation>,
-    bytes: &[u8],
+    input: Analysis<'_>,
     comma_idx: usize,
     columns: &Columns<'_>,
 ) {
-    if let BeforeResult::SameLine { spaces, .. } =
+    let bytes = input.text().as_bytes();
+    if let BeforeResult::SameLine { spaces, start_idx } =
         compute_spaces_before(bytes, comma_idx)
         && cfg.max_spaces_before >= 0
     {
         let spaces_i64 = i64::try_from(spaces).unwrap_or(i64::MAX);
-        if spaces_i64 > cfg.max_spaces_before {
+        if spaces_i64 > cfg.max_spaces_before
+            && !token_spacing::required_after_question(input, start_idx..comma_idx)
+        {
             let (line, column) = columns.at(comma_idx);
             let highlight_column = column.saturating_sub(1).max(1);
             violations.push(Violation {
@@ -193,47 +193,17 @@ fn evaluate_comma(
 }
 
 fn compute_spaces_before(bytes: &[u8], comma_idx: usize) -> BeforeResult {
-    let mut spaces = 0usize;
-    let mut idx = comma_idx;
-
-    loop {
-        let Some(prev) = idx.checked_sub(1) else {
-            return BeforeResult::SameLine {
-                spaces,
-                start_idx: comma_idx,
-            };
-        };
-
-        let ch = bytes[prev];
-        if matches!(ch, b' ' | b'\t') {
-            spaces += 1;
-            idx = prev;
-            continue;
-        }
-        if matches!(ch, b'\n' | b'\r') {
-            return BeforeResult::Ignored;
-        }
-        return BeforeResult::SameLine {
-            spaces,
-            start_idx: idx,
-        };
+    let before = &bytes[..comma_idx];
+    let blanks = before
+        .iter()
+        .rev()
+        .take_while(|b| matches!(b, b' ' | b'\t'));
+    let spaces = blanks.count();
+    let start_idx = comma_idx - spaces;
+    if before[..start_idx].ends_with(b"\n") || before[..start_idx].ends_with(b"\r") {
+        return BeforeResult::Ignored;
     }
-}
-
-#[doc(hidden)]
-#[must_use]
-pub fn coverage_compute_spaces_before(buffer: &str, comma_idx: usize) -> Option<usize> {
-    let bytes = buffer.as_bytes();
-    let comma_idx = buffer
-        .char_indices()
-        .nth(comma_idx)
-        .expect("comma index identifies a character")
-        .0;
-    debug_assert!(comma_idx < bytes.len());
-    match compute_spaces_before(bytes, comma_idx) {
-        BeforeResult::SameLine { spaces, .. } => Some(spaces),
-        BeforeResult::Ignored => None,
-    }
+    BeforeResult::SameLine { spaces, start_idx }
 }
 
 #[doc(hidden)]

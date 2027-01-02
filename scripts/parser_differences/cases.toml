@@ -122,24 +122,39 @@ why = 'Unknown directives "should" be ignored with a warning ([§6.8](https://ya
 [[parse]]
 yaml = "- \"one\n\ttwo\""
 yaml12 = 'error'
-why = 'The continuation needs a space of indentation ([§6.3](https://yaml.org/spec/1.2.2/#63-line-prefixes)). [ryl issue 1060](https://github.com/owenlamont/ryl/issues/1060), open'
+why = 'The continuation needs a space of indentation ([§6.3](https://yaml.org/spec/1.2.2/#63-line-prefixes))'
+
+[[parse]]
+yaml = 'k: &x{a: 1}'
+yaml12 = 'error'
+why = 'An anchor name cannot hold `{`, and a space must follow it ([§6.9.2](https://yaml.org/spec/1.2.2/#692-node-anchors))'
+
+[[parse]]
+yaml = "a: |\n  text\n\t\nb: 1"
+yaml12 = 'error'
+why = 'A line indented by a tab is not part of the scalar, and only comments may follow it ([§8.1.1.2](https://yaml.org/spec/1.2.2/#8112-block-chomping-indicator))'
+
+[[parse]]
+yaml = ': - b'
+yaml12 = 'error'
+why = 'Only the value of a `?` key may start a block collection on its line ([§8.2.2](https://yaml.org/spec/1.2.2/#822-block-mappings))'
 
 [[parse]]
 yaml = "a: x\uFEFFy"
 yaml12 = 'error'
-why = 'A byte order mark is not content ([§5.4](https://yaml.org/spec/1.2.2/#54-line-break-characters)). [ryl issue 1060](https://github.com/owenlamont/ryl/issues/1060), open'
+why = 'A byte order mark is not content ([§5.4](https://yaml.org/spec/1.2.2/#54-line-break-characters))'
 
 [[parse]]
 yaml = "|2\n  x\n"
 yaml11 = '"x\n"'
 yaml12 = '" x\n"'
-why = 'A root scalar sits at indentation -1, so its content indents by 1 ([§9.1.3](https://yaml.org/spec/1.2.2/#913-bare-documents)); 1.1 counts from 0. [ryl issue 1063](https://github.com/owenlamont/ryl/issues/1063), open'
+why = 'A root scalar sits at indentation -1, so its content indents by 1 ([§9.1.3](https://yaml.org/spec/1.2.2/#913-bare-documents)); 1.1 counts from 0'
 
 [[parse]]
 yaml = "|1\n\ttext\n"
 yaml11 = 'error'
 yaml12 = '"\ttext\n"'
-why = 'As above, so content indents by 0. [ryl issue 1063](https://github.com/owenlamont/ryl/issues/1063), open'
+why = 'As above, so content indents by 0'
 
 [[parse]]
 yaml = "- \"a\n  \\\n  b\""

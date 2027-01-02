@@ -18,6 +18,8 @@ struct Node {
     header: Option<usize>,
     first: usize,
     last: usize,
+    /// `last`, or the line of the last comment below it that sits inside the node.
+    tail: usize,
     column: usize,
     value: Option<usize>,
 }
@@ -126,7 +128,7 @@ impl Builder {
         if let Some(collection) = self.stack.last() {
             let node = &mut self.nodes[collection.node];
             if span.start.col() >= node.column {
-                node.last = node.last.max(line);
+                node.tail = node.tail.max(line);
             }
         }
     }
@@ -146,6 +148,7 @@ impl Builder {
             header,
             first: ignored.map_or(first, |line| first.min(line + 1)),
             last: last_line(span),
+            tail: last_line(span),
             column: span.start.col(),
             value: None,
         });
@@ -177,15 +180,19 @@ impl Builder {
     fn end(&mut self, span: Span) {
         let collection = self.stack.pop().expect("a collection end has a start");
         if collection.flow {
-            self.nodes[collection.node].last = last_line(span);
+            let node = &mut self.nodes[collection.node];
+            node.last = last_line(span);
+            node.tail = node.tail.max(node.last);
         }
         self.complete(collection.node);
     }
 
     fn complete(&mut self, index: usize) {
         if let Some(parent) = self.stack.last() {
-            self.nodes[parent.node].last =
-                self.nodes[parent.node].last.max(self.nodes[index].last);
+            let (last, tail) = (self.nodes[index].last, self.nodes[index].tail);
+            let parent = &mut self.nodes[parent.node];
+            parent.last = parent.last.max(last);
+            parent.tail = parent.tail.max(tail);
         }
     }
 
@@ -196,7 +203,7 @@ impl Builder {
         }
         self.lines.extend(self.ignored.into_iter().map(|index| {
             let node = &self.nodes[index];
-            node.first..self.nodes[node.value.unwrap_or(index)].last + 1
+            node.first..self.nodes[node.value.unwrap_or(index)].tail + 1
         }));
         self.lines.sort_unstable_by_key(|range| range.start);
         let mut merged: Vec<Range<usize>> = Vec::new();

@@ -56,7 +56,7 @@ fn fix_applies_safe_newline_and_comment_fixes() {
 }
 
 #[test]
-fn refused_scalar_reports_skip_and_keeps_the_whole_file() {
+fn fix_trims_another_document_beside_a_keep_scalar_heading() {
     let dir = tempdir().unwrap();
     let file = dir.path().join("input.yaml");
     let input = "---\n|+\n  x\n\n  #foo\n...\n---\na: 1  \n";
@@ -69,13 +69,10 @@ fn refused_scalar_reports_skip_and_keeps_the_whole_file() {
 
     let exe = env!("CARGO_BIN_EXE_ryl");
     let (code, _, stderr) = run(Command::new(exe).arg("check").arg("--fix").arg(&file));
-    assert_eq!(code, 1, "{stderr}");
-    assert_eq!(fs::read_to_string(&file).unwrap(), input);
-    assert!(
-        stderr.contains("skipped by --fix")
-            && stderr.contains("block scalar value may change")
-            && stderr.contains(&format!("{}:2:1", file.display())),
-        "{stderr}"
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        input.replace("a: 1  ", "a: 1")
     );
 }
 
@@ -99,7 +96,7 @@ fn stream_disable_stays_active_after_refused_scalar_in_fix() {
 }
 
 #[test]
-fn refused_markdown_scalar_reports_host_file_and_line() {
+fn fix_trims_a_markdown_region_beside_a_keep_scalar_heading() {
     let dir = tempdir().unwrap();
     let file = dir.path().join("input.md");
     let input = "Intro\n\n```yaml\n|+\n  x\n\n  #foo\n```\n\n```yaml\na: 1  \n```\n";
@@ -119,11 +116,6 @@ fn refused_markdown_scalar_reports_host_file_and_line() {
         fs::read_to_string(&file).unwrap(),
         input.replace("a: 1  ", "a: 1")
     );
-    assert!(
-        stderr.contains(&format!("{}:4:1", file.display())),
-        "{stderr}"
-    );
-    assert!(stderr.contains("cannot fix this file safely"), "{stderr}");
 }
 
 #[test]

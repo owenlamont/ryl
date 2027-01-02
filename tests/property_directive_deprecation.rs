@@ -1,10 +1,8 @@
 use std::fs;
 
-use proptest::prelude::*;
-use tempfile::tempdir;
-
-use crate::common::cli::{run, ryl};
+use crate::common::cli::{project, run, ryl};
 use crate::property::check_strategy::arb_document;
+use proptest::prelude::*;
 
 proptest! {
     #![proptest_config(ProptestConfig {
@@ -21,7 +19,7 @@ proptest! {
         cached in any::<bool>(),
         quiet in any::<bool>(),
     ) {
-        let dir = tempdir().unwrap();
+        let dir = project();
         fs::write(dir.path().join(".ryl.toml"), "[lint.rules]\ncolons = \"enable\"\ntruthy = \"enable\"\n").unwrap();
         let source = format!("# yamllint {directive}\n{}", document.render().replace("\r\n", "\n").replace('\r', "\n"));
         let native = ryl::directives::migrate_legacy_comments(&source).unwrap();
@@ -30,7 +28,7 @@ proptest! {
         } else { content.to_owned() };
         let path = dir.path().join("a.yaml");
         let invoke = || {
-            let mut cmd = ryl(dir.path());
+            let mut cmd = ryl(dir.home.path());
             cmd.current_dir(dir.path())
                 .args(["check", "--strict", "--output-format", "gitlab"]);
             if markdown { cmd.arg("--markdown"); }
@@ -47,5 +45,6 @@ proptest! {
             prop_assert_eq!((actual.0, actual.1), (expected.0, expected.1.clone()), "source: {:?}", source);
             prop_assert_eq!(actual.2.matches("yamllint directive aliases are deprecated").count(), usize::from(!quiet), "source: {:?}, stderr: {}", source, actual.2);
         }
+        prop_assert_eq!(dir.path().join(".ryl_cache").exists(), cached);
     }
 }

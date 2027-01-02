@@ -30,7 +30,7 @@ use ast::{
     InlineComment, Layout, NewlineStyle, Node, Scalar, SeqBody,
 };
 use config::{
-    named_config, parse_for_compare, parse_for_compare_migrated,
+    TRAILING_SPACES_ALONE, named_config, parse_for_compare, parse_for_compare_migrated,
     reference_safe_eof_append, safe_fix_configs, safe_fix_rule_diagnostics,
     synthetic_base_dir, synthetic_path,
 };
@@ -135,7 +135,7 @@ proptest! {
         if parse_for_compare(&input).is_none() {
             return Ok(());
         }
-        for prepared in safe_fix_configs() {
+        for prepared in safe_fix_configs().iter().chain([&*TRAILING_SPACES_ALONE]) {
             let cfg_name = prepared.name;
             let cfg = &prepared.cfg;
             let before = parse_for_compare_migrated(&input, cfg).ok_or_else(|| {
@@ -153,7 +153,7 @@ proptest! {
                     "safe fix broke a previously-parseable document under config '{cfg_name}'; input {input:?}; fixed {fixed:?}"
                 ))
             })?;
-            if before != after && reference_safe_eof_append(&input, &fixed) {
+            if before != after && reference_safe_eof_append(&input, &fixed, cfg) {
                 continue;
             } else if before != after && keep_blank_at_eof {
                 // The reference parser retains the keep-chomped EOF blank line that the loader drops.

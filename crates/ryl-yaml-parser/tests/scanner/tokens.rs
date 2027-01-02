@@ -202,6 +202,22 @@ fn tag_uri_escape_rejects_invalid_utf8_codepoint() {
 }
 
 #[test]
+fn anchors_and_aliases_require_separation_after_the_name() {
+    for source in ["&x{a: 1}\n", "*x[a]\n", "[&x{}]\n", "&x,a\n", "*x}\n"] {
+        assert_eq!(
+            first_scanner_error_kind(source),
+            ErrorKind::InvalidAnchorTerminator,
+            "{source:?}"
+        );
+        assert_eq!(
+            first_buffered_scanner_error_kind(source),
+            ErrorKind::InvalidAnchorTerminator,
+            "{source:?}"
+        );
+    }
+}
+
+#[test]
 fn anchors_and_aliases_require_names() {
     assert_eq!(
         first_scanner_error_kind("& \n"),

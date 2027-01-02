@@ -21,6 +21,12 @@ pub(crate) fn is_magic_first_line(line: &str) -> bool {
         .is_some_and(is_magic_first_line_comment)
 }
 
+/// Whether `text` holds only the whitespace YAML skips, which no other Unicode space is.
+pub(crate) fn is_blank(text: &str) -> bool {
+    text.bytes()
+        .all(|byte| matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
+}
+
 pub(crate) fn leading_whitespace_width(line: &str) -> usize {
     line.chars()
         .take_while(|ch| matches!(ch, ' ' | '\t'))
@@ -137,11 +143,13 @@ pub(crate) fn scalar_line_ranges(input: Analysis<'_>) -> Vec<(usize, usize)> {
             } else {
                 span.start.line()
             };
-            let last = span.end.line()
-                - usize::from(
-                    span.end.col() == 0
-                        || (block && span.end.byte_offset() != Some(buffer.len())),
-                );
+            // An absent value has the position of the token after it.
+            let before_end = if block {
+                span.end.byte_offset() != Some(buffer.len())
+            } else {
+                span.is_empty()
+            };
+            let last = span.end.line() - usize::from(span.end.col() == 0 || before_end);
             (start, last)
         })
         .collect()

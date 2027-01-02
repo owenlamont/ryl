@@ -5,6 +5,49 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ## Unreleased
 
+## v0.32.0
+
+### Breaking changes
+
+- A `# ryl disable-line rule:new-lines` comment no longer protects a single line's ending.
+  `new-lines` is now decided once for the file. A directive that covers any line up to the
+  first key or value keeps every ending, in `ryl check`, `check --fix` and `ryl format`.
+  One further down keeps none, where it used to leave a file with mixed endings.
+  `# ryl format-disable` regions still keep theirs in `ryl format`.
+  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- A `path` under `[output]`, or a `cache-dir`, set in a `-c` or project config must stay
+  inside that config's folder (the project root for a config under `.config/`), with no
+  symlink or version control folder on the way, and not be a device, pipe or socket.
+  Anything else exits 2. A report path still resolves against the current directory, so
+  `ryl check proj` and `ryl check -c proj/ryl.toml proj` now exit 2 when `proj` sets one.
+  Run ryl from inside the config's folder, or use `--output-format` with
+  `--output-file`. The command-line options, `RYL_CACHE_DIR` and your user-global config
+  can still write anywhere.
+- `ryl check` rejects a tab used as indentation in four more places where YAML does not
+  allow one. `ryl format` and `ryl check --fix` repair all four.
+  ([#1060](https://github.com/owenlamont/ryl/issues/1060),
+  [#1069](https://github.com/owenlamont/ryl/issues/1069))
+  - After a block scalar's text, such as a line of only tabs between a `run: |` block
+    and the next key. A tab indented as far as the text stays valid, and so does one
+    with only comments between it and the document's end.
+  - Before a block mapping or sequence, as in `-\tk: v`.
+  - At the start of a quoted scalar's continuation line in a list item. It was already
+    rejected under a mapping key.
+  - Alone on a line inside a plain scalar under a key or list item.
+- `ryl check` rejects a byte order mark in a plain scalar, block scalar or comment. It
+  stays valid in a quoted scalar and before a document.
+  ([#1060](https://github.com/owenlamont/ryl/issues/1060))
+- `ryl check` rejects a `{` or `[` directly after an anchor name, as in `k: &x{a: 1}`.
+  YAML needs a space between them.
+- `ryl check` rejects `{*x: 2}`, since YAML reads the alias as `x:`. Put a space first,
+  as in `{*x : 2}`. ([#1023](https://github.com/owenlamont/ryl/issues/1023))
+- `ryl check` rejects a block sequence or mapping on the line of a `:` that has no key,
+  as in `: - b`. `? a` followed by `: - b` stays valid.
+- After a `?` key, a `:` at the key's column is its value indicator even with no space
+  after it: `? a` followed by `:x: 1` gives `a` the mapping `x: 1`, where ryl read a
+  second key `:x`. Anything else straight after that `:`, as in `:{a: 1}`, is the
+  syntax error `a space is missing after ':'`.
+
 ### Added
 
 - `ryl server` completes mapping keys and values from prepared JSON Schemas, including
@@ -13,8 +56,8 @@ summarize user-visible changes from the tagged commits and published release rec
 - `--schema-store` on `ryl check` and `ryl server`, or `RYL_SCHEMA_STORE=1`, looks up a
   schema for well-known YAML files by file name. It is off by default.
   ([#1058](https://github.com/owenlamont/ryl/issues/1058))
-- `ryl check --output-format sarif` and `[output.sarif]` write SARIF 2.1.0 reports for
-  GitHub code scanning and other SARIF consumers.
+- `--output-format sarif` on `ryl check` and `ryl format --check`, and `[output.sarif]`,
+  write SARIF 2.1.0 reports for GitHub code scanning and other SARIF consumers.
   ([#1089](https://github.com/owenlamont/ryl/issues/1089))
 - The TOML-only `sequence-ordering` rule reports, and with `--fix` sorts, the arrays you
   name under `orders`, by their text or by one key of each mapping. It is off without
@@ -33,14 +76,6 @@ summarize user-visible changes from the tagged commits and published release rec
 ### Changed
 
 - File and cache handling is hardened. These changes are visible:
-  - A `path` under `[output]`, or a `cache-dir`, set in a `-c` or project config must
-    stay inside that config's folder (the project root for a config under `.config/`),
-    with no symlink or version control folder on the way, and not be a device, pipe or
-    socket. Anything else exits 2. A report path still resolves against the current
-    directory, so `ryl check proj` and `ryl check -c proj/ryl.toml proj` now exit 2 when
-    `proj` sets one. Run ryl from inside the config's folder, or use `--output-format`
-    with `--output-file`. The command-line options, `RYL_CACHE_DIR` and your user-global
-    config can still write anywhere.
   - Cached results now need a private key that ryl creates in your user cache folder.
     Results from another machine or CI job are recomputed, and some setups run without a
     cache; the quickstart's Caching section lists them.
@@ -52,6 +87,8 @@ summarize user-visible changes from the tagged commits and published release rec
     per path glob, 5,000 path globs, 50,000 ignore and `[files]` patterns, 384 KiB of
     pattern text in total, 1 MiB per compiled regex and 100 regexes. The quickstart's
     Configuration limits section says what each one counts.
+  - All the project configs of one run share limits four times those of one config, schemas
+    included. Past one, the run exits 2 and names the config.
   - A `.gitignore`, `.ignore` or `.git/info/exclude` that is a device or pipe exits 2.
   - Ignore patterns or `[files]` globs too large to compile exit 2, as does a path glob
     with a `..` inside braces that leaves them unbalanced, such as `{a/../b}`.
@@ -59,33 +96,125 @@ summarize user-visible changes from the tagged commits and published release rec
 - `check` and `check --fix` are faster with `key-ordering` `ignored-keys`, as are `check
   --fix` and `format` with the `quoted-strings` `extra-*` lists: each regex compiles once
   per config instead of once per file, and files share its match cache.
+- `check` and `format` load your user-global config once per run, not once for every folder
+  without a project config, unless it reads files from each folder. With 20 regexes and
+  2,000 folders, `check` used to take many seconds and gigabytes of memory.
+- `ryl format` is faster and uses less memory on large files.
+  ([#1014](https://github.com/owenlamont/ryl/issues/1014),
+  [#1044](https://github.com/owenlamont/ryl/issues/1044))
 - Building ryl from source needs Rust 1.101 or newer, up from 1.100.1.
   ([#1021](https://github.com/owenlamont/ryl/issues/1021))
 - Release builds now remap Rust source paths instead of recording where they were built.
   ([#1021](https://github.com/owenlamont/ryl/issues/1021))
-- A `# ryl disable-line rule:new-lines` comment no longer protects a single line's ending.
-  `new-lines` is now decided once for the file. A directive that covers any line up to the
-  first key or value keeps every ending, in `ryl check`, `check --fix` and `ryl format`.
-  One further down keeps none, where it used to leave a file with mixed endings.
-  `# ryl format-disable` regions still keep theirs in `ryl format`.
-  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - ryl repairs files with thousands of flow `?` keys missing a space, such as `[?,?,b]`,
   in linear time.
 - `ryl format` lays out a flow collection with thousands of multi-line quoted scalars in
   linear time.
+- `ryl format` re-indents a document that keeps a wide gap after `-`, `?` or `:`
+  because `hyphens` or `colons` is disabled there, and the gap moves with its line. It
+  left the whole document as written.
 - `ryl check` and `ryl server` report the findings on the lines above a syntax error,
   then the error. They reported only the error.
   ([#1106](https://github.com/owenlamont/ryl/issues/1106))
 
 ### Fixed
 
+- `ryl format` re-indents literal and folded block scalars with tabs in their content,
+  preserving the tabs and the scalar value.
+- With `dash-on-own-line = true`, `ryl format` moves a compact mapping's inline comment
+  below its dash alongside the first key.
+- A block scalar that holds only blank lines, or a `|+` or `>+` one with blank lines and
+  `#` text, no longer stops `ryl format` and `ryl check --fix` from changing the file.
+- `ryl --migrate-configs` reads `line_ending` in yamlfmt's `formatter` table, which wins
+  over the top-level one. It only read the top-level one.
+- `ryl --migrate-configs` warns that it leaves out Biome's `files.maxSize` and yamlfix's
+  `allow_duplicate_keys = true`. It dropped both without a warning.
+- `ryl check --fix` with `new-lines` gives every line ending the configured style again,
+  also where only a later line has another one. Since v0.29.0 it left such a file mixed
+  unless another rule had something to fix.
+- `ryl check --fix` and `ryl format` no longer lengthen a key past YAML's limit of 1,024
+  characters, which made the file invalid. `--fix` could with `quoted-strings` and
+  `check-keys = true`, and both could by adding spaces inside a key such as `[a,b]`.
+  Where added spaces would, the file stays as it was and a notice gives the key's line
+  and column.
+- `ryl format` no longer loses a list or mapping below a comment that ends in a space or
+  tab. With `sequence-style = "flow"` or `mapping-style = "flow"`, it joined the
+  collection onto the comment, which **changed the file's values**.
+- `ryl format` needs one run, not two or more, for:
+  - comments above a lone `|` or `>`, between moved lines of a flow collection, after a
+    trailing comma it removes, beside a collection it converts, or below a comment it
+    may not move. Below such a comment they now line up with the next content, or the
+    left margin where none follows.
+  - nested dashes under either value of `dash-on-own-line`, as in `- ? - x: y`, also
+    across blank lines that `max-blank-lines = 0` removes or beside a `hyphens`
+    directive.
+  - flow collections with empty keys or values, such as `[? ]`, and ones with a comma at
+    the start of a line.
+  - a nested flow mapping that is too wide and ends in a key with no value, a comma and
+    a line break, with `mapping-style = "flow"`.
+  - a collection to expand or convert in a file where joining another one removes a tab
+    or changes the indent width.
+  - a line that keeps a wide gap after `-` or `?`, because `hyphens` or `colons` is
+    disabled there, in a file where a collection changes style.
+  - long items of a collection it converts to block style, when a trailing directive
+    comment moves onto the key's line.
+    ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+  - double-quoted values with a literal tab, such as `"---<tab>a"`.
+    ([#1079](https://github.com/owenlamont/ryl/issues/1079))
+  - blank lines at the end of a file below a lone `|`, or a `?` key with no value.
+- `ryl format` keeps a multi-line scalar indented when a collection near it is
+  rewritten.
+- `ryl check --fix` and `ryl format` keep a line of only tabs that ends a block scalar
+  when an indented comment follows, and the spaces of a scalar with no text above such a
+  line, as in `- |-\n  \n\t\n`. Changing them turned the comment into text or dropped
+  the spaces, which **changed the scalar's value**. `check --fix` also keeps lines of
+  only tabs that end a file below a `|` scalar with no text, unless `empty-lines`
+  removes them.
+- `ryl check` no longer downloads the remote schemas a config lists when `--disable schema`,
+  or an `--enable` list without `schema`, turns the rule off. A missing or invalid local
+  schema file still exits 2.
+- The `schema` rule accepts more valid schemas that it refused with exit 2: a `pattern`
+  with `[]`, `[^]`, a surrogate escape such as `\uD800` or a group that matches only
+  empty text, and a `$ref` with a percent-encoded path, such as `#/paths/~1x~1%7Bid%7D`,
+  to a part that refers to another file.
+- `ryl check --no-cache` downloads each remote schema once in a run, however many files
+  use it. It used to download a listed schema twice and, with `directives = true`, again
+  for every file, so a run over more than about 60 files stopped at the request limit.
+- With `directives = true`, `ryl check` loads the schemas a config lists once, not again
+  for every file.
 - Schema hover reads a referenced schema by that schema's own draft, as validation does,
   and starts at the part of a schema that a `$schema` comment selects.
+- `ryl check` repeats the warning about old `# yamllint` comments when it uses a cached
+  result and the `schema` rule reads schema comments. It printed the warning only on the
+  first run.
+- `ryl check` names the command that repairs a syntax error wherever one can, such as a
+  tab that starts a line inside `{ }`. It named none there, though `ryl format` and
+  `ryl check --fix` repaired the file.
+- `ryl format` and `ryl check --fix` keep a multi-line string's quotes when a directive
+  covers only some of its lines, and format the rest of the file. They left the whole file
+  unchanged and said nothing.
+- `ryl format` and `ryl check --fix` say why they leave a whole file unchanged when a
+  Unicode space follows a `---` or `...` marker, or a final line break would change a
+  block scalar. They said nothing, and `ryl format --check` passed such a file. It now
+  exits 1.
+- `ryl server` shows why formatting or Fix All leaves a whole file unchanged. It did
+  nothing and gave no reason.
+- `ryl format --check` and `--diff` report what a write would refuse to change. They
+  could fail over a tab that `ryl format` fixes, and pass an unevenly indented Markdown
+  fence that it leaves unformatted. ([#1042](https://github.com/owenlamont/ryl/issues/1042))
+- The `ryl format` warning about a `braces` or `brackets` conflict names the setting that
+  clashes. With `forbid` set it could name `brace-spacing`, and with a flow style it could
+  name `mapping-style` or `sequence-style` for a spacing clash.
+- `ryl --migrate-configs` says how to quote plain strings when it imports yamlfix's
+  `quote_basic_values`, and no longer says dprint's `forceSingle` and `forceDouble` quote
+  them.
 - JUnit and GitLab reports preserve literal backslashes in Unix filenames.
   ([#1089](https://github.com/owenlamont/ryl/issues/1089))
+- `comments-indentation` accepts a comment aligned with an empty block scalar's `|` or `>`
+  below it, as yamllint does, and reports one that is not.
 - `ryl format` output passes `indentation` when the first indented line follows an open
-  bracket in a nested item, such as `- - [`. The rest of the file now takes the width
-  `ryl check` reads from that line, often 4. `ryl check` rejected the output before.
+  bracket in a nested item, such as `- - [` or `- key: [`. With `spaces = "consistent"`,
+  such a line no longer sets the file's width, which `ryl check` often read as 4.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - With `dash-on-own-line = true`, `ryl format` no longer moves a mapping off the line
   that a `# ryl disable-line` comment above it covers. The first run applied the
@@ -99,10 +228,9 @@ summarize user-visible changes from the tagged commits and published release rec
 - Removing `---` no longer drops an empty first document that has a comment, as in
   `---  # note` followed by another `---`. The file lost one document.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
-- With `document-start = "remove"`, `ryl format` converts a collection that shares a line
-  with `---`, as in `--- [a, b]`. It left the whole file unformatted without a message.
-  It also removes a blank line after the marker in one run.
-  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
+- With `document-start = "remove"`, `ryl format` converts a collection that shares a
+  line with `---`, as in `--- [a, b]`. It left the whole file unformatted without a
+  message. ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - `ryl format` with a `flow` style no longer joins a block collection onto a line whose
   `# ryl disable-line rule:quoted-strings` comment is above it. Three runs could give
   three different results.
@@ -113,9 +241,6 @@ summarize user-visible changes from the tagged commits and published release rec
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - `ryl format` writes one space, not two, after a comma that had none when it joins the
   quoted string that follows onto one line.
-  ([#1062](https://github.com/owenlamont/ryl/issues/1062))
-- `ryl format` folds long items in one run when converting their collection to block style
-  moves a trailing directive comment onto the key's line. It needed a second run.
   ([#1062](https://github.com/owenlamont/ryl/issues/1062))
 - `ryl format` no longer slows down sharply on a file with thousands of `# ryl disable`
   and `# ryl enable` comments.
@@ -151,6 +276,9 @@ summarize user-visible changes from the tagged commits and published release rec
   next token, which could be in the next document.
   ([#1027](https://github.com/owenlamont/ryl/issues/1027),
   [#1033](https://github.com/owenlamont/ryl/issues/1033))
+- `braces` and `commas` look for the end of an unquoted `{{ … }}` template at its own
+  `}}`, so flow mappings such as `{{a}, b}` are checked. Checking a long line of them takes
+  much less time, as does `empty-values` with many findings on one line.
 - `empty-values` no longer reports a block scalar without content, such as `a: |`, whose
   value is an empty string. The finding was on the line below it.
 - `empty-values` no longer reports an unquoted `{{ … }}` template without a `:`, which
@@ -161,8 +289,7 @@ summarize user-visible changes from the tagged commits and published release rec
 - More than 1,024 consecutive comment lines before a nested block no longer make a valid
   file a syntax error. ([#1025](https://github.com/owenlamont/ryl/issues/1025))
 - `ryl check` reports a syntax error that follows an alias to an undeclared anchor, such
-  as a `- y` line after `k: *x`, instead of only the alias. `{*x: 2}` is now a syntax
-  error too, since YAML reads the alias name as `x:`.
+  as a `- y` line after `k: *x`, instead of only the alias.
   ([#1023](https://github.com/owenlamont/ryl/issues/1023))
 - Rules report findings after an alias to an undeclared anchor, later documents
   included. `--fix` and `ryl format` still leave such a file unchanged.
@@ -175,13 +302,18 @@ summarize user-visible changes from the tagged commits and published release rec
   the value: `[? x]` holds a mapping with the key `x`, and `[x]` holds a string.
 - `ryl format` no longer adds an empty entry after a flow pair with no value, as in
   `[a: , b]`, when an expand or `block` style setting rewrites the sequence.
-- `ryl format` lays out flow collections with empty keys or values, such as `[? ]` or
-  `{a:,}`, in one run, and keeps a multi-line scalar indented when a collection near it
-  is rewritten.
-- `ryl format` places a closing bracket in one run when the trailing comma before it
-  starts a line. It needed a second run.
+- `ryl format` with `sequence-expand` or `mapping-expand` set to `auto` or `always`
+  spreads a collection after a second `-`, as in `- - [a, b]`, and one with a trailing
+  comment under the first key after a `-` or `?`, as in `- key: [a, b]  # note`. Both
+  stayed on one line.
 - `ryl format` removes the space before a closing bracket after text that ends in a space
   and a `?`: `[ready ? ]` becomes `[ready ?]`.
+- `brackets`, `braces` and `commas` no longer report the one space YAML requires after a
+  `?` with no key, as in `[? ]`, `{? }` and `[? , a]`, which `ryl format` writes.
+- `ryl format` and `ryl check --fix` keep that space in a file that also contains `{{`.
+  They turned `['{{ x }}', ? ]` into `['{{ x }}', ?]`, which is invalid YAML.
+- `brackets` and `braces` check the spacing before a closing bracket after text that ends
+  in `#`, as in `[a# ]`, and `ryl check --fix` and `ryl format` fix it.
 - When `ryl format` converts one collection to block or flow style, it no longer
   misplaces a value continued under another list entry, or leaves that entry's dash on
   its own line. ([#1062](https://github.com/owenlamont/ryl/issues/1062))
@@ -192,13 +324,6 @@ summarize user-visible changes from the tagged commits and published release rec
 - `key-ordering --fix` no longer swaps two spellings of one key, which changed the value
   that wins, when they are equal only under `%YAML 1.1` (`yes` and `true`) or are
   integers past 64 bits. ([#1059](https://github.com/owenlamont/ryl/issues/1059))
-- `ryl check` rejects a byte order mark in a plain scalar, block scalar or comment, as
-  YAML requires. It stays valid in a quoted scalar and before a document.
-  ([#1060](https://github.com/owenlamont/ryl/issues/1060))
-- `ryl check` rejects a tab that starts a quoted scalar's continuation line in a
-  sequence entry, where YAML needs a space first; it already did under a mapping key.
-  `ryl format` and `--fix` repair it.
-  ([#1060](https://github.com/owenlamont/ryl/issues/1060))
 - `ryl format` and `ryl check --fix` no longer lose a blank line below a line that ends
   in a lone carriage return, which could change a block scalar's value.
   ([#1067](https://github.com/owenlamont/ryl/issues/1067))
@@ -217,9 +342,9 @@ summarize user-visible changes from the tagged commits and published release rec
   that can be broken, such as `a: [b, c, d]`, `{a: 1, b: 2, c: 3}` or a key of several
   words with nothing after its `:`. It now exempts a line of JSON such as
   `"url": "https://example.com/a/long/path",`.
-- `ryl check` rejects a tab that indents a block mapping or sequence, as in `-\tk: v`, and
-  a tab-only line inside a plain scalar. `ryl format` and `--fix` repair both.
-  ([#1069](https://github.com/owenlamont/ryl/issues/1069))
+- `line-length` with `allow-non-breakable-inline-mappings` exempts a line whose unbreakable
+  value is in a collection that a later line closes, such as
+  `a: [{url: https://example.com/a/long/path`, as yamllint does.
 - Adding `---` skips any document after the first that starts with two byte order marks,
   where it used to write invalid YAML. ([#1069](https://github.com/owenlamont/ryl/issues/1069))
 - The indentation number of a block scalar at the root of a document counts from -1, as
@@ -229,33 +354,54 @@ summarize user-visible changes from the tagged commits and published release rec
   ([#1063](https://github.com/owenlamont/ryl/issues/1063))
 - `ryl format` no longer moves root text that starts with `---` or `...` to column 0,
   where it became a document marker and changed or broke the file. It reports such a
-  document and leaves it indented.
+  document and leaves it indented, or keeps the quotes when it turns a root flow mapping
+  with such a key into block style, as in an indented `{"--- b": 1}`.
   ([#1079](https://github.com/owenlamont/ryl/issues/1079))
 - Removing `---` no longer loses a quoted root value that starts with `---` or `...`, as
   in `--- "--- a"`. ([#1079](https://github.com/owenlamont/ryl/issues/1079))
 - Adding `---` no longer skips or misplaces the marker for a document whose first line is
   indented text starting with `...`.
   ([#1079](https://github.com/owenlamont/ryl/issues/1079))
-- `ryl format` settles a double-quoted value such as `"---<tab>a"`, with a literal tab,
-  in one run instead of two. ([#1079](https://github.com/owenlamont/ryl/issues/1079))
 - A comment after an empty block scalar with an indentation number, such as `a: |4`, may
   be indented less than the scalar's content. ryl reported a syntax error and
   `ryl format` skipped the file.
   ([#1080](https://github.com/owenlamont/ryl/issues/1080))
 - `ryl format` no longer moves a comment into the block scalar above it when the scalar
   has an indentation number and its first line is indented further, such as `a: |1` with
-  text two spaces in. It reports such a document and leaves its indentation as it is.
-  A block scalar now also moves with its key when `# ryl format-disable` is the next
-  line, and `- - >7` with a blank body no longer needs a second run.
+  text two spaces in. It reports such a document and leaves its indentation as it is. A
+  block scalar now also moves with its key when `# ryl format-disable` is the next line,
+  and a list of `>7` scalars with blank bodies no longer needs a second run.
   ([#1085](https://github.com/owenlamont/ryl/issues/1085))
-- A comment after a tab, below an empty block scalar such as `a: |`, is no longer a syntax
-  error when nothing but comments follows it in the document.
+- `ryl format` keeps a wide gap that a disabled rule protects in two more places: after
+  a `?` joined to the `-` above it, such as `?   - a` under `colons`, and before a comma
+  or closing bracket, such as `[c, ?   ]` under `brackets`. It closed both.
+- A tab below an empty block scalar such as `a: |`, alone or before a comment, is no
+  longer a syntax error when nothing but comments follows it in the document.
   ([#1088](https://github.com/owenlamont/ryl/issues/1088))
 - A rule's `ignore-from-file` in a YAML config replaces the rule's `ignore`, as in
   yamllint, also when one of them comes from `extends`. ryl ignored the paths in both.
 - A rule set to `enable` in a YAML config keeps the level and options it gets from
   `extends`. `line-length: enable` over `extends: relaxed` went back to an error with
   default options, and `ryl --migrate-configs` wrote that to the TOML config.
+- `ryl format` keeps the indent of a continuation line that starts with a no-break
+  space or another Unicode space. It moved the line to the first column, and the
+  output was invalid YAML.
+- `ryl format` re-indents a list item written `{a: 1}` as it does a block one above a `#
+  ryl format-disable` comment at the list's column. It moved only the block form.
+- `ryl format` writes the lines of a `# ryl format-disable` region once when it repairs
+  an under-indented flow line further down and joins a dash above the region. It wrote
+  them twice.
+- `ryl format` re-indents a document that has a tab before a whole-line comment, and
+  writes that comment's indent as spaces. It refused the document.
+- When `ryl format` repairs a file with several documents, a comment above `---` stays
+  with the document it ends. A comment that `comments-indentation` is disabled for keeps
+  its column.
+- Without `indent-width`, a line that `# ryl format-disable` holds no longer sets the
+  file's width for `ryl format`.
+- `ryl format` leaves a flow collection as written when spreading it, or converting it
+  to block style, would give its document an indent that differs from the file's, where
+  a document that cannot be re-indented sets that width. It changed the collection and
+  reported that it could not re-indent the document.
 - `document-end` with `present: false` now also reports a `...` that ends no document,
   such as the second of two in a row.
 - `trailing-spaces` reports trailing whitespace inside block scalars, as yamllint does.

@@ -1,4 +1,5 @@
 use std::cell::Cell;
+use std::ops::Range;
 
 use crate::rules::support::span_utils::BytePos;
 #[cfg(feature = "lsp")]
@@ -50,6 +51,12 @@ pub(crate) fn flow_sites(
     let bytes = input.text().as_bytes();
     let mut sites = Vec::new();
     let mut depth = 0usize;
+    let templates = if skip_templates {
+        templates(input)
+    } else {
+        Vec::new()
+    };
+    let mut templates = templates.into_iter().peekable();
     let mut skip_to = 0;
     for (start, end, kind) in input.tokens().bytes() {
         if start >= end || start < skip_to {
@@ -57,10 +64,10 @@ pub(crate) fn flow_sites(
         }
         match kind {
             Kind::FlowMappingStart | Kind::FlowSequenceStart => {
-                if skip_templates
-                    && let Some(end) = template_double_curly_end(bytes, start)
+                if let Some(template) =
+                    templates.next_if(|template| template.start == start)
                 {
-                    skip_to = end;
+                    skip_to = template.end;
                     continue;
                 }
                 depth += 1;
@@ -196,21 +203,47 @@ pub(crate) fn line_and_column(
     )
 }
 
-/// Where the unquoted `{{ … }}` template starting at `idx` ends. One with a `:` is a mapping.
-pub(crate) fn template_double_curly_end(chars: &[u8], idx: usize) -> Option<usize> {
-    if idx + 1 >= chars.len() || chars[idx] != b'{' || chars[idx + 1] != b'{' {
-        return None;
+/// The byte ranges of the outermost `{{ … }}` templates, in order.
+pub(crate) fn templates(input: Analysis<'_>) -> Vec<Range<usize>> {
+    let bytes = input.text().as_bytes();
+    let mut templates: Vec<Range<usize>> = Vec::new();
+    if !input.text().contains("{{") {
+        return templates;
     }
-    let mut cursor = idx + 2;
-    while cursor + 1 < chars.len() {
-        if chars[cursor] == b'}' && chars[cursor + 1] == b'}' {
-            let inner_contains_mapping = chars[idx + 2..cursor].contains(&b':');
-            return (!inner_contains_mapping).then_some(cursor + 2);
+    let mut tokens = input.tokens().bytes();
+    while let Some((start, end, kind)) = tokens.next() {
+        if matches!(kind, Kind::FlowMappingStart)
+            && start < end
+            && bytes[start..].starts_with(b"{{")
+            && templates.last().is_none_or(|last| last.end <= start)
+            && let Some(end) = template_end(bytes, tokens.clone())
+        {
+            templates.push(start..end);
         }
-        cursor += 1;
     }
-    let inner_contains_mapping = chars[idx + 2..].contains(&b':');
-    (!inner_contains_mapping).then_some(chars.len())
+    templates
+}
+
+/// The end of the template whose tokens after its first `{` are given, unless a `:` or a
+/// lone `}` before its own `}}` makes it a flow mapping.
+fn template_end(
+    bytes: &[u8],
+    tokens: impl Iterator<Item = (usize, usize, Kind<'static>)>,
+) -> Option<usize> {
+    let mut depth = 0usize;
+    for (start, end, kind) in tokens {
+        match kind {
+            Kind::FlowMappingStart => depth += 1,
+            Kind::FlowMappingEnd if depth > 1 => depth -= 1,
+            Kind::FlowMappingEnd => {
+                return bytes[start..].starts_with(b"}}").then_some(start + 2);
+            }
+            Kind::Value => return None,
+            _ if bytes[start..end].contains(&b':') => return None,
+            _ => {}
+        }
+    }
+    None
 }
 
 #[derive(Debug, PartialEq, Eq)]

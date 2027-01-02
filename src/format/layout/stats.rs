@@ -11,13 +11,12 @@ struct Counts {
     lexical_scans: usize,
     planning_invocations: usize,
     emissions: usize,
-    rollback: usize,
     cached_lexical_tapes: usize,
     line_table_builds: usize,
     token_normalizations: usize,
     sites_retained: usize,
     projected_coordinate_queries: usize,
-    fallback: Option<String>,
+    fallback: Option<&'static str>,
     seconds: f64,
 }
 
@@ -31,7 +30,6 @@ pub(crate) enum Counter {
     Scan,
     Plan,
     Emit,
-    Rollback,
     Tape,
     Lines,
     Normalize,
@@ -74,7 +72,6 @@ pub(crate) fn add(counter: Counter, amount: usize) {
                 Counter::Scan => &mut counts.lexical_scans,
                 Counter::Plan => &mut counts.planning_invocations,
                 Counter::Emit => &mut counts.emissions,
-                Counter::Rollback => &mut counts.rollback,
                 Counter::Tape => &mut counts.cached_lexical_tapes,
                 Counter::Lines => &mut counts.line_table_builds,
                 Counter::Normalize => &mut counts.token_normalizations,
@@ -112,10 +109,10 @@ impl Recording {
         })
     }
 
-    pub(crate) fn fallback(reason: super::Fallback) {
+    pub(crate) fn fallback(refusal: crate::text_version::Refusal) {
         COUNTS.with_borrow_mut(|counts| {
             if let Some(counts) = counts {
-                counts.fallback = Some(format!("{reason:?}"));
+                counts.fallback = Some(refusal.reason);
             }
         });
     }

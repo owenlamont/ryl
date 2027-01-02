@@ -76,7 +76,7 @@ receives one forbidden-alias diagnostic: both options forbid the same condition.
 - *anchor
 ```
 
-### :x: Reported (with `forbid-undeclared-aliases: true`)
+### :x: Reported (with `forbid-undeclared-aliases = true`)
 
 ```yaml
 ---
@@ -133,7 +133,7 @@ script: |
 # &defaults and *defaults
 ```
 
-### :x: Reported (with `forbid-duplicated-anchors: true`)
+### :x: Reported (with `forbid-duplicated-anchors = true`)
 
 ```yaml
 ---
@@ -141,7 +141,7 @@ script: |
 - &anchor [item 1, item 2]
 ```
 
-### :x: Reported (with `forbid-ambiguous-anchor-alias-names: true`)
+### :x: Reported (with `forbid-ambiguous-anchor-alias-names = true`)
 
 ```yaml
 ---

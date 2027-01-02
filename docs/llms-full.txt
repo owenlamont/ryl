@@ -147,11 +147,11 @@ release binary on the runner, verifies its checksum and runs `ryl check .`:
 ```yaml
 - uses: actions/checkout@v7
 - name: Check YAML lint
-  uses: owenlamont/ryl-action@v0.31.0
+  uses: owenlamont/ryl-action@v0.32.0
   with:
     args: check .
 - name: Check YAML formatting
-  uses: owenlamont/ryl-action@v0.31.0
+  uses: owenlamont/ryl-action@v0.32.0
   with:
     args: format --check .
 ```
@@ -344,9 +344,9 @@ project](#configure-for-your-project) below).
 
 A syntax error comes after the findings on the lines above it. The error's line, the
 lines below it and the lines of a value it cuts short are checked once it is fixed.
-Until then `schema` and `sequence-ordering` report nothing in the file, and a collection
-still open at the error, such as a mapping whose keys `key-duplicates` compares, can
-miss findings.
+Until then `schema` reports nothing in the file, `sequence-ordering` reports only above
+an indentation error, and a collection still open at the error, such as a mapping whose
+keys `key-duplicates` compares, can miss findings.
 
 ### Rule and file selection flags
 
@@ -466,8 +466,7 @@ trailing comma.
 `--fix` rewrites files in place but never writes through a symlink: a
 symlinked input is linted but skipped for fixing (with a warning on
 stderr), so a symlink in an untrusted tree cannot redirect a write to a
-file outside it. This mirrors directory scanning, which does not follow
-symlinks.
+file outside it.
 
 ## Format
 
@@ -751,6 +750,8 @@ A configuration over any of these limits exits `2`:
 | A compiled regex | 1 MiB |
 | Regexes | 100 |
 
+- The project configs of one run may together use four times the limits on path globs,
+  patterns, their text, regexes and schemas, and 64 MiB of settings.
 - Schemas have [limits of their own](https://ryl-docs.pages.dev/rules/schema/#loading-and-limits).
 - Path globs are those in `per-file-ignores`, `per-line-ignores`, `orders`, `schemas` and
   `format.prose`.
@@ -769,8 +770,8 @@ Configure `[[lint.rules.schema.schemas]]` with a relative `path` or HTTPS `url` 
 globs. The first matching association wins; empty `files` matches all inputs.
 Local schemas and references must remain under the config base directory. Remote
 resources require independent origin grants; see the [schema controls](https://ryl-docs.pages.dev/rules/schema/#remote-schemas)
-for flags, environment variables and the user allowlist. A config without schema
-associations performs no schema work.
+for flags, environment variables and the user allowlist. A config performs no schema
+work without associations, `directives` or lookup by file name.
 
 ---
 
@@ -825,7 +826,8 @@ the [formatter guarantees](https://ryl-docs.pages.dev/formatter/#guarantees) and
 Use `ryl init` to create `.ryl.toml`, optionally with an
 [ecosystem preset](https://ryl-docs.pages.dev/config-presets/). For JSON Schema checks, configure the
 TOML-only [schema rule](https://ryl-docs.pages.dev/rules/schema/); remote URLs require separate user origin
-grants. `--offline` uses cached schemas only. In-file schema headers require
+grants. `--schema-store` looks up schemas by file name on other people's sites, so use
+it only when asked to; it needs the `schema` rule on. `--offline` uses cached schemas only. In-file schema headers require
 `directives = true` and cannot enable rules or grant network access.
 
 ## Migrating existing tooling
@@ -1180,7 +1182,23 @@ scalar only when an `ns-plain-safe` character follows, which excludes `, [ ] { }
 context, and an explicit key needs separation after the `?`. The
 [reference parser](https://play.yaml.com/#Wz8sXQo=) rejects `[?,]`; with a space,
 [`[? ,]`](https://play.yaml.com/#Wz8gLF0K) is a valid empty key and value. `ryl format`
-and `ryl check --fix` read the input as PyYAML does and repair it: `[?,]` becomes `[? ]`.
+and `ryl check --fix` read the input as PyYAML does and repair it: `ryl format` turns
+`[?,]` into `[? ]`.
+
+### `:` directly before the value of a `?` key
+
+For `printf '? a\n:x: 1\n'` yamllint reads two keys, `a` and `:x`. ryl reads one key,
+`a`, whose value is the mapping `x: 1`. YAML 1.2.2
+[production 191](https://yaml.org/spec/1.2.2/#rule-l-block-map-explicit-value) puts no
+space after the `:` that follows a `?` key, and the
+[reference parser](https://play.yaml.com/#PyBhCjp4OiAxCg==) emits `+MAP`, `=VAL :a`,
+`+MAP`, `=VAL :x`, `=VAL :1`, `-MAP`, `-MAP`.
+
+Where anything but a block sequence or mapping follows such a `:`, as in `:{a: 1}`
+after `? a`, ryl reports `a space is missing after ':'`. yamllint accepts the line, and
+so does the [reference parser](https://play.yaml.com/#PyBhCjp7YTogMX0K), which reads an
+empty value and then a second key `:{a` with the value `1}`. ryl differs on purpose: the
+line is almost certainly a missing space, so failing loudly is better.
 
 ### Anchor and alias names containing a colon
 
@@ -1252,10 +1270,11 @@ skips `.jj`. Other hidden directories, such as `.github`, are still walked.
 
 ### Which files are checked
 
-- A directory walk honours `.gitignore`; yamllint does not. See
+- A directory walk in a Git repository honours `.gitignore`; yamllint does not. See
   [File ignores](https://ryl-docs.pages.dev/file-ignores/).
 - ryl exits `2` for a file you name that matches no `[files]` glob, or no `yaml-files`
-  pattern in a YAML config. yamllint checks any file you name.
+  pattern in a YAML config. yamllint checks any file you name that its `ignore` does
+  not cover.
 - A `yaml-files` pattern such as `sub/*.yml` matches the file's path. yamllint compares
   the file name only, so there the pattern matches nothing.
 
@@ -1267,7 +1286,8 @@ yamllint takes only the rules and `ignore`.
 ### Exit codes for errors
 
 ryl exits `1` for a file it cannot read and `2` for a usage or config error. yamllint exits
-`255` for an unreadable file or an invalid config.
+`255` for an unreadable file or an invalid config, and `1` with a traceback for a missing
+`extends` target or a file that is not UTF-8.
 
 ### Bare carriage-return (`\r`) line breaks
 
@@ -1371,6 +1391,16 @@ x: [
  ]
 y:
   - z   # ryl: correct; yamllint: "expected 1 but found 2"
+```
+
+Entries below `- key: [` sit two columns past `key` and four past the line's start, so ryl
+waits for a later line to show the width. yamllint reads 4:
+
+```yaml
+- key: [
+    a]
+- key:
+    b: 1   # ryl: correct; yamllint: "expected 6 but found 4"
 ```
 
 ### Strict indentation
@@ -1503,14 +1533,25 @@ as two nested flow mappings and reports its spacing.
 
 ### A comma at the start of a line
 
-`commas` counts spaces only, so it accepts a comma that starts a line. yamllint reports
-`too many spaces before comma` there.
+`commas` accepts a comma that starts a line, where yamllint reports
+`too many spaces before comma`. Both check the spaces after the comma.
+
+### The space after a `?` with no key
+
+`brackets`, `braces` and `commas` accept one space after a `?` that has no key, as in
+`[? ]`, `{? }` and `[? , a]`. yamllint reports `too many spaces`, but YAML requires a
+space there and `[?]` is invalid. Both report wider gaps.
+
+### Quotes inside a list or mapping used as a key
+
+With `quoted-strings: {check-keys: false}`, yamllint still checks strings inside a list
+or mapping used as a key, such as `? ["x"]`. ryl skips them as part of the key.
 
 ### Quotes around a lone indicator character
 
 With `required: only-when-needed`, `quoted-strings` accepts the quotes of a string that
 holds one of ``! & * | > ? @ % ` `` as a separate word, such as `'30 21 * * 0'`. yamllint
-reports them as redundant.
+reports them as redundant unless the string starts with the character.
 
 ### Spaces in a blank-only block scalar
 
@@ -1529,6 +1570,8 @@ floor it at 1, as the reference parser already does for 0, so a sibling key neve
 becomes scalar content.
 It also refuses a blank-only scalar followed by a sibling key at the same
 indent when moving the sequence dash would change the reference value.
+A tab-only line that ends the file has the same effect: for `- |-\n  \n\t\n` the
+reference parser emits `=VAL | `, and ryl leaves the file unchanged.
 ryl also refuses to normalize `? a\n:   -   >\n    \n    - x\n`:
 moving the scalar header would turn the blank line's spaces into content.
 
@@ -1613,11 +1656,12 @@ setting.
 the unsigned `0777`. YAML 1.1 reads `-0777` as -511 and YAML 1.2 reads it as
 -777, the same split the unsigned form has.
 
-### A value that is only a tag
+### A value that is only a tag or an anchor
 
-`empty-values` reports a value that is only a tag, such as `a: !remove`; yamllint
-accepts it. ryl can't tell a complete one, such as `!!python/name:foo.bar`, from a `!Ref`
-whose name is missing, and the second is what the rule is for.
+`empty-values` reports a value that is only a tag or an anchor, such as `a: !remove` or
+`a: &x`; yamllint accepts both. ryl can't tell a complete tag, such as
+`!!python/name:foo.bar`, from a `!Ref` whose name is missing, and the second is what the
+rule is for.
 `# ryl disable-line rule:empty-values` turns the finding off on that line.
 
 ### ytt directives
@@ -1655,11 +1699,23 @@ between tokens, not a style choice.
 
 ### Comments ending a file with no final newline
 
+For `printf 'a: 1 #note'`, `comments` reports both missing spaces; yamllint reports nothing.
+
 For `printf 'a: 1\n# note'`, yamllint reports `comment not indented like content` on
 the first comment of a block that ends the file without a newline, and accepts one at
 the column where the file ends; ryl checks those comments against the content, as
 anywhere else. yamllint compares them with the stream end, whose column is the last
 line's length.
+
+### Anchored strings and strings that are the whole document
+
+`quoted-strings` checks a string after an anchor (`name: &app x`) and a string that is
+the whole document (`--- "foo"`); yamllint skips both.
+
+### A `...` before the first document
+
+ryl accepts a `...` before the first document, and only `document-end` with
+`present: false` reports it. yamllint reports a syntax error.
 
 ### A repeated `...` marker
 
@@ -1699,8 +1755,8 @@ options:
     - more stuff
 ```
 
-With the option off (the default) ryl matches yamllint exactly. Being ryl-only, the
-option is configured in TOML and rejected in yamllint-compatible YAML config.
+Being ryl-only, the option is configured in TOML and rejected in yamllint-compatible
+YAML config.
 
 ### Dash on its own line before a block mapping
 
@@ -1720,8 +1776,8 @@ items:
     port: 90
 ```
 
-With the option off (the default) ryl matches yamllint exactly. Being ryl-only, the
-option is configured in TOML and rejected in yamllint-compatible YAML config.
+Being ryl-only, the option is configured in TOML and rejected in yamllint-compatible
+YAML config.
 
 ### Empty mapping keys
 
@@ -1749,14 +1805,14 @@ first: value        # flagged with max-spaces-from-content = 2
 second: value  # accepted
 ```
 
-With the option off (the default) ryl matches yamllint exactly. Being ryl-only, the
-option is configured in TOML and rejected in yamllint-compatible YAML config.
+Being ryl-only, the option is configured in TOML and rejected in yamllint-compatible
+YAML config.
 
-### JUnit and GitLab report formats
+### JUnit, GitLab and SARIF report formats
 
 yamllint offers `standard`, `parsable`, `colored`, `github`, and `auto` output formats.
-ryl keeps those and adds two machine-readable report formats: `--output-format junit`
-(JUnit XML) and `--output-format gitlab` (GitLab Code Quality JSON), which write to stdout
+ryl keeps those and adds three machine-readable report formats: `--output-format junit`
+(JUnit XML), `gitlab` (GitLab Code Quality JSON) and `sarif` (SARIF), which write to stdout
 (or to a file with `-o`/`--output-file`) so a Git forge can ingest them as a report
 artifact. ryl names the flag `--output-format`, like ruff, and keeps yamllint's
 `-f`/`--format` as aliases. Going beyond yamllint, `--output-format` is repeatable and
@@ -2047,7 +2103,8 @@ ignore comments unchanged unless you opt into [comment conversion](#suppression-
 
 | Gap | Migration behavior |
 | :--- | :--- |
-| Forced quoting of plain strings | Retains existing quote presentation; warns when forcing was requested |
+| yamlfix quoting of plain strings | Leaves plain strings alone; warns, naming the `quoted-strings` rule option that quotes them |
+| dprint `forceDouble` and `forceSingle` | Uses the other quote where that avoids escaping; warns |
 | Other per-file overrides or shared configurations | Warns about unsupported overrides; follows local dprint inheritance, but never fetches remote configurations |
 | Source-specific flow wrapping, bracket padding, or trailing commas | Uses supported ryl layout settings; warns about differences |
 | yamlfmt YAML merge keys | Retains the source without importing formatter settings; expand merged settings manually and rerun |
@@ -2195,11 +2252,11 @@ comment-spacing = 1
 | `indent_sequence` (4), `indent_offset` (2) | top-level `indent-width` with `[format] indent-sequences` selects indented or flush sequences; independent sequence width and offset have no exact equivalent |
 | `line_length` (80) | top-level `line-length` with `[format] fold-long-lines = true` |
 | `preserve_quotes` (false) | `true` maps to `[format] quote-style = "preserve"`; for `false`, `quote-style = "single"` or `"double"` is the closest match, see [forcing quotes](#forcing-quotes) |
-| `quote_representation` (`'`) | `[lint.rules.quoted-strings] quote-type = "single"` or `"double"`, see [forcing quotes](#forcing-quotes) |
+| `quote_representation` (`'`) | `[format] quote-style = "single"` or `"double"`, see [forcing quotes](#forcing-quotes) |
 | `quote_basic_values`, `quote_keys_and_basic_values` (false) | see [forcing quotes](#forcing-quotes) |
 | `none_representation` (`""`) | none: ryl keeps each null as written |
 | `sequence_style` (`flow_style`) | `[format] sequence-style`; `[format] mapping-style` controls mappings. See [collection style](https://ryl-docs.pages.dev/formatter/#collection-style) for refusal cases |
-| `allow_duplicate_keys` (false) | none: not a formatting concern; the `key-duplicates` lint rule reports them |
+| `allow_duplicate_keys` (false) | none: not a formatting concern; the `key-duplicates` lint rule reports them (`true` gives a warning) |
 | `config_path` | none: ryl discovers its own config, or `-c` takes a translated config file |
 
 ## Differences in behaviour
@@ -2230,17 +2287,15 @@ separators keep required markers.
 
 ryl's formatter quotes only where a value needs quotes. To quote every plain
 string, as yamlfix's `quote_basic_values` does, enable the `quoted-strings`
-lint rule with `required = true` and fix with `ryl check --fix`, and set
-`[format] quote-style = "preserve"` so `ryl format` keeps the quotes. The
-rule's `quote-type` picks the quote, as `quote_representation` does:
+lint rule with `required = true`. `quote-style` picks the quote, as
+`quote_representation` does:
 
 ```toml
 [format]
-quote-style = "preserve"
+quote-style = "single"
 
 [lint.rules.quoted-strings]
 required = true
-quote-type = "single"
 ```
 
 `quote_representation` only applies when force-quoting. ryl's
@@ -2254,9 +2309,11 @@ does.
 
 - yamlfix rewrites `yes`, `on` and similar to `true`/`false`. Under YAML 1.2
   those are strings, so the rewrite changes values; ryl leaves them.
-- yamlfix escapes Jinja `{{ }}` templates. ryl refuses YAML it cannot parse.
-- yamlfix's `line_length` also joins lines the author broke. ryl only splits
-  lines longer than `line-length`, and only when `fold-long-lines` is on.
+- yamlfix 1.19.1 rewrites a plain `{{ x }}` value as `{{★x★: null}: null}`. ryl keeps
+  the template, and skips a file whose templates make it invalid YAML.
+- yamlfix's `line_length` also joins lines the author broke. ryl's
+  `fold-long-lines` only splits lines longer than `line-length`; `prose-wrap = "always"`
+  joins and wraps them.
 
 ---
 
@@ -2325,8 +2382,8 @@ formatter:
 | `formatter.line_ending: crlf` | `[format] line-ending = "cr-lf"` |
 | `formatter.include_document_start: false` (default) | `[format] document-start = "remove"`; see [markers](#document-markers) |
 | `formatter.include_document_start: true` | `[format] document-start = "add"` |
-| `formatter.max_line_length: 0` | `[format] fold-long-lines = false` (default) |
-| `formatter.max_line_length: 40` | Approximately: top-level `line-length = 40` and `[format] fold-long-lines = true` |
+| `formatter.max_line_length: 0` | `[format] prose-wrap = "never"` |
+| `formatter.max_line_length: 40` | Approximately: top-level `line-length = 40` and `[format] prose-wrap = "always"` |
 
 At 40 columns, yamlfmt wraps plain scalars differently and wraps flow sequences that ryl leaves on one line unless `sequence-expand` is set.
 
@@ -2413,7 +2470,8 @@ node's anchor and tag; Prettier before 3.10 wrote the tag first, which
 | `singleQuote: false` | `[format] quote-style = "double"`; see [quotes](#quotes) |
 | `bracketSpacing: true` | `[format] brace-spacing = true` |
 | `endOfLine: "lf"` | `[format] line-ending = "lf"` (default) |
-| `printWidth: 80` | top-level `line-length = 80` plus `[format] fold-long-lines = true` is only an approximation; see [long lines](#long-lines) |
+| `printWidth: 80` | top-level `line-length = 80`; see [long lines](#long-lines) |
+| `proseWrap: "preserve"` | `[format] prose-wrap = "preserve"`; `"always"` and `"never"` map the same way |
 
 ## Deliberate differences
 
@@ -2432,10 +2490,8 @@ value that fits alone on the line after its key and its `key: [` form for a coll
 followed by a comment. Two things differ. ryl keeps that comment on the `[` line, where
 Prettier puts it after the `]`, so the comment stays beside the data it followed. And the
 columns follow ryl's `indentation` rule: in a sequence entry (`- [`) and before a trailing
-comment, entries sit two past the start of the line rather than past the `[` or the key,
-and the `]` one past it.
-`fold-long-lines = true` folds eligible scalar text at `line-length`, and may fold
-scalars that Prettier keeps on one line.
+comment, ryl indents the entries two columns past the start of the line and the `]` one,
+where Prettier indents them four and two.
 
 ### Layout and markers
 
@@ -2503,7 +2559,7 @@ A `yaml.formatter` setting overrides the same setting under `formatter`.
 | --- | --- |
 | `indentWidth: 2` | top-level `indent-width`; `0` warns and keeps ryl's default |
 | `lineWidth: 80` | top-level `line-length` |
-| `lineEnding: "lf"` | `[format] line-ending`: `"lf"`, `"crlf"`, or `"native"` for `"auto"`; `"cr"` warns and uses LF |
+| `lineEnding: "lf"` | `[format] line-ending`: `"lf"`, `"cr-lf"`, or `"native"` for `"auto"`; `"cr"` warns and uses LF |
 | `yaml.formatter.quoteStyle: "double"` | `[format] quote-style` |
 | `bracketSpacing` unset or `false` | `[format] brace-spacing`; `true` warns, see [flow sequences](#flow-sequences) |
 | `enabled: false`, at the root or in an override covering every YAML file | Nothing is imported |
@@ -2544,8 +2600,9 @@ imported alone, as Biome applies it, with a warning.
 `[1, 2]`.
 
 With `sequence-expand = "auto"`, a comment after a wrapped flow sequence stays on the
-`[` line, where Biome moves it after the `]`. A wrapped sequence in a sequence entry
-(`- [`) indents its entries two columns past the dash, where Biome indents them four.
+`[` line, where Biome moves it after the `]`. In a sequence entry (`- [`) and before a
+trailing comment, ryl indents the entries two columns past the start of the line and the
+`]` one, where Biome indents them four and two.
 
 ### Block scalars in sequences
 
@@ -2576,7 +2633,7 @@ Source: https://ryl-docs.pages.dev/rules/
 
 ## Introduction
 
-ryl implements 30 rules for checking YAML files. This page is a categorised
+ryl implements 31 rules for checking YAML files. This page is a categorised
 index of every rule with a brief description and a link to its detailed
 documentation. Each rule page covers what the rule does, why it matters,
 configuration options, and (where applicable) automatic fix behaviour.
@@ -2765,7 +2822,7 @@ $ ryl check config.yaml
 config.yaml
   1:10      error    truthy value should be one of [false, true]  (truthy)
 
-1 unsafe fix available with `--fix --unsafe-fixes`.
+1 unsafe fix available with `--fix --unsafe-fixes` (source-version: 1.2; set source-version to change).
 ```
 
 | Control | Effect |
@@ -2938,8 +2995,9 @@ Compose files and Ansible playbooks, taken from
 ryl check --schema-store .
 ```
 
-The `schema` rule must be enabled too, for example with `schema = "enable"` under
-`[lint.rules]`. No configuration file or editor setting can turn lookup on.
+The `schema` rule must be enabled too, with `schema = "enable"` under `[lint.rules]` or
+with `--enable schema`. While the rule is off, lookup does nothing and prints no
+message. No configuration file or editor setting can turn lookup on.
 
 **Before turning it on, consider that:**
 
@@ -2976,7 +3034,7 @@ edited or reopened.
 
 The list ships inside ryl and changes only with a ryl release. It leaves out schemas ryl
 cannot load, so some well-known files, including `.pre-commit-config.yaml`, OpenAPI,
-CircleCI and Azure Pipelines files, are not looked up.
+CircleCI, Azure Pipelines and Pulumi files, are not looked up.
 
 ## Loading and limits
 
@@ -3040,6 +3098,9 @@ ryl check --schema-allow-origin https://schemas.example.org app.yaml
 | `RYL_SCHEMA_CACHE_DIR` | Override the user schema cache (`<user-cache-dir>/ryl/schemas/v1`). |
 | `--no-progress` | Suppress schema download messages on stderr. |
 
+When `--disable schema`, or an `--enable` list without `schema`, turns the rule off, no
+remote schema is fetched. Local schema files are still checked.
+
 Offline failures distinguish a cache miss from disabled cache reads and suggest removing
 `--offline` to fetch a missing schema or removing `--no-cache` to read a cached schema.
 
@@ -3062,7 +3123,8 @@ paths are accepted. Repeated recursive tuple items are conservatively refused.
 Drafts 04, 06 and 07 ignore keywords beside `$ref` during validation and complexity
 screening. Unreferenced definitions are conservatively screened in newer drafts.
 Bundled metaschemas for all supported drafts resolve offline and undergo the same
-complexity screening as other referenced schemas.
+complexity screening as other referenced schemas, which refuses a `$ref` to the
+2019-09 and 2020-12 metaschemas.
 Draft 2019-09 `$recursiveRef` follows the validator's resource-root lookup even
 when the reference contains a fragment. Dynamic references include all matching anchors as possible targets; this conservative
 screen can refuse schemas whose runtime scopes would select fewer targets. Only
@@ -3165,7 +3227,8 @@ Every edit `ryl format` makes is checked by property tests to be:
 - **Comment-safe.** Every comment stays beside the node it annotates.
   With [schema directives](https://ryl-docs.pages.dev/rules/schema/#in-file-directives) enabled, comment spacing
   also preserves active and near-modeline spellings. Schema loading never runs during formatting.
-- **Idempotent.** Formatting formatted output changes nothing.
+- **Idempotent.** Formatting formatted output changes nothing, except for
+  [one layout under a short `line-length`](#option-reference).
 
 ### Syntax repairs and file handling
 
@@ -3180,11 +3243,11 @@ with no space before the next indicator (`[?,]`), accepted by the parser's relax
 can be repaired when the repaired text parses strictly and preserves the relaxed input's
 values, tags, anchors and structure. `[?,]` becomes `[? ]`, a tab indenting a block
 collection (`-\tk: v`) becomes a space, and a tab goes from an otherwise blank line inside
-a plain scalar. A quoted scalar's continuation line moves deeper than its collection,
-without any tab before it. The quoted repair is refused where an under-indented line
-starts like a mapping key, a sequence entry, a comment or, at column zero, a document
-marker (`b: two`, `Note: see below`, `- two`, `# two`, `---`), since a closing quote may
-be missing.
+a plain scalar or below a block scalar. A quoted scalar's continuation line moves deeper
+than its collection, without any tab before it. The quoted repair is refused where an
+under-indented line starts like a mapping key, a sequence entry, a comment or, at column
+zero, a document marker (`b: two`, `Note: see below`, `- two`, `# two`, `---`), since a
+closing quote may be missing.
 Repairs print
 `input was YAML the spec rejects; repaired it`; `--check` exits 1.
 An unsafe or disabled repair leaves the entire file unchanged with a syntax skip.
@@ -3194,8 +3257,8 @@ as a syntax error. `check --fix`/`--diff`, LSP formatting and Fix All allow the 
 guarded repair; lint fixes otherwise keep their existing rule selection.
 Syntax repair in `check --fix`/`--diff` requires the default
 `lint.fixable = ["ALL"]`, honors indentation ignore settings and uses formatter
-indentation targets. Per-rule editor fixes leave syntax repair to Format Document
-or Fix All.
+indentation targets, except that removing a tab below a block scalar re-indents nothing.
+Per-rule editor fixes leave syntax repair to Format Document or Fix All.
 
 See [File encodings](https://ryl-docs.pages.dev/getting-started/quickstart/#file-encodings) for encoding
 preservation and `--check`/`--diff` behavior when a text patch cannot be emitted.
@@ -3297,17 +3360,6 @@ Without `indent-width`, `ryl format` targets width 2. Set the top-level
 If re-indenting would leave inconsistent indentation, `ryl format` keeps that
 document's indentation and reports the sites it cannot fix.
 
-One layout sets another width. `spaces = "consistent"` reads the file's width from its
-first indented line. When that line follows an open bracket in a nested item, no column
-gives width 2, so `ryl format` indents the rest of the file by the width it does give:
-
-```yaml
-- - [  # four spaces from the start of the line
-    a]
-  - b:
-        c: 1
-```
-
 The rest of the layout is fixed:
 
 | Concern | `ryl format` writes |
@@ -3318,19 +3370,28 @@ The rest of the layout is fixed:
 | Line ends | Remove trailing whitespace outside scalar content; add a final newline |
 | After `-`, `?` and `:` | One space, re-indenting a compact collection that hangs on it |
 
+Block scalar bodies move with their headers. A tab after the body's content
+indentation moves with the text, including on a line whose only content is a tab.
 Block scalar headers lose trailing spaces and tabs. A header or body at EOF gains
 a final newline and, with `document-end = "add"`, a `...` marker.
 An indentation-only final line loses its spaces when they are not scalar content.
 For keep-chomped scalars (`|+` or `>+`), the formatter adds a line break after
 removing those spaces to preserve the YAML 1.2 reference parser's value.
-When adding a document end marker, it removes only indentation spaces from a final
-blank block-scalar line. A root explicit-indent scalar keeps value-bearing spaces;
+When adding a document end marker, it removes indentation-only spaces from the
+end of a block scalar. An implicit blank-only body keeps its line breaks when the
+formatter removes its indentation. A root explicit-indent scalar keeps value-bearing spaces;
 the marker is left unfixed if appending it would change the reference value.
 
-A document whose re-indenting would move a line a tab indents, or would parse
+A document whose re-indenting would move a line with a tab in its indentation, or would parse
 differently, is left as it is and named on stderr; `--check` and `--diff` then
 [exit `1`](#exit-codes). When a tab is the cause, one notice sits at the tab and names
 it. A tab in a document that needs no re-indenting is not refused.
+
+With `dash-on-own-line = true`, a compact mapping's first line moves below the dash
+with its inline comment, including an inline `disable-line`. A directive that
+disables indentation or hyphen formatting can keep the mapping beside the dash.
+A standalone `disable-line` above the dash also keeps the line together when a split
+would leave the directive covering only the dash.
 
 ### Removing an optional document marker
 
@@ -3517,26 +3578,17 @@ metadata:
 
 Empty `[]` and `{}` stay flow. A collection that holds a comment, a multi-line entry, a
 collection or empty key, or an entry some loaders would read differently in block style
-stays as written, and `ryl format` says why on stderr.
+stays as written, and `ryl format` says why on stderr. A quoted entry that `ryl format`
+writes plain on one line is not a multi-line entry.
 So does a collection followed by a ytt `#@` directive on its line, since ytt binds the
 directive to the last node on the line, and moving it to the key's line rebinds it.
 If the document cannot be re-indented safely, flow collections in that document stay
-flow, with a refusal notice. Block-to-flow conversions and conversions in other
-documents can still proceed.
+flow, with a refusal notice. Block-to-flow conversions that fit on one line and
+conversions in other documents can still proceed.
 
-When a nested block scalar has only blank body lines before content dedents past its
-header, `ryl format` leaves the file unchanged and reports a refusal: the YAML
-reference parser can still read the dedented text as scalar content. A sibling key
-at the same indent can trigger the same refusal when a sequence dash may move. The same
-protection applies when indented `#` text and blank lines form scalar content.
-`ryl check --fix` also reports the file, line and reason on stderr and leaves the
-file unchanged, apart from independently safe `key-ordering` and `sequence-ordering`
-fixes. In Markdown the refusal covers only the embedded YAML region that holds the
-scalar; other regions are still formatted and fixed.
-Compact explicit-key sequences with blank scalar lines are refused when spacing the
-header would change the scalar's content indent.
-For other block scalars, re-indentation moves value-bearing blank-line spaces with
-the scalar header.
+Re-indentation moves value-bearing blank-line spaces with the scalar header.
+Whitespace fixes preserve a tab-only line when removing it would change which lines
+belong to a block scalar.
 
 With `"flow"`, a block collection of scalars and aliases that is not the document root
 becomes one flow line, such as `items: [one, two]`, when it holds no comment and the
@@ -3644,13 +3696,13 @@ items: [
 
 A trailing comma does not keep a collection spread; with either key set, one before a
 bracket on its own line stays, where `ryl format` otherwise removes it. Each nested
-collection is judged at
-its own line, and one that must spread spreads its parents too. A sequence entry keeps
-its `[` on the `-` line, re-indented as the `indentation` rule expects; one after a
-second `-` on the line, as in `- - [`, stays as written rather than spread. A comment
-after a collection is left out of the width and rules out the move to the next line. A
-spread collection keeps its `[` and the comment on the key line, so the comment keeps
-its place among the data:
+collection is judged at its own line, and one that must spread spreads its parents too.
+A sequence entry keeps its `[` on the `-` line, re-indented as the `indentation` rule
+expects. A collection stays as written rather than spread in a document that cannot be
+re-indented, or where spreading would indent it differently from the rest of the file.
+A comment after a collection is left out of the width and rules out the move to the
+next line. A spread collection keeps its `[` and the comment on the key line, so the
+comment keeps its place among the data:
 
 ```yaml
 # input and output, sequence-expand = "auto"
@@ -3813,8 +3865,9 @@ formatted region of either kind is quiet.
 `ryl format` honours the same [inline directives](https://ryl-docs.pages.dev/directives/) as `ryl check`: a
 `# ryl disable-file` comment leaves the file alone, and
 `# ryl disable rule:quoted-strings` or `disable-line rule:quoted-strings` stops
-that rule's formatting where it applies. For formatter-only node or region suppression,
-use [`format-ignore` or `format-disable` / `format-enable`](https://ryl-docs.pages.dev/directives/#formatter-only-suppression).
+that rule's formatting where it applies. A multi-line string keeps its quotes when one
+of its lines is covered. For formatter-only node or region suppression, use
+[`format-ignore` or `format-disable` / `format-enable`](https://ryl-docs.pages.dev/directives/#formatter-only-suppression).
 Lint configuration's `[[lint.per-line-ignores]]` and `[lint.per-file-ignores]` suppress
 lint findings and safe `check --fix` edits, but do not gate `ryl format`.
 
@@ -3834,7 +3887,7 @@ says so.
 
 | Rule | Conflicts with `ryl format` when |
 | :--- | :--- |
-| [`braces`](https://ryl-docs.pages.dev/rules/braces/) | `forbid` is set and `[format] mapping-style` is not `"preserve"`, `min-spaces-inside-empty` is above 0, or `min-spaces-inside` to `max-spaces-inside` excludes the `brace-spacing` padding (0, or 1 when `true`) |
+| [`braces`](https://ryl-docs.pages.dev/rules/braces/) | `forbid` is set and `[format] mapping-style` is not `"preserve"`, `min-spaces-inside-empty` is above 0 (its default takes the value of `min-spaces-inside`), or `min-spaces-inside` to `max-spaces-inside` excludes the `brace-spacing` padding (0, or 1 when `true`) |
 | [`brackets`](https://ryl-docs.pages.dev/rules/brackets/) | `forbid` is set and `[format] sequence-style` is not `"preserve"`, or `min-spaces-inside` or `min-spaces-inside-empty` is above 0 |
 | [`commas`](https://ryl-docs.pages.dev/rules/commas/) | `min-spaces-after` is above 1, or `max-spaces-after` is 0 |
 | [`comments`](https://ryl-docs.pages.dev/rules/comments/) | `min-spaces-from-content` is above `[format] comment-spacing`, or `max-spaces-from-content` is below it (`-1`, the default, is unlimited); or `ignore-shebangs = false` while `require-starting-space = true` under `[format] comment-starting-space = "add"`, since a shebang keeps its `#!` |
@@ -3852,9 +3905,10 @@ says so.
 | [`line-length`](https://ryl-docs.pages.dev/rules/line-length/) | Never; folding is opt-in and leaves lines it cannot break |
 
 The table compares formatter settings with lint options; it does not promise every
-finding can be fixed. A keep-chomped (`|+`/`>+`) tail can exceed `empty-lines max`, and
-trailing spaces inside a block scalar can remain findings after `ryl format` and
-`ryl check --fix` because removing them would change the scalar value.
+finding can be fixed. Trailing spaces inside a block scalar can remain findings after
+`ryl format` and `ryl check --fix` because removing them would change the scalar value.
+With `indentation`'s `check-multi-line-strings = true`, the continuation lines of a plain
+or quoted scalar can too: `ryl format` moves them with the value but does not align them.
 
 `quoted-strings` accepts the formatter's output for every supported `required` mode
 and `extra-required` pattern when `quote-type` is either `"any"` or matches
@@ -4318,8 +4372,8 @@ Sources:
 Use for Home Assistant configurations and blueprints, with registered include,
 secret, environment, and input tags. Double quotes are preferred for string values;
 ordinary quoting stays optional because the guide exempts identifiers and fixed-choice
-values. Template strings containing `{{` or `{%` require double quotes. Keys are
-exempt. Field-specific quoting requirements need application-aware tooling.
+values. Template strings containing `{{` or `{%` require quotes, which `ryl format`
+writes as double quotes. Keys are exempt. Field-specific quoting requirements need application-aware tooling.
 
 ```toml
 # Home Assistant configurations and blueprints
@@ -4602,8 +4656,8 @@ Sources:
 Use for Helm `values.yaml` and `Chart.yaml`, excluding templates. String values
 must be quoted, using either quote type; mapping keys only need reader-required
 flow quotes. The values guide
-calls for quoting strings without prescribing a quote type. Existing quotes are
-preserved by the formatter.
+calls for quoting strings without prescribing a quote type. The formatter keeps
+strings quoted, and writes single quotes unless `quote-style` says otherwise.
 
 ```toml
 # Helm values.yaml and Chart.yaml files
@@ -4672,7 +4726,7 @@ Sources:
 
 Use for GitLab CI pipelines, including the native `!reference` tag.
 
-Existing quotes are retained so `v: ":foo"` remains a String in Ruby/Psych.
+Quoted strings stay quoted, so `v: ":foo"` remains a String in Ruby/Psych.
 Known limit: converting block `- :foo` to flow with `sequence-style = "flow"`
 quotes the scalar; Psych then reads a String instead of a Symbol.
 
@@ -5354,15 +5408,16 @@ matter (`name`, `description`) plus prose, so `ryl check --markdown SKILL.md` (o
 ## How rules apply
 
 The same rule set and configuration that applies to standalone YAML applies to
-each embedded region. Four file-shape rules are **suppressed** inside embedded
+each embedded region. Five file-shape rules are **suppressed** inside embedded
 regions, because a region is not a standalone file:
 
 - `document-start` and `document-end` — the front matter delimiters are not part
   of the linted content, and code-block fragments rarely carry markers.
 - `new-line-at-end-of-file` and `new-lines` — these are governed by the host
   Markdown file, not the embedded snippet.
+- `yaml-directive` — a fragment rarely carries a `%YAML` line.
 
-Those four are the **only** rules suppressed; every other rule runs normally inside an
+Those five are the **only** rules suppressed; every other rule runs normally inside an
 embedded region &mdash; layout (`indentation`, `colons`, `line-length`,
 `trailing-spaces`), keys and values (`key-duplicates`, `truthy`), and the ryl-only
 `block-scalar-chomping`, `merge-keys`, `tags`, and `unicode-line-breaks` rules alike.
@@ -5398,7 +5453,7 @@ columns include the block's indentation.
 `--fix` applies the same safe fixes to each embedded region and writes the result
 back into the Markdown document, re-applying whatever prefix the parser stripped
 from each line — leading spaces, a blockquote `> `, or a tab — and preserving the
-document's line endings (CRLF stays CRLF). The four file-shape rules suppressed in
+document's line endings (CRLF stays CRLF). The five file-shape rules suppressed in
 check mode are also excluded from fixing, so a fragment never gains a `---`/`...`
 marker or a trailing newline.
 
@@ -5445,10 +5500,10 @@ and opt them in via `[files]`:
 
 ```yaml
 - repo: https://github.com/owenlamont/ryl-pre-commit
-  rev: v0.26.0
+  rev: v0.32.0
   hooks:
     - id: ryl-check
-      types: [file] # replaces the hook's own types: [yaml]
+      types: [file]  # replaces the hook's own types: [yaml]
       types_or: [yaml, markdown]
 ```
 
@@ -5540,8 +5595,8 @@ An `--output-file` pointing to a regular file overwrites its contents. On Unix,
 `--output-file` can also write to a device such as `/dev/stdout` or `/dev/null`, or to a
 named pipe. A named pipe needs a reader before ryl can start writing.
 
-`--diff` previews fixes and ignores `--output-format`, so it combines with
-neither `--output-file` nor a report format. A clean or empty project produces a valid
+`--diff` previews fixes and ignores a console `--output-format`; with
+`--output-file` or a report format it exits 2. A clean or empty project produces a valid
 empty report for each report target.
 
 ### `ryl format --check`
@@ -5585,6 +5640,11 @@ discovered for the inputs (so a project's `.ryl.toml` applies to `ryl check .`).
 `--output-format` overrides the entire `[output]` table, so the command line always wins
 over the config. The same unambiguous-output rules above apply to a config that declares
 several targets.
+
+Each run replaces the reports it writes. pre-commit and prek start ryl once per hook and
+batch of files, and `ryl format --check` reads `[output]` too, so a later run overwrites
+an earlier run's findings. With hooks, leave the report out of `[output]` and write it
+in one CI step with `--output-format` and `--output-file`.
 
 `[output]` produces a single, run-level set of artifacts, so it is read from one config.
 That is unambiguous for a single project (one root, or subdirectories that share the
@@ -5692,15 +5752,15 @@ jobs:
   yaml-lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - name: Lint YAML
-        run: uvx ryl check --output-format sarif -o ryl.sarif .
+        run: uvx ryl@0.32.0 check --output-format sarif -o ryl.sarif .
       - name: Upload SARIF
         if: ${{ !cancelled() && hashFiles('ryl.sarif') != '' }}
-        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
         with:
           sarif_file: ryl.sarif
 ```
@@ -5725,8 +5785,9 @@ installs `ryl` from PyPI at the version matching `rev`.
 | `ryl-check-markdown` | `ryl check --markdown` | `.md`, `.markdown`, `.mdx`, `.qmd`, `.Rmd` |
 | `ryl-format-markdown` | `ryl format --markdown` | `.md`, `.markdown`, `.mdx`, `.qmd`, `.Rmd` |
 
-`ryl` and `ryl-markdown` are legacy aliases for `ryl-check` and `ryl-check-markdown`.
-The format hooks need `rev: v0.25.0` or later. The Markdown hooks lint and format
+`ryl` and `ryl-markdown` are deprecated aliases. Rename them to `ryl-check` and
+`ryl-check-markdown`.
+The format hooks need v0.25.0 or later. The Markdown hooks lint and format
 [YAML in Markdown](https://ryl-docs.pages.dev/markdown/) with no `[files]` config.
 
 ## Configuration
@@ -5740,7 +5801,7 @@ fix can leave layout the formatter then changes. Other CLI options also go in `a
     # .pre-commit-config.yaml
     repos:
       - repo: https://github.com/owenlamont/ryl-pre-commit
-        rev: v0.26.0
+        rev: v0.32.0
         hooks:
           - id: ryl-check
             args: [--fix]
@@ -5755,7 +5816,7 @@ fix can leave layout the formatter then changes. Other CLI options also go in `a
     # prek.toml
     [[repos]]
     repo = "https://github.com/owenlamont/ryl-pre-commit"
-    rev = "v0.26.0"
+    rev = "v0.32.0"
     hooks = [
       { id = "ryl-check", args = ["--fix"] },
       { id = "ryl-format" },
@@ -5780,6 +5841,13 @@ prek run ryl-check --all-files --verbose
 pre-commit run ryl-check --all-files --verbose
 ```
 
+Hooks do not put `ryl` on your `PATH`. Run a command that a warning names
+through `uvx`, at the hook's version:
+
+```sh
+uvx ryl@0.32.0 --migrate-configs --migrate-write
+```
+
 A hook runs ryl once per batch of files, and each run warns once, so the same warning
 can appear several times.
 
@@ -5799,8 +5867,9 @@ choose the schemas in your config, or in opted-in
 shows its schema title and description. Completion suggests keys and values from the
 same schemas, including while an entry is incomplete. Start the server with
 `--schema-store` or `RYL_SCHEMA_STORE=1` to
-[look up schemas by file name](https://ryl-docs.pages.dev/rules/schema/#lookup-by-file-name) as well. Read the
-risks there first; workspace settings cannot turn lookup on.
+[look up schemas by file name](https://ryl-docs.pages.dev/rules/schema/#lookup-by-file-name) as well; the
+`schema` rule must be on too. Read the risks there first; workspace settings cannot turn
+lookup on.
 
 ## What it provides
 
@@ -6023,7 +6092,8 @@ issue tracker: [owenlamont/ryl-vscode](https://github.com/owenlamont/ryl-vscode)
 - A missing config or one that enables no rules produces **no diagnostics** — the editor
   stays quiet, matching ryl's "no rule is on unless you enable it" philosophy. A
   **malformed** config (which would make `ryl` exit non-zero on the CLI) is reported once
-  via a `window/showMessage` so you know linting is off, rather than failing silently.
+  via `window/showMessage`, and as an error on line 1 of each open document, so you know
+  linting is off.
 - The server is compiled in by default. A minimal build without it (and without its
   dependencies) is available via `cargo install ryl --no-default-features`.
 
@@ -6237,8 +6307,6 @@ before changing the target.
 | `1_000`, `0b1010` | Integers | Plain strings |
 | `2026-10-10` | Timestamp | Plain string |
 
-ryl applies YAML 1.2 semantics to both linted files and configuration files.
-
 ## Which YAML version each reader follows
 
 Few readers follow one YAML version throughout, and a `%YAML` directive does
@@ -6336,29 +6404,8 @@ value for a 1.1 consumer.
 
 ## Implications for configuration files
 
-ryl parses `.yamllint` / `.yamllint.yaml` / `.yamllint.yml` configs with
-the same strict YAML 1.2 parser. A yamllint configuration that uses 1.1
-booleans like:
-
-<!-- ryl-config-check: skip -->
-```yaml
-rules:
-  truthy:
-    check-keys: no       # 1.1 boolean false
-  empty-values:
-    forbid-in-block-mappings: yes
-```
-
-…will fail to parse in ryl. Replace these values with their YAML 1.2
-equivalents (`false` / `true`) or run the built-in converter to produce
-a `.ryl.toml` instead:
-
-```bash
-ryl --migrate-configs --migrate-write
-```
-
-The migration converter writes TOML, where booleans have an unambiguous
-syntax independent of YAML version.
+ryl reads plain values in `.yamllint` configs as YAML 1.1, as yamllint does, so
+`check-keys: no` turns the option off.
 
 ## Implications for documents being linted
 
@@ -6397,7 +6444,7 @@ first.
 
 <!-- table: date -->
 
-Last verified: 2026-12-27.
+Last verified: 2026-12-30.
 
 <!-- end -->
 
@@ -6414,16 +6461,16 @@ Passes out of the cases scored, on three separate axes:
 
 | Parser | Version | Judged by | Values | Documented 1.1 exceptions | `%YAML` must | `%YAML` should | Parse |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| ryl | 0.1.5 | 1.2 | n/a |  | 3/3 | 3/3 | 20/25 |
-| granit-parser | 3.1.1 | 1.2 | n/a |  | 3/3 | 3/3 | 18/25 |
-| saphyr | 0.4.1 | 1.2 | 16/17 |  | 3/3 | 2/3 | 21/25 |
-| eemeli yaml | 2.9.1 | 1.2 | 17/17 |  | 2/3 | 2/3 | 18/25 |
-| PyYAML | 6.0.5 | 1.1 | 12/16 |  | 1/1 | 5/5 | 10/21 |
-| ruamel.yaml | 0.19.1 | 1.2 | 10/17 |  | 3/3 | 2/3 | 12/25 |
-| go-yaml v2 | 2.4.5 | 1.1 | 10/16 |  | 1/1 | 2/5 | 11/21 |
-| go-yaml v3 | 3.0.6 | 1.2 | 9/17 | 1 | 2/3 | 1/3 | 6/25 |
-| go-yaml v4 | 4.0.0 | 1.2 | 9/17 | 2 | 2/3 | 1/3 | 15/25 |
-| reference parser | d58347b9 | 1.2 | n/a |  | 3/3 | 2/3 | 20/25 |
+| ryl | 0.2.0 | 1.2 | n/a |  | 3/3 | 3/3 | 27/28 |
+| granit-parser | 3.1.1 | 1.2 | n/a |  | 3/3 | 3/3 | 18/28 |
+| saphyr | 0.4.1 | 1.2 | 16/17 |  | 3/3 | 2/3 | 21/28 |
+| eemeli yaml | 2.9.1 | 1.2 | 17/17 |  | 2/3 | 2/3 | 21/28 |
+| PyYAML | 6.0.5 | 1.1 | 12/16 |  | 1/1 | 5/5 | 13/24 |
+| ruamel.yaml | 0.19.1 | 1.2 | 10/17 |  | 3/3 | 2/3 | 13/28 |
+| go-yaml v2 | 2.4.5 | 1.1 | 10/16 |  | 1/1 | 2/5 | 14/24 |
+| go-yaml v3 | 3.0.6 | 1.2 | 9/17 | 1 | 2/3 | 1/3 | 9/28 |
+| go-yaml v4 | 4.0.0 | 1.2 | 9/17 | 2 | 2/3 | 1/3 | 17/28 |
+| reference parser | d58347b9 | 1.2 | n/a |  | 3/3 | 2/3 | 23/28 |
 
 <!-- end -->
 
@@ -6459,7 +6506,7 @@ parser rejects the file.
 
 ## Where ryl is wrong
 
-Rows with an issue link are bugs. ryl accepts the lone backslash on purpose, as the
+ryl accepts the lone backslash on purpose, as the
 [migration guide](https://ryl-docs.pages.dev/getting-started/migrating-from-yamllint/#a-continuation-line-holding-only-a-backslash)
 explains.
 
@@ -6467,10 +6514,6 @@ explains.
 
 | Input | Expected | Parsers that differ | Notes |
 | :--- | :--- | :--- | :--- |
-| `- "one\n\ttwo"` | error | ryl, granit-parser, saphyr, PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: `["one two"]` | The continuation needs a space of indentation ([§6.3](https://yaml.org/spec/1.2.2/#63-line-prefixes)). [ryl issue 1060](https://github.com/owenlamont/ryl/issues/1060), open |
-| `a: x\ufeffy` | error | ryl, granit-parser, eemeli yaml, PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: `{"a": "x\ufeffy"}` | A byte order mark is not content ([§5.4](https://yaml.org/spec/1.2.2/#54-line-break-characters)). [ryl issue 1060](https://github.com/owenlamont/ryl/issues/1060), open |
-| `|2\n  x\n` | 1.1: `"x\n"`<br>1.2: `" x\n"` | ryl, granit-parser, saphyr, eemeli yaml, ruamel.yaml, go-yaml v3, go-yaml v4: `"x\n"` | A root scalar sits at indentation -1, so its content indents by 1 ([§9.1.3](https://yaml.org/spec/1.2.2/#913-bare-documents)); 1.1 counts from 0. [ryl issue 1063](https://github.com/owenlamont/ryl/issues/1063), open |
-| `|1\n\ttext\n` | 1.1: error<br>1.2: `"\ttext\n"` | ryl, granit-parser, saphyr, eemeli yaml, ruamel.yaml, go-yaml v3, go-yaml v4: error | As above, so content indents by 0. [ryl issue 1063](https://github.com/owenlamont/ryl/issues/1063), open |
 | `- "a\n  \\\n  b"` | 1.1: unscored<br>1.2: error | all but reference parser: `["a b"]` | A continuation line needs a character, and a lone backslash is not one ([§7.3.1](https://yaml.org/spec/1.2.2/#731-double-quoted-style)). ryl accepts it on purpose |
 
 <!-- end -->
@@ -6533,6 +6576,13 @@ Only acceptance is scored, not whether the parser warns. go-yaml accepts
 
 | Input | Expected | Parsers that differ | Notes |
 | :--- | :--- | :--- | :--- |
+| `- "one\n\ttwo"` | error | granit-parser, saphyr, PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: `["one two"]` | The continuation needs a space of indentation ([§6.3](https://yaml.org/spec/1.2.2/#63-line-prefixes)) |
+| `k: &x{a: 1}` | error | granit-parser: `{"k": {"a": "1"}}`<br>saphyr, ruamel.yaml: `{"k": {"a": 1}}` | An anchor name cannot hold `{`, and a space must follow it ([§6.9.2](https://yaml.org/spec/1.2.2/#692-node-anchors)) |
+| `a: |\n  text\n\t\nb: 1` | error | granit-parser: `{"a": "text\n", "b": "1"}`<br>saphyr: `{"a": "text\n", "b": 1}` | A line indented by a tab is not part of the scalar, and only comments may follow it ([§8.1.1.2](https://yaml.org/spec/1.2.2/#8112-block-chomping-indicator)) |
+| `: - b` | error | granit-parser, saphyr, ruamel.yaml: `{"null": ["b"]}`<br>go-yaml v4: `{"<nil>": ["b"]}` | Only the value of a `?` key may start a block collection on its line ([§8.2.2](https://yaml.org/spec/1.2.2/#822-block-mappings)) |
+| `a: x\ufeffy` | error | granit-parser, eemeli yaml, PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3, go-yaml v4: `{"a": "x\ufeffy"}` | A byte order mark is not content ([§5.4](https://yaml.org/spec/1.2.2/#54-line-break-characters)) |
+| `|2\n  x\n` | 1.1: `"x\n"`<br>1.2: `" x\n"` | granit-parser, saphyr, eemeli yaml, ruamel.yaml, go-yaml v3, go-yaml v4: `"x\n"` | A root scalar sits at indentation -1, so its content indents by 1 ([§9.1.3](https://yaml.org/spec/1.2.2/#913-bare-documents)); 1.1 counts from 0 |
+| `|1\n\ttext\n` | 1.1: error<br>1.2: `"\ttext\n"` | granit-parser, saphyr, eemeli yaml, ruamel.yaml, go-yaml v3, go-yaml v4: error | As above, so content indents by 0 |
 | `[/health?ready=true]` | `["/health?ready=true"]` | PyYAML, go-yaml v2, go-yaml v3: error | A URL in a flow sequence ([§7.3.3](https://yaml.org/spec/1.2.2/#733-plain-style)) |
 | `[?x]` | `["?x"]` | PyYAML, ruamel.yaml, go-yaml v2, go-yaml v3: `[{"x": null}]` | `?` starts a key only before a space ([§7.3.3](https://yaml.org/spec/1.2.2/#733-plain-style)) |
 | `[:foo]` | `[":foo"]` | PyYAML, go-yaml v2, go-yaml v3: error | As above, for `:` |
@@ -6809,7 +6859,7 @@ flowchart LR
 | **Input de-duplication is lexical.** Absolute paths are normalized without resolving symlinks, so distinct symlink paths remain distinct inputs. | Resolving symlinks would merge a symlink with its target and undermine symlink-aware fix handling. | [Decision](https://github.com/owenlamont/ryl/pull/282), [Review rationale](https://github.com/owenlamont/ryl/pull/282#issuecomment-4646614421) |
 | **Output destinations are repeatable pairs.** CLI format and file targets override `[output]`, which overrides the console default; conflicting destinations fail with exit 2. | One run needs both console diagnostics and report files; paired targets make each destination explicit. | [Decision](https://github.com/owenlamont/ryl/pull/303) |
 | **GitLab fingerprints exclude location.** They hash path, rule, and message so a finding keeps its identity when line numbers move. | A location-free fingerprint remains stable when unrelated edits move a finding to another line. | [Decision](https://github.com/owenlamont/ryl/pull/301) |
-| **`ryl format` parses each file once.** Rule order guarantees value preservation and idempotence, so no build re-parses or replans the output; only a repair, and a file reporting a `not fixed` notice, parse again. | A second parse and plan cost about 45% of format time from 64 KiB up; property tests, not runtime checks, catch a rule that breaks the order. | [Decision](https://github.com/owenlamont/ryl/issues/834), [one parse everywhere](https://github.com/owenlamont/ryl/issues/843) |
+| **`ryl format` parses each file once.** Rule order guarantees value preservation and idempotence, so no build re-parses or replans the output; only a repair, a file reporting a `not fixed` notice, and `prose-wrap` joining lines parse again. | A second parse and plan cost about 45% of format time from 64 KiB up; property tests, not runtime checks, catch a rule that breaks the order. | [Decision](https://github.com/owenlamont/ryl/issues/834), [one parse everywhere](https://github.com/owenlamont/ryl/issues/843) |
 | **`ryl format --check` reports like ruff.** Each file that would change gets one `unformatted` finding at its first change, with the diff in the human formats, and a closing summary. | Naming the rule behind each changed line needed every rule's check and a format per rule; ruff's shape needs the one parse. | [Decision](https://github.com/owenlamont/ryl/issues/843) |
 | **Safe fixes converge in one invocation.** Ryl repeats the fix pipeline to a fixed point, with a bounded pass count and a visible non-convergence error. | Interacting fixes can expose later fixes, while a cap and visible error prevent an endless loop. | [Decision](https://github.com/owenlamont/ryl/pull/467) |
 | **Encoding does not make a pending change invisible.** BOM and UTF-16/32 inputs preserve their encoding through formatting; `--check` and `check --diff` still report changes when a byte patch cannot be shown. | An encoding that cannot carry an applicable text patch must still produce an accurate pending-change exit code. | [Format](https://github.com/owenlamont/ryl/pull/617), [check](https://github.com/owenlamont/ryl/pull/620) |
@@ -6935,7 +6985,7 @@ receives one forbidden-alias diagnostic: both options forbid the same condition.
 - *anchor
 ```
 
-### :x: Reported (with `forbid-undeclared-aliases: true`)
+### :x: Reported (with `forbid-undeclared-aliases = true`)
 
 ```yaml
 ---
@@ -6992,7 +7042,7 @@ script: |
 # &defaults and *defaults
 ```
 
-### :x: Reported (with `forbid-duplicated-anchors: true`)
+### :x: Reported (with `forbid-duplicated-anchors = true`)
 
 ```yaml
 ---
@@ -7000,7 +7050,7 @@ script: |
 - &anchor [item 1, item 2]
 ```
 
-### :x: Reported (with `forbid-ambiguous-anchor-alias-names: true`)
+### :x: Reported (with `forbid-ambiguous-anchor-alias-names = true`)
 
 ```yaml
 ---
@@ -7160,7 +7210,7 @@ max-spaces-inside-empty = -1
 | :--- | :--- | :--- |
 | `forbid` | `false` | `false`, `"non-empty"`, or `true`. Forbid flow mappings outright or only when non-empty. |
 | `min-spaces-inside` | `0` | Minimum spaces between `{` and the first key (and between the last value and `}`). |
-| `max-spaces-inside` | `0` | Maximum spaces at the same positions. |
+| `max-spaces-inside` | `0` | Maximum spaces at the same positions. The one space YAML requires after a `?` with no key, as in `{? }`, is always allowed. |
 | `min-spaces-inside-empty` | `-1` | Minimum spaces inside an empty `{}`. `-1` falls back to `min-spaces-inside`. |
 | `max-spaces-inside-empty` | `-1` | Maximum spaces inside an empty `{}`. `-1` falls back to `max-spaces-inside`. |
 
@@ -7178,7 +7228,7 @@ object: {key1: 4, key2: 8}
 object: { key1: 4, key2: 8 }
 ```
 
-### :x: Reported (with `forbid: non-empty`)
+### :x: Reported (with `forbid = "non-empty"`)
 
 ```yaml
 object: {key1: 4, key2: 8}
@@ -7192,7 +7242,7 @@ is not auto-fixed because converting flow to block style requires
 re-flowing the surrounding document. A minimum above its maximum cannot be
 satisfied, so `--fix` leaves that spacing as it is.
 
-`ryl format` writes one space inside non-empty braces when `[format] brace-spacing = true`, and none when it is `false` (the default). Empty braces stay `{}`. The formatter keeps flow style under the default `[format] mapping-style = "preserve"`. The rule conflicts with `forbid` when `mapping-style` is not `"preserve"`, or when its spacing bounds exclude the formatter's padding; see [Conflicting lint rules](https://ryl-docs.pages.dev/formatter/#conflicting-lint-rules).
+`ryl format` writes one space inside non-empty braces when `[format] brace-spacing = true`, and none when it is `false` (the default). Empty braces stay `{}`. The formatter keeps flow style under the default `[format] mapping-style = "preserve"`. The rule conflicts with `forbid` when `mapping-style` is not `"preserve"`, or when its spacing bounds exclude the formatter's padding. With `brace-spacing = true` and `min-spaces-inside = 1`, also set `min-spaces-inside-empty = 0` to allow `{}`; see [Conflicting lint rules](https://ryl-docs.pages.dev/formatter/#conflicting-lint-rules).
 
 ## Related rules
 
@@ -7235,7 +7285,7 @@ max-spaces-inside-empty = -1
 | :--- | :--- | :--- |
 | `forbid` | `false` | `false`, `"non-empty"`, or `true`. Forbid flow sequences outright or only when non-empty. |
 | `min-spaces-inside` | `0` | Minimum spaces between `[` and the first item (and between the last item and `]`). |
-| `max-spaces-inside` | `0` | Maximum spaces at the same positions. |
+| `max-spaces-inside` | `0` | Maximum spaces at the same positions. The one space YAML requires after a `?` with no key, as in `[? ]`, is always allowed. |
 | `min-spaces-inside-empty` | `-1` | Minimum spaces inside an empty `[]`. `-1` falls back to `min-spaces-inside`. |
 | `max-spaces-inside-empty` | `-1` | Maximum spaces inside an empty `[]`. `-1` falls back to `max-spaces-inside`. |
 
@@ -7253,7 +7303,7 @@ object: [1, 2, abc]
 object: [ 1, 2, abc ]
 ```
 
-### :x: Reported (with `forbid: true`)
+### :x: Reported (with `forbid = true`)
 
 ```yaml
 object: [1, 2, abc]
@@ -7325,7 +7375,7 @@ key : value
 key:   value
 ```
 
-### :white_check_mark: Allowed (with `max-spaces-after: 2`)
+### :white_check_mark: Allowed (with `max-spaces-after = 2`)
 
 ```yaml
 first:  1
@@ -7342,14 +7392,18 @@ mapping key, or an empty key carrying only an anchor or tag, therefore *requires
 separating space before the colon &mdash; `*anchor : value`, `&anchor : value`. That one
 space is not reported; more than one is reported as usual.
 
-```yaml
-base: &a name
-*a : value     # allowed: the one required separating space is not reported
-```
+### :white_check_mark: Allowed (an alias key with the one required space)
 
 ```yaml
 base: &a name
-*a  : value    # reported (2:4): too many spaces before colon
+*a : value
+```
+
+### :x: Reported (an alias key with two spaces)
+
+```yaml
+base: &a name
+*a  : value
 ```
 
 ## Automatic fixing
@@ -7394,8 +7448,8 @@ Source: https://ryl-docs.pages.dev/rules/commas/
 
 Controls the number of spaces before and after commas (`,`) in flow
 mappings and flow sequences.
-A comma that starts a line and an unquoted `{{ … }}` template
-without a `:` are skipped.
+For a comma that starts a line, only the spaces after it are checked. An unquoted
+`{{ … }}` template without a `:` is skipped.
 
 ## Why this matters
 
@@ -7415,7 +7469,7 @@ max-spaces-after = 1
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `max-spaces-before` | `0` | Maximum spaces before the comma. Use `-1` to disable. |
+| `max-spaces-before` | `0` | Maximum spaces before the comma. Use `-1` to disable. The one space YAML requires after a `?` with no key, as in `[? , a]`, is always allowed. |
 | `min-spaces-after` | `1` | Minimum spaces after the comma. |
 | `max-spaces-after` | `1` | Maximum spaces after the comma. Use `-1` to disable. |
 
@@ -7697,7 +7751,7 @@ present = true
 
 ## Examples
 
-### :white_check_mark: Allowed (with `present: true`)
+### :white_check_mark: Allowed (with `present = true`)
 
 ```yaml
 ---
@@ -7705,21 +7759,21 @@ this: is the only document
 ...
 ```
 
-### :x: Reported (with `present: true`)
+### :x: Reported (with `present = true`)
 
 ```yaml
 ---
 this: is the only document
 ```
 
-### :white_check_mark: Allowed (with `present: false`)
+### :white_check_mark: Allowed (with `present = false`)
 
 ```yaml
 ---
 this: is the only document
 ```
 
-### :wrench: After `ryl check --fix` (with `present: true`)
+### :wrench: After `ryl check --fix` (with `present = true`)
 
 ```yaml
 ---
@@ -7787,26 +7841,26 @@ present = true
 
 ## Examples
 
-### :white_check_mark: Allowed (with `present: true`)
+### :white_check_mark: Allowed (with `present = true`)
 
 ```yaml
 ---
 title: example
 ```
 
-### :x: Reported (with `present: true`)
+### :x: Reported (with `present = true`)
 
 ```yaml
 title: example
 ```
 
-### :white_check_mark: Allowed (with `present: false`)
+### :white_check_mark: Allowed (with `present = false`)
 
 ```yaml
 title: example
 ```
 
-### :wrench: After `ryl check --fix` (with `present: true`)
+### :wrench: After `ryl check --fix` (with `present = true`)
 
 ```yaml
 ---
@@ -8001,7 +8055,7 @@ explicit-null: null
 template: {{ name }}
 ```
 
-### :x: Reported (with `forbid-in-block-mappings: true`)
+### :x: Reported (with `forbid-in-block-mappings = true`)
 
 ```yaml
 ---
@@ -8009,14 +8063,14 @@ some-key:
 other-key: value
 ```
 
-### :x: Reported (with `forbid-in-flow-mappings: true`)
+### :x: Reported (with `forbid-in-flow-mappings = true`)
 
 ```yaml
 ---
 inline: {first: 1, second: }
 ```
 
-### :x: Reported (with `forbid-in-block-sequences: true`)
+### :x: Reported (with `forbid-in-block-sequences = true`)
 
 ```yaml
 ---
@@ -8094,20 +8148,20 @@ forbid-inf = false
 
 ## Examples
 
-### :white_check_mark: Allowed (with `require-numeral-before-decimal: true`)
+### :white_check_mark: Allowed (with `require-numeral-before-decimal = true`)
 
 ```yaml
 factor: 0.5
 ratio: 0.0
 ```
 
-### :x: Reported (with `require-numeral-before-decimal: true`)
+### :x: Reported (with `require-numeral-before-decimal = true`)
 
 ```yaml
 factor: .5
 ```
 
-### :x: Reported (with `forbid-nan: true` and `forbid-inf: true`)
+### :x: Reported (with `forbid-nan = true` and `forbid-inf = true`)
 
 ```yaml
 not-a-number: .nan
@@ -8178,7 +8232,7 @@ list:
   -   second
 ```
 
-### :white_check_mark: Allowed (with `max-spaces-after: 3`)
+### :white_check_mark: Allowed (with `max-spaces-after = 3`)
 
 ```yaml
 list:
@@ -8186,7 +8240,7 @@ list:
   -   second
 ```
 
-### :x: Reported (with `dash-on-own-line: true`)
+### :x: Reported (with `dash-on-own-line = true`)
 
 The mapping starts on the dash's line, so the `-` is not on its own line:
 
@@ -8196,7 +8250,7 @@ items:
     port: 80
 ```
 
-### :white_check_mark: Allowed (with `dash-on-own-line: true`)
+### :white_check_mark: Allowed (with `dash-on-own-line = true`)
 
 The `-` stands alone and the mapping body is indented below it (a dash carrying
 only an anchor/tag or a comment is also accepted, since the keys remain below):
@@ -8230,8 +8284,12 @@ with it:
 
 `ryl check --fix` does not fix `dash-on-own-line`. `ryl format` joins `-` and its block
 mapping onto one line, or with `[format] dash-on-own-line = true` breaks the mapping
-onto the line below; a dash line carrying an anchor, tag or comment, or covered by a
-`disable-line` directive above it, is left as it is.
+onto the line below. An inline comment on the mapping moves with the mapping,
+including a `disable-line` on its first key. A directive that disables `indentation`
+or `hyphens` can keep the mapping on the dash line. A comment on the dash itself
+stays with the dash, as do properties on a line before the first key. A standalone
+`disable-line` above the dash can prevent a move that would change which content
+it covers.
 
 ## Related rules
 
@@ -8276,13 +8334,13 @@ check-multi-line-strings = false
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `spaces` | top-level `indent-width` if set, else `"consistent"` | An integer such as `2` for a fixed indent width, or `"consistent"` to lock the rest of the file to the first indent that is deeper than its parent, closing brackets aside. |
+| `spaces` | top-level `indent-width` if set, else `"consistent"` | An integer such as `2` for a fixed indent width, or `"consistent"` to lock the rest of the file to the first indent that is deeper than its parent. A closing bracket sets no width, nor does an entry of a flow collection opened after a `-` or `?` and another indicator, as in `- key: [`. |
 | `indent-sequences` | `true` | `true`, `false`, `"whatever"`, or `"consistent"`. Whether block sequence items are indented under the parent key. |
 | `check-multi-line-strings` | `false` | When `true`, apply indent checks inside block scalars and multi-line flow strings. |
 
 ## Examples
 
-### :white_check_mark: Allowed (with `spaces: 2, indent-sequences: true`)
+### :white_check_mark: Allowed (with `spaces = 2`, `indent-sequences = true`)
 
 ```yaml
 parent:
@@ -8291,7 +8349,7 @@ parent:
     - item two
 ```
 
-### :x: Reported (with `spaces: 2, indent-sequences: true`)
+### :x: Reported (with `spaces = 2`, `indent-sequences = true`)
 
 ```yaml
 parent:
@@ -8300,7 +8358,7 @@ parent:
   - item two
 ```
 
-### :white_check_mark: Allowed (with `indent-sequences: false`)
+### :white_check_mark: Allowed (with `indent-sequences = false`)
 
 ```yaml
 parent:
@@ -8309,7 +8367,7 @@ parent:
   - item two
 ```
 
-### :x: Reported (with `spaces: 2`)
+### :x: Reported (with `spaces = 2`)
 
 ```yaml
 parent:
@@ -8325,9 +8383,10 @@ different parents.
 to width 2 (see [Configuration](https://ryl-docs.pages.dev/formatter/#configuration)),
 with block sequences indented past their key unless `[format] indent-sequences = false`.
 Block scalar bodies, continuation lines and comments move with the line they belong to,
-and lines inside a flow collection go where this rule expects them. A document is left
-as it is, and reported, when re-indenting it would move a line a tab indents or would
-change what it parses to. `ryl format --check` and `--diff` then
+and lines inside a flow collection go where this rule expects them. A tab after the
+content indentation of a literal or folded scalar moves with the body. The formatter
+reports and keeps a document's indentation when moving a line would move a tab in its
+indentation or change what the document parses to. `ryl format --check` and `--diff` then
 [exit `1`](https://ryl-docs.pages.dev/formatter/#exit-codes). When a tab is the cause, one
 report sits at the tab and names it. A tab in a document that needs no re-indenting
 is not reported, and an inline `disable` for this rule leaves a refusal unreported.
@@ -8411,7 +8470,7 @@ key: 1
 key: 2
 ```
 
-### :x: Reported (with `forbid-duplicated-merge-keys: true`)
+### :x: Reported (with `forbid-duplicated-merge-keys = true`)
 
 ```yaml
 base: &base {host: localhost}
@@ -8421,7 +8480,7 @@ server:
   <<: *extra
 ```
 
-### :x: Reported (with `check-canonical: true`)
+### :x: Reported (with `check-canonical = true`)
 
 ```yaml
 # 0xB and 11 are both the integer 11
@@ -8445,7 +8504,7 @@ c:
   <<: [*a, *b]
 ```
 
-### :x: Reported (with `forbid-merge-key-shadowing: true`)
+### :x: Reported (with `forbid-merge-key-shadowing = true`)
 
 ```yaml
 # the explicit `timeout` shadows the merged one
@@ -8521,7 +8580,7 @@ alpha: 1
 beta: 2
 ```
 
-### :white_check_mark: Allowed (with `ignored-keys: ["^x-"]`)
+### :white_check_mark: Allowed (with `ignored-keys = ["^x-"]`)
 
 ```yaml
 ---
@@ -9047,13 +9106,13 @@ permissions: "0755"
 explicit: 493
 ```
 
-### :x: Reported (with `forbid-implicit-octal: true`)
+### :x: Reported (with `forbid-implicit-octal = true`)
 
 ```yaml
 permissions: 0755
 ```
 
-### :x: Reported (with `forbid-explicit-octal: true`)
+### :x: Reported (with `forbid-explicit-octal = true`)
 
 ```yaml
 permissions: 0o755
@@ -9119,8 +9178,13 @@ The rule answers three questions:
 
 ## Examples
 
-The examples below assume `quote-type = "double"` and
-`required = "only-when-needed"` (the recommended starting point).
+The examples below use the recommended starting point:
+
+```toml
+[lint.rules.quoted-strings]
+quote-type = "double"
+required = "only-when-needed"
+```
 
 ### :white_check_mark: Allowed
 
@@ -9163,12 +9227,12 @@ check-keys = false
 | :--- | :--- | :--- |
 | `quote-type` | `"any"` | `"single"`, `"double"`, `"any"`, or `"consistent"`. Consistent uses the first checked quoted scalar's style for subsequent checked scalars across the stream. |
 | `required` | `true` | `true` &mdash; every string scalar must be quoted. `false` &mdash; quotes are optional; configured quote style and `extra-required` still apply. `"only-when-needed"` &mdash; require quotes only when leaving the scalar bare would change its YAML type. |
-| `extra-required` | `[]` | Regular expressions; values matching any pattern must be quoted regardless of `required`. |
+| `extra-required` | `[]` | Regular expressions; values matching any pattern must be quoted. Not allowed with `required = true`. |
 | `extra-required-flow` | `[]` | **ryl-only, TOML-only.** Regular expressions requiring quotes on matching strings inside flow collections, including mapping keys regardless of `check-keys`. Allowed with every `required` mode. |
 | `extra-allowed` | `[]` | Regular expressions; matching strings may retain otherwise redundant quotes under `required = "only-when-needed"`. |
 | `allow-quoted-quotes` | `false` | Allow the other outer quote style when the string contains the configured quote character, avoiding escapes. |
 | `allow-double-quotes-for-escaping` | `false` | **ryl-only.** Allow double-quoted strings containing escapes despite the configured quote preference. |
-| `check-keys` | `false` | Also apply the rule to mapping keys, not only values. |
+| `check-keys` | `false` | Also apply the rule to mapping keys, not only values. When `false`, strings inside a list or mapping used as a key are skipped too. |
 
 ## Automatic fixing
 
@@ -9216,7 +9280,6 @@ quoting; `keep-quotes = true` retains optional quotes even when lint forbids the
 [Conflicting lint rules](https://ryl-docs.pages.dev/formatter/#conflicting-lint-rules) explains warnings
 and remedies. Quote additions inside implicit collection keys, or past an implicit
 scalar key's length limit, are refused with a notice.
-Scalars inside implicit collection keys never gain quotes.
 
 ## Document markers in flow collections
 
@@ -9449,6 +9512,16 @@ cspell.yaml
   5:3       error    wrong ordering of entry "lychee" in sequence  (sequence-ordering)
 ```
 
+### :wrench: After `ryl check --fix`
+
+```yaml
+words:
+  - Zensical
+  - lychee  # link checker
+  # The formatter this repository uses.
+  - rumdl
+```
+
 ## How entries compare
 
 Entries compare as text, whatever their type, so `10` sorts before `9`. Quotes and
@@ -9463,16 +9536,7 @@ uses an alias as a key, though a merge (`<<: *base`) is fine.
 
 ## Automatic fixing
 
-`ryl check --fix` sorts each selected block array, nested ones included. The example above
-becomes:
-
-```yaml
-words:
-  - Zensical
-  - lychee  # link checker
-  # The formatter this repository uses.
-  - rumdl
-```
+`ryl check --fix` sorts each selected block array, nested ones included.
 
 Comments move with their entry as they do in
 [`key-ordering`](https://ryl-docs.pages.dev/rules/key-ordering/#automatic-fixing). Blank lines and a line-1 `#!` shebang
@@ -9576,27 +9640,27 @@ collection begins on the next line.
 
 ## Examples
 
-### :x: Reported (with `forbid-unsafe-tags: true`)
+### :x: Reported (with `forbid-unsafe-tags = true`)
 
 ```yaml
 payload: !!python/object/apply:os.system ["id"]
 record: !ruby/object:Account {}
 ```
 
-### :x: Reported (with `forbid-removed-types: true`)
+### :x: Reported (with `forbid-removed-types = true`)
 
 ```yaml
 ordered: !!omap [{a: 1}]
 unique: !!set {a, b}
 ```
 
-### :x: Reported (with `allowed-tags: ["!keep"]`)
+### :x: Reported (with `allowed-tags = ["!keep"]`)
 
 ```yaml
 database: !env DATABASE_URL
 ```
 
-### :white_check_mark: Allowed (with `allowed-tags: ["!keep"]`)
+### :white_check_mark: Allowed (with `allowed-tags = ["!keep"]`)
 
 ```yaml
 secret: !keep VALUE
@@ -9680,9 +9744,6 @@ removing it would change the value. Their findings remain. Multi-line single-quo
 and plain scalars fold trailing whitespace away at parse time, so the fix can
 safely strip those.
 
-An indentation-only final line is stripped without adding a scalar line break.
-For example, `a: |+\r\n    ` becomes `a: |+\r\n`; both load as an empty string.
-
 The fix bails (leaves the file untouched) when the input cannot be
 parsed as YAML, so a broken document is never made worse.
 
@@ -9749,7 +9810,7 @@ $ ryl check .github/workflows/ci.yml
 .github/workflows/ci.yml
   2:1       error    truthy value should be one of [false, true]  (truthy)
 
-1 unsafe fix available with `--fix --unsafe-fixes`.
+1 unsafe fix available with `--fix --unsafe-fixes` (source-version: 1.2; set source-version to change).
 ```
 
 Quoting the key also works: `'on': push` passes both `truthy` and
@@ -9819,7 +9880,7 @@ debug: true
 
 For files written for a 1.1 reader, [choose `source-version` first](https://ryl-docs.pages.dev/yaml-version/#unsafe-fixes-and-source-version).
 
-### :white_check_mark: Allowed (with `allowed-values: ["true", "false", "yes", "no"]`)
+### :white_check_mark: Allowed (with `allowed-values = ["true", "false", "yes", "no"]`)
 
 ```yaml
 enabled: yes
@@ -10042,7 +10103,7 @@ config.yaml
   2:1       error    missing version directive "%YAML"  (yaml-directive)
 ```
 
-### :wrench: After `ryl check --fix` (with `target-version = "1.2"`)
+### :wrench: After `ryl check --fix` (with `target-version = "1.2"`, `present = true`)
 
 ```yaml
 %YAML 1.2
@@ -10054,8 +10115,15 @@ name: web
 name: db
 ```
 
-With only `yaml-directive` enabled and `target-version = "1.2"`, a document
-declaring an older version:
+With only `yaml-directive` enabled, under this config, a document declaring an older
+version:
+
+```toml
+target-version = "1.2"
+
+[lint.rules.yaml-directive]
+present = true
+```
 
 ```console
 $ cat legacy.yaml
@@ -10092,6 +10160,13 @@ The second document keeps its report: a date has no YAML 1.2 core spelling.
 
 With `present = false`, still under `target-version = "1.2"`:
 
+```toml
+target-version = "1.2"
+
+[lint.rules.yaml-directive]
+present = false
+```
+
 ```console
 $ cat deploy.yaml
 %YAML 1.2
@@ -10108,7 +10183,7 @@ deploy.yaml
   5:1       error    found forbidden version directive "%YAML 1.1"  (yaml-directive)
 ```
 
-### :wrench: After `ryl check --fix` (with `present = false`)
+### :wrench: After `ryl check --fix` (with `target-version = "1.2"`, `present = false`)
 
 ```yaml
 ---

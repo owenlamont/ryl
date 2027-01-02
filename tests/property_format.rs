@@ -350,6 +350,21 @@ fn blank_scalar_body_moves_with_its_compact_collection() {
 }
 
 #[test]
+fn a_comment_on_a_block_scalar_without_text_keeps_its_place_at_the_end_of_file() {
+    for input in [": | # c\n", ": | # c\n   \n", "? a\n: | # c\n"] {
+        check_pass(named_pass("fix/yamllint-default"), input).unwrap();
+    }
+}
+
+#[test]
+fn a_blank_root_block_scalar_the_reference_parser_rejects_keeps_its_spaces() {
+    for input in [" |\n   \n---\n#\n", "|\n \n# c\n"] {
+        assert!(!reference::accepts(input), "{input:?}");
+        check_pass(named_pass("format/default"), input).unwrap();
+    }
+}
+
+#[test]
 fn reference_parser_crash_names_the_input_and_keeps_the_parser_alive() {
     let overflowing = format!("{}b{}\n", "[".repeat(1000), "]".repeat(1000));
     let crash =
@@ -468,9 +483,11 @@ fn root_explicit_block_scalar_properties_keep_reference_value() {
 
 #[test]
 fn a_comment_after_an_indicated_block_scalar_stays_out_of_its_value() {
-    let refused = "k:\n-  a: |1\n     x\n   # c\n";
     for (input, expected) in [
-        (refused, refused),
+        (
+            "k:\n-  a: |1\n     x\n   # c\n",
+            "k:\n  - a: |1\n      x\n    # c\n",
+        ),
         (
             "k:\n-  a: |2\n     x\n   # c\n",
             "k:\n  - a: |2\n      x\n     # c\n",
@@ -576,30 +593,13 @@ fn rewriting_a_root_block_scalar_counts_its_indicator_from_minus_one() {
 }
 
 #[test]
-fn nested_blank_block_scalar_before_dedented_mapping_is_not_rewritten() {
+fn nested_blank_block_scalar_keeps_content_when_empty_lines_are_removed() {
     let input = "a:\n  b: |-\n    \n\nc: x\n";
-    let format_cfg =
-        YamlLintConfig::from_toml_str("[format]\nmax-blank-lines = 0\n").unwrap();
-    let fix_cfg = YamlLintConfig::from_toml_str(
-        "[lint.rules]\ntrailing-spaces = 'enable'\nempty-lines = 'enable'\n",
-    )
-    .unwrap();
-    assert_eq!(
-        ryl::format::format_str(input, &format_cfg, synthetic_path(), &[]),
-        input
-    );
-    assert_eq!(
-        apply_safe_fixes(input, &fix_cfg, synthetic_path(), synthetic_base_dir()),
-        input
-    );
-    assert!(
-        ryl::format::refusals(input, &format_cfg)
-            .iter()
-            .any(|notice| {
-                notice.message
-                    == "cannot format this file safely: block scalar value may change"
-            })
-    );
+    let expected = "a:\n  b: |-\n    \nc: x\n";
+    let cfg = YamlLintConfig::from_toml_str("[format]\nmax-blank-lines = 0\n").unwrap();
+    let output = ryl::format::format_str(input, &cfg, synthetic_path(), &[]);
+    assert_eq!(output, expected);
+    reference::check_strict_events(input, &output).unwrap();
 }
 
 #[test]
@@ -655,89 +655,38 @@ fn explicit_key_sequence_blank_scalar_uses_the_dash_indent() {
 }
 
 #[test]
-fn compact_explicit_key_scalar_refuses_marker_shift() {
-    let input = "? a\r\n:   -   !!str >  \r\n    \r\n    -   !local\r\n      a: [p_0 ,tRUE ,'True']\r\n";
-    let format_cfg = YamlLintConfig::from_toml_str("[format]\n").unwrap();
-    assert_eq!(
-        ryl::format::format_str(input, &format_cfg, synthetic_path(), &[]),
-        input
-    );
-    assert!(
-        ryl::format::refusals(input, &format_cfg)
-            .iter()
-            .any(|notice| {
-                notice.message
-                    == "cannot format this file safely: block scalar value may change"
-            })
-    );
-    let fix_cfg = YamlLintConfig::from_toml_str(
-        "[lint.rules]\ncolons = 'enable'\nhyphens = 'enable'\ntrailing-spaces = 'enable'\n",
-    )
-    .unwrap();
-    assert_eq!(
-        apply_safe_fixes(input, &fix_cfg, synthetic_path(), synthetic_base_dir()),
-        input
-    );
+fn compact_explicit_key_preserves_an_empty_folded_scalar() {
+    let input =
+        "? a\n:   -   !!str >  \n    \n    -   !local\n      a: [p_0 ,tRUE ,'True']\n";
+    check_pass(named_pass("format/default"), input).unwrap();
+    check_pass(named_pass("fix/yamllint-default"), input).unwrap();
 }
 
 #[test]
-fn nested_blank_scalar_before_sibling_key_refuses_reindent() {
+fn joining_a_dash_preserves_the_spaces_of_a_blank_scalar_before_a_sibling() {
     let input =
         "? a\n: -\n    a: &blk >\n      \n        \n\n         \n\n\n    a: x\n";
-    let expected = Value::Core(ryl::yaml_dom::ScalarOwned::String(
-        " \n   \n\n    \n".into(),
-    ));
-    assert!(representation(input).is_some_and(|nodes| {
-        nodes.iter().any(
-            |node| matches!(node, Node::Scalar { value, .. } if value == &expected),
-        )
-    }));
-    let cfg = YamlLintConfig::from_toml_str("[format]\n").unwrap();
-    assert_eq!(
-        ryl::format::format_str(input, &cfg, synthetic_path(), &[]),
-        input
-    );
-    assert!(ryl::format::refusals(input, &cfg).iter().any(|notice| {
-        notice.message
-            == "cannot format this file safely: block scalar value may change"
-    }));
+    let output = check_pass(named_pass("format/default"), input).unwrap();
+    assert!(output.starts_with("? a\n: - a: &blk >\n"), "{output:?}");
+    reference::check_strict_events(input, &output).unwrap();
 }
 
 #[test]
-fn keep_scalar_with_comment_shaped_content_refuses_rewrite() {
-    let input = "a:\n  - |+\n    #x \n\n  - y\n";
-    let cfg = YamlLintConfig::from_toml_str("[format]\n").unwrap();
-    assert_eq!(
-        ryl::format::format_str(input, &cfg, synthetic_path(), &[]),
-        input
-    );
-    assert!(ryl::format::refusals(input, &cfg).iter().any(|notice| {
-        notice.message
-            == "cannot format this file safely: block scalar value may change"
-    }));
+fn keep_scalar_with_a_heading_preserves_its_text_and_formats_its_sibling() {
+    for style in ['|', '>'] {
+        let input =
+            format!("a:\n  - {style}+\n      # heading\n\n      text\n  -   y\n");
+        let output = check_pass(named_pass("format/default"), &input).unwrap();
+        assert_eq!(output, input.replace("-   y", "- y"));
+        reference::check_strict_events(&input, &output).unwrap();
+    }
 }
 
 #[test]
-fn cr_only_scalar_refusal_exempts_unchanged_lint_findings() {
-    let input = "a:\r   - |+  \r     #grj  \r     paa5114   \r\r\r";
-    let cfg = YamlLintConfig::from_toml_str(&consistency::agreeing_lint("[format]\n"))
-        .unwrap();
-    let (output, notices) = ryl::fix::rewrite_str(
-        input,
-        &cfg,
-        synthetic_path(),
-        synthetic_base_dir(),
-        ryl::config::SourceKind::Yaml,
-        ryl::fix::Rewrite::Format,
-    );
-    assert!(output.is_none());
-    let problems = lint_str(input, synthetic_path(), &cfg, synthetic_base_dir());
-    assert!(
-        problems.iter().all(|problem| {
-            consistency::refused(input, input, problem, &notices, &problems)
-        }),
-        "{notices:?}: {problems:?}"
-    );
+fn a_keep_scalar_with_bare_cr_preserves_its_content_when_reindented() {
+    let input = "a:\r   - |+  \r     # heading  \r     text   \r\r\r";
+    let output = check_pass(named_pass("format/default"), input).unwrap();
+    assert_eq!(output, "a:\n  - |+\n      # heading  \n      text   \n\n\n");
 }
 
 #[test]
@@ -811,6 +760,20 @@ fn literal_clip_blank_only_eof_matches_reference_value() {
         assert!(nodes.iter().any(|node| matches!(node, Node::Scalar { value: Value::Core(ryl::yaml_dom::ScalarOwned::String(value)), .. } if value == "\n")),
             "{input:?}: reference event is =VAL |\\n, oracle {nodes:?}");
         check_pass(named_pass("fix/yamllint-default"), input).unwrap();
+    }
+}
+
+#[test]
+fn a_tab_line_after_a_blank_only_literal_settles_in_one_run() {
+    let cfg = YamlLintConfig::from_toml_str("[format]").unwrap();
+    for (input, expected) in [
+        ("- |\n \n\t", "- |\n"),
+        ("a: |2\n\n\t\n\t\n", "a: |2\n"),
+        ("- |\n\n \n\t", "- |\n\n\n"),
+    ] {
+        let output = ryl::format::format_str(input, &cfg, synthetic_path(), &[]);
+        assert_eq!(output, expected, "{input:?}");
+        check_pass(named_pass("format/default"), input).unwrap();
     }
 }
 
@@ -897,16 +860,29 @@ fn check_invariants(
     format: &dyn Fn(&str) -> String,
     input: &str,
 ) -> Result<String, String> {
+    let once = check_first_run(format, input)?;
+    check_settled(format, &once)?;
+    Ok(once)
+}
+
+fn check_first_run(
+    format: &dyn Fn(&str) -> String,
+    input: &str,
+) -> Result<String, String> {
     let once = format(input);
     check_preserved(input, &once)?;
     if once != input {
         check_strict(&once)?;
     }
-    let twice = format(&once);
+    Ok(once)
+}
+
+fn check_settled(format: &dyn Fn(&str) -> String, once: &str) -> Result<(), String> {
+    let twice = format(once);
     if twice != once {
         return Err(format!("idempotence: once {once:?}; twice {twice:?}"));
     }
-    Ok(once)
+    Ok(())
 }
 
 fn check_yaml_1_1_values(
@@ -918,8 +894,9 @@ fn check_yaml_1_1_values(
 }
 
 fn check_pass(pass: &FormatPass, input: &str) -> Result<String, String> {
-    check_invariants(&pass.format, input)
+    check_first_run(&pass.format, input)
         .and_then(|once| {
+            check_settled(&pass.format, &once)?;
             if pass.cfg.schema_directives()
                 && ryl::rules::schema::document_directives(input)
                     != ryl::rules::schema::document_directives(&once)
@@ -932,6 +909,33 @@ fn check_pass(pass: &FormatPass, input: &str) -> Result<String, String> {
             Ok(once)
         })
         .map_err(|violation| format!("pass '{}' on {input:?}: {violation}", pass.name))
+}
+
+#[test]
+fn a_tab_ended_file_keeps_the_spaces_of_its_blank_block_scalar() {
+    for pass in ["format/default", "fix/yamllint-default"] {
+        for header in ["- |-", "- |", "- >", "a: |-", "a:\n  b: |-"] {
+            let input = format!("{header}\n     \n\t\n");
+            let output = check_pass(named_pass(pass), &input).unwrap();
+            assert!(output.contains("\n     \n"), "{pass}: {output:?}");
+        }
+        check_pass(named_pass(pass), "- |+\n  \n\t\n").unwrap();
+    }
+    let format = &named_pass("format/default").format;
+    for (input, output) in [
+        ("- |-\n  \n", "- |-\n"),
+        ("- |-\n  \n\n", "- |-\n"),
+        ("- |-\n \n\t\n", "- |-\n"),
+        ("- |2-\n   \n\t\n", "- |2-\n   \n"),
+    ] {
+        assert_eq!(check_invariants(format, input).unwrap(), output);
+    }
+}
+
+#[test]
+fn a_broken_nested_flow_needs_at_most_two_runs_under_a_short_line_length() {
+    let input = "? - {\n    a}\n: {aa: {a: [aaaaaa,aa]}}\n";
+    check_pass(named_pass("format/flow-patterns"), input).unwrap();
 }
 
 #[test]
@@ -1114,52 +1118,47 @@ fn colon_prefixed_plain_key_keeps_its_blank_block_scalar_value() {
     check_pass(named_pass("format/default"), "':foo': |1\n  \nnext: 1\n").unwrap();
 }
 
-/// Formats `input` and checks its ambiguous block scalar notice against a fresh analysis
-/// of the output, returning the output and whether the write reported one.
-fn check_ambiguity_notice(input: &str) -> (String, bool) {
-    let cfg = YamlLintConfig::from_toml_str("[format]\n").unwrap();
-    let (output, notices) = ryl::fix::rewrite_str(
-        input,
-        &cfg,
-        synthetic_path(),
-        synthetic_base_dir(),
-        ryl::config::SourceKind::Yaml,
-        ryl::fix::Rewrite::Format,
-    );
-    let output = output.unwrap_or_else(|| input.to_owned());
-    let ambiguous = |notices: &[ryl::lint::LintProblem]| {
-        notices.iter().any(|notice| {
-            notice.message
-                == "cannot format this file safely: block scalar value may change"
-        })
-    };
-    let reported = ambiguous(&notices);
-    assert_eq!(
-        reported,
-        ambiguous(&ryl::format::refusals(&output, &cfg)),
-        "{input:?} -> {output:?}"
-    );
-    (output, reported)
-}
-
 #[test]
-fn joining_a_dash_can_leave_a_keep_scalar_ambiguous() {
-    for (input, expected, reported) in [
-        ("-\n  a: |+\n\n  # x\n", "- a: |+\n\n  # x\n", true),
-        ("-\n  a: |\n\n  # x\n", "- a: |\n\n  # x\n", false),
-        ("-\n  a: |\n\n    x\n", "- a: |\n\n    x\n", false),
-        ("-\n  a: |\n\n \n  # x\n", "-\n  a: |\n\n \n  # x\n", true),
-    ] {
-        assert_eq!(
-            check_ambiguity_notice(input),
-            (expected.to_owned(), reported)
-        );
+fn joining_a_dash_keeps_a_blank_scalar_and_its_following_comment() {
+    for input in ["-\n  a: |+\n\n  # x\n", "-\n  a: |\n\n \n  # x\n"] {
+        let output = check_pass(named_pass("format/default"), input).unwrap();
+        assert!(output.starts_with("- a: |") && output.ends_with("  # x\n"));
+        reference::check_strict_events(input, &output).unwrap();
     }
 }
 
 #[test]
 fn explicit_value_compact_sequence_keeps_its_blank_block_scalar_value() {
     check_reindent("? q\n: -  k: |1+\n     \n", 4).unwrap();
+}
+
+fn check_tab_repair(input: &str) -> Result<(), TestCaseError> {
+    let strict = ryl_yaml_parser::Parser::new_from_str_with_options(
+        input,
+        ryl_yaml_parser::options! { strict_indentation: true },
+    )
+    .collect::<Result<Vec<_>, _>>();
+    let valid = reference::sorted_values(input).is_some();
+    prop_assert_eq!(strict.is_ok(), valid, "{:?}: {:?}", input, strict);
+    let relaxed =
+        ryl_yaml_parser::Parser::new_from_str(input).all(|event| event.is_ok());
+    let cfg = YamlLintConfig::from_toml_str("[format]").unwrap();
+    for output in [
+        ryl::format::format_str(input, &cfg, synthetic_path(), &[]),
+        apply_safe_fixes(input, &cfg, synthetic_path(), synthetic_base_dir()),
+    ] {
+        if !valid && relaxed {
+            prop_assert_ne!(output.as_str(), input);
+        }
+        if output != input {
+            prop_assert!(
+                reference::sorted_values(&output).is_some(),
+                "{input:?} -> {output:?}"
+            );
+            check_preserved(input, &output).map_err(TestCaseError::fail)?;
+        }
+    }
+    Ok(())
 }
 
 proptest! {
@@ -1176,10 +1175,26 @@ proptest! {
     }
 
     #[test]
-    fn a_write_reports_each_block_scalar_its_output_leaves_ambiguous(
+    fn unterminated_spaces_keep_the_guarantee(input in properties::arb_unterminated_spaces()) {
+        for pass in format_passes() {
+            check_pass(pass, &input).map_err(TestCaseError::fail)?;
+        }
+    }
+
+    #[test]
+    fn displaced_comments_keep_the_guarantee(input in properties::arb_displaced_comment()) {
+        for pass in format_passes() {
+            check_pass(pass, &input).map_err(TestCaseError::fail)?;
+        }
+    }
+
+    #[test]
+    fn blank_led_scalars_preserve_values_across_formatting(
         input in properties::arb_blank_led_block_scalar(),
     ) {
-        check_ambiguity_notice(&input);
+        for pass in ["format/default", "fix/yamllint-default"] {
+            check_pass(named_pass(pass), &input).map_err(TestCaseError::fail)?;
+        }
     }
 
     #[test]
@@ -1376,25 +1391,23 @@ proptest! {
         blank in "[ \t]{0,3}",
     ) {
         let input = host.replace('@', &format!("{lead}{}", node.replace('@', &blank)));
-        let strict = ryl_yaml_parser::Parser::new_from_str_with_options(
-            &input, ryl_yaml_parser::options! { strict_indentation: true },
-        ).collect::<Result<Vec<_>, _>>();
-        let valid = reference::sorted_values(&input).is_some();
-        prop_assert_eq!(strict.is_ok(), valid, "{:?}: {:?}", input, strict);
-        let relaxed = ryl_yaml_parser::Parser::new_from_str(&input).all(|event| event.is_ok());
-        let cfg = YamlLintConfig::from_toml_str("[format]").unwrap();
-        for output in [
-            ryl::format::format_str(&input, &cfg, synthetic_path(), &[]),
-            apply_safe_fixes(&input, &cfg, synthetic_path(), synthetic_base_dir()),
-        ] {
-            if !valid && relaxed {
-                prop_assert_ne!(&output, &input);
-            }
-            if output != input {
-                prop_assert!(reference::sorted_values(&output).is_some(), "{input:?} -> {output:?}");
-                check_preserved(&input, &output).map_err(TestCaseError::fail)?;
-            }
-        }
+        check_tab_repair(&input)?;
+    }
+
+    #[test]
+    fn tabs_after_a_block_scalar_follow_the_reference_parser(
+        host in prop::sample::select(vec![
+            "a: @b: 1\n", "- @- b\n", "- k: @  b: 1\n", "k:\n    - @    - b\n", "? @: b\n", "a: @", "a: @---\nb\n",
+        ]),
+        header in prop::sample::select(vec!["|", ">", "|-", ">+", "|+ # c"]),
+        tail in prop::collection::vec(
+            prop::sample::select(vec!["", "\t", " \t ", "\t\t", "# c", "\t# c", "         # c"]), 0..=3,
+        ),
+        ending in prop::sample::select(vec!["\n", "\r\n", "\r"]),
+    ) {
+        let tail: String = tail.iter().map(|line| format!("{line}\n")).collect();
+        let input = host.replace('@', &format!("{header}\n        text\n{tail}")).replace('\n', ending);
+        check_tab_repair(&input)?;
     }
 
     #[test]
@@ -1477,9 +1490,16 @@ proptest! {
         header in prop::sample::select(vec!["|", "|-", "|+", ">", ">-", ">+", "|2", "|2-", "|+2", "|2+", ">+2", ">2+"]),
         width in 1usize..=5,
         newline in prop::sample::select(vec!["\n", "\r\n"]),
+        tail in prop::collection::vec(prop::sample::select(vec!["", "\t", " \t"]), 0..=2),
         marker in any::<bool>(),
     ) {
+        // A wider line above a tab is text to the reference parser and an error to others.
+        let width = if tail.is_empty() { width } else { 1 };
         let mut input = format!("- {header}{newline}{}", " ".repeat(width));
+        for line in tail {
+            input.push_str(newline);
+            input.push_str(line);
+        }
         if marker {
             input.push_str(newline);
             input.push_str("...");
@@ -1761,27 +1781,6 @@ fn lines(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Re-indent's own guarantee on top of the pipeline's: only leading spaces and the gaps
-/// after indicators change, a refused document keeps its bytes, and every other line is
-/// where `indentation` expects. An input the parser cannot parse is left to the
-/// parse-preservation check.
-fn has_block_scalar(input: &str) -> bool {
-    ryl_yaml_parser::Parser::new_from_str(input).any(|event| {
-        matches!(
-            event,
-            Ok((
-                ryl_yaml_parser::Event::Scalar(
-                    _,
-                    ryl_yaml_parser::ScalarStyle::Literal
-                        | ryl_yaml_parser::ScalarStyle::Folded,
-                    ..
-                ),
-                _
-            ))
-        )
-    })
-}
-
 /// Moving every line to the column `check` expects keeps a valid file valid.
 fn check_expected_columns(input: &str, spaces: SpacesSetting) -> Result<(), String> {
     if check_strict(input).is_err() {
@@ -1824,6 +1823,10 @@ fn expected_columns_keep_a_flow_collection_inside_its_block() {
     }
 }
 
+/// Re-indent's own guarantee on top of the pipeline's: only leading spaces and the gaps
+/// after indicators change, a refused document keeps its bytes, and every other line is
+/// where `indentation` expects. An input the parser cannot parse is left to the
+/// parse-preservation check.
 fn check_reindent(input: &str, width: usize) -> Result<(), String> {
     if representation(input).is_none() {
         return Ok(());
@@ -1838,18 +1841,6 @@ fn check_reindent(input: &str, width: usize) -> Result<(), String> {
         false,
     );
     let out = indentation::reindent(input, &cfg);
-    // Block scalar bodies carry their own re-indent refusals; structure alone must never
-    // need the event check.
-    let changed = out
-        .refused
-        .iter()
-        .find(|doc| matches!(doc.cause, indentation::Cause::Changed(_)));
-    if let Some(doc) = changed.filter(|_| !has_block_scalar(input)) {
-        return Err(format!(
-            "plan changed events: lines {:?}, width {width}, {input:?}",
-            doc.lines
-        ));
-    }
     let (before, after) = (lines(input), lines(&out.text));
     check_values(input, &out.text)?;
     let refused = |line: usize| out.refused.iter().any(|doc| doc.lines.contains(&line));
@@ -3167,155 +3158,44 @@ fn g11_exempts_value_bearing_spaces_after_formatting_header_and_comment() {
 }
 
 #[test]
-fn bare_cr_refusal_mapping_survives_an_independent_line_removal() {
+fn a_bare_cr_stream_with_a_keep_scalar_preserves_values() {
     let input = "a:  !!str |3+  \r   s3t1   \r\r #a\r# x466h6b\rwhuj60:\r  -   a  : [{ é :  [ \"é\tvalue\" ,y ] }  , [ False  , { é :  [ \"é\tvalue\" ,y ] }  , \"0o+7\"  , { é :  [ \"é\tvalue\" ,y ] } ]  , \"&\\\"!🦀'@\u{a0} \",]\t\t#  @overlay/match missing_ok=True\r      # ascii é🦀 tail\r      b :  [ { é :  [ \"é\tvalue\" ,y ] },'🦀\u{a0}',{ é :  [ \"é\tvalue\" ,y ] }, ]\t\t#  g2 qres\r  -  \"#a32\r\r       #zd\r       jxgta5\"\r  -   {\"a\": 1:30,  \"#\\\"#b\u{feff}\\\\—\": { é :  [ \"é\tvalue\" ,y ] },  '?\u{a0}é:': \"tRUE\",  e'v8jer: { é :  [ \"é\tvalue\" ,y ] }}\rcollection_0:  !!str |3+  \r   s3t1   \rcollection_1:  !!str |3+  \r   s3t1   \rcollection_2:  !!str |3+  \r   s3t1   \rcollection_3:  !!str |3+  \r   s3t1   ";
     let table = "line-length = 7\n[format]\nquote-style = 'double'\nkeep-quotes = true\nline-ending = 'native'\ndocument-start = 'preserve'\ndocument-end = 'preserve'\nprose-wrap = 'always'\nbrace-spacing = false\npreview = true\ncomment-spacing = 222\ncomment-starting-space = 'preserve'\nmax-blank-lines = 39\nsequence-style = 'flow'\nmapping-style = 'preserve'\nindent-sequences = true\ndash-on-own-line = true\nsequence-expand = 'auto'\nmapping-expand = 'never'\nproperty-order = 'preserve'\n\n";
     let cfg =
         YamlLintConfig::from_toml_str(&consistency::agreeing_lint(table)).unwrap();
     assert!(ryl::format::conflicts(&cfg).is_empty());
-    let (formatted, notices) = ryl::fix::rewrite_str(
-        input,
-        &cfg,
-        synthetic_path(),
-        synthetic_base_dir(),
-        ryl::config::SourceKind::Yaml,
-        ryl::fix::Rewrite::Format,
-    );
-    assert!(formatted.is_none());
-    let output = input.replacen("#zd\r       jxgta5", "#zd jxgta5", 1);
+    let format =
+        |text: &str| ryl::format::format_str(text, &cfg, synthetic_path(), &[]);
+    let output = format(input);
     assert_ne!(output, input);
     check_values(input, &output).unwrap();
-    let before = lint_str(input, synthetic_path(), &cfg, synthetic_base_dir());
-    let problems: Vec<_> =
-        lint_str(&output, synthetic_path(), &cfg, synthetic_base_dir())
-            .into_iter()
-            .filter(|problem| {
-                !consistency::content_whitespace(
-                    &output,
-                    problem.rule,
-                    problem.line,
-                    problem.column,
-                ) && !consistency::closing_comma(
-                    &output,
-                    problem.rule,
-                    problem.line,
-                    problem.column,
-                )
-            })
-            .collect();
-    assert!(!problems.is_empty());
-    assert!(
-        problems.iter().all(|problem| consistency::refused(
-            input, &output, problem, &notices, &before
-        )),
-        "{problems:?}: {notices:?}"
-    );
-    let mut changed = problems[0].clone();
-    changed.column += 1;
-    assert!(!consistency::refused(
-        input, &output, &changed, &notices, &before
-    ));
-    changed = problems[0].clone();
-    changed.message.push_str(" changed");
-    assert!(!consistency::refused(
-        input, &output, &changed, &notices, &before
-    ));
-    assert!(!consistency::refused(
-        input,
-        &output,
-        &problems[0],
-        &[],
-        &before
-    ));
-    let wrong_ending = if ryl::rules::new_lines::platform_newline() == "\n" {
-        "\r\n"
-    } else {
-        "\n"
-    };
-    let changed_output = output.replacen('\r', wrong_ending, 1);
-    let changed_problem = lint_str(
-        &changed_output,
-        synthetic_path(),
-        &cfg,
-        synthetic_base_dir(),
-    )
-    .into_iter()
-    .find(|problem| problem.rule == Some("new-lines") && problem.line == 1)
-    .unwrap();
-    assert!(!consistency::refused(
-        input,
-        &changed_output,
-        &changed_problem,
-        &notices,
-        &before
-    ));
+    assert_eq!(format(&output), output);
 }
 
 #[test]
-fn unchanged_colon_refusals_survive_multiline_scalar_reflow() {
+fn folded_scalar_tails_keep_values_in_a_bare_cr_stream() {
     let input = "%YAML 1.2\r---\r  #  yamllint disable-line rule:line-length\rokqz51  :   hg\r    t4ger\r    q9l\r  \rx_m7i2c: { \"{!世}>]{\" : {'b'  :  'it''s \\ x: y',x__  :  { é :  [ \"é\tvalue\" ,y ] },tail \t  :  'it''s \\ x: y',tail \t  :  { é :  [ \"é\tvalue\" ,y ] }}  , c2_u : 'it''s \\ x: y', } \t \t #  lwtlp5 🦀   \r   #fi\r0o1000000000000000000000: >+ \r \r  hy\r  #ag\r  bzj   \r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r # after \t\r  #  yamllint disable-line rule:line-length\rcollection_0  :   hg\r    t4ger\r    q9l\r  #  yamllint disable-line rule:line-length\rcollection_1  :   hg\r    t4ger\r    q9l\r---\r  #  yamllint disable-line rule:line-length\rokqz51  :   hg\r    t4ger\r    q9l\r  \rx_m7i2c: { \"{!世}>]{\" : {'b'  :  'it''s \\ x: y',x__  :  { é :  [ \"é\tvalue\" ,y ] },tail \t  :  'it''s \\ x: y',tail \t  :  { é :  [ \"é\tvalue\" ,y ] }}  , c2_u : 'it''s \\ x: y', } \t \t #  lwtlp5 🦀   \r   #fi\r0o1000000000000000000000: >+ \r \r  hy\r  #ag\r  bzj   \r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r # after \t\r  #  yamllint disable-line rule:line-length\rcollection_0  :   hg\r    t4ger\r    q9l\r  #  yamllint disable-line rule:line-length\rcollection_1  :   hg\r    t4ger\r    q9l\r...\r\r\r\r";
     let table = "indent-width = 189\nline-length = 52567\n[format]\nquote-style = 'preserve'\nkeep-quotes = false\nline-ending = 'auto'\ndocument-start = 'add'\ndocument-end = 'preserve'\nprose-wrap = 'never'\nbrace-spacing = true\npreview = true\ncomment-spacing = 143\ncomment-starting-space = 'add'\nmax-blank-lines = 133\nsequence-style = 'preserve'\nmapping-style = 'preserve'\nindent-sequences = false\ndash-on-own-line = true\nsequence-expand = 'auto'\nmapping-expand = 'auto'\nproperty-order = 'anchor-first'\n\n";
     let cfg =
         YamlLintConfig::from_toml_str(&consistency::agreeing_lint(table)).unwrap();
-    let (formatted, notices) = ryl::fix::rewrite_str(
-        input,
-        &cfg,
-        synthetic_path(),
-        synthetic_base_dir(),
-        ryl::config::SourceKind::Yaml,
-        ryl::fix::Rewrite::Format,
-    );
-    assert!(formatted.is_none());
-    let output = input.replace("hg\r    t4ger\r    q9l", "hg t4ger q9l");
-    assert_ne!(input, output);
+    let format =
+        |text: &str| ryl::format::format_str(text, &cfg, synthetic_path(), &[]);
+    let output = format(input);
+    assert_ne!(output, input);
     check_values(input, &output).unwrap();
-    let before = lint_str(input, synthetic_path(), &cfg, synthetic_base_dir());
-    let problems = lint_str(&output, synthetic_path(), &cfg, synthetic_base_dir());
-    assert!(!problems.is_empty());
-    assert!(
-        problems.iter().all(|problem| consistency::refused(
-            input, &output, problem, &notices, &before
-        )),
-        "{problems:?}: {notices:?}"
-    );
+    assert_eq!(format(&output), output);
 }
 
 #[test]
-fn unchanged_quote_type_refusals_survive_prose_reflow() {
+fn a_keep_scalar_does_not_prevent_quoting_other_values() {
     let input = "a: '#kv\n   #q10d47'\n# ascii é🦀 tail\n0o1000000000000000000000: |3+  \n   \n   s7\n   #u94 \n   obtmfs   \n\ncollection_0: '#kv\n   #q10d47'\n&a0 : '#kv\n   #q10d47'\n*a0 : '#kv\n   #q10d47'\ncollection_3: '#kv\n   #q10d47'\n";
     let cfg = YamlLintConfig::from_toml_str(&consistency::agreeing_lint("indent-width = 102\nline-length = 42\n[format]\nquote-style = 'double'\nkeep-quotes = true\nline-ending = 'lf'\ndocument-start = 'preserve'\ndocument-end = 'preserve'\nprose-wrap = 'never'\nbrace-spacing = false\npreview = true\ncomment-spacing = 228\ncomment-starting-space = 'add'\nmax-blank-lines = 221\nsequence-style = 'flow'\nmapping-style = 'flow'\nindent-sequences = false\ndash-on-own-line = false\nsequence-expand = 'preserve'\nmapping-expand = 'auto'\nproperty-order = 'anchor-first'\n\n")).unwrap();
-    let (formatted, notices) = ryl::fix::rewrite_str(
-        input,
-        &cfg,
-        synthetic_path(),
-        synthetic_base_dir(),
-        ryl::config::SourceKind::Yaml,
-        ryl::fix::Rewrite::Format,
-    );
-    assert!(formatted.is_none());
-    let output = input.replace("#kv\n   #q10d47", "#kv #q10d47");
-    assert_ne!(input, output);
+    let format =
+        |text: &str| ryl::format::format_str(text, &cfg, synthetic_path(), &[]);
+    let output = format(input);
+    assert_ne!(output, input);
     check_values(input, &output).unwrap();
-    let before = lint_str(input, synthetic_path(), &cfg, synthetic_base_dir());
-    let problems = lint_str(&output, synthetic_path(), &cfg, synthetic_base_dir());
-    assert!(
-        problems
-            .iter()
-            .any(|problem| problem.rule == Some("quoted-strings"))
-    );
-    assert!(
-        problems
-            .iter()
-            .all(|problem| consistency::content_whitespace(
-                &output,
-                problem.rule,
-                problem.line,
-                problem.column
-            ) || consistency::refused(
-                input, &output, problem, &notices, &before
-            )),
-        "{problems:?}: {notices:?}"
-    );
+    assert_eq!(format(&output), output);
 }
 
 #[test]
@@ -3323,7 +3203,7 @@ fn g11_refusal_exempts_only_the_reported_line_and_concern() {
     let table = "[format]\ndash-on-own-line = true\ndocument-start = 'add'\n";
     let cfg =
         YamlLintConfig::from_toml_str(&consistency::agreeing_lint(table)).unwrap();
-    let input = "a:\n  - a: a #a\n";
+    let input = "a:\n  # ryl disable-line rule:colons\n  - a: a #a\n";
     let (formatted, refusals) = ryl::fix::rewrite_str(
         input,
         &cfg,
@@ -3376,7 +3256,7 @@ fn g11_refusal_exempts_only_the_reported_line_and_concern() {
 fn g11_document_refusal_exempts_an_unchanged_indentation_violation() {
     let table = "indent-width = 155\n[format]\n[lint.rules.indentation]\n";
     let cfg = YamlLintConfig::from_toml_str(table).unwrap();
-    let input = "a:\n  - ? a\n    :  - |1\n       #";
+    let input = "a:\n  - a\nb: word\n  \tx\n";
     let (formatted, refusals) = ryl::fix::rewrite_str(
         input,
         &cfg,
@@ -3578,7 +3458,7 @@ fn g11_refusal_maps_indentation_through_trailing_space_cleanup() {
     ));
     assert!(!consistency::refused(
         input,
-        &output.replace("value:", "changed:"),
+        &output.replace("key:\n  -  value:", "[key]:\n  -  changed:"),
         problem,
         &[refusal],
         &before,

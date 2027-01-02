@@ -58,3 +58,12 @@ pub(super) fn underscored(
                 .collect()
         })
 }
+
+/// Whether ryl's rules see `text`: they run only on what the strict parser accepts.
+pub(super) fn parses_strictly(text: &str) -> bool {
+    ryl_yaml_parser::Parser::new_from_str_with_options(
+        text,
+        ryl_yaml_parser::options! { strict_indentation: true },
+    )
+    .all(|event| event.is_ok())
+}

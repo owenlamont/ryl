@@ -300,6 +300,18 @@ impl<'a> Planner<'a> {
         )
     }
 
+    /// The last node with text in `members`, a sequence entry or a key and its value: an
+    /// empty value sits at the next token, which may be on a later line.
+    fn last_written(&self, members: &[usize]) -> usize {
+        match *members {
+            [key, value] if self.initial.empty(value) => key,
+            [_, value] => value,
+            _ => self
+                .implicit_pair(members[0])
+                .map_or(members[0], |(key, value)| self.last_written(&[key, value])),
+        }
+    }
+
     /// Whether flow collection `index` is written with its entries on separate lines.
     fn spread(&self, index: usize) -> bool {
         let node = &self.nodes[index];
@@ -308,7 +320,7 @@ impl<'a> Planner<'a> {
             index,
             node.children()
                 .chunks(step)
-                .map(|members| (members[0], members[members.len() - 1])),
+                .map(|members| (members[0], self.last_written(members))),
         )
     }
 
@@ -459,12 +471,7 @@ impl<'a> Planner<'a> {
         } else if !self.governed(index) {
             return None;
         }
-        if fit == Fit::Expanded
-            && (place.nested_dash
-                || place.inline_marker
-                || self.joins_dash(index)
-                || hugged && place.line != place.base)
-        {
+        if fit == Fit::Expanded && place.inline_marker {
             return None;
         }
         let mut recipe = Recipe::new();
@@ -693,7 +700,9 @@ impl<'a> Planner<'a> {
         let column = entries.unwrap_or(0);
         match fit {
             Fit::Inline if value => recipe.text(" "),
-            Fit::NextLine | Fit::Expanded if value => recipe.line(column + self.indent),
+            Fit::NextLine | Fit::Expanded if value => {
+                recipe.line(column + self.indent);
+            }
             _ => {}
         }
         if !properties.empty() {
@@ -957,22 +966,6 @@ impl<'a> Planner<'a> {
         }
     }
 
-    /// Whether `index`, keeping its `[` on its key's line for a trailing comment, is the
-    /// first value of a mapping that formatting joins onto its `-` line.
-    fn joins_dash(&self, index: usize) -> bool {
-        let node = &self.nodes[index];
-        node.position() == 1
-            && !self.shape.dash_on_own_line
-            && self.initial.trailing_comment(index)
-            && node.parent().is_some_and(|mapping| {
-                self.nodes[mapping].kind() == Kind::Mapping
-                    && self.nodes[mapping].parent().is_some_and(|item| {
-                        self.nodes[item].kind() == Kind::Sequence
-                            && !self.initial.collection(item).flow()
-                    })
-            })
-    }
-
     /// The final column a block body converted from the outermost collection `index`
     /// starts at.
     fn body_column(&self, index: usize, place: &Placement) -> usize {
@@ -1174,11 +1167,7 @@ impl<'a> Planner<'a> {
                 }
                 recipe.structure(Structure::Entry(child));
                 recipe.text("-");
-                let compact = entry == 0
-                    && node.parent().is_some_and(|parent| {
-                        self.nodes[parent].kind() == Kind::Sequence
-                    });
-                self.item(child, pos, (col, compact), recipe)?;
+                self.item(child, pos, col, recipe)?;
                 pos = self.next_entry(&[child]);
             }
         } else {
@@ -1197,7 +1186,7 @@ impl<'a> Planner<'a> {
                     return Err("a key is empty");
                 }
                 let key_text = self.copy(key, pos)?;
-                if key_text.characters() > 1024 {
+                if key_text.characters() > crate::format::layout::MAX_KEY_CHARACTERS {
                     return Err("a key is longer than 1024 characters");
                 }
                 let gap = self.initial.key_gap(key);
@@ -1251,30 +1240,17 @@ impl<'a> Planner<'a> {
         Ok(())
     }
 
-    /// The sequence item `index` after its `-` at column `dash`, `compact` after another
-    /// `-` on the same line.
+    /// The sequence item `index` after its `-` at column `dash`.
     fn item(
         &self,
         index: usize,
         pos: Boundary,
-        (dash, compact): (usize, bool),
+        dash: usize,
         recipe: &mut Recipe,
     ) -> Result<(), &'static str> {
         let site = self.initial.collection(index);
         let col = self.item_column(index, dash);
-        let separate = compact
-            && site.flow()
-            && !site.braced()
-            && self.keeps_flow(index)
-            && self.expands(
-                index,
-                self.one(index).map(|width| self.at(dash) + 2 + width),
-            );
-        if separate {
-            recipe.line(col);
-        } else {
-            recipe.text(" ");
-        }
+        recipe.text(" ");
         if site.flow() && !site.braced() {
             if self.keeps_flow(index) {
                 return self
@@ -1282,8 +1258,8 @@ impl<'a> Planner<'a> {
                         index,
                         pos,
                         Member {
-                            entries: Some(self.at(if separate { col } else { dash })),
-                            prefix: 2 * usize::from(!separate),
+                            entries: Some(self.at(dash)),
+                            prefix: 2,
                             value: false,
                             comma: false,
                         },
@@ -1295,13 +1271,7 @@ impl<'a> Planner<'a> {
         }
         let start = self.at(dash) + 2 + self.initial.property_width(pos, index);
         if !self.to_block(index) && !self.splits(index, start, None) {
-            if !self.respaced(index) {
-                recipe.copy(self.copy(index, pos)?);
-            } else if compact
-                && self.expands(index, self.one(index).map(|width| start + width))
-            {
-                return Err("a nested collection would spread after a second `-`");
-            } else {
+            if self.respaced(index) {
                 self.member(
                     index,
                     pos,
@@ -1314,6 +1284,8 @@ impl<'a> Planner<'a> {
                     recipe,
                 )
                 .ok_or("an entry spans lines")?;
+            } else {
+                recipe.copy(self.copy(index, pos)?);
             }
             return Ok(());
         }

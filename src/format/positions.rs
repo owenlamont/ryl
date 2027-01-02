@@ -18,15 +18,10 @@ pub(crate) fn in_input(input: &str, output: &str, problems: &mut [LintProblem]) 
     for problem in problems {
         let start = new_lines[problem.line - 1];
         let line = &output.text()[start..];
-        let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
-        let whole_line = problem.column == 1 && line.starts_with(' ');
-        let column = if whole_line {
-            indent
-        } else {
-            line.char_indices()
-                .nth(problem.column - 1)
-                .map_or(line.len(), |(at, _)| at)
-        };
+        let column = line
+            .char_indices()
+            .nth(problem.column - 1)
+            .map_or(line.len(), |(at, _)| at);
         let at = start + column;
         let scalar = new.partition_point(|&start| start <= at) - 1;
         let from = old[scalar];
@@ -37,10 +32,8 @@ pub(crate) fn in_input(input: &str, output: &str, problems: &mut [LintProblem]) 
                 &input.text()[from..],
             );
         problem.line = old_lines.partition_point(|&start| start <= found);
-        if !whole_line {
-            let line = old_lines[problem.line - 1];
-            problem.column = input.text()[line..found].chars().count() + 1;
-        }
+        let line = old_lines[problem.line - 1];
+        problem.column = input.text()[line..found].chars().count() + 1;
     }
 }
 

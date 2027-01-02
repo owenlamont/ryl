@@ -50,7 +50,7 @@ A `yaml.formatter` setting overrides the same setting under `formatter`.
 | --- | --- |
 | `indentWidth: 2` | top-level `indent-width`; `0` warns and keeps ryl's default |
 | `lineWidth: 80` | top-level `line-length` |
-| `lineEnding: "lf"` | `[format] line-ending`: `"lf"`, `"crlf"`, or `"native"` for `"auto"`; `"cr"` warns and uses LF |
+| `lineEnding: "lf"` | `[format] line-ending`: `"lf"`, `"cr-lf"`, or `"native"` for `"auto"`; `"cr"` warns and uses LF |
 | `yaml.formatter.quoteStyle: "double"` | `[format] quote-style` |
 | `bracketSpacing` unset or `false` | `[format] brace-spacing`; `true` warns, see [flow sequences](#flow-sequences) |
 | `enabled: false`, at the root or in an override covering every YAML file | Nothing is imported |
@@ -91,8 +91,9 @@ imported alone, as Biome applies it, with a warning.
 `[1, 2]`.
 
 With `sequence-expand = "auto"`, a comment after a wrapped flow sequence stays on the
-`[` line, where Biome moves it after the `]`. A wrapped sequence in a sequence entry
-(`- [`) indents its entries two columns past the dash, where Biome indents them four.
+`[` line, where Biome moves it after the `]`. In a sequence entry (`- [`) and before a
+trailing comment, ryl indents the entries two columns past the start of the line and the
+`]` one, where Biome indents them four and two.
 
 ### Block scalars in sequences
 

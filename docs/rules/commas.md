@@ -4,8 +4,8 @@
 
 Controls the number of spaces before and after commas (`,`) in flow
 mappings and flow sequences.
-A comma that starts a line and an unquoted `{{ … }}` template
-without a `:` are skipped.
+For a comma that starts a line, only the spaces after it are checked. An unquoted
+`{{ … }}` template without a `:` is skipped.
 
 ## Why this matters
 
@@ -25,7 +25,7 @@ max-spaces-after = 1
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `max-spaces-before` | `0` | Maximum spaces before the comma. Use `-1` to disable. |
+| `max-spaces-before` | `0` | Maximum spaces before the comma. Use `-1` to disable. The one space YAML requires after a `?` with no key, as in `[? , a]`, is always allowed. |
 | `min-spaces-after` | `1` | Minimum spaces after the comma. |
 | `max-spaces-after` | `1` | Maximum spaces after the comma. Use `-1` to disable. |
 

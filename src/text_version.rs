@@ -5,7 +5,9 @@ use std::ops::Deref;
 use std::rc::Rc;
 
 use crate::rules::support::{line_syntax, punctuation, token_spacing};
-use ryl_yaml_parser::{ErrorKind, Event, Parser, ScalarStyle, ScanError, Span};
+use ryl_yaml_parser::{
+    ErrorKind, Event, Parser, ScalarStyle, ScanError, Span, StructureStyle,
+};
 pub(crate) mod edits;
 mod events;
 pub(crate) mod lexical;
@@ -14,10 +16,33 @@ mod spans;
 use events::StoredEvent;
 
 use crate::rules::block_scalar_chomping::{self, Header};
+use crate::rules::support::span_utils::marker_byte_offset;
+
+/// A rewrite that would be unsafe, at a byte of the text a rewrite leaves.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Refusal {
+    pub(crate) at: usize,
+    pub(crate) reason: &'static str,
+}
+
+impl Refusal {
+    /// This refusal of `from` at the same character of `to`, which differs from `from` in
+    /// whitespace and escaped line breaks only.
+    pub(crate) fn moved(self, from: &str, to: &str) -> Self {
+        let kept = |ch: char| !matches!(ch, ' ' | '\t' | '\r' | '\n' | '\\');
+        let before = from[..self.at].matches(kept).count();
+        let at = to
+            .match_indices(kept)
+            .nth(before)
+            .map_or(to.len(), |(at, _)| at);
+        Self { at, ..self }
+    }
+}
 
 pub struct TextVersion<'text> {
     text: Cow<'text, str>,
     strict_valid: bool,
+    refusal: Option<Refusal>,
     event_capacity: usize,
     epoch: Rc<()>,
     parsed: OnceCell<ParsedFacts>,
@@ -70,16 +95,12 @@ pub struct Analysis<'text> {
     source: &'text TextVersion<'text>,
 }
 
-pub struct EditPlan {
-    epoch: Rc<()>,
-    output: TextVersion<'static>,
-}
-
 impl<'text> TextVersion<'text> {
     pub fn new(text: impl Into<Cow<'text, str>>) -> Self {
         Self {
             text: text.into(),
             strict_valid: false,
+            refusal: None,
             event_capacity: 0,
             epoch: Rc::new(()),
             parsed: OnceCell::new(),
@@ -112,24 +133,23 @@ impl<'text> TextVersion<'text> {
         Analysis { source: self }
     }
 
-    /// Returns `None` for a plan from another epoch, otherwise whether bytes changed.
-    pub fn apply(&mut self, plan: EditPlan) -> Option<bool> {
-        if !Rc::ptr_eq(&self.epoch, &plan.epoch) {
-            return None;
-        }
-        if self.text == plan.output.text {
-            return Some(false);
-        }
-        *self = plan.output;
-        Some(true)
-    }
-
     pub fn into_text(self) -> String {
         self.text.into_owned()
     }
 
     pub(crate) fn mark_strict_valid(&mut self) {
         self.strict_valid = true;
+    }
+
+    /// `text` as a rewrite leaves it after `refusal`.
+    pub(crate) fn refused(text: &'text str, refusal: Refusal) -> Self {
+        let mut version = Self::new(text);
+        version.refuse(refusal);
+        version
+    }
+
+    pub(crate) fn refuse(&mut self, refusal: Refusal) {
+        self.refusal = Some(refusal);
     }
 
     pub(crate) fn release_tokens(&mut self) {
@@ -168,6 +188,15 @@ impl<'text> Analysis<'text> {
         Rc::clone(&self.source.epoch)
     }
 
+    /// Why a rewrite left this text alone, at a 1-based line and column.
+    pub(crate) fn refusal(self) -> Option<(usize, usize, &'static str)> {
+        let Refusal { at, reason } = self.source.refusal?;
+        let starts = self.byte_line_starts();
+        let line = starts.partition_point(|&from| from <= at);
+        let column = self.character_count(starts[line - 1]..at) + 1;
+        Some((line, column, reason))
+    }
+
     pub(crate) fn strict_valid(self) -> bool {
         self.source.strict_valid
     }
@@ -175,49 +204,6 @@ impl<'text> Analysis<'text> {
     #[must_use]
     pub fn text(self) -> &'text str {
         &self.source.text
-    }
-
-    #[must_use]
-    pub fn plan(self, output: String) -> EditPlan {
-        EditPlan {
-            epoch: Rc::clone(&self.source.epoch),
-            output: TextVersion::new(output),
-        }
-    }
-
-    /// Returns no plan for empty, overlapping or non-UTF-8-aligned byte edits.
-    #[must_use]
-    pub fn plan_byte_edits(
-        self,
-        mut edits: Vec<(std::ops::Range<usize>, String)>,
-    ) -> Option<EditPlan> {
-        edits.sort_by_key(|(range, _)| (range.start, range.end));
-        let buffer = self.text();
-        let mut previous = None;
-        for (range, _) in &edits {
-            if range.start > range.end
-                || !buffer.is_char_boundary(range.start)
-                || !buffer.is_char_boundary(range.end)
-                || previous.is_some_and(|(left, right)| {
-                    range.start < right || range.start == left
-                })
-            {
-                return None;
-            }
-            previous = Some((range.start, range.end));
-        }
-        if edits.is_empty() {
-            return None;
-        }
-        let mut output = String::with_capacity(buffer.len());
-        let mut cursor = 0;
-        for (range, text) in edits {
-            output.push_str(&buffer[cursor..range.start]);
-            output.push_str(&text);
-            cursor = range.end;
-        }
-        output.push_str(&buffer[cursor..]);
-        Some(self.plan(output))
     }
 
     pub(crate) fn parsed(self) -> &'text ParsedFacts {
@@ -424,7 +410,9 @@ impl<'text> Analysis<'text> {
 #[derive(Default)]
 pub(crate) struct ParsedFacts {
     scalars: Vec<(ScalarStyle, u32)>,
-    pub(crate) root_scalars: HashMap<usize, usize>,
+    /// The column of the collection holding each block scalar but a root, by the
+    /// character where the scalar starts.
+    pub(crate) block_scalar_parents: HashMap<usize, usize>,
     pub(crate) document_starts: Vec<usize>,
     pub(crate) has_flow_collections: bool,
     /// Whether the events run to the end of the text, undeclared aliases included.
@@ -437,6 +425,34 @@ pub(crate) struct ParsedFacts {
     tables: events::Tables,
 }
 
+struct Parent {
+    column: usize,
+    mapping: bool,
+}
+
+impl Parent {
+    fn new(text: &str, event: &Event<'_>, span: &Span, outer: Option<&Self>) -> Self {
+        // An indentless sequence's event starts after its first dash, which is level with
+        // the key, and after the comment that dash has.
+        let level = |outer: &&Self| {
+            let before = &text[..marker_byte_offset(span.start).get()];
+            let line = before.rfind(['\n', '\r']).map_or(0, |at| at + 1);
+            before[line..].chars().nth(outer.column) == Some('-')
+        };
+        let column = outer
+            .filter(|outer| {
+                outer.mapping
+                    && matches!(event, Event::SequenceStart(StructureStyle::Block, ..))
+            })
+            .filter(level)
+            .map_or(span.start.col(), |outer| outer.column);
+        Self {
+            column,
+            mapping: matches!(event, Event::MappingStart(..)),
+        }
+    }
+}
+
 impl ParsedFacts {
     pub(crate) fn has_block_scalars(&self) -> bool {
         self.scalars.iter().any(|(style, _)| {
@@ -445,7 +461,6 @@ impl ParsedFacts {
     }
 
     pub(crate) fn scalar_contains(&self, at: usize) -> bool {
-        use crate::rules::support::span_utils::marker_byte_offset;
         let after = self.scalars.partition_point(|&(_, event)| {
             marker_byte_offset(self.spans.get(self.events[event as usize].1).start)
                 .get()
@@ -468,28 +483,47 @@ impl ParsedFacts {
         self.scalars.shrink_to_fit();
     }
 
-    fn record(&mut self, event: &Event<'_>, span: &Span, depth: &mut usize) {
+    fn record(
+        &mut self,
+        text: &str,
+        event: &Event<'_>,
+        span: &Span,
+        parents: &mut Vec<Parent>,
+    ) {
         match event {
-            Event::DocumentStart(..) => {
-                self.document_starts.push(span.start.line() - 1);
+            Event::DocumentStart(explicit, _) => {
+                // A document without `---` runs from the `...` before it, as its first
+                // event can sit below its comments and its block scalar header.
+                let opened = (!explicit)
+                    .then(|| {
+                        self.events.iter().rfind(|(event, _)| {
+                            matches!(event, StoredEvent::DocumentEnd)
+                        })
+                    })
+                    .flatten()
+                    .map_or(span.start.line() - 1, |(_, end)| {
+                        self.spans.get(*end).start.line()
+                    });
+                self.document_starts.push(opened);
             }
             Event::MappingStart(style, ..) | Event::SequenceStart(style, ..) => {
-                *depth += 1;
-                self.has_flow_collections |=
-                    *style == ryl_yaml_parser::StructureStyle::Flow;
+                parents.push(Parent::new(text, event, span, parents.last()));
+                self.has_flow_collections |= *style == StructureStyle::Flow;
             }
-            Event::MappingEnd | Event::SequenceEnd => *depth -= 1,
+            Event::MappingEnd | Event::SequenceEnd => {
+                parents.pop();
+            }
             Event::Scalar(_, style, ..) => {
                 self.scalars.push((
                     *style,
                     u32::try_from(self.events.len())
                         .expect("scalar event index fits u32"),
                 ));
-                if *depth == 0
+                if let Some(parent) = parents.last()
                     && matches!(style, ScalarStyle::Literal | ScalarStyle::Folded)
                 {
-                    self.root_scalars
-                        .insert(span.start.index(), span.end.index());
+                    self.block_scalar_parents
+                        .insert(span.start.index(), parent.column);
                 }
             }
             Event::Alias(0) if self.undeclared_alias.is_none() => {
@@ -507,8 +541,14 @@ impl ParsedFacts {
         Self::parse_unrecorded(text, event_capacity)
     }
 
-    fn push(&mut self, text: &str, event: Event<'_>, span: &Span, depth: &mut usize) {
-        self.record(&event, span, depth);
+    fn push(
+        &mut self,
+        text: &str,
+        event: Event<'_>,
+        span: &Span,
+        parents: &mut Vec<Parent>,
+    ) {
+        self.record(text, &event, span, parents);
         self.events.push((
             StoredEvent::new(text, event, &mut self.tables),
             self.spans.store(span),
@@ -579,7 +619,7 @@ impl ParsedFacts {
             events: Vec::with_capacity(event_capacity),
             ..Self::default()
         };
-        let mut depth = 0;
+        let mut parents = Vec::new();
         let mut parser = Parser::with_options_and_observer(
             ryl_yaml_parser::StrInput::new(text),
             lexical::document_options(),
@@ -593,7 +633,7 @@ impl ParsedFacts {
                     break;
                 }
             };
-            facts.push(text, event, &span, &mut depth);
+            facts.push(text, event, &span, &mut parents);
         }
         facts.strict_indentation_error = parser.strict_indentation_error().cloned();
         facts.valid = facts.error.is_none();

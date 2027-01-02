@@ -120,6 +120,17 @@ fn ignored_end_of_file_keeps_missing_newline_and_crlf() {
 }
 
 #[test]
+fn a_disabled_region_ends_at_a_multibyte_character_without_a_final_newline() {
+    for last in ["é", "漢", "🦀"] {
+        formats(
+            &format!("a: [b]\n# ryl format-disable\nc:   {last}"),
+            "[format]\nsequence-style = 'block'\n",
+            &format!("a:\n  - b\n# ryl format-disable\nc:   {last}"),
+        );
+    }
+}
+
+#[test]
 fn format_ignore_recognizes_only_own_line_comments() {
     formats(
         "a:    1 # ryl format-ignore\nb:    2\n",
@@ -986,10 +997,20 @@ dash-on-own-line=true
 }
 
 #[test]
-fn prose_reflow_respects_existing_scalar_safety_refusals() {
+fn prose_reflow_preserves_blank_block_content_in_the_same_document() {
     let input = "a:\n  b: |-\n    \n\nc: 'alpha beta\n  gamma delta'\n";
     for mode in ["always", "never"] {
         let settings = format!("[format]\nprose-wrap = '{mode}'\n");
-        formats(input, &settings, input);
+        let output = ryl::format::format_str(
+            input,
+            &YamlLintConfig::from_toml_str(&settings).unwrap(),
+            std::path::Path::new("input.yaml"),
+            &[],
+        );
+        crate::property::reference::check_strict_events(input, &output).unwrap();
+        assert!(output.starts_with("a:\n  b: |-\n    \n\n"));
+        if mode == "always" {
+            assert!(output.ends_with("c: alpha beta gamma delta\n"));
+        }
     }
 }

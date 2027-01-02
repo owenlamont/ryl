@@ -11,7 +11,7 @@ description: >-
 
 TOML `[lint] strict` defaults to false. `--strict`/`--no-strict` override the config
 and conflict with each other. Strict mode uses the same run-level configuration as
-`[output]` (`cli::inputs::run_config_settings`), rather than combining per-file values.
+`[output]` (`cli::inputs::run_config`), rather than combining per-file values.
 
 ## Precedence
 
@@ -23,8 +23,11 @@ user-global. Precedence diagram in `docs/getting-started/quickstart.md`.
 (`cli::inputs::build_global_cfg`); otherwise project + user-global discovery is per file
 (`cli_support::resolve_ctx`), so a monorepo gets a config per subtree. `ConfigCache`
 caches by directory and project configs by file path, so directories sharing one project
-config load it once and share one `Arc`; a user-global fallback is cached per directory
-only. Run-wide
+config load it once and share one `Arc`. A user-global config is based at each file's own
+folder, yet loads once per run with `ANY_FOLDER` as its base, and each folder gets its own
+`base_dir`. It loads per folder only where it reads files relative to the folder
+(`extends`, ignore files, local schemas) or has a path glob that `..` leads out of it. So
+code must take the base from `ResolvedConfig`, never keep one in the config. Run-wide
 resolution still applies the full precedence, so a project config found from the inputs
 precedes the env config.
 

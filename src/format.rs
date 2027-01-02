@@ -9,7 +9,7 @@ use crate::config_schema::{
 };
 use crate::fix::{
     NewlinePolicy, ParsedInput, PassTracking, Passes, ReindentCache, ReindentEvidence,
-    rewrite_parse_gate,
+    refusal_notice, rewrite_parse_gate,
 };
 use crate::lint::{LintProblem, Severity, lint_str};
 use crate::rules::braces::Forbid;
@@ -55,7 +55,7 @@ const CONFLICT_PROBE: &str = "# lead\nkey: value  # note\n'a: b': 'c'\nplain: 'x
     flow: {a: 1, b: [1, 2]}\nempty: {}\nnone: []\nblock: |\n  text\nlist:\n- item\npairs:\n- k: v\n";
 
 impl Passes<'static> {
-    fn format(cfg: &YamlLintConfig, content: &str, skip: &[&str]) -> Self {
+    pub(crate) fn format(cfg: &YamlLintConfig, content: &str, skip: &[&str]) -> Self {
         let table = cfg.format().targets();
         let on = |rule| !skip.contains(&rule);
         let line_ending = line_ending(cfg, content);
@@ -81,8 +81,12 @@ impl Passes<'static> {
                 .protecting_modelines(cfg.schema_directives()),
             ),
             indentation,
+            // `Directives::reconcile` needs the repair to keep every line: the layout
+            // joins and splits dash lines afterwards.
             repair_indentation: Some(
-                indentation.unwrap_or_else(|| indentation_target(cfg, indent)),
+                indentation
+                    .unwrap_or_else(|| indentation_target(cfg, indent))
+                    .keeping_every_line(),
             ),
             comments_indentation: on(comments_indentation::ID)
                 .then_some(comments_indentation::Config::new(false)),
@@ -207,38 +211,15 @@ pub fn refusals(content: &str, cfg: &YamlLintConfig) -> Vec<LintProblem> {
 }
 
 fn refusals_at(content: &str, cfg: &YamlLintConfig, indent: u8) -> Vec<LintProblem> {
-    refusals_with_analysis(
-        TextVersion::new(content).analysis(),
-        cfg,
-        indent,
-        (true, true),
-    )
+    refusals_with_analysis(TextVersion::new(content).analysis(), cfg, indent, true)
 }
 
 fn refusals_with_analysis(
     input: Analysis<'_>,
     cfg: &YamlLintConfig,
     indent: u8,
-    (ambiguous, unsettled): (bool, bool),
+    unsettled: bool,
 ) -> Vec<LintProblem> {
-    if let Some(line) = ambiguous
-        .then(|| {
-            crate::rules::block_scalar_chomping::ambiguous_blank_body_line_with_analysis(
-                input,
-            )
-        })
-        .flatten()
-    {
-        return vec![LintProblem {
-            line,
-            column: 1,
-            level: Severity::Error,
-            message: "cannot format this file safely: block scalar value may change"
-                .to_string(),
-            rule: Some(indentation::ID),
-            hidden_unsafe_fix: false,
-        }];
-    }
     if !unsettled {
         return Vec::new();
     }
@@ -273,7 +254,6 @@ pub fn format_str(
             candidates: None,
             reindented: None,
             strict_input: Some(parsed.strict_error.is_none()),
-            unprobed: false,
         },
         &mut parsed,
     )
@@ -393,8 +373,8 @@ fn format_tracked<'a>(
             &passes.per_line,
             passes.directive_scope,
         );
-        if !prose::join(&mut source, &directives) {
-            return TextVersion::new(input);
+        if let Some(refusal) = prose::join(&mut source, &directives) {
+            return TextVersion::refused(input, refusal);
         }
     }
     crate::fix::rewrite(input, source, &passes, tracking)
@@ -452,7 +432,6 @@ impl<'a> FormatCache<'a> {
                 candidates: None,
                 reindented: Some(&mut self.reindented),
                 strict_input,
-                unprobed: false,
             },
             parsed,
         );
@@ -479,6 +458,7 @@ pub(crate) fn indentation_target(
         false,
     )
     .with_dash_on_own_line(cfg.format().targets().dash_on_own_line)
+    .dropping_blank_lines(cfg.format().targets().max_blank_lines == 0)
 }
 
 fn unfixed(
@@ -486,6 +466,9 @@ fn unfixed(
     cfg: &YamlLintConfig,
     evidence: Option<&ReindentEvidence>,
 ) -> Vec<LintProblem> {
+    if let Some(notice) = refusal_notice(input, "format", Some(indentation::ID)) {
+        return vec![notice];
+    }
     let evidence = evidence.filter(|evidence| evidence.describes(input));
     if evidence.is_some_and(ReindentEvidence::is_quiet) {
         return Vec::new();
@@ -507,7 +490,7 @@ fn unfixed(
             result.refused,
             result.kept_dash_lines,
             None,
-            (false, false),
+            false,
         );
         &computed
     };
@@ -533,11 +516,16 @@ fn unfixed(
         rule: Some(rule),
         hidden_unsafe_fix: false,
     };
-    let kept = reindented.kept_dash_lines.iter().map(|&at| {
-        let message =
-            "cannot move this mapping below its `-`: a comment follows the `-`";
-        notice(hyphens::ID, message, at)
-    });
+    let kept = reindented
+        .kept_dash_lines
+        .iter()
+        .map(|&(line, column, reason)| {
+            notice(
+                hyphens::ID,
+                &format!("cannot move this mapping below its `-`: {reason}"),
+                (line, column),
+            )
+        });
     let reindent = |(message, at)| notice(indentation::ID, message, at);
     let mut problems: Vec<LintProblem> = reindented
         .refused
@@ -565,7 +553,7 @@ fn unfixed(
         input,
         cfg,
         indent,
-        (!reindented.unambiguous, !reindented.settled),
+        !reindented.settled,
     ));
     problems.sort_by_key(|problem| (problem.line, problem.column));
     problems.dedup();
@@ -620,9 +608,7 @@ fn refusal_site(
                 (line, column),
             )
         }
-        indentation::Cause::Unfollowable(line) | indentation::Cause::Changed(line) => {
-            (REINDENT_REFUSED, (line, 1))
-        }
+        indentation::Cause::Unfollowable(line) => (REINDENT_REFUSED, (line, 1)),
         _ => (REINDENT_REFUSED, (*refusal.lines.start(), 1)),
     }
 }
@@ -701,7 +687,7 @@ pub fn conflicts(cfg: &YamlLintConfig) -> Vec<String> {
         }
         _ => false,
     };
-    let mut rejected: BTreeSet<&str> =
+    let mut rejected: BTreeSet<(&str, bool)> =
         lint_str(&formatted, Path::new(""), cfg, Path::new(""))
             .into_iter()
             .chain(
@@ -710,21 +696,29 @@ pub fn conflicts(cfg: &YamlLintConfig) -> Vec<String> {
                 }),
             )
             .filter(|problem| !preserved_forbid(problem))
-            .filter_map(|problem| problem.rule)
+            .filter_map(|problem| {
+                let forbidden = [braces::FORBID_MESSAGE, brackets::FORBID_MESSAGE]
+                    .contains(&problem.message.as_str());
+                problem.rule.map(|rule| (rule, forbidden))
+            })
             .collect();
     if cfg.rule_level(indentation::ID).is_some() && !spaces_admit_format(cfg) {
-        rejected.insert(indentation::ID);
+        rejected.insert((indentation::ID, false));
     }
     if cfg.rule_level(new_lines::ID).is_some()
         && table.line_ending == LineEndingTarget::Auto
     {
-        rejected.insert(new_lines::ID);
+        rejected.insert((new_lines::ID, false));
     }
     FORMAT_RULE_IDS
         .into_iter()
-        .filter(|rule| rejected.contains(rule))
         .filter_map(|rule| {
-            target(rule, cfg).map(|target| {
+            let targets: Vec<String> = [true, false]
+                .into_iter()
+                .filter(|&forbidden| rejected.contains(&(rule, forbidden)))
+                .filter_map(|forbidden| target(rule, forbidden, cfg))
+                .collect();
+            (!targets.is_empty()).then(|| {
                 if rule == quoted_strings::ID {
                     return quote_conflict(cfg, &formatted, consistent.as_deref());
                 }
@@ -738,8 +732,9 @@ pub fn conflicts(cfg: &YamlLintConfig) -> Vec<String> {
                 }
                 format!(
                     "the {rule} lint rule's options are incompatible with the \
-                     formatter's {target}. Disable {rule} when using `ryl format`, or \
+                     formatter's {}. Disable {rule} when using `ryl format`, or \
                      {}.",
+                    targets.join(" and "),
                     remedy(rule, cfg)
                 )
             })
@@ -847,8 +842,8 @@ fn remedy(rule: &str, cfg: &YamlLintConfig) -> String {
 }
 
 /// How a warning names the formatter's target for `rule`, or `None` where the `[format]`
-/// table leaves that rule's concern alone.
-fn target(rule: &str, cfg: &YamlLintConfig) -> Option<String> {
+/// table leaves that rule's concern alone; `forbidden` when its `forbid` option objects.
+fn target(rule: &str, forbidden: bool, cfg: &YamlLintConfig) -> Option<String> {
     let table = cfg.format().targets();
     let key = match rule {
         indentation::ID if !spaces_admit_format(cfg) => {
@@ -874,12 +869,8 @@ fn target(rule: &str, cfg: &YamlLintConfig) -> Option<String> {
         }
         document_end::ID if table.document_end == MarkerTarget::Preserve => None,
         line_length::ID => return None,
-        braces::ID if table.mapping_style == CollectionStyleTarget::Flow => {
-            Some("mapping-style")
-        }
-        brackets::ID if table.sequence_style == CollectionStyleTarget::Flow => {
-            Some("sequence-style")
-        }
+        braces::ID if forbidden => Some("mapping-style"),
+        brackets::ID if forbidden => Some("sequence-style"),
         quoted_strings::ID => Some("quote-style"),
         new_lines::ID => Some("line-ending"),
         braces::ID => Some("brace-spacing"),

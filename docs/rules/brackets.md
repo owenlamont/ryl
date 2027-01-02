@@ -28,7 +28,7 @@ max-spaces-inside-empty = -1
 | :--- | :--- | :--- |
 | `forbid` | `false` | `false`, `"non-empty"`, or `true`. Forbid flow sequences outright or only when non-empty. |
 | `min-spaces-inside` | `0` | Minimum spaces between `[` and the first item (and between the last item and `]`). |
-| `max-spaces-inside` | `0` | Maximum spaces at the same positions. |
+| `max-spaces-inside` | `0` | Maximum spaces at the same positions. The one space YAML requires after a `?` with no key, as in `[? ]`, is always allowed. |
 | `min-spaces-inside-empty` | `-1` | Minimum spaces inside an empty `[]`. `-1` falls back to `min-spaces-inside`. |
 | `max-spaces-inside-empty` | `-1` | Maximum spaces inside an empty `[]`. `-1` falls back to `max-spaces-inside`. |
 
@@ -46,7 +46,7 @@ object: [1, 2, abc]
 object: [ 1, 2, abc ]
 ```
 
-### :x: Reported (with `forbid: true`)
+### :x: Reported (with `forbid = true`)
 
 ```yaml
 object: [1, 2, abc]

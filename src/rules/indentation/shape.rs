@@ -1,7 +1,8 @@
 use super::input::MappingSite;
 use super::{Kind, SpacesSetting, Token};
 use crate::directives::Directives;
-use crate::rules::{comments::RetainedComments, hyphens};
+use crate::format::layout::VirtualLine;
+use crate::rules::{empty_lines, hyphens, trailing_spaces};
 
 pub(super) struct Candidate {
     recipe: Recipe,
@@ -13,6 +14,8 @@ pub(super) struct Recipe {
     line: usize,
     split: Option<Split>,
     dash: usize,
+    /// The blank rows a join drops.
+    blanks: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -38,23 +41,22 @@ impl Recipe {
         self.line
     }
 
-    pub(super) fn into_parts(self) -> (usize, Option<usize>, usize) {
-        (self.line, self.split.map(|split| split.column), self.dash)
+    pub(super) fn into_parts(self) -> (Option<usize>, usize, usize) {
+        (self.split.map(|split| split.column), self.dash, self.blanks)
     }
 }
 
 pub(super) struct TightJoins<'a> {
     spaces: SpacesSetting,
+    drops_blank_lines: bool,
     permissions: &'a Directives,
 }
 
 impl<'a> TightJoins<'a> {
-    pub(super) const fn new(
-        spaces: SpacesSetting,
-        permissions: &'a Directives,
-    ) -> Self {
+    pub(super) const fn new(cfg: &super::Config, permissions: &'a Directives) -> Self {
         Self {
-            spaces,
+            spaces: cfg.spaces,
+            drops_blank_lines: cfg.drops_blank_lines,
             permissions,
         }
     }
@@ -63,13 +65,41 @@ impl<'a> TightJoins<'a> {
         !self.permissions.is_format_mapping_disabled(at)
     }
 
+    /// The blank rows between a dash and the mapping below it, if a join can drop them.
+    fn blanks(
+        &self,
+        lines: &[VirtualLine<'_>],
+        dash: usize,
+        mapping: usize,
+    ) -> Option<usize> {
+        let between = lines.get(dash + 1..mapping)?;
+        between
+            .iter()
+            .all(|line| {
+                self.drops_blank_lines
+                    && line.is_blank()
+                    && ![empty_lines::ID, trailing_spaces::ID]
+                        .iter()
+                        .any(|id| self.permissions.is_disabled(id, line.origin + 1))
+            })
+            .then_some(between.len())
+    }
+
+    fn split_barrier(&self, line: usize, split: bool) -> Option<&'static str> {
+        if self.permissions.targets_from_above(line) {
+            Some("the directive above it would cover only the dash")
+        } else if split && self.permissions.is_rule_disabled(super::ID, line) {
+            Some("an indentation directive keeps the mapping on this line")
+        } else {
+            None
+        }
+    }
+
     fn allowed(&self, line: usize) -> bool {
         match self.spaces {
             SpacesSetting::Fixed(1) => false,
             SpacesSetting::Fixed(2) => true,
-            _ => [line, line + 1]
-                .iter()
-                .all(|&line| !self.permissions.is_disabled(hyphens::ID, line + 1)),
+            _ => !self.permissions.is_disabled(hyphens::ID, line + 1),
         }
     }
 }
@@ -78,10 +108,12 @@ pub(super) fn from_event(
     site: MappingSite,
     entry: &hyphens::EntrySite,
     own_line: bool,
+    lines: &[VirtualLine<'_>],
+    joins: &TightJoins<'_>,
 ) -> Option<Candidate> {
     let position = entry.inline().map(|dash| (site.line(), dash)).or_else(|| {
-        let (dash, comment) = entry.above()?;
-        (!comment.has_comment()).then_some((site.line() - 1, dash))
+        let (above, dash, comment) = entry.above()?;
+        (!comment.has_comment()).then_some((above, dash))
     });
     let (line, dash) = position?;
     if own_line && line == site.line() {
@@ -93,15 +125,20 @@ pub(super) fn from_event(
                     drift: 0,
                 }),
                 dash,
+                blanks: 0,
             },
             tight: false,
         })
-    } else if !own_line && line + 1 == site.line() && site.column() > dash {
+    } else if !own_line
+        && let Some(blanks) = joins.blanks(lines, line, site.line())
+        && site.column() > dash
+    {
         Some(Candidate {
             recipe: Recipe {
                 line,
                 split: None,
                 dash,
+                blanks,
             },
             tight: site.column() == dash + 1,
         })
@@ -113,11 +150,12 @@ pub(super) fn from_event(
 pub(super) fn from_tokens(
     entry: &Token,
     start: &Token,
-    gap: &hyphens::DashGap<'_>,
+    lines: &[VirtualLine<'_>],
     own_line: bool,
-    permissions: &Directives,
+    joins: &TightJoins<'_>,
     formatting: bool,
 ) -> Option<Candidate> {
+    let permissions = joins.permissions;
     if entry.kind != Kind::BlockEntry
         || start.kind != Kind::BlockMappingStart
         || (!formatting
@@ -137,20 +175,22 @@ pub(super) fn from_tokens(
                     drift: 0,
                 }),
                 dash: entry.column,
+                blanks: 0,
             },
             tight: false,
         })
     } else if !own_line
-        && start.line == entry.line + 1
+        && let Some(blanks) = joins.blanks(lines, entry.line, start.line)
         && (start.column > entry.column + 1
             || (formatting && start.column == entry.column + 1))
-        && gap.ends_at(entry.column + 1)
+        && hyphens::dash_gap(lines.get(entry.line)).ends_at(entry.column + 1)
     {
         Some(Candidate {
             recipe: Recipe {
                 line: entry.line,
                 split: None,
                 dash: entry.column,
+                blanks,
             },
             tight: start.column == entry.column + 1,
         })
@@ -161,10 +201,9 @@ pub(super) fn from_tokens(
 
 pub(super) fn settle(
     candidates: Vec<Candidate>,
-    comments: &RetainedComments,
     joins: &TightJoins<'_>,
     starts: &[usize],
-) -> (Vec<Recipe>, Vec<(usize, usize)>) {
+) -> (Vec<Recipe>, Vec<super::rewrite::KeptDash>) {
     let document = |line| starts.partition_point(|&at| at <= line);
     let refused: Vec<_> = candidates
         .iter()
@@ -176,14 +215,13 @@ pub(super) fn settle(
         .into_iter()
         .filter_map(|candidate| {
             let recipe = candidate.recipe;
-            let commented = comments.line(recipe.line);
-            if recipe.split.is_some()
-                && (commented || joins.permissions.targets_line(recipe.line + 1))
-            {
-                if commented
-                    && !joins.permissions.is_disabled(hyphens::ID, recipe.line + 1)
-                {
-                    kept.push((recipe.line + 1, recipe.dash + 1));
+            let line = recipe.line + 1;
+            let split = recipe.split.is_some();
+            if split && joins.permissions.is_disabled(hyphens::ID, line) {
+                None
+            } else if let Some(reason) = joins.split_barrier(line, split) {
+                if split {
+                    kept.push((line, recipe.dash + 1, reason));
                 }
                 None
             } else if candidate.tight && refused.contains(&document(recipe.line)) {
@@ -201,7 +239,7 @@ pub(super) struct Rows(Vec<Row>);
 struct Row {
     line: usize,
     delta: isize,
-    split: Option<Split>,
+    splits: Vec<Split>,
 }
 
 impl Rows {
@@ -210,9 +248,13 @@ impl Rows {
         mut position: crate::format::layout::frame::Position,
     ) -> crate::format::layout::frame::Position {
         let row = &self.0[position.line.min(self.0.len() - 1)];
-        let below = row.split.filter(|split| position.column >= split.column);
-        let delta = below.map_or(row.delta, |split| split.drift);
-        position.line = row.line + usize::from(below.is_some());
+        let below = row
+            .splits
+            .partition_point(|split| split.column <= position.column);
+        let delta = row.splits[..below]
+            .last()
+            .map_or(row.delta, |split| split.drift);
+        position.line = row.line + below;
         position.column = position.column.saturating_add_signed(delta);
         position.byte_column = position.byte_column.saturating_add_signed(delta);
         position
@@ -221,7 +263,7 @@ impl Rows {
 
 pub(super) fn apply_projected<'a>(
     source: &'a str,
-    lines: &mut Vec<crate::format::layout::VirtualLine<'a>>,
+    lines: &mut Vec<VirtualLine<'a>>,
     recipes: impl Iterator<Item = Recipe>,
 ) -> Rows {
     let original = std::mem::take(lines);
@@ -230,55 +272,55 @@ pub(super) fn apply_projected<'a>(
     let mut recipes = recipes.peekable();
     while let Some((index, mut current)) = physical.next() {
         let output = lines.len();
-        let recipe = recipes.next_if(|recipe| recipe.line == index);
-        if let Some(recipe) = recipe {
+        let mut splits: Vec<Split> = Vec::new();
+        let (mut row, mut moved) = (index, 0);
+        while let Some(recipe) = recipes.next_if(|recipe| recipe.line == row) {
             if let Some(split) = recipe.split {
-                rows.push(Row {
-                    line: output,
-                    delta: 0,
-                    split: Some(split),
-                });
-                let mut below = current.split_at(source, split.column);
+                let drift = splits.last().map_or(0, |split| split.drift);
+                let mut below =
+                    current.split_at(source, split.column.saturating_add_signed(drift));
                 below.prefix = split.column.saturating_add_signed(split.drift);
-                current.truncate_at(source, recipe.dash + 1);
+                current.truncate_at(
+                    source,
+                    (recipe.dash + 1).saturating_add_signed(drift),
+                );
                 current.ending =
                     crate::format::layout::line_endings::split(source, current.ending)
                         .materialize();
-                lines.push(current);
-                lines.push(below);
+                lines.push(std::mem::replace(&mut current, below));
+                splits.push(split);
             } else {
-                rows.push(Row {
-                    line: output,
-                    delta: 0,
-                    split: None,
-                });
-                let (_, below) = physical
-                    .next()
+                let (below_row, below) = physical
+                    .nth(recipe.blanks)
                     .expect("a join has a following mapping line");
-                let spaces = below.prefix.saturating_sub(recipe.dash + 1).max(1);
-                rows.push(Row {
+                let after = (recipe.dash + 1).saturating_add_signed(moved);
+                let spaces = below.prefix.saturating_sub(after).max(1);
+                row = below_row;
+                moved = super::to_isize(after + spaces) - super::to_isize(below.prefix);
+                rows.extend((0..=recipe.blanks).map(|_| Row {
                     line: output,
-                    delta: super::to_isize(recipe.dash + 1 + spaces)
-                        - super::to_isize(below.prefix),
-                    split: None,
-                });
-                current.truncate_at(source, recipe.dash + 1);
+                    delta: moved,
+                    splits: Vec::new(),
+                }));
+                current.truncate_at(source, after);
                 current.append_parts(source, spaces, &below);
-                lines.push(current);
             }
-        } else {
-            rows.push(Row {
+        }
+        rows.insert(
+            index,
+            Row {
                 line: output,
                 delta: 0,
-                split: None,
-            });
-            lines.push(current);
-        }
+                splits,
+            },
+        );
+        lines.push(current);
     }
+    debug_assert!(recipes.next().is_none(), "every shape is applied");
     rows.push(Row {
         line: lines.len(),
         delta: 0,
-        split: None,
+        splits: Vec::new(),
     });
     Rows(rows)
 }

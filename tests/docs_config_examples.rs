@@ -56,7 +56,7 @@ const FORMAT_SAMPLE: &str = "country: \"NO\"\nenabled: \"yes\"\nswitch: \"on\"\n
     base: &base {a: 1,b: [ 1,2 ]}\nchild: *base\nplain: \"x\"   #note\n\n\n\nlast: 'it''s'\nsaid: 'it''s: x'\n";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Marker {
+pub(crate) enum Marker {
     None,
     Skip,
     FormatClean,
@@ -75,10 +75,14 @@ enum Kind {
     NotConfig,
 }
 
-struct Block {
-    lang: String,
-    content: String,
-    marker: Marker,
+pub(crate) struct Block {
+    pub(crate) lang: String,
+    pub(crate) content: String,
+    pub(crate) marker: Marker,
+    /// The Markdown heading above the block, with its `#`s.
+    pub(crate) heading: String,
+    /// The opening fence's 1-based line.
+    pub(crate) line: usize,
 }
 
 /// Top-level property names of a config schema produced by
@@ -125,13 +129,17 @@ fn is_closing_fence(line: &str, open_len: usize) -> bool {
 /// Fence length is tracked so 4-backtick blocks (which wrap nested ``` examples
 /// in the docs) are bounded correctly rather than closing at the first inner
 /// fence.
-fn extract_blocks(markdown: &str) -> Vec<Block> {
+pub(crate) fn extract_blocks(markdown: &str) -> Vec<Block> {
     let lines: Vec<&str> = markdown.lines().collect();
     let mut blocks = Vec::new();
+    let mut heading = "";
     let mut i = 0;
     while i < lines.len() {
         let open_len = backtick_run(lines[i]);
         if open_len < 3 {
+            if lines[i].starts_with('#') {
+                heading = lines[i];
+            }
             i += 1;
             continue;
         }
@@ -154,6 +162,8 @@ fn extract_blocks(markdown: &str) -> Vec<Block> {
             lang: trimmed[open_len..].trim().to_string(),
             content,
             marker,
+            heading: heading.to_string(),
+            line: i + 1,
         });
         // Resume past the closing fence (or at end-of-input when unterminated).
         i = j + 1;
@@ -293,7 +303,7 @@ fn lint_formatted_sample(cfg: &YamlLintConfig, dir: &Path) -> Result<(), String>
     }
 }
 
-fn collect_markdown(dir: &Path, out: &mut Vec<PathBuf>) {
+pub(crate) fn collect_markdown(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).expect("docs directory should be readable") {
         let path = entry.expect("a readable directory entry").path();
         if path.is_dir() {
@@ -362,6 +372,8 @@ fn classify_routes_each_block_kind() {
         lang: lang.to_string(),
         content: content.to_string(),
         marker,
+        heading: String::new(),
+        line: 1,
     };
     let kind = |b: &Block| classify(b, &toml_keys, &yaml_keys);
 
@@ -514,6 +526,8 @@ fn malformed_toml_config_example_is_caught() {
         lang: "toml".to_string(),
         content: "[lint.rules.commas]\nlevel =\n".to_string(),
         marker: Marker::None,
+        heading: String::new(),
+        line: 1,
     };
     let kind = classify(&block, &toml_keys, &yaml_keys);
     assert_eq!(kind, Kind::Toml, "the header marks it as ryl config");

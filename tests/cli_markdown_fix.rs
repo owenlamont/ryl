@@ -532,30 +532,17 @@ fn diff_reports_embedded_not_fixed_notice_against_fixed_text() {
 
 #[test]
 fn a_repeated_region_reports_its_own_notice_on_the_lines_written() {
-    let ambiguous = "```yaml\n-\n  a: |+\n\n  # x\n```\n";
-    let joined = ambiguous.replace("-\n  a", "- a");
-    let host = |region: &str, spaces: &str| {
-        format!("{region}\n```yaml\nb:{spaces}1\n```\n\n{region}")
-    };
-    let input = host(ambiguous, "   ");
-    let args = ["format", "--markdown", "--output-format", "parsable"];
-    let (_, _, notices, output) = ryl_on(Some("[format]\n"), &input, &args);
-    assert_eq!(output, host(&joined, " "));
-    for line in [2, 12] {
-        let notice = format!("a.md:{line}:1 indentation not fixed: cannot format");
+    let refused = format!("```yaml\n{}```\n", crate::common::REFUSED);
+    let input = format!("{refused}\n```yaml\nb:   1\n```\n\n{refused}");
+    let (_, _, notices, output) = ryl_on(
+        Some("[format]\n"),
+        &input,
+        &["format", "--markdown", "--output-format", "parsable"],
+    );
+    assert_eq!(output, input.replace("b:   1", "b: 1"));
+    for line in [3, 14] {
+        let notice = format!("a.md:{line}:3 indentation not fixed: cannot re-indent");
         assert!(notices.contains(&notice), "{notices}");
-    }
-    let args = [
-        "format",
-        "--check",
-        "--markdown",
-        "--output-format",
-        "parsable",
-    ];
-    let (_, stdout, stderr, _) = ryl_on(Some("[format]\n"), &input, &args);
-    for line in [2, 13] {
-        let notice = format!("a.md:{line}:1: [error] cannot format");
-        assert!(stderr.contains(&notice), "{stdout}{stderr}");
     }
 }
 

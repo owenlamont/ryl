@@ -103,6 +103,21 @@ pub struct Finding {
 }
 
 impl Finding {
+    /// Whether `recipe` puts text on other lines than it found it on.
+    fn moves(&self, recipe: &Selected) -> bool {
+        !self.to_flow || recipe.breaks()
+    }
+
+    fn restyled(site: &input::Site, rule: &'static str, to_flow: bool) -> Self {
+        Self {
+            line: site.line,
+            column: site.column + 1,
+            rule,
+            refused: None,
+            to_flow,
+        }
+    }
+
     #[must_use]
     pub fn into_problem(self) -> LintProblem {
         let reason = self
@@ -196,6 +211,12 @@ pub(crate) struct Plan {
     sites: Vec<input::Site>,
     nodes: Vec<crate::text_version::model::Node>,
     pending: Vec<usize>,
+    /// Whether the collections a refusal held back wait for the layout of the recipes
+    /// chosen, which can take the refusal away.
+    pub(crate) resumes: bool,
+    /// How many collections were pending when a refusal last made `reconsider`
+    /// resume. It resumes again only for fewer, so each resume settles a collection.
+    held_at: Option<usize>,
     comments: crate::rules::comments::Attachments,
     protected: Vec<bool>,
     retained_flow: Vec<bool>,
@@ -249,21 +270,35 @@ impl Plan {
                     .map(|(index, _)| (index, form))
                     .collect(),
             ),
-            root_keys: self
-                .nodes
-                .iter()
-                .zip(&self.sites)
-                .filter(|(node, _)| {
-                    matches!(form, Form::Block)
-                        && node.position().is_multiple_of(2)
-                        && node.parent().is_some_and(|parent| {
-                            self.nodes[parent].kind() == Kind::Mapping
-                                && self.nodes[parent].parent().is_none()
-                        })
+            root_keys: (0..self.nodes.len())
+                .filter(|&index| {
+                    matches!(form, Form::Block) && self.root_mapping(index).is_some()
                 })
-                .map(|(_, site)| site.start)
+                .map(|index| self.sites[index].start)
                 .collect(),
         })
+    }
+
+    /// The root mapping that the node at `index` is a key of.
+    fn root_mapping(&self, index: usize) -> Option<usize> {
+        let node = &self.nodes[index];
+        node.parent().filter(|&parent| {
+            node.position().is_multiple_of(2)
+                && self.nodes[parent].kind() == Kind::Mapping
+                && self.nodes[parent].parent().is_none()
+        })
+    }
+
+    /// The root mapping that has a key starting at `start`, and that mapping's column.
+    pub(crate) fn root_mapping_of_key_at(
+        &self,
+        start: usize,
+    ) -> Option<(usize, usize)> {
+        let first = self.sites.partition_point(|site| site.start < start);
+        (first..self.sites.len())
+            .take_while(|&index| self.sites[index].start == start)
+            .find_map(|index| self.root_mapping(index))
+            .map(|root| (root, self.sites[root].column))
     }
     pub(crate) fn has_candidates(&self) -> bool {
         !self.recipes.is_empty() || !self.pending.is_empty()
@@ -349,21 +384,14 @@ impl Plan {
                 layout.collection_position(site.start, targets, &coordinates);
             site.line = position.line + 1;
         }
-        let positions = pending
-            .iter()
-            .map(|&index| {
-                let before = source.text()[..self.sites[index].start]
-                    .trim_end_matches(is_space)
-                    .len();
-                (
-                    before,
-                    layout
-                        .collection_position(before, targets, &coordinates)
-                        .column,
-                )
-            })
-            .collect();
-        let geometry = indentation::CollectionGeometry::selected(positions);
+        let position = |byte| layout.collection_position(byte, targets, &coordinates);
+        let positions = pending.iter().map(|&index| {
+            let before = source.text()[..self.sites[index].start]
+                .trim_end_matches(is_space)
+                .len();
+            (before, position(before).column)
+        });
+        let geometry = indentation::CollectionGeometry::selected(positions.collect());
         let directives = source.directives();
         let enabled = |target, rule| {
             (!directives.disables_any(rule) && !disables_file(source.text()))
@@ -386,41 +414,40 @@ impl Plan {
         .with_protection(&self.protected)
         .with_retained_flow(&self.retained_flow)
         .with_spellings(block, flow);
-        let column = |byte| {
-            layout
-                .collection_position(byte, targets, &coordinates)
-                .column
-        };
+        let column = |byte| position(byte).column;
+        self.resumes = false;
         let mut more = Vec::new();
+        // Whether a refusal held a collection back.
+        let mut held = false;
+        let waiting = pending.len();
         for index in pending {
             let site = &self.sites[index];
-            let document = source
-                .parsed()
-                .document_starts
-                .partition_point(|&line| line < site.line)
-                .saturating_sub(1);
+            let document = document_holding(source, site.line);
             let place = placement(&self.nodes, &initial, index, column);
             let restyled = if let Some(recipe) = planner.flowed(index, &place) {
                 Some((recipe, true))
             } else if targets.refused.get(document).is_some_and(Option::is_some) {
+                held = true;
                 None
             } else {
                 planner.placed(index, &place)
             };
             if let Some((recipe, to_flow)) = restyled {
                 let finding = self.findings.len();
-                self.findings.push(Finding {
-                    line: site.line,
-                    column: site.column + 1,
-                    rule: match self.nodes[index].kind() {
-                        Kind::Mapping => braces::ID,
-                        _ => brackets::ID,
-                    },
-                    refused: None,
-                    to_flow,
-                });
+                let rule = match self.nodes[index].kind() {
+                    Kind::Mapping => braces::ID,
+                    _ => brackets::ID,
+                };
+                self.findings.push(Finding::restyled(site, rule, to_flow));
                 more.push((recipe, finding));
             }
+        }
+        // A recipe can take a refusal away, in its own document or by removing the line
+        // another document's width clashed with, so the layout of the recipes chosen
+        // here decides for the collections a refusal held back.
+        if held && !more.is_empty() && self.held_at.is_none_or(|last| waiting < last) {
+            self.held_at = Some(waiting);
+            self.resumes = true;
         }
         let changed = !more.is_empty();
         self.recipes.extend(more);
@@ -513,18 +540,37 @@ impl Plan {
         }
         for &node in replacements.keys() {
             let site = &self.sites[node];
-            self.findings.push(Finding {
-                line: site.line,
-                column: site.column + 1,
-                rule: braces::ID,
-                refused: None,
-                to_flow: true,
-            });
+            self.findings
+                .push(Finding::restyled(site, braces::ID, true));
         }
         for (recipe, _) in &mut self.recipes {
             recipe.replace_bodies(&mut replacements);
         }
         true
+    }
+
+    /// Drops each recipe that moves lines in a document `refuses` names, and whether
+    /// any went.
+    pub(crate) fn release(
+        &mut self,
+        input: Analysis<'_>,
+        refuses: impl Fn(usize) -> bool,
+    ) -> bool {
+        let source_starts = document_start_lines(input);
+        let source_lines = input.byte_line_starts();
+        let selected = self.recipes.len();
+        self.recipes.retain(|(recipe, finding)| {
+            let line = source_lines
+                .partition_point(|start| *start <= recipe.range().start.get());
+            let document = source_starts.partition_point(|start| *start <= line) - 1;
+            let finding = &mut self.findings[*finding];
+            let kept = !(finding.moves(recipe) && refuses(document));
+            if !kept {
+                finding.refused = Some(target::REINDENT_REFUSAL);
+            }
+            kept
+        });
+        self.recipes.len() != selected
     }
 
     pub(crate) fn selections(&self) -> impl Iterator<Item = &Selected> {
@@ -608,7 +654,7 @@ fn select(
     if !may_restyle(input, cfg) {
         return Plan::default();
     }
-    if crate::fix::non_ascii_marker(buffer) {
+    if crate::fix::non_ascii_marker(buffer).is_some() {
         return Plan::default();
     }
     let directives = input.directives();
@@ -683,6 +729,8 @@ fn select(
         sites,
         nodes,
         pending,
+        resumes: false,
+        held_at: None,
         comments,
         protected,
         retained_flow,
@@ -735,7 +783,8 @@ fn placement(
                 .max(line)
                 .min(initial.start_of(parent))
         }
-        _ => initial.line_content(before),
+        // The column of the `-` the collection follows.
+        _ => before - 1,
     };
     let line = column(initial.line_content(before));
     let final_column = column(before);
@@ -749,6 +798,14 @@ fn placement(
     )
 }
 
+fn document_holding(source: Analysis<'_>, line: usize) -> usize {
+    source
+        .parsed()
+        .document_starts
+        .partition_point(|&start| start < line)
+        .saturating_sub(1)
+}
+
 fn skip_reindent_dependent<'a>(
     input: Analysis<'a>,
     plan: &mut Plan,
@@ -758,7 +815,7 @@ fn skip_reindent_dependent<'a>(
     let indent = indent.filter(|_| {
         plan.recipes
             .iter()
-            .any(|(_, finding)| !plan.findings[*finding].to_flow)
+            .any(|(recipe, finding)| plan.findings[*finding].moves(recipe))
     })?;
     let (feasibility, view) = indentation::CollectionFeasibility::observe(
         input,
@@ -766,21 +823,7 @@ fn skip_reindent_dependent<'a>(
         require_consistent_indent,
         plan,
     );
-    let source_starts = document_start_lines(input);
-    let source_lines = input.byte_line_starts();
-    let selected = plan.recipes.len();
-    plan.recipes.retain(|(recipe, finding)| {
-        let line =
-            source_lines.partition_point(|start| *start <= recipe.range().start.get());
-        let document = source_starts.partition_point(|start| *start <= line) - 1;
-        if !plan.findings[*finding].to_flow && feasibility.refuses(document) {
-            plan.findings[*finding].refused = Some(target::REINDENT_REFUSAL);
-            false
-        } else {
-            true
-        }
-    });
-    (plan.recipes.len() == selected).then_some(view)
+    (!plan.release(input, |document| feasibility.refuses(document))).then_some(view)
 }
 
 fn document_start_lines(input: Analysis<'_>) -> Vec<usize> {

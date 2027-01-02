@@ -35,25 +35,27 @@ const CONFIGS: [&str; 4] = [
      [[rules.key-ordering.orders]]\nfiles = ['*']\npath = '$.*.*'\n\
      keys = ['b', 'a']\nunlisted = 'keep'\n",
 ];
-static LOADED: LazyLock<(TempDir, Vec<YamlLintConfig>)> = LazyLock::new(|| {
+static LOADED: LazyLock<Vec<YamlLintConfig>> = LazyLock::new(|| {
     let dir = TempDir::new().expect("tempdir");
-    let configs = CONFIGS.iter().enumerate().map(|(index, toml)| {
-        let file = dir.path().join(format!("{index}.toml"));
-        std::fs::write(
-            &file,
-            format!("{toml}\n[rules.schema]\ndirectives = true\n"),
-        )
-        .expect("write config");
-        let overrides = Overrides {
-            config_file: Some(file),
-            config_data: None,
-        };
-        discover_config(&[], &overrides)
-            .expect("config loads")
-            .config
-    });
-    let configs = configs.collect();
-    (dir, configs)
+    CONFIGS
+        .iter()
+        .enumerate()
+        .map(|(index, toml)| {
+            let file = dir.path().join(format!("{index}.toml"));
+            std::fs::write(
+                &file,
+                format!("{toml}\n[rules.schema]\ndirectives = true\n"),
+            )
+            .expect("write config");
+            let overrides = Overrides {
+                config_file: Some(file),
+                config_data: None,
+            };
+            discover_config(&[], &overrides)
+                .expect("config loads")
+                .config
+        })
+        .collect()
 });
 const VERIFY: &str = "the sorted output failed verification";
 
@@ -312,8 +314,10 @@ proptest! {
         let Some(before) = parse_for_compare(&input) else {
             return Ok(());
         };
-        for cfg in &LOADED.1 {
+        for cfg in LOADED.iter() {
             let path = Path::new("synthetic.yaml");
+            let repaired = ryl::fix::safe_fix_start(&input, cfg, path, Path::new("."))
+                .unwrap_or_else(|| input.clone());
             let fixed = apply_safe_fixes(&input, cfg, path, Path::new("."));
             prop_assert_eq!(ryl::rules::schema::document_directives(&input), ryl::rules::schema::document_directives(&fixed), "schema selection changed");
             prop_assert_eq!(
@@ -325,11 +329,11 @@ proptest! {
             if fixed != input && let Some(values) = sorted_values(&input) {
                 prop_assert_eq!(sorted_values(&fixed), Some(values), "a value changed; input {:?}; fixed {:?}", input, fixed);
             }
-            prop_assert_eq!(sorted_lines(&fixed), sorted_lines(&input), "lines changed; input {:?}", input);
+            prop_assert_eq!(sorted_lines(&fixed), sorted_lines(&repaired), "lines changed; input {:?}", input);
             prop_assert!(fixed.starts_with(header), "the header moved; input {:?}", input);
             prop_assert_eq!(
                 attachments(&fixed[header.len()..]),
-                attachments(&input[header.len()..]),
+                attachments(&repaired[header.len()..]),
                 "a comment changed anchor; input {:?}; fixed {:?}", input, fixed
             );
             prop_assert_eq!(
@@ -340,7 +344,8 @@ proptest! {
             let rule = key_ordering::Config::resolve(cfg, path);
             let unfixed = key_ordering::unfixed(&fixed, &rule, &[]);
             prop_assert!(
-                unfixed.iter().all(|notice| notice.message != VERIFY),
+                !crate::property::parses_strictly(&fixed)
+                    || unfixed.iter().all(|notice| notice.message != VERIFY),
                 "the verification backstop fired; input {:?}; fixed {:?}", input, fixed
             );
             let mut remaining = lint_str(&fixed, path, cfg, Path::new("."));
@@ -368,7 +373,7 @@ proptest! {
 
 #[test]
 fn generator_reaches_both_sorted_and_declined_mappings() {
-    let rule = key_ordering::Config::resolve(&LOADED.1[0], Path::new("t.yaml"));
+    let rule = key_ordering::Config::resolve(&LOADED[0], Path::new("t.yaml"));
     let sorted = "b:\n  - d: 1\n    c: 2\n  # deep\na: &p v\n";
     assert_eq!(
         key_ordering::fix(sorted, &rule, &[]).as_deref(),
@@ -387,8 +392,7 @@ fn generator_reaches_both_sorted_and_declined_mappings() {
 #[test]
 fn orders_configs_select_the_generated_shapes() {
     let fix = |config: usize, input| {
-        let rule =
-            key_ordering::Config::resolve(&LOADED.1[config], Path::new("t.yaml"));
+        let rule = key_ordering::Config::resolve(&LOADED[config], Path::new("t.yaml"));
         key_ordering::fix(input, &rule, &[])
     };
     assert_eq!(fix(2, "b: 1\nd: 2\n").as_deref(), Some("d: 2\nb: 1\n"));

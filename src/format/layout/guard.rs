@@ -90,10 +90,6 @@ impl Guard {
             .is_format_disabled(self.range(at, at).start() + 1)
     }
 
-    pub(super) fn allows_any(&self, rule: &str, start: BytePos, end: BytePos) -> bool {
-        self.range(start, end).any(|line| self.line(rule, line))
-    }
-
     fn range(&self, start: BytePos, end: BytePos) -> std::ops::RangeInclusive<usize> {
         if let Some(projected) = &self.projected {
             let first = projected

@@ -365,18 +365,49 @@ fn a_spread_collection_with_a_comment_after_its_bracket_keeps_its_lines() {
 }
 
 #[test]
-fn a_commented_value_formatting_joins_onto_a_dash_line_stays_on_one_line() {
+fn a_commented_value_joined_onto_a_dash_line_spreads_in_the_same_run() {
     formats(
         "-\n  k: [aaaa, bbbb]  # c\n",
         &format!("line-length = 12\n{AUTO}"),
-        "- k: [aaaa, bbbb]  # c\n",
+        "- k: [  # c\n    aaaa,\n    bbbb,\n   ]\n",
     );
 }
 
 #[test]
-fn a_commented_value_after_a_dash_stays_on_one_line() {
-    let input = "- k: [aaaa, bbbb]  # c\n";
-    formats(input, &format!("line-length = 12\n{AUTO}"), input);
+fn a_collection_spread_under_a_first_key_leaves_later_lines_at_width_two() {
+    for (lead, entries) in [("- k: ", 4), ("- - ", 4), ("- - k: ", 6)] {
+        let rest = "- k: 1\n  j: [  # c\n    aaaa,\n    bbbb,\n   ]\n- m:\n    n: 1\n";
+        formats(
+            &format!(
+                "{lead}[aaaa, bbbb]  # c\n- k: 1\n  j: [aaaa, bbbb]  # c\n- m:\n    n: 1\n"
+            ),
+            &format!("line-length = 12\n{AUTO}"),
+            &format!(
+                "{lead}[  # c\n{0:entries$}aaaa,\n{0:entries$}bbbb,\n{0:1$}]\n{rest}",
+                "",
+                entries - 1
+            ),
+        );
+    }
+}
+
+#[test]
+fn an_overflowing_flow_mapping_ending_in_a_bare_key_keeps_its_line_break() {
+    for (input, output) in [
+        ("{p: {aa: 1, bb,\n  }}\n", "{p: {aa: 1, bb\n}}\n"),
+        ("{p: {aa: 1, bb\n  }}\n", "{p: {aa: 1, bb\n}}\n"),
+        ("- [{aa: 1, bb,\n  }]\n", "- [{aa: 1, bb\n }]\n"),
+        ("{p: {aa: 1, ? ,\n  }}\n", "{p: {aa: 1, ? ,\n}}\n"),
+        ("{p: {aa: 1, bb # c\n  }}\n", "{p: {aa: 1, bb  # c\n}}\n"),
+        ("{p: {aa: !t ,\n  }}\n", "{p: {aa: !t\n}}\n"),
+        ("x: {p: [aa, ? bb,\n  ]}\n", "x: {p: [aa, ? bb\n ]}\n"),
+    ] {
+        formats(
+            input,
+            "line-length = 8\n[format]\nmapping-style = 'flow'\nsequence-style = 'flow'\n",
+            output,
+        );
+    }
 }
 
 #[test]
@@ -390,8 +421,10 @@ fn a_collection_in_a_key_value_entry_of_a_flow_sequence_is_respelled_too() {
 
 #[test]
 fn a_trailing_ytt_directive_keeps_its_collection_on_one_line() {
-    let input = "k: [aaaa, bbbb]  #@ overlay/match by=\"name\"\n";
-    formats(input, "[format]\nsequence-expand = 'always'\n", input);
+    for lead in ["", "- "] {
+        let input = format!("{lead}k: [aaaa, bbbb]  #@ overlay/match by=\"name\"\n");
+        formats(&input, "[format]\nsequence-expand = 'always'\n", &input);
+    }
 }
 
 #[test]
@@ -485,12 +518,24 @@ fn an_empty_collection_setting_joins_its_parent_to_the_key() {
 }
 
 #[test]
-fn an_entry_after_a_second_dash_stays_on_one_line() {
-    formats(
-        "'it''s':\r- - [a]\r",
-        "[format]\nsequence-expand = 'always'\n",
-        "it's:\n  - - [a]\n",
-    );
+fn a_collection_after_two_indicators_on_a_line_spreads_from_the_last() {
+    for (input, output) in [
+        ("x:\n- - [a]\n", "x:\n  - - [\n      a,\n     ]\n"),
+        ("- - - [a]  # c\n", "- - - [  # c\n      a,\n     ]\n"),
+        ("- k: [a]  # c\n", "- k: [  # c\n    a,\n   ]\n"),
+        (
+            "- - k: &a [a]  # c\n",
+            "- - k: &a [  # c\n      a,\n     ]\n",
+        ),
+        ("? k: [a]  # c\n", "? k: [  # c\n    a,\n   ]\n"),
+        ("- &a k: [a]  # c\n", "- &a k: [  # c\n    a,\n   ]\n"),
+        (
+            "- ? k: !!seq [a]  # c\n",
+            "- ? k: !!seq [  # c\n      a,\n     ]\n",
+        ),
+    ] {
+        formats(input, "[format]\nsequence-expand = 'always'\n", output);
+    }
 }
 
 #[test]
@@ -582,7 +627,7 @@ fn a_block_conversion_spreads_the_flow_collections_it_keeps() {
     formats(
         "l: [[{a: 1}]]\n",
         "[format]\nsequence-style = 'block'\nmapping-expand = 'always'\n",
-        "l: [[{a: 1}]]\n",
+        "l:\n  - - {\n      a: 1,\n     }\n",
     );
 }
 
@@ -709,29 +754,29 @@ fn a_refused_conversion_is_placed_after_a_reshaped_one() {
 #[test]
 fn reshaped_dash_positions_do_not_block_another_scalars_folding() {
     formats(
-        "- k: v\n- long value\n- k: v # c\n",
+        "- k: v\n- long value\n# ryl disable-line rule:colons\n- k: v # c\n",
         "line-length = 10\n[format]\nfold-long-lines = true\ndash-on-own-line = true\n",
-        "-\n  k: v\n- long\n  value\n- k: v  # c\n",
+        "-\n  k: v\n- long\n  value\n# ryl disable-line rule:colons\n- k: v  # c\n",
     );
 }
 
 #[test]
 fn reshaped_dash_positions_keep_their_own_scalar_comments_in_place() {
     for input in [
-        "- k: v\n- k: long value # c\n",
-        "- {k: v}\n- k: long value # c\n",
+        "- k: v\n# ryl disable-line rule:colons\n- k: long value # c\n",
+        "- {k: v}\n# ryl disable-line rule:colons\n- k: long value # c\n",
     ] {
         formats(
             input,
             "line-length = 10\n[format]\nfold-long-lines = true\ndash-on-own-line = true\nmapping-style = 'block'\n",
-            "-\n  k: v\n- k: long value  # c\n",
+            "-\n  k: v\n# ryl disable-line rule:colons\n- k: long value  # c\n",
         );
     }
 }
 
 #[test]
-fn folding_leaves_a_scalar_whose_comment_keeps_its_dash() {
-    let input = "? k\n: - double: \"it's a long value: y\"  # w\n    b: 1\n";
+fn folding_leaves_a_scalar_whose_directive_keeps_its_dash() {
+    let input = "? k\n# ryl disable-line rule:colons\n: - double: \"it's a long value: y\"  # w\n    b: 1\n";
     for style in ["", "sequence-style = 'block'\n"] {
         formats(
             input,

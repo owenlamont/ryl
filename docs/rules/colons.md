@@ -44,7 +44,7 @@ key : value
 key:   value
 ```
 
-### :white_check_mark: Allowed (with `max-spaces-after: 2`)
+### :white_check_mark: Allowed (with `max-spaces-after = 2`)
 
 ```yaml
 first:  1
@@ -61,14 +61,18 @@ mapping key, or an empty key carrying only an anchor or tag, therefore *requires
 separating space before the colon &mdash; `*anchor : value`, `&anchor : value`. That one
 space is not reported; more than one is reported as usual.
 
-```yaml
-base: &a name
-*a : value     # allowed: the one required separating space is not reported
-```
+### :white_check_mark: Allowed (an alias key with the one required space)
 
 ```yaml
 base: &a name
-*a  : value    # reported (2:4): too many spaces before colon
+*a : value
+```
+
+### :x: Reported (an alias key with two spaces)
+
+```yaml
+base: &a name
+*a  : value
 ```
 
 ## Automatic fixing

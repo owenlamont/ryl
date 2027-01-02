@@ -5,6 +5,7 @@ use ryl_yaml_parser::{Event, Marker, ScalarStyle, Span};
 use serde_json::Value;
 
 use super::Association;
+use super::completion::member;
 use super::navigation::{Schema, find_in_documents, pointer_tokens};
 use crate::config::YamlLintConfig;
 use crate::rules::support::span_utils::marker_byte_offset;
@@ -142,19 +143,7 @@ pub(super) fn lookup<'a>(
                 .get("items")
                 .filter(|items| items.is_object() || items.is_boolean())?
         };
-        instance = if let Some(object) = instance.as_object() {
-            object
-                .get(token)
-                .expect("projection pointer identifies an object member")
-        } else {
-            instance
-                .get(
-                    token
-                        .parse::<usize>()
-                        .expect("projection array pointer is an index"),
-                )
-                .expect("projection pointer identifies an array item")
-        };
+        instance = member(instance, token);
         next = schema.child(child);
         remaining = tail;
     }

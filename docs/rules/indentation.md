@@ -30,13 +30,13 @@ check-multi-line-strings = false
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `spaces` | top-level `indent-width` if set, else `"consistent"` | An integer such as `2` for a fixed indent width, or `"consistent"` to lock the rest of the file to the first indent that is deeper than its parent, closing brackets aside. |
+| `spaces` | top-level `indent-width` if set, else `"consistent"` | An integer such as `2` for a fixed indent width, or `"consistent"` to lock the rest of the file to the first indent that is deeper than its parent. A closing bracket sets no width, nor does an entry of a flow collection opened after a `-` or `?` and another indicator, as in `- key: [`. |
 | `indent-sequences` | `true` | `true`, `false`, `"whatever"`, or `"consistent"`. Whether block sequence items are indented under the parent key. |
 | `check-multi-line-strings` | `false` | When `true`, apply indent checks inside block scalars and multi-line flow strings. |
 
 ## Examples
 
-### :white_check_mark: Allowed (with `spaces: 2, indent-sequences: true`)
+### :white_check_mark: Allowed (with `spaces = 2`, `indent-sequences = true`)
 
 ```yaml
 parent:
@@ -45,7 +45,7 @@ parent:
     - item two
 ```
 
-### :x: Reported (with `spaces: 2, indent-sequences: true`)
+### :x: Reported (with `spaces = 2`, `indent-sequences = true`)
 
 ```yaml
 parent:
@@ -54,7 +54,7 @@ parent:
   - item two
 ```
 
-### :white_check_mark: Allowed (with `indent-sequences: false`)
+### :white_check_mark: Allowed (with `indent-sequences = false`)
 
 ```yaml
 parent:
@@ -63,7 +63,7 @@ parent:
   - item two
 ```
 
-### :x: Reported (with `spaces: 2`)
+### :x: Reported (with `spaces = 2`)
 
 ```yaml
 parent:
@@ -79,9 +79,10 @@ different parents.
 to width 2 (see [Configuration](../formatter.md#configuration)),
 with block sequences indented past their key unless `[format] indent-sequences = false`.
 Block scalar bodies, continuation lines and comments move with the line they belong to,
-and lines inside a flow collection go where this rule expects them. A document is left
-as it is, and reported, when re-indenting it would move a line a tab indents or would
-change what it parses to. `ryl format --check` and `--diff` then
+and lines inside a flow collection go where this rule expects them. A tab after the
+content indentation of a literal or folded scalar moves with the body. The formatter
+reports and keeps a document's indentation when moving a line would move a tab in its
+indentation or change what the document parses to. `ryl format --check` and `--diff` then
 [exit `1`](../formatter.md#exit-codes). When a tab is the cause, one
 report sits at the tab and names it. A tab in a document that needs no re-indenting
 is not reported, and an inline `disable` for this rule leaves a refusal unreported.

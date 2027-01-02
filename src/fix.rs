@@ -25,14 +25,16 @@ pub use diff::{
 };
 pub(crate) use diff::{path_unrepresentable_in_diff, render_unified_diff};
 pub use events::format_events_match;
-pub(crate) use events::{format_events_match_with_analysis, non_ascii_marker};
+pub(crate) use events::{
+    format_events_match_with_analysis, marker_refusal, non_ascii_marker,
+};
 pub(crate) use files::file_identity;
 pub use files::{FixStats, Notice, rewrite_files};
 pub use markdown::fix_markdown_str;
 pub(crate) use markdown::{region_prefix, reindent};
 pub(crate) use pipeline::{
-    NewlinePolicy, PassTracking, Passes, ReindentCache, ReindentEvidence, ambiguous,
-    repair, rewrite,
+    NewlinePolicy, PassTracking, Passes, ReindentCache, ReindentEvidence, fix_repairs,
+    format_repairs, repair, rewrite,
 };
 pub use pipeline::{apply_safe_fixes, apply_safe_fixes_filtered, safe_fix_start};
 
@@ -127,13 +129,14 @@ impl Rewrite {
                 );
                 let mut candidates = Vec::new();
                 let before = parsed.diagnostics.as_ref().map(|_| {
-                    lint::lint_analysis_with_repair_help(
+                    lint::lint_with_analysis(
                         source.analysis(),
                         path,
                         cfg,
                         base_dir,
                         Some(&mut candidates),
                     )
+                    .map_err(|problem| vec![problem])
                 });
                 let (output, latest) = fix_version(
                     input,
@@ -143,8 +146,10 @@ impl Rewrite {
                     before.as_ref().map(|_| candidates),
                 );
                 let after = before.as_ref().map(|before| {
-                    if *output == *input {
-                        return before.clone();
+                    if *output == *input
+                        && let Ok(problems) = before
+                    {
+                        return problems.clone();
                     }
                     if crate::directives::disables_file(&output) {
                         return Vec::new();
@@ -159,7 +164,9 @@ impl Rewrite {
                         )
                     })
                 });
-                parsed.diagnostics = before.zip(after);
+                parsed.diagnostics = before
+                    .map(|before| before.unwrap_or_else(|syntax| syntax))
+                    .zip(after);
                 parsed.output = Some(output);
             }
             Self::Format => cache.format_with_facts(input, cfg, path, skip, parsed),
@@ -353,29 +360,38 @@ fn rewrite_checked(
     }
 }
 
-/// Each ambiguous scalar or unsorted mapping `--fix` leaves in `input`.
+/// What opens a notice that `verb` left a whole file alone.
+pub(crate) fn refusal_prefix(verb: &str) -> String {
+    format!("cannot {verb} this file safely: ")
+}
+
+/// Why `verb` left `input` alone, where a rewrite refused it.
+pub(crate) fn refusal_notice(
+    input: Analysis<'_>,
+    verb: &str,
+    rule: Option<&'static str>,
+) -> Option<LintProblem> {
+    input.refusal().map(|(line, column, reason)| LintProblem {
+        line,
+        column,
+        level: lint::Severity::Error,
+        message: format!("{}{reason}", refusal_prefix(verb)),
+        rule,
+        hidden_unsafe_fix: false,
+    })
+}
+
+/// Each unsorted mapping `--fix` leaves in `input`.
 fn unfixed_with_analysis(
     input: Analysis<'_>,
     cfg: &YamlLintConfig,
     path: &Path,
     base_dir: &Path,
 ) -> Vec<LintProblem> {
-    let mut notices = Vec::new();
-    if let Some(line) =
-        crate::rules::block_scalar_chomping::ambiguous_blank_body_line_with_analysis(
-            input,
-        )
-    {
-        notices.push(LintProblem {
-            line,
-            column: 1,
-            level: lint::Severity::Error,
-            message: "cannot fix this file safely: block scalar value may change"
-                .to_string(),
-            rule: None,
-            hidden_unsafe_fix: false,
-        });
+    if let Some(notice) = refusal_notice(input, "fix", None) {
+        return vec![notice];
     }
+    let mut notices = Vec::new();
     if rule_enabled(key_ordering::ID, cfg, path, base_dir) {
         let rule = key_ordering::Config::resolve(cfg, path);
         if key_ordering::check_with_analysis(input, &rule).is_empty() {

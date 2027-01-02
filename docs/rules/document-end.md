@@ -26,7 +26,7 @@ present = true
 
 ## Examples
 
-### :white_check_mark: Allowed (with `present: true`)
+### :white_check_mark: Allowed (with `present = true`)
 
 ```yaml
 ---
@@ -34,21 +34,21 @@ this: is the only document
 ...
 ```
 
-### :x: Reported (with `present: true`)
+### :x: Reported (with `present = true`)
 
 ```yaml
 ---
 this: is the only document
 ```
 
-### :white_check_mark: Allowed (with `present: false`)
+### :white_check_mark: Allowed (with `present = false`)
 
 ```yaml
 ---
 this: is the only document
 ```
 
-### :wrench: After `ryl check --fix` (with `present: true`)
+### :wrench: After `ryl check --fix` (with `present = true`)
 
 ```yaml
 ---

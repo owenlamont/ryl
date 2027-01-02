@@ -161,10 +161,6 @@ const COMMENTS_TOML_VARIANTS: &[(&str, &str)] = &[
 pub struct PreparedConfig {
     pub name: &'static str,
     pub cfg: YamlLintConfig,
-    // Holds the tempdir containing the .ryl.toml that `discover_config` was
-    // given; kept alive so the path embedded in `cfg` (used by per-file
-    // ignore matching) stays valid for the lifetime of the LazyLock.
-    _backing: Option<TempDir>,
 }
 
 static SAFE_FIX_CONFIGS: LazyLock<Vec<PreparedConfig>> = LazyLock::new(|| {
@@ -185,11 +181,7 @@ static SAFE_FIX_CONFIGS: LazyLock<Vec<PreparedConfig>> = LazyLock::new(|| {
             let yaml = format!("{COMMON_SAFE_FIX_RULES_YAML}{suffix}");
             let cfg = YamlLintConfig::from_yaml_str(&yaml)
                 .expect("named safe-fix config must parse");
-            PreparedConfig {
-                name,
-                cfg,
-                _backing: None,
-            }
+            PreparedConfig { name, cfg }
         })
         .collect();
 
@@ -202,7 +194,6 @@ static SAFE_FIX_CONFIGS: LazyLock<Vec<PreparedConfig>> = LazyLock::new(|| {
             QUOTED_STRINGS_VARIANTS[1].1,
         ))
         .expect("removal config parses"),
-        _backing: None,
     });
 
     let target_1_2 = format!(
@@ -237,7 +228,6 @@ static SAFE_FIX_CONFIGS: LazyLock<Vec<PreparedConfig>> = LazyLock::new(|| {
         configs.push(PreparedConfig {
             name,
             cfg: ctx.config,
-            _backing: Some(dir),
         });
     }
 
@@ -247,6 +237,14 @@ static SAFE_FIX_CONFIGS: LazyLock<Vec<PreparedConfig>> = LazyLock::new(|| {
 pub fn safe_fix_configs() -> &'static [PreparedConfig] {
     &SAFE_FIX_CONFIGS
 }
+
+/// `trailing-spaces` with no other rule to move or hide what it strips.
+pub static TRAILING_SPACES_ALONE: LazyLock<PreparedConfig> =
+    LazyLock::new(|| PreparedConfig {
+        name: "trailing-spaces-alone",
+        cfg: YamlLintConfig::from_yaml_str("rules: {trailing-spaces: enable}")
+            .expect("single-rule config parses"),
+    });
 
 pub fn named_config(name: &str) -> &'static YamlLintConfig {
     &safe_fix_configs()
@@ -291,7 +289,11 @@ pub fn parse_for_compare_migrated(
     parse_for_compare(migrated.as_deref().unwrap_or(input))
 }
 
-pub fn reference_safe_eof_append(input: &str, fixed: &str) -> bool {
+pub fn reference_safe_eof_append(
+    input: &str,
+    fixed: &str,
+    cfg: &YamlLintConfig,
+) -> bool {
     if input.ends_with(['\r', '\n']) {
         return false;
     }
@@ -301,7 +303,8 @@ pub fn reference_safe_eof_append(input: &str, fixed: &str) -> bool {
     ["\n", "\r\n", "\r"].into_iter().any(|newline| {
         let terminated = format!("{input}{newline}");
         representation::representation(&terminated).as_ref() == Some(&before)
-            && parse_for_compare(&terminated)
-                .is_some_and(|value| Some(value) == parse_for_compare(fixed))
+            && parse_for_compare_migrated(&terminated, cfg).is_some_and(|value| {
+                Some(value) == parse_for_compare_migrated(fixed, cfg)
+            })
     })
 }

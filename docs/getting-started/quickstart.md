@@ -56,9 +56,9 @@ project](#configure-for-your-project) below).
 
 A syntax error comes after the findings on the lines above it. The error's line, the
 lines below it and the lines of a value it cuts short are checked once it is fixed.
-Until then `schema` and `sequence-ordering` report nothing in the file, and a collection
-still open at the error, such as a mapping whose keys `key-duplicates` compares, can
-miss findings.
+Until then `schema` reports nothing in the file, `sequence-ordering` reports only above
+an indentation error, and a collection still open at the error, such as a mapping whose
+keys `key-duplicates` compares, can miss findings.
 
 ### Rule and file selection flags
 
@@ -178,8 +178,7 @@ trailing comma.
 `--fix` rewrites files in place but never writes through a symlink: a
 symlinked input is linted but skipped for fixing (with a warning on
 stderr), so a symlink in an untrusted tree cannot redirect a write to a
-file outside it. This mirrors directory scanning, which does not follow
-symlinks.
+file outside it.
 
 ## Format
 
@@ -463,6 +462,8 @@ A configuration over any of these limits exits `2`:
 | A compiled regex | 1 MiB |
 | Regexes | 100 |
 
+- The project configs of one run may together use four times the limits on path globs,
+  patterns, their text, regexes and schemas, and 64 MiB of settings.
 - Schemas have [limits of their own](../rules/schema.md#loading-and-limits).
 - Path globs are those in `per-file-ignores`, `per-line-ignores`, `orders`, `schemas` and
   `format.prose`.
@@ -481,5 +482,5 @@ Configure `[[lint.rules.schema.schemas]]` with a relative `path` or HTTPS `url` 
 globs. The first matching association wins; empty `files` matches all inputs.
 Local schemas and references must remain under the config base directory. Remote
 resources require independent origin grants; see the [schema controls](../rules/schema.md#remote-schemas)
-for flags, environment variables and the user allowlist. A config without schema
-associations performs no schema work.
+for flags, environment variables and the user allowlist. A config performs no schema
+work without associations, `directives` or lookup by file name.

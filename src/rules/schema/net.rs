@@ -246,6 +246,8 @@ pub struct Network {
 struct Budget {
     requests: usize,
     elapsed: Duration,
+    /// Downloads for a run without a disk cache, up to `MAX_BYTES` in all.
+    fetched: BTreeMap<Url, Vec<u8>>,
 }
 #[derive(Default)]
 pub struct NetworkBudget(Mutex<Budget>);
@@ -422,6 +424,12 @@ impl Network {
             .0
             .lock()
             .expect("network budget lock");
+        // A server has a policy, and must see a schema that changed.
+        let once = self.cache.is_none() && self.policy.is_none();
+        if once && let Some(bytes) = budget.fetched.get(&url) {
+            Self::check(&url, pin, bytes, limit)?;
+            return Ok(bytes.clone());
+        }
         if budget.requests >= 64 || budget.elapsed >= Duration::from_secs(60) {
             return Err(Error::at(
                 &url,
@@ -439,6 +447,12 @@ impl Network {
         let started = self.dependencies.clock.monotonic();
         let result = self.dependencies.transport.get(&url, timeout, limit);
         budget.elapsed += self.dependencies.clock.monotonic().saturating_sub(started);
+        if once && let Ok(bytes) = &result {
+            let held: usize = budget.fetched.values().map(Vec::len).sum();
+            if held + bytes.len() <= MAX_BYTES {
+                budget.fetched.insert(url.clone(), bytes.clone());
+            }
+        }
         drop(budget);
         let bytes = result.map_err(|error| {
             if self.proxy_vars.is_empty() {
@@ -450,12 +464,21 @@ impl Network {
                 }
             }
         })?;
-        if bytes.len() > limit {
-            return Err(Error::at(&url, SIZE_LIMIT));
-        }
-        Self::verify_pin(&url, pin, &bytes)?;
+        Self::check(&url, pin, &bytes, limit)?;
         self.write_cache(&url, &bytes)?;
         Ok(bytes)
+    }
+
+    fn check(
+        url: &Url,
+        pin: Option<&String>,
+        bytes: &[u8],
+        limit: usize,
+    ) -> Result<(), Error> {
+        if bytes.len() > limit {
+            return Err(Error::at(url, SIZE_LIMIT));
+        }
+        Self::verify_pin(url, pin, bytes)
     }
 
     fn verify_pin(url: &Url, pin: Option<&String>, bytes: &[u8]) -> Result<(), Error> {

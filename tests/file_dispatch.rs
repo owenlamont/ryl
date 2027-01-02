@@ -8,7 +8,7 @@ fn file(path: std::path::PathBuf) -> LintFile {
         path,
         Arc::new(ResolvedConfig {
             base_dir: std::path::PathBuf::new(),
-            config: YamlLintConfig::default(),
+            config: YamlLintConfig::default().into(),
             found: false,
         }),
         SourceKind::Yaml,

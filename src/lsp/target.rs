@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 
 use lsp_types::Diagnostic;
 
-use crate::config::{ConfigContext, ServerEnv, SourceKind, discover_config_with};
+use crate::config::{ConfigContext, LocalSchemasEnv, SourceKind, discover_config_with};
 use crate::lsp::config_errors::schema_error_diagnostics;
 use crate::lsp::encoding::uri_to_path;
 use crate::lsp::settings::Settings;
@@ -187,7 +187,7 @@ pub(super) fn resolve_for_path(
         settings
             .schema
             .as_ref()
-            .map_or(&ServerEnv as &dyn crate::config::Env, |session| {
+            .map_or(&LocalSchemasEnv as &dyn crate::config::Env, |session| {
                 session.env.as_ref()
             }),
         require_rules,

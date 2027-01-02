@@ -322,7 +322,23 @@ scalar only when an `ns-plain-safe` character follows, which excludes `, [ ] { }
 context, and an explicit key needs separation after the `?`. The
 [reference parser](https://play.yaml.com/#Wz8sXQo=) rejects `[?,]`; with a space,
 [`[? ,]`](https://play.yaml.com/#Wz8gLF0K) is a valid empty key and value. `ryl format`
-and `ryl check --fix` read the input as PyYAML does and repair it: `[?,]` becomes `[? ]`.
+and `ryl check --fix` read the input as PyYAML does and repair it: `ryl format` turns
+`[?,]` into `[? ]`.
+
+### `:` directly before the value of a `?` key
+
+For `printf '? a\n:x: 1\n'` yamllint reads two keys, `a` and `:x`. ryl reads one key,
+`a`, whose value is the mapping `x: 1`. YAML 1.2.2
+[production 191](https://yaml.org/spec/1.2.2/#rule-l-block-map-explicit-value) puts no
+space after the `:` that follows a `?` key, and the
+[reference parser](https://play.yaml.com/#PyBhCjp4OiAxCg==) emits `+MAP`, `=VAL :a`,
+`+MAP`, `=VAL :x`, `=VAL :1`, `-MAP`, `-MAP`.
+
+Where anything but a block sequence or mapping follows such a `:`, as in `:{a: 1}`
+after `? a`, ryl reports `a space is missing after ':'`. yamllint accepts the line, and
+so does the [reference parser](https://play.yaml.com/#PyBhCjp7YTogMX0K), which reads an
+empty value and then a second key `:{a` with the value `1}`. ryl differs on purpose: the
+line is almost certainly a missing space, so failing loudly is better.
 
 ### Anchor and alias names containing a colon
 
@@ -394,10 +410,11 @@ skips `.jj`. Other hidden directories, such as `.github`, are still walked.
 
 ### Which files are checked
 
-- A directory walk honours `.gitignore`; yamllint does not. See
+- A directory walk in a Git repository honours `.gitignore`; yamllint does not. See
   [File ignores](../file-ignores.md).
 - ryl exits `2` for a file you name that matches no `[files]` glob, or no `yaml-files`
-  pattern in a YAML config. yamllint checks any file you name.
+  pattern in a YAML config. yamllint checks any file you name that its `ignore` does
+  not cover.
 - A `yaml-files` pattern such as `sub/*.yml` matches the file's path. yamllint compares
   the file name only, so there the pattern matches nothing.
 
@@ -409,7 +426,8 @@ yamllint takes only the rules and `ignore`.
 ### Exit codes for errors
 
 ryl exits `1` for a file it cannot read and `2` for a usage or config error. yamllint exits
-`255` for an unreadable file or an invalid config.
+`255` for an unreadable file or an invalid config, and `1` with a traceback for a missing
+`extends` target or a file that is not UTF-8.
 
 ### Bare carriage-return (`\r`) line breaks
 
@@ -513,6 +531,16 @@ x: [
  ]
 y:
   - z   # ryl: correct; yamllint: "expected 1 but found 2"
+```
+
+Entries below `- key: [` sit two columns past `key` and four past the line's start, so ryl
+waits for a later line to show the width. yamllint reads 4:
+
+```yaml
+- key: [
+    a]
+- key:
+    b: 1   # ryl: correct; yamllint: "expected 6 but found 4"
 ```
 
 ### Strict indentation
@@ -645,14 +673,25 @@ as two nested flow mappings and reports its spacing.
 
 ### A comma at the start of a line
 
-`commas` counts spaces only, so it accepts a comma that starts a line. yamllint reports
-`too many spaces before comma` there.
+`commas` accepts a comma that starts a line, where yamllint reports
+`too many spaces before comma`. Both check the spaces after the comma.
+
+### The space after a `?` with no key
+
+`brackets`, `braces` and `commas` accept one space after a `?` that has no key, as in
+`[? ]`, `{? }` and `[? , a]`. yamllint reports `too many spaces`, but YAML requires a
+space there and `[?]` is invalid. Both report wider gaps.
+
+### Quotes inside a list or mapping used as a key
+
+With `quoted-strings: {check-keys: false}`, yamllint still checks strings inside a list
+or mapping used as a key, such as `? ["x"]`. ryl skips them as part of the key.
 
 ### Quotes around a lone indicator character
 
 With `required: only-when-needed`, `quoted-strings` accepts the quotes of a string that
 holds one of ``! & * | > ? @ % ` `` as a separate word, such as `'30 21 * * 0'`. yamllint
-reports them as redundant.
+reports them as redundant unless the string starts with the character.
 
 ### Spaces in a blank-only block scalar
 
@@ -671,6 +710,8 @@ floor it at 1, as the reference parser already does for 0, so a sibling key neve
 becomes scalar content.
 It also refuses a blank-only scalar followed by a sibling key at the same
 indent when moving the sequence dash would change the reference value.
+A tab-only line that ends the file has the same effect: for `- |-\n  \n\t\n` the
+reference parser emits `=VAL | `, and ryl leaves the file unchanged.
 ryl also refuses to normalize `? a\n:   -   >\n    \n    - x\n`:
 moving the scalar header would turn the blank line's spaces into content.
 
@@ -755,11 +796,12 @@ setting.
 the unsigned `0777`. YAML 1.1 reads `-0777` as -511 and YAML 1.2 reads it as
 -777, the same split the unsigned form has.
 
-### A value that is only a tag
+### A value that is only a tag or an anchor
 
-`empty-values` reports a value that is only a tag, such as `a: !remove`; yamllint
-accepts it. ryl can't tell a complete one, such as `!!python/name:foo.bar`, from a `!Ref`
-whose name is missing, and the second is what the rule is for.
+`empty-values` reports a value that is only a tag or an anchor, such as `a: !remove` or
+`a: &x`; yamllint accepts both. ryl can't tell a complete tag, such as
+`!!python/name:foo.bar`, from a `!Ref` whose name is missing, and the second is what the
+rule is for.
 `# ryl disable-line rule:empty-values` turns the finding off on that line.
 
 ### ytt directives
@@ -797,11 +839,23 @@ between tokens, not a style choice.
 
 ### Comments ending a file with no final newline
 
+For `printf 'a: 1 #note'`, `comments` reports both missing spaces; yamllint reports nothing.
+
 For `printf 'a: 1\n# note'`, yamllint reports `comment not indented like content` on
 the first comment of a block that ends the file without a newline, and accepts one at
 the column where the file ends; ryl checks those comments against the content, as
 anywhere else. yamllint compares them with the stream end, whose column is the last
 line's length.
+
+### Anchored strings and strings that are the whole document
+
+`quoted-strings` checks a string after an anchor (`name: &app x`) and a string that is
+the whole document (`--- "foo"`); yamllint skips both.
+
+### A `...` before the first document
+
+ryl accepts a `...` before the first document, and only `document-end` with
+`present: false` reports it. yamllint reports a syntax error.
 
 ### A repeated `...` marker
 
@@ -841,8 +895,8 @@ options:
     - more stuff
 ```
 
-With the option off (the default) ryl matches yamllint exactly. Being ryl-only, the
-option is configured in TOML and rejected in yamllint-compatible YAML config.
+Being ryl-only, the option is configured in TOML and rejected in yamllint-compatible
+YAML config.
 
 ### Dash on its own line before a block mapping
 
@@ -862,8 +916,8 @@ items:
     port: 90
 ```
 
-With the option off (the default) ryl matches yamllint exactly. Being ryl-only, the
-option is configured in TOML and rejected in yamllint-compatible YAML config.
+Being ryl-only, the option is configured in TOML and rejected in yamllint-compatible
+YAML config.
 
 ### Empty mapping keys
 
@@ -891,14 +945,14 @@ first: value        # flagged with max-spaces-from-content = 2
 second: value  # accepted
 ```
 
-With the option off (the default) ryl matches yamllint exactly. Being ryl-only, the
-option is configured in TOML and rejected in yamllint-compatible YAML config.
+Being ryl-only, the option is configured in TOML and rejected in yamllint-compatible
+YAML config.
 
-### JUnit and GitLab report formats
+### JUnit, GitLab and SARIF report formats
 
 yamllint offers `standard`, `parsable`, `colored`, `github`, and `auto` output formats.
-ryl keeps those and adds two machine-readable report formats: `--output-format junit`
-(JUnit XML) and `--output-format gitlab` (GitLab Code Quality JSON), which write to stdout
+ryl keeps those and adds three machine-readable report formats: `--output-format junit`
+(JUnit XML), `gitlab` (GitLab Code Quality JSON) and `sarif` (SARIF), which write to stdout
 (or to a file with `-o`/`--output-file`) so a Git forge can ingest them as a report
 artifact. ryl names the flag `--output-format`, like ruff, and keeps yamllint's
 `-f`/`--format` as aliases. Going beyond yamllint, `--output-format` is repeatable and

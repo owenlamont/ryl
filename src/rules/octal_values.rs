@@ -8,8 +8,10 @@
 use ryl_yaml_parser::{Event, ScalarStyle};
 
 use crate::config::{TargetVersion, YamlLintConfig};
-use crate::rules::support::span_utils::{BytePos, apply_replacements};
-use crate::rules::support::yaml_version::{Readers, Respelling, event_version};
+pub use crate::rules::support::yaml_version::Violation;
+use crate::rules::support::yaml_version::{
+    Finding, Readers, Respelling, event_version,
+};
 use crate::text_version::{Analysis, TextVersion};
 
 pub const ID: &str = "octal-values";
@@ -44,66 +46,49 @@ impl Config {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Violation {
-    pub line: usize,
-    pub column: usize,
-    pub message: String,
-    pub hidden_unsafe_fix: bool,
-}
-
 #[must_use]
 pub fn check(buffer: &str, cfg: &Config) -> Vec<Violation> {
     check_with_analysis(TextVersion::new(buffer).analysis(), cfg)
 }
 
 pub(crate) fn check_with_analysis(input: Analysis<'_>, cfg: &Config) -> Vec<Violation> {
-    walk(input, cfg).0
+    cfg.respelling.report(input, walk(input, cfg))
 }
 
 pub(crate) fn fix_with_analysis(
     input: crate::text_version::Analysis<'_>,
     cfg: &Config,
 ) -> Option<String> {
-    let buffer = input.text();
-    let replacements = walk(input, cfg).1;
-    (!replacements.is_empty()).then(|| apply_replacements(buffer, replacements))
+    cfg.respelling.fix(input, walk(input, cfg), Vec::new())
 }
 
-type Replacement = (BytePos, BytePos, String);
-
-fn walk(input: Analysis<'_>, cfg: &Config) -> (Vec<Violation>, Vec<Replacement>) {
-    let respelling = cfg.respelling;
+fn walk(input: Analysis<'_>, cfg: &Config) -> Vec<Finding> {
     let mut readers = Readers::of(None, cfg.target);
-    let mut diagnostics = Vec::new();
-    let mut replacements = Vec::new();
+    let mut findings = Vec::new();
     for (event, span) in input.event_iter() {
         match event {
             Event::DocumentStart(_, version) => {
                 readers = Readers::of(version.map(event_version), cfg.target);
             }
             Event::Scalar(value, ScalarStyle::Plain, _, None) => {
-                let Some(mut message) = cfg.message(&value) else {
+                let Some(message) = cfg.message(&value) else {
                     continue;
                 };
                 let edit = (readers == Readers::Both)
-                    .then(|| respelling.edit(input, span, &value))
+                    .then(|| cfg.respelling.edit(input, span, &value))
                     .flatten();
-                if let Some((_, _, spelling)) = &edit {
-                    message.push_str(&respelling.note(&value, spelling));
-                }
-                diagnostics.push(Violation {
+                let violation = Violation {
                     line: span.end.line(),
                     column: span.end.col() + 1,
                     message,
-                    hidden_unsafe_fix: edit.is_some() && respelling.hidden(),
-                });
-                replacements.extend(edit.filter(|_| respelling.enabled()));
+                    hidden_unsafe_fix: false,
+                };
+                findings.push((violation, edit));
             }
             _ => {}
         }
     }
-    (diagnostics, replacements)
+    findings
 }
 
 fn is_implicit_octal(value: &str) -> bool {

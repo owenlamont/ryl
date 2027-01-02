@@ -72,7 +72,7 @@ config.yaml
   2:1       error    missing version directive "%YAML"  (yaml-directive)
 ```
 
-### :wrench: After `ryl check --fix` (with `target-version = "1.2"`)
+### :wrench: After `ryl check --fix` (with `target-version = "1.2"`, `present = true`)
 
 ```yaml
 %YAML 1.2
@@ -84,8 +84,15 @@ name: web
 name: db
 ```
 
-With only `yaml-directive` enabled and `target-version = "1.2"`, a document
-declaring an older version:
+With only `yaml-directive` enabled, under this config, a document declaring an older
+version:
+
+```toml
+target-version = "1.2"
+
+[lint.rules.yaml-directive]
+present = true
+```
 
 ```console
 $ cat legacy.yaml
@@ -122,6 +129,13 @@ The second document keeps its report: a date has no YAML 1.2 core spelling.
 
 With `present = false`, still under `target-version = "1.2"`:
 
+```toml
+target-version = "1.2"
+
+[lint.rules.yaml-directive]
+present = false
+```
+
 ```console
 $ cat deploy.yaml
 %YAML 1.2
@@ -138,7 +152,7 @@ deploy.yaml
   5:1       error    found forbidden version directive "%YAML 1.1"  (yaml-directive)
 ```
 
-### :wrench: After `ryl check --fix` (with `present = false`)
+### :wrench: After `ryl check --fix` (with `target-version = "1.2"`, `present = false`)
 
 ```yaml
 ---

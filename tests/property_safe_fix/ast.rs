@@ -40,6 +40,8 @@ pub struct SeqItem {
     pub dash_spaces: u8,
     /// How far past the dash an own-line body sits.
     pub width: u8,
+    /// Follows a bare dash or a tag that has the body below it.
+    pub comment: Option<InlineComment>,
     pub body: SeqBody,
 }
 
@@ -57,7 +59,7 @@ pub enum SeqBody {
     /// `- - a` with further items aligned under the inner dash.
     CompactSeq(Vec<(u8, Node)>),
     /// A bare `-` holding null, optionally commented.
-    Empty(Option<InlineComment>),
+    Empty,
     /// A bare `-` with a sequence on the lines below.
     BareSeq(Vec<(u8, Node)>),
 }
@@ -76,7 +78,8 @@ pub struct BlockScalarSpec {
     pub style: char,
     pub chomp: Option<char>,
     pub explicit_indent: Option<u8>,
-    pub header_spaces: u8,
+    /// Blanks after the header, with or without a comment.
+    pub header_tail: &'static str,
     /// The body's offset from the parent's indentation when no indicator fixes it.
     pub offset: u8,
     /// A whitespace-only line before the first content line, this many columns short of
@@ -85,6 +88,8 @@ pub struct BlockScalarSpec {
     pub body: Vec<BlockBodyLine>,
     /// A comment line after the body, this many columns short of it.
     pub trailing_comment: Option<u8>,
+    /// A line of one tab ends the scalar, and the comment sits past the body's column.
+    pub tab_ended: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -326,7 +331,7 @@ impl BlockScalarSpec {
         if let Some(c) = self.chomp {
             buffer.push(c);
         }
-        push_spaces(buffer, self.header_spaces);
+        buffer.push_str(self.header_tail);
         let indent = base + usize::from(self.explicit_indent.unwrap_or(self.offset));
         if let Some(short) = self.leading_short {
             buffer.push_str(line_term);
@@ -347,9 +352,16 @@ impl BlockScalarSpec {
             }
         }
         if let Some(short) = self.trailing_comment {
+            let short = usize::from(short);
+            let column = if self.tab_ended {
+                buffer.push_str(line_term);
+                buffer.push('\t');
+                indent + short
+            } else {
+                indent - 1 - short.min(indent - 1)
+            };
             buffer.push_str(line_term);
-            buffer
-                .push_str(&" ".repeat(indent - 1 - usize::from(short).min(indent - 1)));
+            buffer.push_str(&" ".repeat(column));
             buffer.push_str("# after \t");
         }
     }
@@ -495,6 +507,9 @@ impl BlockEntry {
         }
         let width = usize::from(self.layout.width);
         let child = format!("{indent}{}", " ".repeat(width));
+        if collection {
+            self.render_trailing_comment(buffer);
+        }
         match &self.value {
             Node::BlockMap(entries) => {
                 for entry in entries {
@@ -564,21 +579,33 @@ impl BlockEntry {
 
     fn render_trailing_comment(&self, buffer: &mut String) {
         if let Some(comment) = &self.trailing_inline_comment {
-            buffer.push_str(&comment.whitespace_before_hash);
-            buffer.push('#');
-            push_spaces(buffer, comment.spaces_after_hash);
-            buffer.push_str(&comment.text);
+            comment.render(buffer);
         }
     }
 }
 
+impl InlineComment {
+    fn render(&self, buffer: &mut String) {
+        buffer.push_str(&self.whitespace_before_hash);
+        buffer.push('#');
+        push_spaces(buffer, self.spaces_after_hash);
+        buffer.push_str(&self.text);
+    }
+}
+
 impl SeqItem {
+    fn render_comment(&self, buffer: &mut String) {
+        if let Some(comment) = &self.comment {
+            comment.render(buffer);
+        }
+    }
+
     fn render(&self, buffer: &mut String, line_term: &str, indent: &str) {
         buffer.push_str(indent);
         buffer.push('-');
         if !matches!(
             self.body,
-            SeqBody::TaggedMap("", _) | SeqBody::Empty(_) | SeqBody::BareSeq(_)
+            SeqBody::TaggedMap("", _) | SeqBody::Empty | SeqBody::BareSeq(_)
         ) {
             push_spaces(buffer, self.dash_spaces);
         }
@@ -592,6 +619,7 @@ impl SeqItem {
             SeqBody::MultilinePlain(spec) => spec.render(buffer, line_term, base),
             SeqBody::TaggedMap(property, entries) => {
                 buffer.push_str(property);
+                self.render_comment(buffer);
                 for entry in entries {
                     buffer.push_str(line_term);
                     entry.render_at(buffer, line_term, &deeper);
@@ -618,15 +646,9 @@ impl SeqItem {
                     node.render_item(buffer, line_term, content.len());
                 }
             }
-            SeqBody::Empty(comment) => {
-                if let Some(comment) = comment {
-                    buffer.push_str(&comment.whitespace_before_hash);
-                    buffer.push('#');
-                    push_spaces(buffer, comment.spaces_after_hash);
-                    buffer.push_str(&comment.text);
-                }
-            }
+            SeqBody::Empty => self.render_comment(buffer),
             SeqBody::BareSeq(items) => {
+                self.render_comment(buffer);
                 for (spaces, node) in items {
                     buffer.push_str(line_term);
                     buffer.push_str(&deeper);

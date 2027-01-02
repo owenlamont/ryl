@@ -64,7 +64,7 @@ key: 1
 key: 2
 ```
 
-### :x: Reported (with `forbid-duplicated-merge-keys: true`)
+### :x: Reported (with `forbid-duplicated-merge-keys = true`)
 
 ```yaml
 base: &base {host: localhost}
@@ -74,7 +74,7 @@ server:
   <<: *extra
 ```
 
-### :x: Reported (with `check-canonical: true`)
+### :x: Reported (with `check-canonical = true`)
 
 ```yaml
 # 0xB and 11 are both the integer 11
@@ -98,7 +98,7 @@ c:
   <<: [*a, *b]
 ```
 
-### :x: Reported (with `forbid-merge-key-shadowing: true`)
+### :x: Reported (with `forbid-merge-key-shadowing = true`)
 
 ```yaml
 # the explicit `timeout` shadows the merged one

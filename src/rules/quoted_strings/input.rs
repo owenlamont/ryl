@@ -60,6 +60,7 @@ impl<'a> Initial<'a> {
 pub(super) fn constrain_keys(
     input: crate::text_version::Analysis<'_>,
     replacements: &mut Vec<super::Replacement>,
+    freeze_collections: bool,
 ) -> Vec<super::Violation> {
     use crate::rules::support::mapping_key_walker::Walker;
     use crate::text_version::lexical::Kind;
@@ -130,7 +131,7 @@ pub(super) fn constrain_keys(
         if start.get() >= key_end {
             return true;
         }
-        if collection_key {
+        if collection_key && freeze_collections {
             refusals.push(super::Violation {
                 line: key.line(), column: key.col() + 1,
                 message: "cannot add quotes inside an implicit collection key; use an explicit `?` key".to_owned(),
@@ -140,7 +141,7 @@ pub(super) fn constrain_keys(
         let key_start = super::marker_byte_offset(key).get();
         let characters = buffer[key_start..start.get()].chars().count()
             + after + buffer[end.get()..key_end].chars().count();
-        if characters <= 1024 {
+        if characters <= crate::format::layout::MAX_KEY_CHARACTERS {
             return true;
         }
         refusals.push(super::Violation {

@@ -3,14 +3,31 @@ mod input;
 use super::Restyled;
 use crate::text_version::Analysis;
 use input::{Block, Blocks};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+
+/// The text a block scalar takes in once the tab-only line between them is emptied, if
+/// that text is indented by `from` spaces or more. With no text below, the emptied line
+/// itself joins the scalar. So does each blank line that stays from line `gap`, where
+/// the scalar's blank lines start, to the text.
+#[derive(Clone, Copy)]
+pub(crate) struct Barrier {
+    pub(crate) text: usize,
+    pub(crate) spaces: Option<usize>,
+    pub(crate) from: usize,
+    pub(crate) gap: Option<usize>,
+}
 
 pub(crate) struct Protection {
     lines: HashSet<usize>,
+    /// Each tab-only line that ends a block scalar and cannot always be emptied.
+    barriers: HashMap<usize, Barrier>,
     keep_blank_eof: bool,
 }
 
 impl Protection {
+    pub(crate) fn barrier(&self, line: usize) -> Option<Barrier> {
+        self.barriers.get(&line).copied()
+    }
     pub(crate) fn line(&self, line: usize) -> bool {
         self.lines.contains(&line)
     }
@@ -31,6 +48,20 @@ fn scanner_indent(block: &Block<'_>) -> usize {
     })
 }
 
+fn protected_scalar_lines(blocks: &Blocks<'_>, restyled: &Restyled) -> HashSet<usize> {
+    blocks
+        .scalars()
+        .zip(blocks.scalar_ranges())
+        .filter(|(scalar, _)| {
+            scalar.block
+                || (scalar.escaped
+                    && scalar.multiline
+                    && !restyled.contains(scalar.start))
+        })
+        .flat_map(|(_, &(start, last))| start..=last)
+        .collect()
+}
+
 pub(crate) fn protection(
     source: Analysis<'_>,
     restyled: &Restyled,
@@ -39,38 +70,97 @@ pub(crate) fn protection(
     if !blocks.valid() {
         return None;
     }
-    let mut protected = HashSet::new();
-    for (scalar, &(start, last)) in blocks.scalars().zip(blocks.scalar_ranges()) {
-        if scalar.block
-            || (scalar.escaped && scalar.multiline && !restyled.contains(scalar.start))
-        {
-            protected.extend(start..=last);
-        }
-    }
+    let mut protected = protected_scalar_lines(&blocks, restyled);
+    let mut barriers = HashMap::new();
     let mut keep_blank_eof = false;
     for block in blocks.blocks() {
         protected.remove(&block.header.line);
         let indent = scanner_indent(&block);
+        let absorbed_from = if indent == usize::MAX {
+            block.text_column()
+        } else {
+            indent
+        };
         for line in block.header.line + 1..=block.end_line() {
             if blocks.line(line).is_some_and(|text| {
                 text.bytes() <= indent && text.spaces() && !blocks.content_blank(line)
             }) {
                 protected.remove(&line);
-                if block.header.chomping == Some('+')
+                // Clipping keeps one break of a literal with no text but two lines.
+                let clips = block.literal()
+                    && block.header.chomping.is_none()
+                    && block.preceding_spaces()
+                    && line == block.header.line + 2;
+                if (block.header.chomping == Some('+') || clips)
                     && line == blocks.count()
                     && !blocks.ends_in_break()
                 {
                     keep_blank_eof = true;
                 }
-            } else if block.header.chomping == Some('+')
-                && blocks.line(line).is_some_and(|text| text.blank_tabs())
+            } else if line == block.end_line()
+                && let Some(tabs) = blocks.line(line).filter(input::Line::blank_tabs)
+                && block.next_token()
             {
-                protected.insert(line);
+                let (text, spaces) = blocks.next_text(line);
+                // Emptied, the separator between a scalar with no text and the text below
+                // it becomes one more of the scalar's lines, unless the scalar is folded
+                // or the line is its only one.
+                let dropped = tabs.tab_led() && block.keyed();
+                let absorbs = indent == usize::MAX
+                    && block.header.chomping != Some('-')
+                    && spaces.is_some();
+                let marker =
+                    blocks.line(text).is_some_and(|line| line.document_marker());
+                let separates_blank_content = (spaces.is_none() || marker)
+                    && block.indicator().is_none()
+                    && block.preceding_spaces()
+                    && blocks.has_extra_spaces_before(&block, line);
+                let protects_clip =
+                    blocks.clip_depends_on_tab(&block, line, absorbed_from);
+                if marker && protects_clip {
+                    protected.extend(blocks.tab_lines(line..=text - 1));
+                } else if block.header.chomping == Some('+')
+                    || (absorbs && !dropped)
+                    || separates_blank_content
+                {
+                    protected.insert(line);
+                } else if spaces.is_some() {
+                    let from = absorbed_from;
+                    let first = block.header.line + 1;
+                    let gap = (absorbs
+                        && !block.folded()
+                        && (first, text) != (line, line + 1))
+                        .then_some(first);
+                    barriers.insert(
+                        line,
+                        Barrier {
+                            text,
+                            spaces,
+                            from,
+                            gap,
+                        },
+                    );
+                } else if protects_clip {
+                    // Clipping keeps one break once a scalar with no text has two
+                    // lines, and each tab-only line emptied here becomes one of them.
+                    let ends = Barrier {
+                        text,
+                        spaces,
+                        from: absorbed_from,
+                        gap: None,
+                    };
+                    barriers.extend(
+                        blocks
+                            .tab_lines(line..=blocks.count())
+                            .map(|line| (line, ends)),
+                    );
+                }
             }
         }
     }
     Some(Protection {
         lines: protected,
+        barriers,
         keep_blank_eof,
     })
 }
@@ -85,7 +175,7 @@ pub(crate) fn content_blank_lines(source: Analysis<'_>) -> HashSet<usize> {
         let indent = if block.explicit_root() {
             scanner_indent(&block)
         } else if blank_only {
-            block.compact_indent() + block.indicator().unwrap_or(1)
+            block.text_column()
         } else {
             continue;
         };
@@ -104,7 +194,7 @@ pub(crate) fn content_blank_lines(source: Analysis<'_>) -> HashSet<usize> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FinalBlank {
     Keep,
-    Trim,
+    TrimFrom(usize),
     Refuse,
 }
 
@@ -116,6 +206,22 @@ pub(crate) fn final_blank(source: Analysis<'_>) -> FinalBlank {
     blocks
         .blocks()
         .find_map(|block| {
+            if block.header.line < blocks.count()
+                && block.end_line() >= blocks.count()
+                && line.spaces()
+                && block.preceding_spaces()
+            {
+                let text = blocks.has_extra_spaces_before(&block, blocks.count() + 1);
+                let chomped = block.explicit_root() && block.header.chomping.is_some();
+                // A marker makes the reference parser treat extra spaces as content, and
+                // reject any in a chomped root with an indicator.
+                if text && chomped {
+                    return Some(FinalBlank::Refuse);
+                }
+                if chomped || text && block.indicator().is_none() {
+                    return Some(FinalBlank::TrimFrom(block.header.line + 1));
+                }
+            }
             if block.header.line >= blocks.count()
                 || block
                     .end_line()
@@ -127,9 +233,7 @@ pub(crate) fn final_blank(source: Analysis<'_>) -> FinalBlank {
                 return None;
             }
             Some(if line.bytes() <= scanner_indent(&block) {
-                FinalBlank::Trim
-            } else if block.explicit_root() && block.header.chomping.is_some() {
-                FinalBlank::Refuse
+                FinalBlank::TrimFrom(blocks.count())
             } else {
                 FinalBlank::Keep
             })
@@ -189,12 +293,6 @@ pub(crate) fn preserved_lines_so_far(
         }
     }
     Preserved(protected)
-}
-
-pub(crate) fn may_turn_ambiguous(source: Analysis<'_>) -> bool {
-    Blocks::new(source).blocks().any(|block| {
-        block.header.chomping == Some('+') || block.leading_blank_has_whitespace()
-    })
 }
 
 pub(crate) fn drops_final_break(source: Analysis<'_>) -> bool {

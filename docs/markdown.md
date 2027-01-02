@@ -107,15 +107,16 @@ matter (`name`, `description`) plus prose, so `ryl check --markdown SKILL.md` (o
 ## How rules apply
 
 The same rule set and configuration that applies to standalone YAML applies to
-each embedded region. Four file-shape rules are **suppressed** inside embedded
+each embedded region. Five file-shape rules are **suppressed** inside embedded
 regions, because a region is not a standalone file:
 
 - `document-start` and `document-end` — the front matter delimiters are not part
   of the linted content, and code-block fragments rarely carry markers.
 - `new-line-at-end-of-file` and `new-lines` — these are governed by the host
   Markdown file, not the embedded snippet.
+- `yaml-directive` — a fragment rarely carries a `%YAML` line.
 
-Those four are the **only** rules suppressed; every other rule runs normally inside an
+Those five are the **only** rules suppressed; every other rule runs normally inside an
 embedded region &mdash; layout (`indentation`, `colons`, `line-length`,
 `trailing-spaces`), keys and values (`key-duplicates`, `truthy`), and the ryl-only
 `block-scalar-chomping`, `merge-keys`, `tags`, and `unicode-line-breaks` rules alike.
@@ -151,7 +152,7 @@ columns include the block's indentation.
 `--fix` applies the same safe fixes to each embedded region and writes the result
 back into the Markdown document, re-applying whatever prefix the parser stripped
 from each line — leading spaces, a blockquote `> `, or a tab — and preserving the
-document's line endings (CRLF stays CRLF). The four file-shape rules suppressed in
+document's line endings (CRLF stays CRLF). The five file-shape rules suppressed in
 check mode are also excluded from fixing, so a fragment never gains a `---`/`...`
 marker or a trailing newline.
 
@@ -198,10 +199,10 @@ and opt them in via `[files]`:
 
 ```yaml
 - repo: https://github.com/owenlamont/ryl-pre-commit
-  rev: v0.26.0
+  rev: v0.32.0
   hooks:
     - id: ryl-check
-      types: [file] # replaces the hook's own types: [yaml]
+      types: [file]  # replaces the hook's own types: [yaml]
       types_or: [yaml, markdown]
 ```
 

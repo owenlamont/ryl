@@ -51,7 +51,8 @@ Every edit `ryl format` makes is checked by property tests to be:
 - **Comment-safe.** Every comment stays beside the node it annotates.
   With [schema directives](rules/schema.md#in-file-directives) enabled, comment spacing
   also preserves active and near-modeline spellings. Schema loading never runs during formatting.
-- **Idempotent.** Formatting formatted output changes nothing.
+- **Idempotent.** Formatting formatted output changes nothing, except for
+  [one layout under a short `line-length`](#option-reference).
 
 ### Syntax repairs and file handling
 
@@ -66,11 +67,11 @@ with no space before the next indicator (`[?,]`), accepted by the parser's relax
 can be repaired when the repaired text parses strictly and preserves the relaxed input's
 values, tags, anchors and structure. `[?,]` becomes `[? ]`, a tab indenting a block
 collection (`-\tk: v`) becomes a space, and a tab goes from an otherwise blank line inside
-a plain scalar. A quoted scalar's continuation line moves deeper than its collection,
-without any tab before it. The quoted repair is refused where an under-indented line
-starts like a mapping key, a sequence entry, a comment or, at column zero, a document
-marker (`b: two`, `Note: see below`, `- two`, `# two`, `---`), since a closing quote may
-be missing.
+a plain scalar or below a block scalar. A quoted scalar's continuation line moves deeper
+than its collection, without any tab before it. The quoted repair is refused where an
+under-indented line starts like a mapping key, a sequence entry, a comment or, at column
+zero, a document marker (`b: two`, `Note: see below`, `- two`, `# two`, `---`), since a
+closing quote may be missing.
 Repairs print
 `input was YAML the spec rejects; repaired it`; `--check` exits 1.
 An unsafe or disabled repair leaves the entire file unchanged with a syntax skip.
@@ -80,8 +81,8 @@ as a syntax error. `check --fix`/`--diff`, LSP formatting and Fix All allow the 
 guarded repair; lint fixes otherwise keep their existing rule selection.
 Syntax repair in `check --fix`/`--diff` requires the default
 `lint.fixable = ["ALL"]`, honors indentation ignore settings and uses formatter
-indentation targets. Per-rule editor fixes leave syntax repair to Format Document
-or Fix All.
+indentation targets, except that removing a tab below a block scalar re-indents nothing.
+Per-rule editor fixes leave syntax repair to Format Document or Fix All.
 
 See [File encodings](getting-started/quickstart.md#file-encodings) for encoding
 preservation and `--check`/`--diff` behavior when a text patch cannot be emitted.
@@ -183,17 +184,6 @@ Without `indent-width`, `ryl format` targets width 2. Set the top-level
 If re-indenting would leave inconsistent indentation, `ryl format` keeps that
 document's indentation and reports the sites it cannot fix.
 
-One layout sets another width. `spaces = "consistent"` reads the file's width from its
-first indented line. When that line follows an open bracket in a nested item, no column
-gives width 2, so `ryl format` indents the rest of the file by the width it does give:
-
-```yaml
-- - [  # four spaces from the start of the line
-    a]
-  - b:
-        c: 1
-```
-
 The rest of the layout is fixed:
 
 | Concern | `ryl format` writes |
@@ -204,19 +194,28 @@ The rest of the layout is fixed:
 | Line ends | Remove trailing whitespace outside scalar content; add a final newline |
 | After `-`, `?` and `:` | One space, re-indenting a compact collection that hangs on it |
 
+Block scalar bodies move with their headers. A tab after the body's content
+indentation moves with the text, including on a line whose only content is a tab.
 Block scalar headers lose trailing spaces and tabs. A header or body at EOF gains
 a final newline and, with `document-end = "add"`, a `...` marker.
 An indentation-only final line loses its spaces when they are not scalar content.
 For keep-chomped scalars (`|+` or `>+`), the formatter adds a line break after
 removing those spaces to preserve the YAML 1.2 reference parser's value.
-When adding a document end marker, it removes only indentation spaces from a final
-blank block-scalar line. A root explicit-indent scalar keeps value-bearing spaces;
+When adding a document end marker, it removes indentation-only spaces from the
+end of a block scalar. An implicit blank-only body keeps its line breaks when the
+formatter removes its indentation. A root explicit-indent scalar keeps value-bearing spaces;
 the marker is left unfixed if appending it would change the reference value.
 
-A document whose re-indenting would move a line a tab indents, or would parse
+A document whose re-indenting would move a line with a tab in its indentation, or would parse
 differently, is left as it is and named on stderr; `--check` and `--diff` then
 [exit `1`](#exit-codes). When a tab is the cause, one notice sits at the tab and names
 it. A tab in a document that needs no re-indenting is not refused.
+
+With `dash-on-own-line = true`, a compact mapping's first line moves below the dash
+with its inline comment, including an inline `disable-line`. A directive that
+disables indentation or hyphen formatting can keep the mapping beside the dash.
+A standalone `disable-line` above the dash also keeps the line together when a split
+would leave the directive covering only the dash.
 
 ### Removing an optional document marker
 
@@ -403,26 +402,17 @@ metadata:
 
 Empty `[]` and `{}` stay flow. A collection that holds a comment, a multi-line entry, a
 collection or empty key, or an entry some loaders would read differently in block style
-stays as written, and `ryl format` says why on stderr.
+stays as written, and `ryl format` says why on stderr. A quoted entry that `ryl format`
+writes plain on one line is not a multi-line entry.
 So does a collection followed by a ytt `#@` directive on its line, since ytt binds the
 directive to the last node on the line, and moving it to the key's line rebinds it.
 If the document cannot be re-indented safely, flow collections in that document stay
-flow, with a refusal notice. Block-to-flow conversions and conversions in other
-documents can still proceed.
+flow, with a refusal notice. Block-to-flow conversions that fit on one line and
+conversions in other documents can still proceed.
 
-When a nested block scalar has only blank body lines before content dedents past its
-header, `ryl format` leaves the file unchanged and reports a refusal: the YAML
-reference parser can still read the dedented text as scalar content. A sibling key
-at the same indent can trigger the same refusal when a sequence dash may move. The same
-protection applies when indented `#` text and blank lines form scalar content.
-`ryl check --fix` also reports the file, line and reason on stderr and leaves the
-file unchanged, apart from independently safe `key-ordering` and `sequence-ordering`
-fixes. In Markdown the refusal covers only the embedded YAML region that holds the
-scalar; other regions are still formatted and fixed.
-Compact explicit-key sequences with blank scalar lines are refused when spacing the
-header would change the scalar's content indent.
-For other block scalars, re-indentation moves value-bearing blank-line spaces with
-the scalar header.
+Re-indentation moves value-bearing blank-line spaces with the scalar header.
+Whitespace fixes preserve a tab-only line when removing it would change which lines
+belong to a block scalar.
 
 With `"flow"`, a block collection of scalars and aliases that is not the document root
 becomes one flow line, such as `items: [one, two]`, when it holds no comment and the
@@ -530,13 +520,13 @@ items: [
 
 A trailing comma does not keep a collection spread; with either key set, one before a
 bracket on its own line stays, where `ryl format` otherwise removes it. Each nested
-collection is judged at
-its own line, and one that must spread spreads its parents too. A sequence entry keeps
-its `[` on the `-` line, re-indented as the `indentation` rule expects; one after a
-second `-` on the line, as in `- - [`, stays as written rather than spread. A comment
-after a collection is left out of the width and rules out the move to the next line. A
-spread collection keeps its `[` and the comment on the key line, so the comment keeps
-its place among the data:
+collection is judged at its own line, and one that must spread spreads its parents too.
+A sequence entry keeps its `[` on the `-` line, re-indented as the `indentation` rule
+expects. A collection stays as written rather than spread in a document that cannot be
+re-indented, or where spreading would indent it differently from the rest of the file.
+A comment after a collection is left out of the width and rules out the move to the
+next line. A spread collection keeps its `[` and the comment on the key line, so the
+comment keeps its place among the data:
 
 ```yaml
 # input and output, sequence-expand = "auto"
@@ -699,8 +689,9 @@ formatted region of either kind is quiet.
 `ryl format` honours the same [inline directives](directives.md) as `ryl check`: a
 `# ryl disable-file` comment leaves the file alone, and
 `# ryl disable rule:quoted-strings` or `disable-line rule:quoted-strings` stops
-that rule's formatting where it applies. For formatter-only node or region suppression,
-use [`format-ignore` or `format-disable` / `format-enable`](directives.md#formatter-only-suppression).
+that rule's formatting where it applies. A multi-line string keeps its quotes when one
+of its lines is covered. For formatter-only node or region suppression, use
+[`format-ignore` or `format-disable` / `format-enable`](directives.md#formatter-only-suppression).
 Lint configuration's `[[lint.per-line-ignores]]` and `[lint.per-file-ignores]` suppress
 lint findings and safe `check --fix` edits, but do not gate `ryl format`.
 
@@ -720,7 +711,7 @@ says so.
 
 | Rule | Conflicts with `ryl format` when |
 | :--- | :--- |
-| [`braces`](rules/braces.md) | `forbid` is set and `[format] mapping-style` is not `"preserve"`, `min-spaces-inside-empty` is above 0, or `min-spaces-inside` to `max-spaces-inside` excludes the `brace-spacing` padding (0, or 1 when `true`) |
+| [`braces`](rules/braces.md) | `forbid` is set and `[format] mapping-style` is not `"preserve"`, `min-spaces-inside-empty` is above 0 (its default takes the value of `min-spaces-inside`), or `min-spaces-inside` to `max-spaces-inside` excludes the `brace-spacing` padding (0, or 1 when `true`) |
 | [`brackets`](rules/brackets.md) | `forbid` is set and `[format] sequence-style` is not `"preserve"`, or `min-spaces-inside` or `min-spaces-inside-empty` is above 0 |
 | [`commas`](rules/commas.md) | `min-spaces-after` is above 1, or `max-spaces-after` is 0 |
 | [`comments`](rules/comments.md) | `min-spaces-from-content` is above `[format] comment-spacing`, or `max-spaces-from-content` is below it (`-1`, the default, is unlimited); or `ignore-shebangs = false` while `require-starting-space = true` under `[format] comment-starting-space = "add"`, since a shebang keeps its `#!` |
@@ -738,9 +729,10 @@ says so.
 | [`line-length`](rules/line-length.md) | Never; folding is opt-in and leaves lines it cannot break |
 
 The table compares formatter settings with lint options; it does not promise every
-finding can be fixed. A keep-chomped (`|+`/`>+`) tail can exceed `empty-lines max`, and
-trailing spaces inside a block scalar can remain findings after `ryl format` and
-`ryl check --fix` because removing them would change the scalar value.
+finding can be fixed. Trailing spaces inside a block scalar can remain findings after
+`ryl format` and `ryl check --fix` because removing them would change the scalar value.
+With `indentation`'s `check-multi-line-strings = true`, the continuation lines of a plain
+or quoted scalar can too: `ryl format` moves them with the value but does not align them.
 
 `quoted-strings` accepts the formatter's output for every supported `required` mode
 and `extra-required` pattern when `quote-type` is either `"any"` or matches

@@ -58,9 +58,6 @@ removing it would change the value. Their findings remain. Multi-line single-quo
 and plain scalars fold trailing whitespace away at parse time, so the fix can
 safely strip those.
 
-An indentation-only final line is stripped without adding a scalar line break.
-For example, `a: |+\r\n    ` becomes `a: |+\r\n`; both load as an empty string.
-
 The fix bails (leaves the file untouched) when the input cannot be
 parsed as YAML, so a broken document is never made worse.
 

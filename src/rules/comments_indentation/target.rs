@@ -124,6 +124,12 @@ impl<'a> Planner<'a> {
         }
     }
 
+    /// Passes a comment that cannot move. The comments below it take the next content
+    /// column, which `check` accepts wherever this one sits.
+    pub(super) fn hold(&mut self, index: usize) {
+        self.last_comment = Some(self.next[index].unwrap_or(0));
+    }
+
     pub(super) fn finish(self) -> bool {
         self.changed
     }

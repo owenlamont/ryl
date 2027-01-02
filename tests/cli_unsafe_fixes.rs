@@ -51,6 +51,22 @@ fn ryl_with(config: &str, content: &str, args: &[&str]) -> (i32, String, String)
 }
 
 #[test]
+fn a_file_that_fix_skips_is_offered_no_unsafe_fix() {
+    let input = "# ryl disable rule:indentation\nx: yes\nflow: [a,\nb]\n";
+    let promoted = format!("[lint]\nextend-safe-fixes = [\"truthy\"]\n{RULES}");
+    for (config, args) in [
+        (RULES, &["check"][..]),
+        (RULES, &["check", "--fix", "--unsafe-fixes"]),
+        (&promoted, &["check", "--fix"]),
+    ] {
+        let (code, output, after) = ryl_with(config, input, args);
+        assert_eq!((code, after.as_str()), (1, input), "{output}");
+        assert!(output.contains("2:4"), "{output}");
+        assert!(!output.contains("unsafe fix"), "{output}");
+    }
+}
+
+#[test]
 fn the_nearest_config_sets_source_version_per_subtree() {
     let dir = tempdir().unwrap();
     fs::create_dir(dir.path().join("legacy")).unwrap();
@@ -329,5 +345,32 @@ fn unsafe_hint_names_the_configured_source_version_including_mixed_subtrees() {
             )),
             "{stderr}"
         );
+    }
+}
+
+#[test]
+fn a_fix_that_would_make_a_key_too_long_is_left_out() {
+    let anchor = |length| format!("&{}", "a".repeat(length));
+    for (before, after) in [("yes", "\"yes\""), ("1_000", "\"1_000\"")] {
+        // The first key is at the limit; the second has room for one pair of quotes.
+        let full = anchor(1022 - before.len());
+        let nearly = anchor(1016 - 2 * before.len());
+        let input = format!(
+            "{full} {before}: {before}\n? [{nearly} {before}, {before}]: x\n: v\n"
+        );
+        let expected = format!(
+            "{full} {before}: {after}\n? [{nearly} {after}, {before}]: x\n: v\n"
+        );
+        let (code, output, fixed) =
+            ryl_with(RULES, &input, &["check", "--fix", "--unsafe-fixes"]);
+        assert_eq!(code, 1, "{output}");
+        assert_eq!(code, 1, "{output}");
+        assert_eq!(fixed, expected);
+
+        let (_, output, _) = ryl_with(RULES, &input, &["check", "--unsafe-fixes"]);
+        assert_eq!(output.matches("unsafe fix: ").count(), 2, "{output}");
+        let (_, output, _) =
+            ryl_with(RULES, &input, &["check", "--format", "standard"]);
+        assert!(output.contains("2 unsafe fixes available"), "{output}");
     }
 }

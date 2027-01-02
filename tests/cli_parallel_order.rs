@@ -4,7 +4,7 @@ use std::process::Command;
 use tempfile::tempdir;
 
 use crate::common;
-use common::cli::ryl;
+use common::cli::{project, ryl};
 
 #[test]
 fn format_diff_keeps_input_order_across_many_files() {
@@ -217,7 +217,7 @@ fn fix_read_error_keeps_lint_read_error_of_skipped_symlink() {
 fn cache_keeps_mixed_input_output_identical_in_each_order() {
     use std::os::unix::fs::symlink;
 
-    let dir = tempdir().unwrap();
+    let dir = project();
     fs::write(
         dir.path().join(".ryl.toml"),
         "[lint.rules]\ncolons = 'enable'\n",
@@ -237,7 +237,7 @@ fn cache_keeps_mixed_input_output_identical_in_each_order() {
             [&parse, &valid, &link],
         ] {
             let run = |no_cache: bool| {
-                let mut cmd = ryl(dir.path());
+                let mut cmd = ryl(dir.home.path());
                 cmd.current_dir(dir.path())
                     .env("YAMLLINT_FILE_ENCODING", "utf-8")
                     .args(mode);
@@ -254,13 +254,14 @@ fn cache_keeps_mixed_input_output_identical_in_each_order() {
             }
         }
     }
+    assert!(dir.path().join(".ryl_cache").is_dir());
 }
 
 #[test]
 fn check_keeps_input_order_past_one_window_and_cache_batch() {
     // One worker keeps the in-flight window to eight tasks, so 300 files refill it and fill
     // more than one lint-cache batch.
-    let dir = tempdir().unwrap();
+    let dir = project();
     fs::write(
         dir.path().join(".ryl.toml"),
         "[lint.rules]\ntrailing-spaces = 'enable'\n",
@@ -274,7 +275,7 @@ fn check_keeps_input_order_past_one_window_and_cache_batch() {
         })
         .collect();
     let check = || {
-        ryl(dir.path())
+        ryl(dir.home.path())
             .current_dir(dir.path())
             .env("RAYON_NUM_THREADS", "1")
             .args(["check", "--output-format", "parsable"])
@@ -293,6 +294,7 @@ fn check_keeps_input_order_past_one_window_and_cache_batch() {
     assert_eq!(String::from_utf8_lossy(&cold.stderr), expected);
     let warm = check();
     assert_eq!(warm.stderr, cold.stderr, "cache hits keep input order");
+    assert!(dir.path().join(".ryl_cache").is_dir());
 }
 
 #[test]

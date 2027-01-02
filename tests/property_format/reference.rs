@@ -189,6 +189,10 @@ thread_local! {
     static PARSER: RefCell<ReferenceParser> = RefCell::new(ReferenceParser::new());
 }
 
+pub fn accepts(content: &str) -> bool {
+    PARSER.with(|parser| parser.borrow_mut().events(content).is_some())
+}
+
 /// Every scalar's value in text order, or `None` when the YAML 1.2 reference parser
 /// rejects `content`. A sort keeps them all, whatever order it leaves them in.
 pub fn sorted_values(content: &str) -> Option<Vec<String>> {

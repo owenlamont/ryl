@@ -1,17 +1,20 @@
 use std::borrow::Cow;
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::config::{
-    ConfigContext, PerFileConfig, SourceKind, SystemEnv, YamlLintConfig,
-    load_project_config, locate_per_file,
+    ANY_FOLDER, ConfigContext, Env, FormatEnv, LocalSchemasEnv, PerFileConfig,
+    SourceKind, SystemEnv, Usage, YamlLintConfig, config_base_dir, load_fallback,
+    load_project_config, load_shared_fallback, locate_per_file,
 };
+use crate::rules::schema::Lookups;
 
 pub struct ResolvedConfig {
     pub base_dir: PathBuf,
-    pub config: YamlLintConfig,
+    pub config: Arc<YamlLintConfig>,
     pub found: bool,
 }
 
@@ -161,13 +164,18 @@ pub(crate) fn escape_chars(
 pub fn lexical_abspath(path: &Path) -> PathBuf {
     let absolute =
         std::path::absolute(path).expect("a non-empty input path is absolutizable");
+    normalize_lexically(&absolute)
+}
+
+/// Resolves an absolute path's `.` and `..` without touching the filesystem.
+pub(crate) fn normalize_lexically(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
-    for component in absolute.components() {
+    for component in path.components() {
         if component == std::path::Component::ParentDir {
-            // `absolute` rooted the path, so `pop` is a no-op at the root (`/..` == `/`).
+            // The path is rooted, so `pop` is a no-op at the root (`/..` == `/`).
             out.pop();
         } else {
-            out.push(component.as_os_str());
+            out.push(component);
         }
     }
     out
@@ -254,34 +262,63 @@ pub fn resolve_ctx(
     if let Some(entry) = cache.by_dir.get(&start) {
         return Ok((Arc::clone(entry), Vec::new()));
     }
-    let envx: &dyn crate::config::Env = if flags.format_only {
-        &crate::config::FormatEnv
-    } else {
-        &SystemEnv
-    };
+    let envx = flags.env();
     let (entry, notices) = match locate_per_file(path, envx)? {
         PerFileConfig::Project {
             cfg_path,
             mut notices,
         } => {
-            if let Some(entry) = cache.by_config.get(&cfg_path) {
-                (Arc::clone(entry), notices)
+            // The same file below another spelling of the same folder selects the same
+            // files, so only links to it load it again.
+            let identity = std::fs::canonicalize(&cfg_path).unwrap_or(cfg_path.clone());
+            let key = (identity.clone(), lexical_abspath(&cfg_path));
+            if let Some(entry) = cache.by_config.get(&key) {
+                let entry = ResolvedConfig {
+                    base_dir: config_base_dir(envx, &cfg_path),
+                    config: Arc::clone(&entry.config),
+                    found: entry.found,
+                };
+                (Arc::new(entry), notices)
             } else {
-                let ctx = load_project_config(&cfg_path, envx)?;
-                // Each spelling keeps its own base dir, but one file warns once.
-                let identity =
-                    std::fs::canonicalize(&cfg_path).unwrap_or(cfg_path.clone());
-                if cache.warned.insert(identity) {
-                    notices.extend(ctx.notices.iter().cloned());
+                let mut ctx = load_project_config(&cfg_path, envx)?;
+                if !cache.warned.insert(identity) {
+                    ctx.notices.clear();
                 }
-                let entry = resolved(ctx, flags, &mut notices)?;
-                cache.by_config.insert(cfg_path, Arc::clone(&entry));
+                let entry = resolved(ctx, flags, &cache.lookups, &mut notices)?;
+                cache.usage.add(&entry.config).map_err(|excess| {
+                    format!("invalid config: {}: {excess}", cfg_path.display())
+                })?;
+                cache.by_config.insert(key, Arc::clone(&entry));
                 (entry, notices)
             }
         }
-        PerFileConfig::Fallback(ctx) => {
-            let mut notices = ctx.notices.clone();
-            (resolved(*ctx, flags, &mut notices)?, notices)
+        PerFileConfig::Fallback(folder) => {
+            let mut notices = Vec::new();
+            let shared = if let Some(shared) = cache.fallback.get() {
+                shared.clone()
+            } else {
+                let shared = load_shared_fallback(envx)?
+                    .map(|ctx| resolved(ctx, flags, &cache.lookups, &mut notices))
+                    .transpose()?;
+                cache.fallback.get_or_init(|| shared).clone()
+            };
+            let entry = match shared {
+                Some(shared) if shared.base_dir == Path::new(ANY_FOLDER) => {
+                    Arc::new(ResolvedConfig {
+                        base_dir: folder,
+                        config: Arc::clone(&shared.config),
+                        found: shared.found,
+                    })
+                }
+                Some(shared) => shared,
+                None => resolved(
+                    load_fallback(envx, &folder)?,
+                    flags,
+                    &cache.lookups,
+                    &mut notices,
+                )?,
+            };
+            (entry, notices)
         }
     };
     cache.by_dir.insert(start, Arc::clone(&entry));
@@ -294,8 +331,13 @@ pub fn resolve_ctx(
 #[derive(Default)]
 pub struct ConfigCache {
     by_dir: HashMap<PathBuf, Arc<ResolvedConfig>>,
-    by_config: HashMap<PathBuf, Arc<ResolvedConfig>>,
+    by_config: HashMap<(PathBuf, PathBuf), Arc<ResolvedConfig>>,
     warned: HashSet<PathBuf>,
+    lookups: Lookups,
+    /// The fallback config once loaded, `None` inside where each folder needs its own.
+    fallback: OnceCell<Option<Arc<ResolvedConfig>>>,
+    /// What the project configs hold.
+    usage: Usage,
 }
 
 /// CLI overrides applied to every resolved config.
@@ -312,6 +354,21 @@ pub struct CliConfigFlags {
 }
 
 impl CliConfigFlags {
+    /// The environment to load configs in, which fetches schemas only for a rule that runs.
+    #[must_use]
+    pub fn env(&self) -> &'static dyn Env {
+        let schema = &crate::rules::schema::ID;
+        let selected =
+            (self.enable.as_ref()).is_none_or(|rules| rules.contains(schema));
+        if self.format_only {
+            &FormatEnv
+        } else if selected && !self.disable.contains(schema) {
+            &SystemEnv
+        } else {
+            &LocalSchemasEnv
+        }
+    }
+
     /// Returns a warning when `--enable ALL` had to drop a rule the config conflicts with.
     ///
     /// # Errors
@@ -345,13 +402,16 @@ impl CliConfigFlags {
 fn resolved(
     ctx: ConfigContext,
     flags: &CliConfigFlags,
+    lookups: &Lookups,
     notices: &mut Vec<String>,
 ) -> Result<Arc<ResolvedConfig>, String> {
     let mut cfg = ctx.config;
+    notices.extend(ctx.notices);
     notices.extend(flags.apply(&mut cfg, &ctx.base_dir)?);
+    cfg.share_lookups(lookups);
     Ok(Arc::new(ResolvedConfig {
         base_dir: ctx.base_dir,
-        config: cfg,
+        config: Arc::new(cfg),
         found: ctx.config_found || flags.enable.is_some(),
     }))
 }

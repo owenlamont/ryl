@@ -104,11 +104,7 @@ fn toml_pass(
     FormatPass {
         name: name.to_string(),
         cfg: cfg.clone(),
-        // The config keeps paths into the tempdir, so the closure owns it.
-        format: Box::new(move |input| {
-            let _backing = &dir;
-            rewrite(input, &cfg)
-        }),
+        format: Box::new(move |input| rewrite(input, &cfg)),
     }
 }
 

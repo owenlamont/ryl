@@ -71,8 +71,8 @@ An `--output-file` pointing to a regular file overwrites its contents. On Unix,
 `--output-file` can also write to a device such as `/dev/stdout` or `/dev/null`, or to a
 named pipe. A named pipe needs a reader before ryl can start writing.
 
-`--diff` previews fixes and ignores `--output-format`, so it combines with
-neither `--output-file` nor a report format. A clean or empty project produces a valid
+`--diff` previews fixes and ignores a console `--output-format`; with
+`--output-file` or a report format it exits 2. A clean or empty project produces a valid
 empty report for each report target.
 
 ### `ryl format --check`
@@ -116,6 +116,11 @@ discovered for the inputs (so a project's `.ryl.toml` applies to `ryl check .`).
 `--output-format` overrides the entire `[output]` table, so the command line always wins
 over the config. The same unambiguous-output rules above apply to a config that declares
 several targets.
+
+Each run replaces the reports it writes. pre-commit and prek start ryl once per hook and
+batch of files, and `ryl format --check` reads `[output]` too, so a later run overwrites
+an earlier run's findings. With hooks, leave the report out of `[output]` and write it
+in one CI step with `--output-format` and `--output-file`.
 
 `[output]` produces a single, run-level set of artifacts, so it is read from one config.
 That is unambiguous for a single project (one root, or subdirectories that share the
@@ -223,15 +228,15 @@ jobs:
   yaml-lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - name: Lint YAML
-        run: uvx ryl check --output-format sarif -o ryl.sarif .
+        run: uvx ryl@0.32.0 check --output-format sarif -o ryl.sarif .
       - name: Upload SARIF
         if: ${{ !cancelled() && hashFiles('ryl.sarif') != '' }}
-        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
         with:
           sarif_file: ryl.sarif
 ```

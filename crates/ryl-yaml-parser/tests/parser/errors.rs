@@ -280,6 +280,10 @@ fn every_error_kind_renders_its_message() {
             ErrorKind::MissingAnchorOrAliasName,
             "while scanning an anchor or alias, did not find expected alphabetic or numeric character",
         ),
+        (
+            ErrorKind::InvalidAnchorTerminator,
+            "while scanning an anchor or alias, did not find expected whitespace or line break",
+        ),
         (ErrorKind::MisplacedFlowCollectionEnd, "misplaced bracket"),
         (
             ErrorKind::MismatchedFlowCollectionEnd {
@@ -315,6 +319,10 @@ fn every_error_kind_renders_its_message() {
         (
             ErrorKind::InvalidBlockScalarHeader,
             "while scanning a block scalar, did not find expected comment or line break",
+        ),
+        (
+            ErrorKind::TabAfterBlockScalar,
+            "a tab cannot indent the line after a block scalar; remove the tab",
         ),
         (
             ErrorKind::TabAtBlockScalarStart,
@@ -398,6 +406,10 @@ fn every_error_kind_renders_its_message() {
         (
             ErrorKind::InvalidColonPlacement,
             "illegal placement of ':' indicator",
+        ),
+        (
+            ErrorKind::MissingSpaceAfterColon,
+            "a space is missing after ':'",
         ),
         (
             ErrorKind::MappingValueNotAllowed,

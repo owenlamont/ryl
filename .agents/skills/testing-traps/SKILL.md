@@ -13,9 +13,9 @@ description: >-
 ## Workspace test data
 
 Run `git submodule update --init` before `cargo test --workspace --tests`.
-The parser crate's separate `yaml-test-suite` harness fails when its pinned data
-is missing, even after every integration test passes. Formatter properties also
-require the `tests/yaml-reference-parser` submodule and Node.
+The parser crate's separate `yaml-test-suite` harness and ryl's `yaml_test_suite` test
+fail when the pinned data is missing. Formatter properties also require the
+`tests/yaml-reference-parser` submodule and Node.
 
 ## Config-discovery isolation
 
@@ -93,5 +93,10 @@ A block is recognised as ryl config structurally from its content (a `toml` bloc
 `[tool.ryl]` table or a table named in the TOML config schema; a `yaml` block with a
 top-level key in the YAML config schema), so other tools' TOML and rule-input YAML are
 skipped, and a malformed config example is caught. Put `<!-- ryl-config-check: skip -->`
-on the line before a fence to exempt an intentional counter-example (e.g. the YAML-1.1
-config in `yaml-version.md` shown as failing).
+on the line before a fence to exempt an example that cannot load alone (e.g. the
+`exclude-from-file` config in `file-ignores.md`, which reads a file).
+
+`tests/docs_rule_examples.rs` runs each YAML block under a `###` heading in
+`docs/rules/`. The heading is an emoji, then `Allowed`, `Reported` or `After`, with
+options as TOML in code spans: ``Reported (with `present = true`)``. The skip marker
+works there too.
