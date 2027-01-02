@@ -44,85 +44,88 @@ fn plugin_installs_one_of_the_two_newest_releases() {
     );
 }
 
+/// The arguments listed under `key` the first time it appears.
+fn arguments(descriptor: &str, key: &str) -> Vec<String> {
+    let (_, list) = descriptor
+        .split_once(&format!("    {key}:\n"))
+        .expect("argument list");
+    list.lines()
+        .map_while(|line| line.strip_prefix("      - "))
+        .map(|argument| argument.trim_matches(['"', '\'']).to_string())
+        .collect()
+}
+
 #[test]
-fn plugin_regex_reads_every_field_of_a_finding() {
+fn plugin_writes_sarif_beside_the_text_megalinter_counts() {
     let Some(descriptor) = descriptor() else {
         return;
     };
-    let (_, line) = descriptor
-        .split_once("sarif_text_regex: &finding '")
-        .expect("finding regex");
-    let pattern = line.lines().next().unwrap().strip_suffix('\'').unwrap();
-    let finding = Regex::new(pattern).unwrap();
-    let assert_fields = |text: &str, expected: [&str; 6]| {
-        let found = finding.captures(text).expect(text);
-        let fields = ["path", "line", "column", "severity", "message", "rule"]
-            .map(|name| found.name(name).map_or("", |field| field.as_str()));
-        assert_eq!(fields, expected, "{text}");
-    };
-
+    let errors = Regex::new(r"cli_lint_errors_regex: &errors '(.+)'")
+        .unwrap()
+        .captures(&descriptor)
+        .map(|found| Regex::new(&found[1]).unwrap())
+        .expect("errors regex");
     let dir = tempdir().unwrap();
     fs::write(
         dir.path().join(".ryl.toml"),
-        "[lint.rules.comments]\nlevel = \"warning\"\n",
+        "[lint.rules]\ncolons = \"enable\"\n",
     )
     .unwrap();
+    fs::write(dir.path().join("a.yaml"), "a:  1\n").unwrap();
+    let report = dir.path().join("ryl.sarif");
+    let sarif_args =
+        arguments(&descriptor, "cli_sarif_args")
+            .into_iter()
+            .map(|argument| {
+                argument.replace("{{SARIF_OUTPUT_FILE}}", report.to_str().unwrap())
+            });
+
+    let (code, _, output) = run(ryl(dir.path())
+        .current_dir(dir.path())
+        .args(arguments(&descriptor, "cli_lint_extra_args"))
+        .args(sarif_args)
+        .arg("a.yaml"));
+
+    assert_eq!(code, 1, "{output}");
+    assert_eq!(errors.find_iter(&output).count(), 1, "{output}");
+    let sarif: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(report).unwrap()).unwrap();
+    assert_eq!(sarif["runs"][0]["results"][0]["ruleId"], "colons");
+}
+
+#[test]
+fn plugin_regex_reads_every_field_of_a_formatter_finding() {
+    let Some(descriptor) = descriptor() else {
+        return;
+    };
+    let pattern = Regex::new(r"sarif_text_regex: '(.+)'")
+        .unwrap()
+        .captures(&descriptor)
+        .expect("finding regex")[1]
+        .to_string();
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join(".ryl.toml"), "[format]\n").unwrap();
     fs::create_dir(dir.path().join("my dir")).unwrap();
     let file = Path::new("my dir").join("a.yaml");
-    let path = file.to_str().unwrap();
-    for (input, ending, [line, column, severity, message, rule]) in [
-        (
-            "a: 1  #x\n",
-            " (comments)",
-            [
-                "1",
-                "8",
-                "warning",
-                "missing starting space in comment",
-                "comments",
-            ],
-        ),
-        (
-            "%YAML 1.3\n---\na: 1\n",
-            "processing as YAML 1.2",
-            [
-                "1",
-                "1",
-                "warning",
-                "YAML version 1.3 is newer than 1.2; processing as YAML 1.2",
-                "",
-            ],
-        ),
-        (
-            "a: [1,\n2]\n",
-            " can repair it",
-            [
-                "2",
-                "1",
-                "error",
-                "syntax error: invalid indentation",
-                "syntax",
-            ],
-        ),
-    ] {
-        fs::write(dir.path().join(&file), input).unwrap();
-        let (_, _, output) = run(ryl(dir.path())
-            .current_dir(dir.path())
-            .args(["check", "--output-format", "parsable"])
-            .arg(&file));
-        let output = output.trim_end();
-        assert!(output.ends_with(ending), "{output}");
-        assert_fields(output, [path, line, column, severity, message, rule]);
-    }
-    assert_fields(
-        r"C:\my dir\a.yaml:2:3: [error] key (b) repeated (key-duplicates)",
+    fs::write(dir.path().join(&file), "a:  1\n").unwrap();
+
+    let (_, _, output) = run(ryl(dir.path())
+        .current_dir(dir.path())
+        .args(["format", "--check", "--output-format", "parsable"])
+        .arg(&file));
+
+    let found = Regex::new(&pattern)
+        .unwrap()
+        .captures(output.lines().next().unwrap())
+        .expect(&output);
+    assert_eq!(
+        ["path", "line", "column", "message", "rule"].map(|name| &found[name]),
         [
-            r"C:\my dir\a.yaml",
-            "2",
-            "3",
-            "error",
-            "key (b) repeated",
-            "key-duplicates",
-        ],
+            file.to_str().unwrap(),
+            "1",
+            "4",
+            "File would be reformatted",
+            "unformatted"
+        ]
     );
 }

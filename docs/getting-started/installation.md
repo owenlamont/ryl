@@ -188,8 +188,8 @@ MegaLinter runs both linters when it finds one there, but ryl does not read it u
 is named: `ryl check` fails, and `APPLY_FIXES` reformats files with default settings.
 
 Use MegaLinter's Docker image, because its native mode cannot run plugins yet. With
-`SARIF_REPORTER: true`, MegaLinter v10.2.0 leaves ryl's findings out of the SARIF report
-and shows a false warning on clean files; its beta version fixes both.
+`SARIF_REPORTER: true`, MegaLinter v10.2.0 leaves `YAML_RYL_FORMAT` out of the SARIF
+report and shows a false warning for it on formatted files; its beta version fixes both.
 
 Set up tab-completion with [Shell completions](shell-completions.md), or
 continue to the [Quick start](quickstart.md) to run your first lint.

@@ -5,6 +5,10 @@ summarize user-visible changes from the tagged commits and published release rec
 
 ## Unreleased
 
+- The MegaLinter plugin installs ryl 0.32.0, and `YAML_RYL` writes its own SARIF report,
+  so MegaLinter v10.2.0 includes its findings.
+  ([#1061](https://github.com/owenlamont/ryl/issues/1061))
+
 ## v0.32.0
 
 ### Breaking changes
