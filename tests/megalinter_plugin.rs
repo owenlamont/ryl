@@ -94,38 +94,68 @@ fn plugin_writes_sarif_beside_the_text_megalinter_counts() {
 }
 
 #[test]
-fn plugin_regex_reads_every_field_of_a_formatter_finding() {
+fn plugin_regex_reads_formatter_findings_with_and_without_a_rule() {
     let Some(descriptor) = descriptor() else {
         return;
     };
     let pattern = Regex::new(r"sarif_text_regex: '(.+)'")
         .unwrap()
         .captures(&descriptor)
-        .expect("finding regex")[1]
-        .to_string();
+        .map(|found| Regex::new(&found[1]).unwrap())
+        .expect("finding regex");
     let dir = tempdir().unwrap();
     fs::write(dir.path().join(".ryl.toml"), "[format]\n").unwrap();
     fs::create_dir(dir.path().join("my dir")).unwrap();
-    let file = Path::new("my dir").join("a.yaml");
-    fs::write(dir.path().join(&file), "a:  1\n").unwrap();
+    let unformatted = Path::new("my dir").join("a.yaml");
+    fs::write(dir.path().join(&unformatted), "a:  1\n").unwrap();
+    fs::write(
+        dir.path().join("mixed.md"),
+        "```yaml\r\na:  1\nb: 2\r\n```\r\n",
+    )
+    .unwrap();
 
     let (_, _, output) = run(ryl(dir.path())
         .current_dir(dir.path())
-        .args(["format", "--check", "--output-format", "parsable"])
-        .arg(&file));
+        .args([
+            "format",
+            "--check",
+            "--output-format",
+            "parsable",
+            "--markdown",
+        ])
+        .arg(&unformatted)
+        .arg("mixed.md"));
 
-    let found = Regex::new(&pattern)
-        .unwrap()
-        .captures(output.lines().next().unwrap())
-        .expect(&output);
+    let findings: Vec<_> = output
+        .lines()
+        .filter_map(|line| pattern.captures(line))
+        .map(|found| {
+            ["path", "line", "column", "message", "rule"].map(|name| {
+                found
+                    .name(name)
+                    .map_or("", |field| field.as_str())
+                    .to_string()
+            })
+        })
+        .collect();
     assert_eq!(
-        ["path", "line", "column", "message", "rule"].map(|name| &found[name]),
+        findings,
         [
-            file.to_str().unwrap(),
-            "1",
-            "4",
-            "File would be reformatted",
-            "unformatted"
-        ]
+            [
+                unformatted.to_str().unwrap(),
+                "1",
+                "4",
+                "File would be reformatted",
+                "unformatted"
+            ],
+            [
+                "mixed.md",
+                "2",
+                "1",
+                "fenced YAML block mixes CRLF and LF line endings; cannot write it back safely",
+                ""
+            ],
+        ],
+        "{output}"
     );
 }
